@@ -6,11 +6,10 @@
   the handlers that matter — the run, the Library, the keys, the members) would add the outcome and the body's ids; the MCP's rows
   already carry 200 / 400 / 500. Also open: `save_to_wardrobe` (act.ts) stamps no `uploaded_by` yet.
 
-## Parked 2026-11-05 — the team seat's accept step (EM3 → EM4, `docs/TEAM.md` "The Members page")
-- **An accept step for a team seat** (pending invites + a page) — Daniel 2026-11-05: "or it will only add if they accepts". Since EM4
-  (2026-11-09) the box seats at once, with no accept: a login that exists gets the seat + "You're on <team>"; an address with no login
-  gets a login made for it + the seat + "You're invited to <team>" (its first password in the email). `npm run login:make` stays for a
-  login with no team.
+## Done 2026-12-15 — the team seat's accept step (SR2, `docs/TEAM.md` "Invites (SR2, 2026-12-15)")
+- Parked 2026-11-05 (Daniel: "or it will only add if they accepts"); built by SR2: an owner invites, the person shows under "Waiting
+  to join" and joins only by opening the link and signing in (a new login or the one they have). EM4's seat-at-once box is gone.
+  `npm run login:make` stays for a login with no team. The table's migration waits for Bartolic's "apply".
 
 ## Parked 2026-11-01 — TH3, the new Trend Hub edit surfaces (TH2's follow-ups, `docs/TRENDING.md` "Trend Hub both ways (TH2)")
 - **TH3 — the edit surfaces**, designed with the features session on top of TH2's writer `POST /api/trending/hub` (the allow-list

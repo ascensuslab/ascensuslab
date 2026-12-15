@@ -1,7 +1,7 @@
 /* Costs (slice U2, 2026-10-12) — Costs.dc.html's inline values (the Hairline README §9), the tokens of
-   src/app/hairline.css. Loaded by the route (src/app/(app)/credits/page.tsx) and by Settings' (the Members and Activity
-   boxes still draw on the .co-keys / .cn-* / .mb-* rules below — SR1, 2026-12-15, moved the keys, the connector and
-   Trend Hub to settings.css). The page scrolls inside the shell's panel. */
+   src/app/hairline.css. Loaded by the route (src/app/(app)/credits/page.tsx) and by Settings' (the Activity box still
+   draws on the .co-keys / .cn-* rules below — SR1, 2026-12-15, moved the keys, the connector and Trend Hub to
+   settings.css; SR2 the Members box's rules, Settings › Team is team.css). The page scrolls inside the shell's panel. */
 
 .co-page{position:absolute;inset:0;overflow:auto;padding:0 0 24px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
 .co-page a{color:inherit;text-decoration:none}
@@ -118,47 +118,6 @@ a.co-row:hover .n{text-decoration:underline}
 .cn-btn:disabled{opacity:.35;cursor:default}
 .cn-dim{font-size:12px;line-height:1.45;color:var(--m-mute)}
 
-/* ── Members (TM1, 2026-11-04 — MembersBox.tsx): the account's owner only, under Trend Hub on the same .co-keys frame; the
-   title row as Trend Hub's; one row per person (name · username · role · today · cap · added · Set cap / Remove); EM1: the
-   Invite form inline under the list. ── */
-.co-members .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.co-members .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.mb-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px}
-.mb-list{align-self:stretch;display:flex;flex-direction:column}
-.mb-row{display:grid;grid-template-columns:minmax(0,1.6fr) 70px 90px 90px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:38px;
-  padding:4px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;color:var(--m-ink)}
-.mb-row .who{display:flex;align-items:baseline;gap:6px;min-width:0}
-.mb-row .who b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mb-row .who .me,.mb-row .who .un{color:var(--m-mute);white-space:nowrap}
-.mb-row .who .un{font-family:var(--font-mono, ui-monospace, monospace);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
-.mb-row .role,.mb-row .added{color:var(--m-mute)}
-.mb-row .spent,.mb-row .cap{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.mb-row .acts{display:flex;align-items:center;gap:6px;justify-self:end}
-.mb-row.gone{opacity:.55}
-/* DS1 (2026-11-27): one set of columns for every row (a subgrid of the list) — a row's buttons no longer push its own
-   columns left, the money never wraps */
-.co-page .mb-body{max-width:820px}
-.co-page .mb-list{display:grid;grid-template-columns:auto auto auto auto auto minmax(0,1fr);column-gap:18px}
-.co-page .mb-row{grid-column:1 / -1;grid-template-columns:subgrid;column-gap:18px}
-.co-page .mb-row .spent,.co-page .mb-row .cap,.co-page .mb-row .role{white-space:nowrap}
-.co-page .mb-row .added{white-space:nowrap}
-.mb-capin{width:72px;height:28px;padding:0 8px;font-size:12.5px}
-.mb-rm{color:var(--m-red)}
-.mb-note{font-size:12.5px;color:var(--m-ink)}
+/* the error line a box shows under its title (Settings › Activity's ActivityBox). SR2 (2026-12-15) took the Members box
+   and its .co-members / .mb-* rules out — Settings › Team draws with team.css. */
 .mb-bad{color:var(--m-red)}
-/* EM1 (2026-11-05): the Invite form — Email · Name · Role · Daily cap (members), two a row on the desktop, one on the phone */
-.mb-form{display:grid;grid-template-columns:repeat(2,minmax(0,240px));gap:10px 14px;align-items:end}
-.mb-form .mb-ftitle{grid-column:1 / -1;font-size:12.5px;font-weight:600;color:var(--m-ink)}
-.mb-form .cn-row,.mb-form .mb-bad,.mb-form .mb-hint{grid-column:1 / -1}
-.mb-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--m-mute)}
-.mb-field .rs-input{height:var(--h-ctl);padding:0 9px;font-size:13px}
-.mb-roles{display:flex;gap:6px}
-.mb-roles .cn-btn{height:var(--h-ctl)}
-.mb-roles .cn-btn[aria-checked=true]{background:var(--m-sel);box-shadow:inset 0 0 0 1px var(--m-ink);font-weight:600}
-.cp-page .mb-row{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:2px 10px;padding:8px 0;font-size:14px}
-.cp-page .mb-row .who{grid-column:1 / -1}
-.cp-page .mb-row .acts{grid-column:1 / -1;justify-self:start;padding-top:4px}
-.cp-page .mb-row .spent,.cp-page .mb-row .added{justify-self:end;text-align:right} /* DS1: the right column ends on one edge */
-.cp-page .mb-form{grid-template-columns:minmax(0,1fr);align-self:stretch}
-.cp-page .mb-field .rs-input{height:40px;font-size:16px}
-.cp-page .mb-roles .cn-btn{height:40px;flex:1}

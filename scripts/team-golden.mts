@@ -15,13 +15,18 @@
 //      there; saveItems through the real dbSaved; groupSaves carries saved_by on a SaveRef only when it was read; readPeople
 //   E  "Saved by" never on a tile (Daniel, 2026-11-04); once opened: the lightbox's meta line "<folder> · Saved by Daniel ·
 //      4 Nov" (savedMetaOf — the line as before outside team mode) and SavedInRows' row (desktop + phone)
-//   F  the Members box (MembersBoxView): the list, the role words, the cap, the not-set-up words; EM1: the Add button and
-//      form (Email · Name · Role · Daily cap for a member), no password field anywhere; EM2: Remove on every live seat, owner
-//      or member, but the account's self row and your own; Set cap on a live member only; the EM2 words; EM3: "Add to the
-//      team"; EM4 (2026-11-09): the title "Add someone by email", the hint (no login yet → we make one), the two toasts by
-//      the answer's `added`
-//   G  the members route: no session → 401; a member → 403 in words on GET / POST / PATCH / DELETE; an owner's bad input → 400;
-//      EM1: an add from a personal account → 403; EM2: POST calls addByEmail; no "password" anywhere in the route
+//   F  (SR2 REPIN, 2026-12-15 — EM1 → EM4's Members box is gone, MembersBox.tsx deleted) Settings › Team (TeamSectionView):
+//      the head (Team · "3 people · 2 waiting to join" · ONE black Invite); Members (Person · Role · Today · Daily cap · Last
+//      active · ⋯; your own role as text and no ⋯; a manager's spend of the cap + the bar green / amber / red, "Cap reached";
+//      owners "No cap"); the ⋯ items on the source; Waiting to join (the state line, Expired, Resend; the invites table
+//      missing → the one line); Removed (closed by default; "Was a manager · $25 a day · removed 12 Nov by you" + Add back);
+//      the foot; Find someone; the team migration missing; the phone rows; the Invite dialog (Email · Name · Role · a
+//      manager's Daily cap, the join-link hint, Send invite; Owner → no cap; the 409's "Resend the invite instead"; Change
+//      role or cap); no password anywhere; team.css tokens only; Settings mounts it for an owner in a team only
+//   G  (SR2 REPIN) the members routes + the invite routes through the fake session: no session → 401 on all 12; a manager →
+//      403 notOwner, nothing written; a personal account → 403 inviteFromTeam on every write; a bad cap / no id → 400; your
+//      own seat → notYourself / notYourRole, the team's self row → teamRowFixed; GET's people with removedBy + lastActiveAt;
+//      no POST on /api/account/members; no route reads or sets a password; every write behind requireTeamOwner({ inTeam: true })
 //   H  the account menu: "<person> · <account>" + the role in team mode; an individual account as before
 //   I  the actor-site gate: `user.actorId` appears in exactly the files NOTES.md lists (the per-person tables + the actor
 //      resolution); the stamps go through team.ts actorOf
@@ -33,31 +38,17 @@
 //      switch rows (switchRowsOf); POST /api/account/switch through the fake session: personal → the own id written, a team
 //      the person is on → its id, idempotent, a foreign id / a removed seat → 403 in words and nothing written, the team's
 //      account off → 403, a bad body → 400, before phase-by → 503, the answer's shape, the identity forgotten (forgetSession)
-//   M  (EM1 → EM2, 2026-11-05) add by email — POST /api/account/members through the fake session + a fake auth admin
-//      (listUsers · createUser · updateUserById · deleteUser) + a fake mail transport (mail.setMailDeps: a key + a fetch —
-//      every request recorded, nothing leaves): a new address → createUser (email_confirm, a FIRST password matching
-//      FIRST_PASSWORD_RE, user_metadata { display_name, first_password: true }), the seat, the profile, ONE email (the login
-//      AND the password in its html and text) — the answer and the logs never carry the password; an existing confirmed login
-//      → the seat + ONE "you're on <team>" email, no password, nothing created; an unconfirmed one → updateUserById; a live
-//      seat → 409; no sending key → 503, nothing read or written; a failed send → 502 and the undo in order (the seat, the
-//      profile, the login — or the seat put back as it was); a personal account / a member → 403; bad input → 400 in words;
-//      firstPassword(); the two templates (escaped, the words, the look); mail.ts (the request, MailError, the sender); the
-//      mail service named in src/lib/mail.ts ONLY. Remove: an owner seat goes too (EM2); the route refuses the self row and
-//      your own seat; a removal never switches a login off — a person acting for the team falls back to their personal
-//      account (profiles.account_id = their id), forgetSession.
-//      EM3 (2026-11-05 — logins are made INTERNALLY; the box seats a login that already exists): an unknown email → 404
-//      noLogin, nothing created / written / sent; an unconfirmed login → the existing path (no updateUserById); makeLogin
-//      through the same fakes (createUser's shape, the profile = a personal account, ONE access email with the login and the
-//      password, { id, username }; a login that exists → 409; the race → 409; a failed send → 502 + the undo in order
-//      (profile, login); no key → 503 first); scripts/make-login.mts imported (main with a fake io: the args, .env.local's
-//      first tokens, ONE line on stdout, a refusal on stderr, the libraries' log lines on stderr, never the password)
-//      EM4 (2026-11-09 — the box invites by email): an unknown email → createUser (a first password) → the seat → the profile
-//      (account_id = THE TEAM) → ONE invitation ("You're invited to <team>": the inviter's name, the login and the password)
-//      → { added: "new" }, the password in no answer and no log line; the race (createUser says "exists") → listed again →
-//      the existing path; a failed send → 502 and the undo in order (the seat, the profile, the login); any other failure
-//      undone the same way and rethrown; an address the auth service refuses → 400; makeLogin on the shared helper — the
-//      same answers, still no seat; inviteEmail (subject, title, the sentence with / without the inviter, " on <brand>"
-//      dropped when the team's name is the brand's, the credentials, escaping, the text part); teamEmail's same rule
+//   M  (EM1 → EM3; SR2 REPIN 2026-12-15 — EM4's add by email is GONE: POST /api/account/members, addByEmail, teamEmail /
+//      inviteEmail; the invites are scripts/invites-golden.mts') through the fake session + a fake auth admin (listUsers ·
+//      createUser · updateUserById · deleteUser) + a fake mail transport (mail.setMailDeps: a key + a fetch — every request
+//      recorded, nothing leaves). Remove: an owner seat goes too (EM2); removed_at + removed_by (SR2); the route refuses the
+//      self row (teamRowFixed) and your own seat; a removal never switches a login off — a person acting for the team falls
+//      back to their personal account (profiles.account_id = their id), forgetSession. makeLogin (EM3, `npm run
+//      login:make`): createUser's shape, the profile = a personal account, ONE access email with the login and the password,
+//      { id, username }; a login that exists → 409; the race → 409; a failed send → 502 + the undo in order (profile,
+//      login); no key → 503 first; scripts/make-login.mts imported (main with a fake io). firstPassword(); accessEmail;
+//      joinEmail (SR2: a join link, never a password); mail.ts (the request, MailError, the sender; SR2: no address in a log
+//      line); the mail service named in src/lib/mail.ts ONLY
 //   N  (ST1, 2026-11-05) Settings: the Keys box for a member seat (the keys listed; no add / switch / rename / delete; the one
 //      line) and for an owner seat; the key dialog's panel for a member (the line in place of the form) and an owner (→
 //      /settings#keys); SettingsPage's boxes in order with their anchors, both layouts; Costs keeps the spend only. K (ST1
@@ -117,7 +108,7 @@
 //      its refusal; SP-W5 12: early reads that reject leave no unhandled rejection; the account's switch unreadable → 503
 //   npm run team:golden        exit 0 = all passed; otherwise the failures, exit 1
 
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -836,97 +827,133 @@ section("E \"Saved by\" — only once opened, never on a tile (team mode only)")
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-section("F the Members box");
+section("F the Team section (SR2)");
 {
-  const MB = await import("@/components/costs/MembersBox");
-  const View = pick<(p: Any) => ReactElement>(MB, "MembersBoxView");
-  const noop = () => {};
-  const base = { data: null, error: null, busy: false, form: null, formError: null, capEdit: null, openForm: noop, setForm: noop, cancelForm: noop, submit: noop, editCap: noop, cancelCap: noop, saveCap: noop, remove: noop };
-  const data = {
-    defaultCapUsd: 25,
-    members: [
-      { id: OWNER, name: "Daniel", username: "daniel", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:00:00Z", removedAt: null },
-      { id: MEMBER, name: "Mia K.", username: "mia", role: "manager", dailyCapUsd: 25, spentTodayUsd: 3.94, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
-      { id: OTHER, name: "Old", username: "old", role: "manager", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
-    ],
+  // SR2 REPIN (2026-12-15 — Bartolic approved the mock-up: "managing the members, adding new, sending invites and so on —
+  // that part needs to be good and sound logic"): Settings › Team (src/components/settings/team/TeamSection.tsx) replaces
+  // EM4's Members box (MembersBox.tsx deleted). TeamSectionView is pure — every value a prop; the menus are closed in a
+  // static render, so their items are pinned on the source.
+  const TS = await import("@/components/settings/team/TeamSection");
+  const View = pick<(p: Any) => ReactElement>(TS, "TeamSectionView");
+  const Dlg = pick<(p: Any) => ReactElement>(TS, "InviteDialogView");
+  const IV = await import("@/lib/invites");
+  const I = IV.INVITE_COPY;
+  const ADAM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const INV1 = "44444444-4444-4444-8444-444444444441";
+  const INV2 = "44444444-4444-4444-8444-444444444442";
+  const NOW = new Date("2026-12-15T12:00:00Z");
+  const seat = (o: Obj) => ({ username: null, dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:00:00Z", removedAt: null, removedBy: null, lastActiveAt: null, ...o });
+  const members = [
+    seat({ id: OWNER, name: "Daniel", username: "daniel", role: "owner", spentTodayUsd: 4.5, lastActiveAt: "2026-12-15T11:58:00Z" }),
+    seat({ id: ADAM, name: "Adam", username: "adam", role: "owner" }),
+    seat({ id: MEMBER, name: "Mia K.", username: "mia", role: "manager", dailyCapUsd: 100, spentTodayUsd: 63.1 }),
+    seat({ id: OTHER, name: "Old", username: "old", role: "manager", dailyCapUsd: 25, removedAt: "2026-11-12T10:00:00Z", removedBy: { id: OWNER, name: "daniel" } }),
+  ];
+  const invites = [
+    { id: INV1, email: "nina@example.com", name: "Nina", role: "manager", dailyCapUsd: 25, state: "open", sentAt: "2026-12-15T09:00:00Z", expiresAt: "2026-12-22T09:00:00Z", sendCount: 1, invitedBy: { id: OWNER, name: "daniel" } },
+    { id: INV2, email: "eva@example.com", name: "Eva", role: "owner", dailyCapUsd: null, state: "expired", sentAt: "2026-12-02T09:00:00Z", expiresAt: "2026-12-09T09:00:00Z", sendCount: 2, invitedBy: { id: ADAM, name: "adam" } },
+  ];
+  const base = { meId: OWNER, phone: false, members, invites, notSetUp: null, invitesNotSetUp: false, error: null, query: "", removedOpen: false, busy: null, now: NOW };
+  const html = renderToStaticMarkup(h(View, base));
+  const rowOf = (attr: string, id: string) => {
+    const i = html.indexOf(`${attr}="${id}"`);
+    const j = html.indexOf(`<div class="tm-tr" role="row"`, i + 1);
+    return i < 0 ? "" : html.slice(i, j < 0 ? undefined : j);
   };
-  const html = renderToStaticMarkup(h(View, { s: { ...base, data }, meId: OWNER }));
-  check("F the list: one row per person, the owner first with \"(you)\" and \"no cap\", a member's today and cap, a removed one says so",
-    (html.match(/data-member="/g) ?? []).length === 3 && /Daniel<\/b><span class="me">\(you\)<\/span>/.test(html) && /no cap/.test(html) && /\$3\.94 today/.test(html) && /\$25\.00 a day/.test(html) && />removed</.test(html), html.slice(0, 900));
-  // EM2 REPIN (2026-11-05): Set cap for a live MEMBER; Remove on every live seat but your own (and the account's self row)
-  check("F Set cap for a live MEMBER only; Remove on the live seats but your own (here: the member — you are the owner, the other is removed)", (html.match(/data-member-set-cap/g) ?? []).length === 1 && (html.match(/data-member-remove/g) ?? []).length === 1 &&
-    /data-member="22222222-2222-4222-8222-222222222222"[\s\S]*data-member-remove/.test(html));
-  {
-    // EM2 (Daniel removes his `daniel` owner seat to add the gmail again): an OWNER seat other than yours is removable; the
-    // account's self row never (it is never listed in a team — shown here to prove the rule), your own never
-    const ACC = "66666666-6666-4666-8666-666666666666";
-    const ADAM = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-    const seats = {
-      defaultCapUsd: 25,
-      members: [
-        { id: ACC, name: "Ascensus Lab", username: "team", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T00:00:00Z", removedAt: null },
-        { id: OWNER, name: "Daniel", username: "daniel", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:00:00Z", removedAt: null },
-        { id: ADAM, name: "Adam", username: "adam", role: "owner", dailyCapUsd: null, spentTodayUsd: 0, addedAt: "2026-11-04T01:30:00Z", removedAt: null },
-        { id: MEMBER, name: "Mia K.", username: "mia", role: "manager", dailyCapUsd: 25, spentTodayUsd: 0, addedAt: "2026-11-04T02:00:00Z", removedAt: null },
-        { id: OTHER, name: "Old", username: "old", role: "manager", dailyCapUsd: 10, spentTodayUsd: 0, addedAt: "2026-11-01T02:00:00Z", removedAt: "2026-11-03T02:00:00Z" },
-      ],
-    };
-    const t = renderToStaticMarkup(h(View, { s: { ...base, data: seats }, meId: OWNER, accountId: ACC }));
-    const rowOf = (id: string) => {
-      const i = t.indexOf(`data-member="${id}"`);
-      const j = t.indexOf(`data-member="`, i + 1);
-      return i < 0 ? "" : t.slice(i, j < 0 ? undefined : j);
-    };
-    const removable = seats.members.filter((m) => /data-member-remove/.test(rowOf(m.id))).map((m) => m.name);
-    const cappable = seats.members.filter((m) => /data-member-set-cap/.test(rowOf(m.id))).map((m) => m.name);
-    check("F EM2: Remove on every live seat, owner or member — Adam (an owner seat) and Mia; NOT the account's self row, NOT you (Daniel), NOT a removed one; Set cap on Mia only",
-      eq(removable, ["Adam", "Mia K."]) && eq(cappable, ["Mia K."]), { removable, cappable });
-  }
-  // TM1d (2026-11-04): no Add in the product — no password field, ever. EM1 REPIN (2026-11-05): the box adds by email —
-  // closed, one button and no form. EM2 REPIN: the button reads "Add a member". EM3 REPIN: "Add to the team"
-  check("F closed: the \"Add to the team\" button, no form, no password field anywhere in the box",
-    (html.match(/data-member-invite=/g) ?? []).length === 1 && />Add to the team</.test(html) && !/data-member-form/.test(html) && !/type="password"/.test(html) && !/data-member-add/.test(html) && !/data-member-create/.test(html));
-  // EM1 REPIN: the intro loses "Members are added internally for now."
-  check("F the intro no longer says members are added internally (EM1)", !html.includes("added internally") && html.includes("Each person signs in with their own login"));
-  const nsu = renderToStaticMarkup(h(View, { s: { ...base, data: { members: [], defaultCapUsd: 25, notSetUp: T.TEAM_COPY.notSetUp } }, meId: OWNER }));
-  check("F phase-by not applied → the words name the file; nothing to add, nobody to invite", nsu.includes("supabase/phase-by-team-accounts.sql") && !/data-member-add/.test(nsu) && !/data-member-invite/.test(nsu));
-  // EM1: the form open — Email · Name · Role (Owner / Member) · Daily cap (a member), the hint, Add / Cancel (EM2 REPIN: the words)
-  const MB2 = await import("@/components/costs/MembersBox");
-  const empty = pick<Obj>(MB2, "EMPTY_INVITE");
-  const open = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, email: "nina@example.com", display_name: "Nina" } }, meId: OWNER }));
-  const formHtml = open.slice(open.indexOf("<form"), open.indexOf("</form>"));
-  // EM3 REPIN (2026-11-05): the form's title "Add someone who already has a login". EM4 REPIN (2026-11-09): "Add someone by email"
-  check("F the Add form: Email (type email), Name, Role (two radios: Owner, Manager — Manager picked), Daily cap $25, the hint, Add + Cancel; no password field; the button gone while open",
-    /aria-label="Add someone by email"/.test(open) && /<span class="mb-ftitle">Add someone by email<\/span>/.test(open) && /<span class="l">Email<\/span><input class="rs-input" type="email"[^>]*value="nina@example\.com"/.test(formHtml) && /<span class="l">Name<\/span><input class="rs-input" type="text"[^>]*value="Nina"/.test(formHtml) &&
-      /role="radiogroup"/.test(formHtml) && /role="radio" aria-checked="false" class="cn-btn" data-member-role-pick="owner">Owner</.test(formHtml) && /role="radio" aria-checked="true" class="cn-btn" data-member-role-pick="manager">Manager</.test(formHtml) &&
-      /<span class="l">Daily cap \(USD\)<\/span><input[^>]*value="25"/.test(formHtml) && formHtml.includes(T.TEAM_COPY.inviteHint) && /type="submit" class="cn-btn pri" data-member-invite-send="true">Add</.test(formHtml) &&
-      !/type="password"/.test(open) && !/data-member-invite=/.test(open), formHtml.slice(0, 1200));
-  check("F the field order: Email · Name · Role · Daily cap", ["Email", "Name", "Role", "Daily cap"].map((l) => formHtml.indexOf(`<span class="l"${l === "Role" ? ' id="mb-role-l"' : ""}>${l}`)).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1])));
-  // EM3 (2026-11-05 — Daniel: "make accounts internally for now and then we can only add team as team once they already exists").
-  // EM4 REPIN (2026-11-09 — Daniel: "even if they dont have an account they should be able to just add email and they will
-  // recieve an email invitation to the team and in the email they will get a password"): the hint says an unknown address
-  // gets a login + a first password; the box itself still shows none (no password field, no value — the words only)
-  check("F EM4: the form's hint — \"They get an email. No login yet? We make one and send a first password.\" — the only place the words \"first password\" appear; the closed box never says it; no password field",
-    /<span class="cn-dim mb-hint" data-member-hint="true">They get an email\. No login yet\? We make one and send a first password\.<\/span>/.test(formHtml) &&
-      (open.match(/first password/gi) ?? []).length === 1 && !/first password/i.test(html) && !/type="password"/.test(open), formHtml.slice(formHtml.indexOf("mb-hint") - 40, formHtml.indexOf("mb-hint") + 200));
-  // EM4 REPIN: EM3's "an unknown email's refusal (noLogin) under the form" — an unknown email is no refusal any more (noLogin
-  // gone); the same rule pinned on a refusal that remains: already on the team (409)
-  const onTeam = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, email: "mia@ascensuslab.com", display_name: "Mia" }, formError: T.TEAM_COPY.alreadyOnTeam }, meId: OWNER }));
-  check("F a refusal sits under the form in words (role alert): \"That person is already on the team.\"; the form stays open, nobody added to the list",
-    /<span class="cn-dim mb-bad" role="alert" data-member-form-error="true">That person is already on the team\.<\/span>/.test(onTeam) && /data-member-form/.test(onTeam) &&
-      (onTeam.match(/data-member="/g) ?? []).length === 3);
-  const boxSrc = src("src/components/costs/MembersBox.tsx");
-  // EM4 REPIN: EM3's one toast (the answer's `added` not read) → the words by `added`: "new" (a login made) → invitedNew1, else invited1
-  check("F EM4: the toast by the answer's `added` — \"new\" → \"<name> invited — the email is on its way\", else \"<name> added — the email is on its way\"; the box's answer type \"new\" | \"existing\"",
-    /toast\(\{ kind: "ok", title: a\.added === "new" \? TEAM_COPY\.invitedNew1\(displayName\) : TEAM_COPY\.invited1\(displayName\) \}\);/.test(boxSrc) && !/invitedExisting1/.test(boxSrc) &&
-      /type InviteAnswer = MembersAnswer & \{ added\?: "new" \| "existing" \};/.test(boxSrc) &&
-      T.TEAM_COPY.invited1("Nina") === "Nina added — the email is on its way" && T.TEAM_COPY.invitedNew1("Nina") === "Nina invited — the email is on its way");
-  check("F EM4: no password anywhere in the box's code but the hint's words — no password input, no password in a body or a state (the server makes it and emails it)",
-    !/type="password"|password:|\.password\b|setPassword|"password"/i.test(boxSrc) && !/first_password|firstPassword/.test(boxSrc));
-  const asOwner = renderToStaticMarkup(h(View, { s: { ...base, data, form: { ...empty, role: "owner" }, formError: T.TEAM_COPY.mailFailed }, meId: OWNER }));
-  check("F the role Owner → no Daily cap field (owners are never capped); the refusal's words under the form (role alert)",
-    !/Daily cap/.test(asOwner.slice(asOwner.indexOf("<form"))) && /aria-checked="true" class="cn-btn" data-member-role-pick="owner"/.test(asOwner) &&
-      /<span class="cn-dim mb-bad" role="alert" data-member-form-error="true">The email was not sent — nothing was changed\. Try again\.<\/span>/.test(asOwner), asOwner.slice(asOwner.indexOf("<form"), asOwner.indexOf("<form") + 900)); // EM2 REPIN: the words
+  check("F the head: \"Team\", \"3 people · 2 waiting to join\" (live seats + invites), ONE black main action — Invite",
+    /<h1 class="sx-title">Team<\/h1><span class="sx-meta">3 people · 2 waiting to join<\/span>/.test(html) && (html.match(/class="se-btn pri"/g) ?? []).length === 1 &&
+      /<button type="button" class="se-btn pri" data-team-invite="true">[\s\S]*?<span>Invite<\/span><\/button>/.test(html) && T.TEAM_COPY.peopleMeta(1, 0) === "1 person", html.slice(0, 600));
+  check("F Members: the group label + its count (3) + Find someone; the columns Person · Role · Today · Daily cap · Last active",
+    /<h2 class="sx-gtitle">Members<\/h2><span class="sx-count">3<\/span>/.test(html) && /aria-label="Find someone" data-team-find="true"/.test(html) &&
+      /<span role="columnheader">Person<\/span><span role="columnheader">Role<\/span><span role="columnheader">Today<\/span><span role="columnheader">Daily cap<\/span><span role="columnheader">Last active<\/span>/.test(html));
+  const me = rowOf("data-member-row", OWNER), adam = rowOf("data-member-row", ADAM), mia = rowOf("data-member-row", MEMBER);
+  check("F one row per LIVE seat (3; the removed one is not in Members); the order as listed; the tile's initial",
+    (html.match(/data-member-row="/g) ?? []).length === 3 && html.indexOf(`data-member-row="${OWNER}"`) < html.indexOf(`data-member-row="${ADAM}"`) &&
+      html.indexOf(`data-member-row="${ADAM}"`) < html.indexOf(`data-member-row="${MEMBER}"`) && !html.includes(`data-member-row="${OTHER}"`) && /<span class="tm-tile" aria-hidden="true">M<\/span>/.test(mia));
+  check("F your own row: \"(you)\", the role as TEXT (nobody changes their own), no ⋯; another owner's and the manager's: the role menu and ⋯",
+    /Daniel<span class="se-mute"> \(you\)<\/span>/.test(me) && /<span class="tm-roletext" title="You cannot change your own role">Owner<\/span>/.test(me) && !/data-team-role|data-team-more/.test(me) &&
+      /aria-label="Role for Adam"[^>]*data-team-role="owner"/.test(adam) && /data-team-more="true"/.test(adam) && /aria-label="Role for Mia K\."[^>]*data-team-role="manager"/.test(mia) && /aria-label="More for Mia K\."/.test(mia), me);
+  check("F Today: an owner's spend alone (tabular), a manager's \"$63.10 of $100\" + the 2 px bar (63 % green); Daily cap: owners \"No cap\", the manager's button \"$100 a day\"",
+    /data-team-today="owner"><span class="tm-todayline"><b class="se-num">\$4\.50<\/b><\/span>/.test(me) && /<span class="se-mute tm-nocap">No cap<\/span>/.test(me) && /<span class="se-mute tm-nocap">No cap<\/span>/.test(adam) &&
+      /data-team-today="green"><span class="tm-todayline"><b class="se-num">\$63\.10<\/b><span class="se-mute se-num">of \$100<\/span><\/span>/.test(mia) && /<i class="green" style="width:63%"><\/i>/.test(mia) &&
+      /aria-label="Daily cap for Mia K\."[^>]*data-team-cap="100">\$100 a day<\/button>/.test(mia), mia);
+  const TO = pick<(m: Any) => Any>(TS, "todayOf");
+  check("F todayOf: green under 80 %, amber from 80 %, red + \"Cap reached\" at 100 % (and over: the bar stays full); a cap of 0 is reached; an owner none",
+    TO({ role: "manager", dailyCapUsd: 100, spentTodayUsd: 79.99 }).tone === "green" && TO({ role: "manager", dailyCapUsd: 100, spentTodayUsd: 80 }).tone === "amber" &&
+      eq(TO({ role: "manager", dailyCapUsd: 25, spentTodayUsd: 30 }), { spent: "$30.00", of: "of $25", pct: 100, tone: "red", reached: true }) && TO({ role: "manager", dailyCapUsd: 0, spentTodayUsd: 0 }).reached &&
+      eq(TO({ role: "owner", dailyCapUsd: null, spentTodayUsd: 2 }), { spent: "$2.00", of: null, pct: 0, tone: null, reached: false }) &&
+      /data-team-today="reached"[\s\S]*<span class="se-tag tm-red">Cap reached<\/span>/.test(renderToStaticMarkup(h(View, { ...base, members: [seat({ id: MEMBER, name: "Mia", role: "manager", dailyCapUsd: 10, spentTodayUsd: 10 })] }))));
+  check("F the cap's words: whole dollars without cents, else the cents (capUsd / capLabel)", pick<(n: number) => string>(TS, "capLabel")(100) === "$100 a day" && pick<(n: number) => string>(TS, "capUsd")(12.5) === "$12.50");
+  check("F Last active: \"Now\" within 5 minutes, \"—\" with nothing recorded; lastActiveWord's steps (a time today, Yesterday, N days ago)",
+    /<span role="cell" class="se-mute se-num">Now<\/span>/.test(me) && /<span role="cell" class="se-mute se-num">—<\/span>/.test(adam) &&
+      IV.lastActiveWord(null, NOW) === "—" && IV.lastActiveWord(new Date(NOW.getTime() - 26 * 3600e3).toISOString(), NOW).match(/^(Yesterday|2 days ago)$/) !== null &&
+      IV.lastActiveWord(new Date(NOW.getTime() - 5 * 24 * 3600e3).toISOString(), NOW) === "5 days ago" && /^\d\d:\d\d$/.test(IV.lastActiveWord(new Date(NOW.getTime() - 10 * 60e3).toISOString(), NOW)));
+  const ts = src("src/components/settings/team/TeamSection.tsx");
+  const more = ts.slice(ts.indexOf("function MemberRow("), ts.indexOf("function InviteRow("));
+  check("F a member's ⋯: Change role › (Owner / Manager, the flyout), Set daily cap (a manager's — opens the row's cap popover), Send password reset, Export their activity (→ Activity filtered to the person), a hairline, Remove from team (red)",
+    ["T.changeRole", "T.setCap", "T.sendReset", "T.exportActivity", 'className="tm-hair"', "T.removeFromTeam} danger"].map((k) => more.indexOf(k)).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1])) &&
+      /\{m\.role === "manager" && <Row icon=\{IC\.pencil\} label=\{T\.setCap\} onPick=\{\(\) => \{ close\(\); setCapOpen\(true\); \}\}/.test(more) && /href=\{`\/settings\?person=\$\{encodeURIComponent\(m\.id\)\}#activity`\}/.test(more) &&
+      /\{!me && \(\n\s*<MoreMenu/.test(more) && T.TEAM_COPY.changeRole === "Change role" && T.TEAM_COPY.removeFromTeam === "Remove from team");
+  const n1 = rowOf("data-invite-row", INV1), n2 = rowOf("data-invite-row", INV2);
+  check("F Waiting to join: the label + 2; Invited · Role · Invite · Daily cap; the envelope tile; the open one \"Sent by you · 15 Dec · 7 days left\" + its cap + Resend",
+    /<h2 class="sx-gtitle">Waiting to join<\/h2><span class="sx-count">2<\/span>/.test(html) && /<span role="columnheader">Invited<\/span><span role="columnheader">Role<\/span><span role="columnheader">Invite<\/span><span role="columnheader">Daily cap<\/span>/.test(html) &&
+      /data-invite-state="open"/.test(n1) && /<b>Nina<\/b><span class="se-mute">nina@example\.com<\/span>/.test(n1) && /<span class="se-mute">Sent by you · 15 Dec · 7 days left<\/span>/.test(n1) &&
+      /data-team-cap="25">\$25 a day</.test(n1) && /data-invite-resend="true">[\s\S]*?<span>Resend<\/span>/.test(n1) && /<span class="tm-tile" aria-hidden="true"><svg/.test(n1), n1);
+  check("F an expired invite: the amber Expired tag + \"Sent by Adam · 2 Dec\" (the inviter's seat name, capitalised), no days left; an owner invite \"No cap\"; still Resend",
+    /data-invite-state="expired"/.test(n2) && /<span class="se-tag amber">Expired<\/span><span class="se-mute">Sent by Adam · 2 Dec<\/span>/.test(n2) && !/days? left/.test(n2) && /No cap/.test(n2) && /data-invite-resend/.test(n2), n2);
+  const inv = ts.slice(ts.indexOf("function InviteRow("), ts.indexOf("function PhoneRow("));
+  check("F an invite's ⋯: Resend invite, Copy invite link, Change role or cap, a hairline, Cancel invite (red)",
+    ["I.resendInvite", "I.copyLink", "I.changeRoleOrCap", 'className="tm-hair"', "I.cancelInvite} danger"].map((k) => inv.indexOf(k)).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1])));
+  const open = renderToStaticMarkup(h(View, { ...base, removedOpen: true }));
+  check("F Removed: closed by default (the disclosure + its count 1, no rows); open → \"Was a manager · $25 a day · removed 12 Nov by you\" + Add back",
+    /data-team-removed-toggle="true"><span class="tm-dchev">[\s\S]*?<span class="sx-gtitle tm-dtitle">Removed<\/span><span class="sx-count">1<\/span>/.test(html) && /aria-expanded="false"/.test(html.slice(html.indexOf("tm-disc"))) && !/data-removed-row/.test(html) &&
+      new RegExp(`data-removed-row="${OTHER}"[\\s\\S]*?<span class="se-mute tm-was">Was a manager · \\$25 a day · removed 12 Nov by you</span><button type="button" class="se-btn sm" data-team-restore="true">[\\s\\S]*?<span>Add back</span>`).test(open), open.slice(open.indexOf("tm-gone"), open.indexOf("tm-gone") + 700));
+  const RL = pick<(m: Any, me: string) => string>(TS, "removedLineOf");
+  check("F removedLineOf: another remover by name, an owner seat without a cap, no remover recorded (before removed_by) → no \"by\"",
+    RL({ role: "manager", dailyCapUsd: 100, removedAt: "2026-11-12T10:00:00Z", removedBy: { id: ADAM, name: "adam" } }, OWNER) === "Was a manager · $100 a day · removed 12 Nov by Adam" &&
+      RL({ role: "owner", dailyCapUsd: null, removedAt: "2026-11-12T10:00:00Z", removedBy: null }, OWNER) === "Was an owner · removed 12 Nov");
+  check("F the foot line: \"Daily caps reset at midnight UTC. Owners are never capped.\"; no Removed group with nobody removed",
+    /<p class="sx-note" data-team-foot="true">Daily caps reset at midnight UTC\. Owners are never capped\.<\/p>/.test(html) && !/data-team-removed/.test(renderToStaticMarkup(h(View, { ...base, members: members.slice(0, 3) }))));
+  check("F no password anywhere in the section (no field, no words); no pill (no rounded-full tag class), the tags are the kit's .se-tag",
+    !/type="password"|password/i.test(open) && !/pill/i.test(ts));
+  const found = renderToStaticMarkup(h(View, { ...base, query: "NINA" }));
+  check("F Find someone: case-blind over name · username · email — \"NINA\" keeps Nina's invite, no member", !/data-member-row=/.test(found) && /data-invite-row=/.test(found) && (found.match(/data-invite-row=/g) ?? []).length === 1);
+  const nsu = renderToStaticMarkup(h(View, { ...base, members: null, invites: null, notSetUp: T.TEAM_COPY.notSetUp }));
+  check("F the team migration missing → its words name the file, Invite off, no tables", nsu.includes("supabase/phase-by-team-accounts.sql") && /class="se-btn pri" disabled="" data-team-invite/.test(nsu) && !/data-member-row|data-team-members/.test(nsu));
+  const isu = renderToStaticMarkup(h(View, { ...base, invites: [], invitesNotSetUp: true }));
+  check("F the invites table missing → \"Invites are not set up yet.\" in place of Waiting to join (no count, no table), Invite off; Members as before",
+    /<h2 class="sx-gtitle">Waiting to join<\/h2><span class="sx-sp"><\/span><\/div><p class="sx-note" data-invites-notsetup="true">Invites are not set up yet\.<\/p>/.test(isu) && /class="se-btn pri" disabled="" data-team-invite/.test(isu) &&
+      (isu.match(/data-member-row=/g) ?? []).length === 3 && !/data-invite-row/.test(isu), isu.slice(isu.indexOf("data-team-waiting"), isu.indexOf("data-team-waiting") + 300));
+  const ph = renderToStaticMarkup(h(View, { ...base, phone: true }));
+  check("F the phone: no tables — 64 px rows (buttons that open a sheet) for the 3 people and the 2 invites; the manager's row carries the bar",
+    !/role="table"/.test(ph) && (ph.match(/<button type="button" class="tm-prow" data-member-row="/g) ?? []).length === 3 && (ph.match(/<button type="button" class="tm-prow" data-invite-row="/g) ?? []).length === 2 &&
+      /data-member-row="22222222-2222-4222-8222-222222222222">[\s\S]*?<span class="se-bar tm-bar"/.test(ph));
+  // the Invite dialog — Email · Name · Role · a manager's Daily cap; the hint: a join link, never a password
+  const dl = { mode: "invite", email: "nina@example.com", name: "Nina", role: "manager", cap: "25", errors: {}, resendId: null, busy: false, roleOpen: false, phone: false };
+  const d = renderToStaticMarkup(h(Dlg, dl));
+  check("F the Invite dialog: \"Invite to the team\", Email · Name · Role (Manager) · Daily cap $ 25 a day, the hint (a link that works once, for 7 days), Cancel + the black Send invite; no password field",
+    /data-invite-dialog="invite"/.test(d) && /<h3 id="tm-dlg-title">Invite to the team<\/h3>/.test(d) && ["Email", "Name", "Role", "Daily cap"].map((l) => d.indexOf(`>${l}</span>`)).every((i, k, a) => i > 0 && (k === 0 || i > a[k - 1])) &&
+      /type="email"[^>]*data-invite-email="true" value="nina@example\.com"/.test(d) && /data-invite-role="manager"><span>Manager<\/span>/.test(d) && /data-invite-cap="true" value="25"/.test(d) && d.includes('<span class="se-mute tm-aday">a day</span>') &&
+      d.includes("Nina gets an email with a link to join. The link works once, for 7 days.") && /<button type="submit" class="se-btn pri" data-invite-send="true">[\s\S]*?<span>Send invite<\/span>/.test(d) &&
+      !/type="password"|password/i.test(d) && (d.match(/se-btn pri/g) ?? []).length === 1, d.slice(0, 900));
+  const dOwner = renderToStaticMarkup(h(Dlg, { ...dl, role: "owner", name: "" }));
+  check("F the role Owner → no Daily cap field (owners are never capped); no name yet → \"They get an email …\"; no email or no name → Send invite off",
+    !/data-invite-cap/.test(dOwner) && dOwner.includes("They get an email with a link to join.") && /class="se-btn pri" disabled="" data-invite-send/.test(dOwner));
+  const dRe = renderToStaticMarkup(h(Dlg, { ...dl, errors: { email: "Nina is already invited (sent 15 Dec)." }, resendId: INV1 }));
+  check("F POST's 409 for a waiting invite: the words under Email (role alert) + the quiet \"Resend the invite instead\"; Send invite off while the email is refused",
+    /<span class="se-bad" role="alert" data-invite-error="email">Nina is already invited \(sent 15 Dec\)\.<\/span><button type="button" class="se-btn tm-instead" data-invite-instead="true">[\s\S]*?<span>Resend the invite instead<\/span>/.test(dRe) &&
+      /disabled="" data-invite-send/.test(dRe), dRe.slice(dRe.indexOf("se-bad") - 20, dRe.indexOf("se-bad") + 400));
+  const dEdit = renderToStaticMarkup(h(Dlg, { ...dl, mode: "edit" }));
+  check("F \"Change role or cap\": the same dialog, the email read only, no hint, Save", /<h3 id="tm-dlg-title">Change role or cap<\/h3>/.test(dEdit) && /readOnly=""|readonly=""/.test(dEdit) && !/data-invite-hint/.test(dEdit) && /<span>Save<\/span>/.test(dEdit));
+  const IE = pick<(e: string) => Obj>(TS, "inviteErrorsOf");
+  check("F a refusal's words go under their field: email · name · cap; any other under the form",
+    eq(IE(T.TEAM_COPY.badEmail), { email: T.TEAM_COPY.badEmail }) && eq(IE(T.TEAM_COPY.badName), { name: T.TEAM_COPY.badName }) && eq(IE(T.TEAM_COPY.badCap), { cap: T.TEAM_COPY.badCap }) && eq(IE(I.notSetUp), { form: I.notSetUp }));
+  check("F the section's code: no password in a body or a state; MembersBox.tsx is gone; costs.css keeps no Members-box rule but .mb-bad (Activity's)",
+    !/type="password"|password:|\.password\b|setPassword|"password"|first_password|firstPassword/i.test(ts) && !existsSync(join(ROOT, "src/components/costs/MembersBox.tsx")) &&
+      eq([...new Set(src("src/components/costs/costs.css").match(/\.mb-[a-z-]+/g) ?? [])], [".mb-bad"]));
+  const css = src("src/components/settings/team/team.css");
+  check("F team.css: tokens only (no hex, no rgb); the corners by role (--r-icon tile, --r-pop dialog); tabular figures for money (.se-num)",
+    !/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(css) && /\.tm-tile\{[^}]*border-radius:var\(--r-icon\)/.test(css) && /\.tm-dlg\{[^}]*border-radius:var\(--r-pop\)/.test(css) && /se-num/.test(ts));
   // TM1e REPIN: the box mounts only IN A TEAM (team mode) — in a personal account the person is the owner of themself.
   // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the gate moved, unchanged, from CostsNext to SettingsPage
   // SR1 REPIN (2026-12-15 — the Settings frame; only this line): the frame mounts the Team section (#members, after
@@ -941,52 +968,94 @@ section("F the Members box");
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-section("G the members route");
+section("G the members routes (SR2)");
 {
+  // SR2 REPIN (2026-12-15): EM4's POST (add by email) is gone — an owner INVITES (/api/account/invites; scripts/invites-golden.mts
+  // walks it); the members routes are GET · PATCH (the cap) · DELETE (remove) + /role · /restore · /reset, every write behind
+  // teamGate.requireTeamOwner({ inTeam: true }) (an owner seat INSIDE a team); GET works in a personal account too
   const { NextRequest } = await import("next/server");
   const R = await import("@/app/api/account/members/route");
+  const RR = await import("@/app/api/account/members/role/route");
+  const RS = await import("@/app/api/account/members/restore/route");
+  const RX = await import("@/app/api/account/members/reset/route");
+  const RI = await import("@/app/api/account/invites/route");
+  const RIR = await import("@/app/api/account/invites/resend/route");
+  const RIL = await import("@/app/api/account/invites/link/route");
+  const TEAM = "55555555-5555-4555-8555-555555555555";
   const profiles = [
-    { id: OWNER, is_active: true, username: "daniel", account_id: OWNER },
-    { id: MEMBER, is_active: true, username: "mia", account_id: OWNER },
+    { id: OWNER, is_active: true, username: "daniel", account_id: TEAM },
+    { id: TEAM, is_active: true, username: "team", account_id: TEAM },
+    { id: MEMBER, is_active: true, username: "mia", account_id: TEAM },
+    { id: OTHER, is_active: true, username: "solo", account_id: OTHER },
   ];
-  const members = [{ account_id: OWNER, member_user_id: MEMBER, role: "manager", display_name: "Mia K.", removed_at: null }];
+  const seatRow = (id: string, role: string, name: string) => ({ account_id: TEAM, member_user_id: id, role, display_name: name, daily_cap_usd: 25, added_at: "2026-11-04T01:00:00Z", removed_at: null });
+  const members = [seatRow(TEAM, "owner", "Ascensus Lab"), seatRow(OWNER, "owner", "Daniel"), seatRow(MEMBER, "manager", "Mia K."), { account_id: OTHER, member_user_id: OTHER, role: "owner", display_name: "Solo", removed_at: null }];
+  let m = memDb({ profiles, account_members: members });
   const as = (sub: string | null) => {
-    const m = memDb({ profiles, account_members: members });
+    m = memDb({ profiles, account_members: members });
     AR.setSessionDeps({ claims: async () => (sub ? { sub } : null), admin: () => m.db });
   };
-  const req = (method: string, body?: unknown) =>
-    new NextRequest("http://localhost/api/account/members", { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
+  const req = (path: string, method: string, body?: unknown) =>
+    new NextRequest(`http://localhost${path}`, { method, ...(body !== undefined ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) });
   const ans = async (p: Promise<Response>) => {
     const r = await p;
     return { status: r.status, body: (await r.json().catch(() => null)) as Any };
   };
+  const writesOf = () => m.log.filter((q) => q.op !== "select").length;
+  const allWrites = () => [
+    ans(R.PATCH(req("/api/account/members", "PATCH", { id: MEMBER, daily_cap_usd: 5 }))),
+    ans(R.DELETE(req("/api/account/members", "DELETE", { id: MEMBER }))),
+    ans(RR.PATCH(req("/api/account/members/role", "PATCH", { id: MEMBER, role: "owner" }))),
+    ans(RS.POST(req("/api/account/members/restore", "POST", { id: MEMBER }))),
+    ans(RX.POST(req("/api/account/members/reset", "POST", { id: MEMBER }))),
+    ans(RI.POST(req("/api/account/invites", "POST", { email: "nina@example.com", display_name: "Nina", role: "manager" }))),
+    ans(RI.PATCH(req("/api/account/invites", "PATCH", { id: OTHER, role: "owner" }))),
+    ans(RI.DELETE(req("/api/account/invites", "DELETE", { id: OTHER }))),
+    ans(RIR.POST(req("/api/account/invites/resend", "POST", { id: OTHER }))),
+    ans(RIL.POST(req("/api/account/invites/link", "POST", { id: OTHER }))),
+  ];
   as(null);
-  check("G no session → 401 (every method)", (await ans(R.GET())).status === 401 && (await ans(R.POST(req("POST", {})))).status === 401);
+  const none = await Promise.all([ans(R.GET()), ans(RI.GET()), ...allWrites()]);
+  check("G no session → 401 on every members / invites route (GET and the 10 writes)", none.length === 12 && none.every((x) => x.status === 401), none.map((x) => x.status));
   as(MEMBER);
-  const refused = [await ans(R.GET()), await ans(R.POST(req("POST", { display_name: "X", username: "xx", password: "secret1" }))), await ans(R.PATCH(req("PATCH", { id: OTHER, daily_cap_usd: 5 }))), await ans(R.DELETE(req("DELETE", { id: OTHER })))];
-  check("G a MEMBER → 403 \"Only the account's owner manages its members.\" on GET / POST / PATCH / DELETE",
-    refused.every((x) => x.status === 403 && x.body?.error === T.TEAM_COPY.notOwner), refused);
+  const refused = await Promise.all([ans(R.GET()), ans(RI.GET()), ...allWrites()]);
+  check("G a MANAGER → 403 \"Only the account's owner manages its members.\" on all 12, nothing written",
+    refused.every((x) => x.status === 403 && x.body?.error === T.TEAM_COPY.notOwner) && writesOf() === 0, refused.map((x) => [x.status, x.body?.error]));
+  as(OTHER);
+  const personal = await Promise.all(allWrites());
+  check("G an owner in a PERSONAL account → 403 \"Add members from inside a team.\" on every write (the reads answer), nothing written",
+    personal.every((x) => x.status === 403 && x.body?.error === T.TEAM_COPY.inviteFromTeam) && T.TEAM_COPY.inviteFromTeam === "Add members from inside a team." && writesOf() === 0, personal.map((x) => [x.status, x.body?.error]));
   as(OWNER);
-  const bad = await ans(R.POST(req("POST", { email: "nina@example.com", display_name: "Nina", role: "manager" })));
-  // EM1 REPIN (2026-11-05): POST adds by email — the owner here acts for HIMSELF (a personal account) → 403 in words (EM2: the words)
-  check("G the owner in a PERSONAL account: an add → 403 \"Add members from inside a team.\" (a personal account adds nobody)", bad.status === 403 && bad.body.error === T.TEAM_COPY.inviteFromTeam && T.TEAM_COPY.inviteFromTeam === "Add members from inside a team.", bad);
+  const badCap = await ans(R.PATCH(req("/api/account/members", "PATCH", { id: MEMBER, daily_cap_usd: "lots" })));
+  const noId = await ans(R.PATCH(req("/api/account/members", "PATCH", { daily_cap_usd: 5 })));
+  check("G the owner in the team: a bad cap → 400 in words; no id → 400 \"Which person? (id)\"", badCap.status === 400 && badCap.body?.error === T.TEAM_COPY.badCap && noId.status === 400 && noId.body?.error === T.TEAM_COPY.which, { badCap, noId });
   as(OWNER);
-  const badCap = await ans(R.PATCH(req("PATCH", { id: MEMBER, daily_cap_usd: "lots" })));
-  check("G the owner: a bad cap → 400 in words", badCap.status === 400 && badCap.body.error === T.TEAM_COPY.badCap, badCap);
+  const self = [await ans(R.DELETE(req("/api/account/members", "DELETE", { id: OWNER }))), await ans(RR.PATCH(req("/api/account/members/role", "PATCH", { id: OWNER, role: "manager" })))];
+  const teamRow = [await ans(R.DELETE(req("/api/account/members", "DELETE", { id: TEAM }))), await ans(RR.PATCH(req("/api/account/members/role", "PATCH", { id: TEAM, role: "manager" }))), await ans(RS.POST(req("/api/account/members/restore", "POST", { id: TEAM })))];
+  const badRole = await ans(RR.PATCH(req("/api/account/members/role", "PATCH", { id: MEMBER, role: "boss" })));
+  check("G nobody removes themself or changes their own role (400 notYourself / notYourRole); the team's own row is never changed (400 teamRowFixed); a role that is neither → 400; nothing written",
+    self[0].status === 400 && self[0].body?.error === T.TEAM_COPY.notYourself && self[1].status === 400 && self[1].body?.error === T.TEAM_COPY.notYourRole &&
+      teamRow.every((x) => x.status === 400 && x.body?.error === T.TEAM_COPY.teamRowFixed) && badRole.status === 400 && badRole.body?.error === T.TEAM_COPY.badRole && writesOf() === 0, { self, teamRow, badRole });
   as(OWNER);
-  const self = await ans(R.DELETE(req("DELETE", { id: OWNER })));
-  check("G the owner cannot remove themself (400)", self.status === 400 && self.body.error === T.TEAM_COPY.ownerFixed, self);
+  const list = await ans(R.GET());
+  check("G GET: { members, defaultCapUsd } — the people (not the team's self row), each with removedBy + lastActiveAt + today's spend",
+    list.status === 200 && list.body?.defaultCapUsd === 25 && eq((list.body?.members ?? []).map((x: Any) => x.id), [OWNER, MEMBER]) &&
+      (list.body?.members ?? []).every((x: Any) => "removedBy" in x && "lastActiveAt" in x && typeof x.spentTodayUsd === "number"), list.body);
   AR.setSessionDeps(null);
-  const rs = src("src/app/api/account/members/route.ts");
-  // EM1 REPIN: the route adds by email. EM2 REPIN (2026-11-05): teamStore.addByEmail (the app emails the login + a first
-  // password itself) — the route never holds one: no "password" anywhere in the file. EM4 REPIN (2026-11-09): + the inviter's
-  // name (owner() hands on user.actorName) for the invitation's "<name> added you to …"
-  const post = rs.slice(rs.indexOf("export async function POST"), rs.indexOf("export async function PATCH"));
-  check("G POST: the owner gate, then the personal refusal, then readInviteInput (400), then addByEmail with the inviter's id AND name; addMember not imported; no password anywhere in the file",
-    /const o = await owner\(\);\n  if \(o\.refused\) return o\.refused;\n[^\n]*\n  if \(o\.accountId === o\.actorId\) return answer\(\{ error: TEAM_COPY\.inviteFromTeam \}, 403\);\n  const read = readInviteInput\(await readBody\(req\)\);\n  if \("error" in read\) return answer\(\{ error: read\.error \}, 400\);/.test(post) &&
-      /await addByEmail\(admin, o\.accountId, read\.ok, appUrl, o\.actorId, o\.actorName\);/.test(post) && /return \{ accountId: user\.id, actorId: user\.actorId, actorName: user\.actorName, refused: null \};/.test(rs) &&
-      /console\.info\(`members: \$\{o\.actorId\} added \$\{done\.id\} to \$\{o\.accountId\} \(\$\{done\.added\}\)`\);/.test(post) &&
-      !/addMember/.test(rs) && !/password/i.test(rs) && !/inviteMember|inviteAnon/.test(rs), post.slice(0, 600));
+  const files = ["src/app/api/account/members/route.ts", "src/app/api/account/members/role/route.ts", "src/app/api/account/members/restore/route.ts", "src/app/api/account/members/reset/route.ts",
+    "src/app/api/account/invites/route.ts", "src/app/api/account/invites/resend/route.ts", "src/app/api/account/invites/link/route.ts"];
+  const rs = src(files[0]);
+  const code = (f: string) => src(f).replace(/^\s*\/\/.*$/gm, "");
+  check("G the members route: GET · PATCH · DELETE — no POST (EM4's add by email gone); no route reads, sets or answers a password (reset only asks the auth service to email the person); every write opens with requireTeamOwner({ inTeam: true }), the reads with { inTeam: false }",
+    !("POST" in R) && !/export async function POST/.test(rs) && files.every((f) => !/\bpassword\s*[:=]|\.password\b|["'`]password["'`]|newPassword|firstPassword/i.test(code(f))) &&
+      files.every((f) => {
+        const s = src(f);
+        const writes = (s.match(/export async function (POST|PATCH|DELETE)\(/g) ?? []).length;
+        return writes > 0 && (s.match(/await requireTeamOwner\(\{ inTeam: true \}\)/g) ?? []).length === writes;
+      }) && (rs.match(/await requireTeamOwner\(\{ inTeam: false \}\)/g) ?? []).length === 1 && (src(files[4]).match(/await requireTeamOwner\(\{ inTeam: false \}\)/g) ?? []).length === 1);
+  const gate = src("src/lib/teamGate.ts");
+  check("G teamGate.requireTeamOwner: requireActiveUser first; a manager → 403 notOwner; inTeam and the person acts for themself → 403 inviteFromTeam; → { accountId, actorId, actorName }",
+    /export async function requireTeamOwner\(opts: \{ inTeam: boolean \}\)[^\n]*\{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return \{ owner: null, refused: refusal \};\n  if \(user\.role !== "owner"\) return \{ owner: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};\n  if \(opts\.inTeam && user\.id === user\.actorId\) return \{ owner: null, refused: answer\(\{ error: TEAM_COPY\.inviteFromTeam \}, 403\) \};\n  return \{ owner: \{ accountId: user\.id, actorId: user\.actorId, actorName: user\.actorName \}, refused: null \};/.test(gate));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1115,6 +1184,7 @@ section("I the actor-site gate");
     "src/app/api/trending/mark/route.ts",
     "src/app/api/workflows/_lib/handlers.ts",
     "src/lib/apiRoute.ts",
+    "src/lib/teamGate.ts", // SR2 (2026-12-15): the Team section's owner gate — the person who acts (an invite's / a removal's "by")
   ];
   check(`I \`user.actorId\` appears in exactly the ${LISTED.length} listed files`, eq(actorFiles, LISTED), actorFiles);
   const tokens = src("src/app/api/account/api-tokens/route.ts");
@@ -1289,7 +1359,7 @@ section("L personal / team (TM1e, 2026-11-04 late)");
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
+section("M Remove, makeLogin, the mail (EM1 → EM3; SR2: the add by email gone)");
 {
   const ML = await import("@/lib/mail");
   const MT = await import("@/lib/mailTemplates");
@@ -1393,212 +1463,23 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
       Object.assign(console, keep);
     }
   };
-  const call = async (method: "POST" | "DELETE" | "PATCH", body: unknown) => {
-    const { out, logs } = await caught(async () => {
-      const req = new NextRequest("http://localhost/api/account/members", { method, body: JSON.stringify(body), headers: { "content-type": "application/json" } });
-      const res = method === "POST" ? await R.POST(req) : method === "DELETE" ? await R.DELETE(req) : await R.PATCH(req);
-      return { status: res.status, body: (await res.json().catch(() => null)) as Any };
-    });
-    return { ...out, logs };
-  };
-  const post = (body: unknown) => call("POST", body);
   const appUrlWas = process.env.APP_URL;
   process.env.APP_URL = "https://www.ascensuslab.com/";
-  const strip = (w: ReturnType<typeof writes>) => w.map((x) => (x.payload && typeof x.payload === "object" && "added_at" in (x.payload as Obj) ? { ...x, payload: { ...(x.payload as Obj), added_at: typeof (x.payload as Obj).added_at === "string" ? "<now>" : (x.payload as Obj).added_at } } : x));
   const pwOf = (c: Call | undefined, i: number) => String(((c?.args[i] as Obj | undefined) ?? {}).password ?? "");
   const PW_LIKE = /\b[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}\b/;
 
-  // ── EM4 (2026-11-09 — Daniel: "even if they dont have an account they should be able to just add email and they will
-  //    recieve an email invitation to the team and in the email they will get a password"): an address with NO login → the
-  //    login made, the seat, the profile (the team), ONE invitation ──
-  // EM4 REPIN: EM3's "an UNKNOWN email → 404 noLogin, nothing made or sent" (noLogin gone) → the new path's checks below. EM2's
-  // unconfirmed branch (updateUserById) does NOT come back: a login that exists, confirmed or not, stays on the existing path
-  const nameOn = (team: string) => (team.trim().toLowerCase() === BRAND.name.trim().toLowerCase() ? "" : ` on ${BRAND.name}`);
+  // SR2 REPIN (2026-12-15 — the Team section invites by a JOIN LINK, docs/TEAM.md "Invites (SR2, 2026-12-15)"): EM4's add by
+  // email (POST /api/account/members: a login made, a first password emailed, the seat at once) is GONE with its checks —
+  // scripts/invites-golden.mts walks the invites; makeLogin (`npm run login:make`) stays, below
   let w = world();
-  let r = await post({ email: "  Nina.Novak@Example.com ", display_name: " Nina   Novak ", role: "manager", daily_cap_usd: "10" });
-  const nMade = w.calls.filter((c) => c.fn === "createUser");
-  const nPw = pwOf(nMade[0], 0);
-  check("M EM4: an UNKNOWN email → 200 { added: \"new\", members, defaultCapUsd }; the route's log \"members: <actor> added <id> to <team> (new)\" — ids and the path only",
-    r.status === 200 && r.body?.added === "new" && Array.isArray(r.body?.members) && r.body?.defaultCapUsd === 25 && r.logs.includes(`members: ${OWNER} added ${NEW} to ${TEAM} (new)`), { r, calls: w.calls.map((c) => c.fn) });
-  check("M EM4: … createUser ONCE, before any write: the address trimmed + lower-cased, a FIRST password (FIRST_PASSWORD_RE), email_confirm true, user_metadata { display_name: the folded name, first_password: true }; no updateUserById, no deleteUser",
-    nMade.length === 1 && FP.FIRST_PASSWORD_RE.test(nPw) && nMade[0].writesBefore === 0 &&
-      eq({ ...(nMade[0].args[0] as Obj), password: "<pw>" }, { email: "nina.novak@example.com", password: "<pw>", email_confirm: true, user_metadata: { display_name: "Nina Novak", first_password: true } }) &&
-      !w.calls.some((c) => c.fn === "updateUserById" || c.fn === "deleteUser"), w.calls.map((c) => c.fn));
-  check("M EM4: … then TWO writes in order — the SEAT (the team, the new id, member, the folded name, the cap 10, added_by the actor, live), then the PROFILE (account_id = THE TEAM — the first sign-in lands in it, credits 0, the first FREE username \"nina.novak2\"); is_active never written",
-    eq(strip(writes(w.m)), [
-      { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: NEW, role: "manager", display_name: "Nina Novak", daily_cap_usd: 10, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
-      { table: "profiles", op: "update", payload: { account_id: TEAM, credits: 0, username: "nina.novak2" }, where: [["eq", "id", NEW]] },
-    ]), strip(writes(w.m)));
-  const n0 = w.sent[0];
-  const nHtml = String(n0?.body.html ?? "");
-  const nText = String(n0?.body.text ?? "");
-  check("M EM4: … then ONE email, the LAST step (after the seat and the profile): the invitation — \"You're invited to <team>\", to the login, the inviter's name (the seat's \"Daniel\") and the team, the login AND that first password in its html and its text (each on its own line there); Sign in → <APP_URL>/login",
-    w.sent.length === 1 && w.calls.find((c) => c.fn === "mail")?.writesBefore === 2 && eq(w.calls.map((c) => c.fn).filter((f) => f !== "listUsers"), ["createUser", "mail"]) &&
-      n0.url === "https://api.resend.com/emails" && eq(n0.body.to, ["nina.novak@example.com"]) && n0.body.subject === "You're invited to Ascensus Lab" &&
-      nText.split("\n").includes(`Hi Nina Novak, Daniel added you to Ascensus Lab${nameOn("Ascensus Lab")}. Sign in with:`) && nHtml.includes(">You&#39;re invited</h1>") &&
-      nHtml.includes("nina.novak@example.com") && nHtml.includes(nPw) && nText.split("\n").includes("Login: nina.novak@example.com") && nText.split("\n").includes(`First password: ${nPw}`) &&
-      nHtml.includes('href="https://www.ascensuslab.com/login"') && nText.includes("Sign in: https://www.ascensuslab.com/login") && !nText.includes("Forgot your password?"), { subject: n0?.body.subject, text: nText });
-  check("M EM4: … the first password in NO answer and NO log line (the route's \"(new)\" line and mail's \"<subject> → <to> (<id>)\" only)",
-    !!nPw && !JSON.stringify(r.body).includes(nPw) && !r.logs.some((l) => l.includes(nPw) || PW_LIKE.test(l.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ""))) &&
-      eq(r.logs, ["mail: You're invited to Ascensus Lab → nina.novak@example.com (em_1)", `members: ${OWNER} added ${NEW} to ${TEAM} (new)`]), r.logs);
-  w = world();
-  r = await post({ email: "olga@example.com", display_name: "Olga", role: "owner", daily_cap_usd: "lots" });
-  const r2 = await post({ email: "lea@example.com", display_name: "Léa Müller" });
-  const draws4 = w.calls.filter((c) => c.fn === "createUser").map((c) => pwOf(c, 0));
-  check("M EM4: a new OWNER seat (the cap not read, the column's default); no role / no cap → a member at $25; accents dropped from the username (\"lea.muller\"); each add draws its own first password",
-    r.status === 200 && r2.status === 200 && r.body?.added === "new" && r2.body?.added === "new" &&
-      eq(writes(w.m).filter((x) => x.table === "account_members").map((x) => [(x.payload as Obj).role, (x.payload as Obj).daily_cap_usd]), [["owner", 25], ["manager", 25]]) &&
-      (writes(w.m).filter((x) => x.table === "profiles")[1]?.payload as Obj)?.username === "lea.muller" && draws4.length === 2 && draws4[0] !== draws4[1] && draws4.every((p) => FP.FIRST_PASSWORD_RE.test(p)), strip(writes(w.m)));
-  // the race: the listing said none, createUser says the address is taken → listed again → the EXISTING path (nothing made here)
-  w = world({ users: [[], USERS], create: { error: { status: 422, code: "email_exists", message: "A user with this email address has already been registered" } } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "manager" });
-  check("M EM4: the race — createUser says the address exists after the listing said none → listed AGAIN → the existing path: ONE write (the seat), ONE team email (\"You're on …\", no password) → \"existing\"; no deleteUser, no profile write",
-    r.status === 200 && r.body?.added === "existing" && eq(w.calls.map((c) => c.fn), ["listUsers", "createUser", "listUsers", "mail"]) &&
-      eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "manager", display_name: "Else", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]) &&
-      w.sent.length === 1 && w.sent[0].body.subject === "You're on Ascensus Lab" && !PW_LIKE.test(String(w.sent[0].body.html) + String(w.sent[0].body.text)) && r.logs.includes(`members: ${OWNER} added ${ELSE} to ${TEAM} (existing)`),
-    { r, calls: w.calls.map((c) => c.fn), w: strip(writes(w.m)) });
-  w = world({ users: [[], []], create: { error: { status: 422, code: "email_exists", message: "A user with this email address has already been registered" } } });
-  r = await post({ email: "ghost@example.com", display_name: "Ghost" });
-  check("M EM4: … the race whose second listing still finds nobody → an error (500), nothing written, nothing sent",
-    r.status === 500 && writes(w.m).length === 0 && w.sent.length === 0 && !w.calls.some((c) => c.fn === "deleteUser"), { r, calls: w.calls.map((c) => c.fn) });
-  w = world({ create: { error: { status: 400, code: "email_address_invalid", message: "Email address is invalid" } } });
-  r = await post({ email: "nina@example.com", display_name: "Nina" });
-  check("M EM4: an address the auth service refuses → 400 \"Enter a valid email address.\", nothing written, nothing sent", r.status === 400 && r.body?.error === T.TEAM_COPY.badEmail && writes(w.m).length === 0 && w.sent.length === 0, r);
-  // a failed send → everything the add wrote undone, in order: the seat, the profile row, the login
-  w = world({ mail: { status: 422, message: "Invalid `to` field." } });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
-  const uPw = pwOf(w.calls.find((c) => c.fn === "createUser"), 0);
-  const uDel = w.calls.filter((c) => c.fn === "deleteUser");
-  check("M EM4: the invitation fails (Resend 422) → 502 \"The email was not sent — nothing was changed. Try again.\"; undone IN ORDER: the seat deleted, the profile row deleted, then the login (deleteUser — after both)",
-    r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed &&
-      eq(writes(w.m).map((x) => [x.table, x.op, x.where]), [
-        ["account_members", "upsert", []], ["profiles", "update", [["eq", "id", NEW]]],
-        ["account_members", "delete", [["eq", "account_id", TEAM], ["eq", "member_user_id", NEW]]], ["profiles", "delete", [["eq", "id", NEW]]],
-      ]) && uDel.length === 1 && uDel[0].args[0] === NEW && uDel[0].writesBefore === 4, { r, w: writes(w.m).map((x) => [x.table, x.op]), calls: w.calls.map((c) => c.fn) });
-  check("M EM4: … the failure's logs: the status and Resend's words — never the key, never the password, never the body; no \"added\" line",
-    r.logs.includes("mail: You're invited to Ascensus Lab → nina@example.com not sent: 422 Invalid `to` field.") && !!uPw &&
-      !r.logs.some((l) => l.includes(KEY) || l.includes(uPw) || l.includes("<html") || l.includes("<!doctype")) && !r.logs.some((l) => / added /.test(l)) && !JSON.stringify(r.body).includes(uPw), r.logs);
-  w = world({ fail: (q) => (q.table === "profiles" && q.cols === "id, username" ? { message: "the database went away" } : null) });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
-  check("M EM4: any other failure after the createUser (here the profile read) → undone the same way (the seat, the profile, the login) and answered as an error (500 — not 502), no email",
-    r.status === 500 && r.body?.error !== T.TEAM_COPY.mailFailed &&
-      eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"], ["profiles", "delete"]]) &&
-      w.calls.filter((c) => c.fn === "deleteUser").length === 1 && w.sent.length === 0, { r, w: writes(w.m).map((x) => [x.table, x.op]) });
-
-  // ── a login that EXISTS (EM2's existing path — EM3: the only one) ──
-  w = world();
-  r = await post({ email: "Else@Gmail.com", display_name: "Else E.", role: "manager" });
-  // EM3 REPIN (+ the route's log line, EM2's "(new)" one retired with the new path)
-  check("M an EXISTING confirmed login (any account — a gmail one) → 200 { added: \"existing\" }; the route's log \"members: <actor> added <id> to <team> (existing)\"",
-    r.status === 200 && r.body?.added === "existing" && Array.isArray(r.body?.members) && r.body?.defaultCapUsd === 25 && r.logs.includes(`members: ${OWNER} added ${ELSE} to ${TEAM} (existing)`), r);
-  check("M … the login is never touched: no createUser, no updateUserById, no deleteUser", !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)), w.calls.map((c) => c.fn));
-  check("M … ONE write: the seat; the person's profile untouched (they switch to the team in the menu)",
-    eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: ELSE, role: "manager", display_name: "Else E.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]), strip(writes(w.m)));
-  const t0 = w.sent[0]?.body ?? {};
-  check("M … then ONE email (after the seat): \"You're on Ascensus Lab\" (the team's self row), the login, Sign in → /login, the Forgot link; NO password in it",
-    w.sent.length === 1 && w.calls.find((c) => c.fn === "mail")?.writesBefore === 1 && eq(t0.to, ["else@gmail.com"]) && t0.subject === "You're on Ascensus Lab" &&
-      String(t0.html).includes("Ascensus Lab") && String(t0.html).includes("else@gmail.com") && String(t0.html).includes('href="https://www.ascensuslab.com/login"') &&
-      String(t0.text).includes("Forgot your password? https://www.ascensuslab.com/login?view=forgot") && !/First password/.test(String(t0.html) + String(t0.text)) && !PW_LIKE.test(String(t0.html) + String(t0.text)),
-    { subject: t0.subject, text: t0.text });
-  // EM3 REPIN: EM2 pinned these two seat rules on a NEW address (olga@example.com, lea@example.com) — the same rules on a
-  // login that exists (the username part is makeLogin's now)
-  w = world();
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "owner", daily_cap_usd: "lots" });
-  check("M an OWNER seat: the cap is not read (a bad one ignored), the column's default written",
-    r.status === 200 && writes(w.m).length === 1 && (writes(w.m)[0]?.payload as Obj)?.role === "owner" && (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd === 25, strip(writes(w.m)));
-  w = world();
-  r = await post({ email: "else@gmail.com", display_name: "Else" });
-  check("M no role, no cap → a member seat at $25", r.status === 200 && eq([(writes(w.m)[0]?.payload as Obj)?.role, (writes(w.m)[0]?.payload as Obj)?.daily_cap_usd], ["manager", 25]), strip(writes(w.m)));
-  w = world();
-  r = await post({ email: "mia@ascensuslab.com", display_name: "Mia", role: "manager" });
-  check("M a login with a LIVE seat on the team → 409 \"That person is already on the team.\", nothing written, nothing sent",
-    r.status === 409 && r.body?.error === T.TEAM_COPY.alreadyOnTeam && writes(w.m).length === 0 && !w.calls.some((c) => c.fn !== "listUsers"), { r, calls: w.calls });
-  w = world();
-  r = await post({ email: "daniel@ascensuslab.com", display_name: "Daniel", role: "manager" });
-  check("M adding yourself (an owner seat) → 409 too — an owner seat is never turned into a member here", r.status === 409 && writes(w.m).length === 0 && w.sent.length === 0, r);
-  w = world();
-  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "manager", daily_cap_usd: 5 });
-  check("M a REMOVED seat comes back (Daniel's daniel → the gmail again): ONE write — the seat upserted live (removed_at null) — then the team email; the login never touched",
-    r.status === 200 && r.body?.added === "existing" && w.sent.length === 1 && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) && eq(strip(writes(w.m)), [
-      { table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: GONE, role: "manager", display_name: "Gone Again", daily_cap_usd: 5, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] },
-    ]), strip(writes(w.m)));
-  // EM3 REPIN (2026-11-05): EM2 treated an unconfirmed login as NEW (updateUserById + a first password + the profile + the access
-  // email) — EM3: a login is a login (it can still use Forgot, whose link confirms it): the seat + the team email
-  w = world();
-  r = await post({ email: "Uma@Example.com", display_name: "Uma U.", role: "manager" });
-  check("M EM3: a login never confirmed (an EM1 invite never finished) → the EXISTING path: ONE write (the seat), ONE team email (the Forgot link, no password) → \"existing\"; NO updateUserById, no createUser, no profile write",
-    r.status === 200 && r.body?.added === "existing" && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) &&
-      eq(strip(writes(w.m)), [{ table: "account_members", op: "upsert", payload: { account_id: TEAM, member_user_id: UNC, role: "manager", display_name: "Uma U.", daily_cap_usd: 25, added_by: OWNER, added_at: "<now>", removed_at: null }, where: [] }]) &&
-      w.sent.length === 1 && eq(w.sent[0].body.to, ["uma@example.com"]) && w.sent[0].body.subject === "You're on Ascensus Lab" && String(w.sent[0].body.text).includes("Forgot your password? https://www.ascensuslab.com/login?view=forgot") &&
-      !PW_LIKE.test(String(w.sent[0].body.html) + String(w.sent[0].body.text)), { r, calls: w.calls.map((c) => c.fn), w: strip(writes(w.m)) });
-  w = world();
-  r = await post({ email: "pia@example.com", display_name: "Pia P.", role: "manager" });
-  check("M EM3: an unconfirmed login with a LIVE seat → 409 alreadyOnTeam like any login (EM2 overwrote it), nothing written or sent, the login never touched",
-    r.status === 409 && r.body?.error === T.TEAM_COPY.alreadyOnTeam && writes(w.m).length === 0 && w.sent.length === 0 && !w.calls.some((c) => c.fn !== "listUsers"), { r, calls: w.calls.map((c) => c.fn) });
-  // EM4: the race (createUser said "exists" after the listing said none → listed again) is pinned on the new path above;
-  // makeLogin's own race (→ 409) below
-
-  // ── no sending key · a failed send ──
-  w = world({ mail: { key: null } });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
-  check("M no sending key (mailReady false) → 503 \"Email is not set up on this server.\" FIRST: nothing listed, written or sent; the log names the env",
-    r.status === 503 && r.body?.error === T.TEAM_COPY.mailNotSetUp && T.TEAM_COPY.mailNotSetUp === "Email is not set up on this server." && w.calls.length === 0 && writes(w.m).length === 0 &&
-      r.logs.includes("mail: RESEND_API_KEY missing"), { r, calls: w.calls });
-  // EM3 REPIN: EM2's "a NEW address whose email fails → the seat, the profile, the login undone in order" → makeLogin's (below);
-  // its log check repinned here on a login that exists (EM4: the new path's own undo is pinned above)
-  w = world({ mail: { status: 422, message: "Invalid `to` field." } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "manager" });
-  check("M an EXISTING login whose email fails (Resend 422) → 502 \"The email was not sent — nothing was changed. Try again.\"; the seat deleted again; the log: the status and Resend's words — never the key, never the body",
-    r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && T.TEAM_COPY.mailFailed === "The email was not sent — nothing was changed. Try again." &&
-      eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) &&
-      r.logs.includes("mail: You're on Ascensus Lab → else@gmail.com not sent: 422 Invalid `to` field.") && !r.logs.some((l) => l.includes(KEY) || l.includes("<html") || l.includes("<!doctype")) &&
-      !r.logs.some((l) => / added /.test(l)), { r, logs: r.logs });
-  w = world({ mail: { throws: "fetch failed" } });
-  r = await post({ email: "else@gmail.com", display_name: "Else", role: "manager" });
-  check("M an EXISTING login whose email fails (the network) → 502, the seat it had none of deleted again; the login never touched",
-    r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) &&
-      eq(writes(w.m)[1].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", ELSE]]) && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)), { r, w: writes(w.m) });
-  w = world({ mail: { status: 500, message: "Internal server error" } });
-  r = await post({ email: "gone@gmail.com", display_name: "Gone Again", role: "manager" });
-  const back = writes(w.m)[1];
-  check("M a REMOVED seat whose email fails → 502, the seat put back as it was (removed, its old name and date) — nothing changed",
-    r.status === 502 && eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "update"]]) &&
-      (back?.payload as Obj)?.removed_at === "2026-11-04T23:00:00Z" && (back?.payload as Obj)?.display_name === "Gone" && (back?.payload as Obj)?.added_at === "2026-11-04T22:45:00Z" &&
-      eq(back?.where, [["eq", "account_id", TEAM], ["eq", "member_user_id", GONE]]), { r, w: writes(w.m) });
-  // EM3 REPIN: EM2's unconfirmed login (updateUserById, the profile, the seat put back, the login kept) → the existing path's undo
-  w = world({ mail: { status: 429, message: "Too many requests" } });
-  r = await post({ email: "uma@example.com", display_name: "Uma U.", role: "manager" });
-  check("M EM3: an UNCONFIRMED login whose email fails (Resend 429) → 502, the seat it had none of deleted again; the login never touched (no updateUserById, no deleteUser), no profile write",
-    r.status === 502 && r.body?.error === T.TEAM_COPY.mailFailed && !w.calls.some((c) => ["createUser", "updateUserById", "deleteUser"].includes(c.fn)) &&
-      eq(writes(w.m).map((x) => [x.table, x.op]), [["account_members", "upsert"], ["account_members", "delete"]]) && eq(writes(w.m)[1].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", UNC]]), { r, w: writes(w.m) });
-
-  // ── refusals ──
-  // EM4: "an address Supabase refuses → 400" — the box's (above) and makeLogin's (below)
-  // the person acting for themself: their own profile (account_id = their id) — the fake auth kept to show nothing reaches it
-  w = world({ sub: OWNER });
-  const personal = memDb({ profiles: [{ id: OWNER, is_active: true, username: "daniel", account_id: OWNER }], account_members: [seat(OWNER, OWNER, "owner", "Daniel")] });
-  (personal.db as Any).auth = (w.m.db as Any).auth;
-  AR.setSessionDeps({ claims: async () => ({ sub: OWNER }), admin: () => personal.db });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
-  check("M a PERSONAL account (the person acts for themself) → 403 \"Add members from inside a team.\", nothing listed, sent or written",
-    r.status === 403 && r.body?.error === T.TEAM_COPY.inviteFromTeam && w.calls.length === 0 && writes(personal).length === 0, { r, calls: w.calls });
-  w = world({ sub: MEMBER });
-  r = await post({ email: "nina@example.com", display_name: "Nina", role: "manager" });
-  check("M a MEMBER of the team → 403 \"Only the account's owner manages its members.\", nothing sent", r.status === 403 && r.body?.error === T.TEAM_COPY.notOwner && w.calls.length === 0, r);
-  w = world();
-  const bads = [
-    await post({ email: "nina", display_name: "Nina" }), await post({ email: "", display_name: "Nina" }), await post({ display_name: "Nina" }),
-    await post({ email: "nina@example.com", display_name: "  " }), await post({ email: "nina@example.com", display_name: "x".repeat(41) }),
-    await post({ email: "nina@example.com", display_name: "Nina", role: "admin" }), await post({ email: "nina@example.com", display_name: "Nina", role: "manager", daily_cap_usd: 1001 }),
-    await post(["nina@example.com"]),
-  ];
-  check("M bad input → 400 in words (email · email · email · name · name · role · cap · not an object), nothing listed, sent or written",
-    eq(bads.map((b) => [b.status, b.body?.error]), [
-      [400, T.TEAM_COPY.badEmail], [400, T.TEAM_COPY.badEmail], [400, T.TEAM_COPY.badEmail], [400, T.TEAM_COPY.badName], [400, T.TEAM_COPY.badName],
-      [400, T.TEAM_COPY.badRole], [400, T.TEAM_COPY.badCap], [400, T.TEAM_COPY.badEmail],
-    ]) && w.calls.length === 0 && writes(w.m).length === 0, bads.map((b) => [b.status, b.body?.error]));
-  w = world({ sub: null });
-  check("M no session → 401", (await post({ email: "nina@example.com", display_name: "Nina" })).status === 401 && w.calls.length === 0);
+  {
+    const rs = src("src/app/api/account/members/route.ts");
+    const tss = src("src/lib/teamStore.ts");
+    const mt = src("src/lib/mailTemplates.ts");
+    check("M SR2: POST /api/account/members is gone (GET / PATCH / DELETE only); teamStore has no addByEmail / writeSeat / undoNewLogin; mailTemplates' emails are accessEmail + joinEmail (teamEmail / inviteEmail gone)",
+      !("POST" in R) && typeof R.GET === "function" && typeof R.PATCH === "function" && typeof R.DELETE === "function" && !/export async function POST/.test(rs) &&
+        !/addByEmail|writeSeat|undoNewLogin/.test(tss) && !/teamEmail|inviteEmail/.test(mt) && typeof MT.accessEmail === "function" && typeof MT.joinEmail === "function" && w.calls.length === 0);
+  }
 
   // ── Remove (EM1 follow-up, Fable 2026-11-05): a removal NEVER switches the login off — since TM1f a person has a personal
   //    account beside the team; a person acting for the team falls back to it; their remembered identity is dropped.
@@ -1613,9 +1494,10 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     const body = (await dl.json().catch(() => null)) as Any;
     const w2 = writes(m);
     // EM2 REPIN: no role filter on the removal (an owner seat goes too)
-    check("M Remove: 200 { members, defaultCapUsd }; TWO writes — the seat's removed_at (a live seat's row, any role), then profiles.account_id = the person's OWN id, only where they act for this team; NO is_active anywhere (the login stays on)",
+    // SR2 REPIN (2026-12-15): the stamp carries who removed the seat (removed_by — the Removed group's "by Daniel")
+    check("M Remove: 200 { members, defaultCapUsd }; TWO writes — the seat's removed_at + removed_by (the owner who removed it; a live seat's row, any role), then profiles.account_id = the person's OWN id, only where they act for this team; NO is_active anywhere (the login stays on)",
       dl.status === 200 && Array.isArray(body?.members) && body?.defaultCapUsd === 25 && w2.length === 2 &&
-        w2[0].table === "account_members" && w2[0].op === "update" && Object.keys(w2[0].payload as Obj).join() === "removed_at" &&
+        w2[0].table === "account_members" && w2[0].op === "update" && Object.keys(w2[0].payload as Obj).join() === "removed_at,removed_by" && (w2[0].payload as Obj).removed_by === OWNER &&
         eq(w2[0].where, [["eq", "account_id", TEAM], ["eq", "member_user_id", MEMBER], ["is", "removed_at", null]]) &&
         eq(w2[1], { table: "profiles", op: "update", payload: { account_id: MEMBER }, where: [["eq", "id", MEMBER], ["eq", "account_id", TEAM]] }) &&
         !JSON.stringify(w2).includes("is_active"), { status: dl.status, w2 });
@@ -1646,18 +1528,21 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     // the cap stays a member's: setMemberCap on an owner seat (the store — PATCH's own admin client is the real one)
     const m2 = memDb(tables());
     const capOwner = await TS.setMemberCap(m2.db, TEAM, ADAM, 5).then(() => null, (e: unknown) => e);
-    check("M EM2: the route refuses the account's self row (400 ownerFixed) and your OWN seat (400 \"You cannot remove yourself.\"), nothing written; an owner seat's cap is still not set (ownerFixed)",
-      selfRow.status === 400 && selfRow.body?.error === T.TEAM_COPY.ownerFixed && mine.status === 400 && mine.body?.error === T.TEAM_COPY.notYourself && T.TEAM_COPY.notYourself === "You cannot remove yourself." &&
+    // SR2 REPIN (2026-12-15): the self row's words — teamRowFixed ("The team's own row cannot be changed.")
+    check("M EM2: the route refuses the account's self row (400 teamRowFixed) and your OWN seat (400 \"You cannot remove yourself.\"), nothing written; an owner seat's cap is still not set (ownerFixed)",
+      selfRow.status === 400 && selfRow.body?.error === T.TEAM_COPY.teamRowFixed && mine.status === 400 && mine.body?.error === T.TEAM_COPY.notYourself && T.TEAM_COPY.notYourself === "You cannot remove yourself." &&
         writes(m).length === n && capOwner instanceof TS.TeamRefusal && (capOwner as Error).message === T.TEAM_COPY.ownerFixed && writes(m2).length === 0, { selfRow, mine, capOwner: String(capOwner) });
     AR.forgetSession(OWNER);
     const ts2 = src("src/lib/teamStore.ts");
     const rs2 = src("src/app/api/account/members/route.ts");
     check("M no team write switches a login off or on: teamStore never writes profiles.is_active; DELETE refuses the self row then your own seat, then calls forgetSession(id) right after removeMember",
-      !/update\(\{[^}]*is_active/.test(ts2) && !/is_active: (true|false)/.test(ts2) && /await removeMember\(admin, o\.accountId, id\);\n[^\n]*\n    forgetSession\(id\);/.test(rs2) &&
-        /if \(id === o\.accountId\) return answer\(\{ error: TEAM_COPY\.ownerFixed \}, 400\);\n[^\n]*\n  if \(id === o\.actorId\) return answer\(\{ error: TEAM_COPY\.notYourself \}, 400\);/.test(rs2) &&
+      !/update\(\{[^}]*is_active/.test(ts2) && !/is_active: (true|false)/.test(ts2) && /await removeMember\(admin, g\.owner\.accountId, id, g\.owner\.actorId\);\n[^\n]*\n    forgetSession\(id\);/.test(rs2) &&
+        /if \(id === g\.owner\.accountId\) return answer\(\{ error: TEAM_COPY\.teamRowFixed \}, 400\);\n[^\n]*\n  if \(id === g\.owner\.actorId\) return answer\(\{ error: TEAM_COPY\.notYourself \}, 400\);/.test(rs2) &&
         /export async function removeMember[\s\S]*?await liveSeat\(admin, accountId, id\);[\s\S]*?\.is\("removed_at", null\);/.test(ts2) && !/removeMember[\s\S]{0,400}\.eq\("role", "manager"\)/.test(ts2));
-    check("M the Remove confirm says they fall back to their personal account (not \"can no longer sign in\")",
-      T.TEAM_COPY.removeBody === "They fall back to their personal account. What they made in the team stays, signed with their name.");
+    // SR2 REPIN (2026-12-15 — the approved confirm): the body names the person and says Add back restores them
+    check("M the Remove confirm says they go back to their personal account (not \"can no longer sign in\"), what they made stays signed, Add back from Removed",
+      T.TEAM_COPY.removeTitle("Mia") === "Remove Mia from the team?" &&
+        T.TEAM_COPY.removeBody("Mia") === "Mia loses access right away and goes back to their personal account. What Mia made stays in the team, signed with their name. You can add them back from Removed at any time.");
   }
   // ── EM3 (2026-11-05): makeLogin — a login made INTERNALLY (`npm run login:make`; Fable runs it, on Daniel's word) — on the
   //    same fakes (auth.admin + the mail transport). EM2's new-address checks, moved here from the box ──
@@ -1689,8 +1574,8 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
         eq(a0.body.to, ["nina.novak@example.com"]) && a0.body.from === ML.mailFrom() && a0.body.subject === `Your ${BRAND.name} login` &&
         aHtml.includes("nina.novak@example.com") && aHtml.includes(kPw) && aText.split("\n").includes("Login: nina.novak@example.com") && aText.split("\n").includes(`First password: ${kPw}`) &&
         aHtml.includes('href="https://www.ascensuslab.com/login"') && aText.includes("Sign in: https://www.ascensuslab.com/login"), aText);
-    check("M EM3 makeLogin: → { id, username } and nothing else — the password neither in the answer nor in any log line (mail's \"<subject> → <to> (<id>)\" only)",
-      eq(k.ok, { id: NEW, username: "nina.novak2" }) && !JSON.stringify(k.ok).includes(kPw) && !k.logs.some((l) => l.includes(kPw)) && eq(k.logs, [`mail: Your ${BRAND.name} login → nina.novak@example.com (em_1)`]), { ok: k.ok, logs: k.logs });
+    check("M EM3 makeLogin: → { id, username } and nothing else — the password neither in the answer nor in any log line (mail's \"<subject> (<id>)\" only — SR2 REPIN: no address in a log line)",
+      eq(k.ok, { id: NEW, username: "nina.novak2" }) && !JSON.stringify(k.ok).includes(kPw) && !k.logs.some((l) => l.includes(kPw) || l.includes("@example.com")) && eq(k.logs, [`mail: Your ${BRAND.name} login (em_1)`]), { ok: k.ok, logs: k.logs });
     w = world();
     k = await mk({ email: "lea@example.com", displayName: "Léa Müller" });
     const k2 = await mk({ email: "p2@example.com", displayName: "P" });
@@ -1722,9 +1607,10 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     check("M EM3 makeLogin: the email fails (Resend 422) → 502 \"The email was not sent — nothing was changed. Try again.\"; undone IN ORDER: the profile row deleted, then the login (deleteUser)",
       refusedWith(k, 502, T.TEAM_COPY.mailFailed) && eq(writes(w.m).map((x) => [x.table, x.op, x.where]), [["profiles", "update", [["eq", "id", NEW]]], ["profiles", "delete", [["eq", "id", NEW]]]]) &&
         fDel.length === 1 && fDel[0].args[0] === NEW && fDel[0].writesBefore === 2, { e: String(k.e), w: writes(w.m).map((x) => [x.table, x.op]), calls: w.calls.map((c) => c.fn) });
-    check("M EM3 makeLogin: … the failure's log: the status and Resend's words — never the key, never the password, never the body",
-      k.logs.includes(`mail: Your ${BRAND.name} login → nina@example.com not sent: 422 Invalid \`to\` field.`) && !!fPw &&
-        !k.logs.some((l) => l.includes(KEY) || l.includes(fPw) || l.includes("<html") || l.includes("<!doctype")) && !String((k.e as Error)?.message).includes(fPw), k.logs);
+    // SR2 REPIN (2026-12-15): the line names no address ("Never log … the email address")
+    check("M EM3 makeLogin: … the failure's log: the status and Resend's words — never the key, never the password, never the body, never the address",
+      k.logs.includes(`mail: Your ${BRAND.name} login not sent: 422 Invalid \`to\` field.`) && !!fPw &&
+        !k.logs.some((l) => l.includes(KEY) || l.includes(fPw) || l.includes("<html") || l.includes("<!doctype") || l.includes("nina@example.com")) && !String((k.e as Error)?.message).includes(fPw), k.logs);
     w = world({ fail: (q) => (q.table === "profiles" && q.cols === "id, username" ? { message: "the database went away" } : null) });
     k = await mk({ email: "nina@example.com", displayName: "Nina" });
     check("M EM3 makeLogin: any other failure after the createUser (here the profile read) → undone the same way (the profile, the login) and rethrown as it is — not a 502, no email",
@@ -1749,11 +1635,11 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     const freshSeats = seatsOf(w.m).length;
     w = world({ create: { error: { status: 500, code: "unexpected_failure", message: "the auth service fell over" } } });
     const boom = await mk({ email: "zoe@example.com", displayName: "Zoe" });
-    const boomBox = await post({ email: "zoe@example.com", display_name: "Zoe" });
-    check("M EM4 makeLogin: still 409 \"A login with that email exists.\" for an existing address (nothing created, written or sent) and NO seat for a new one; its other refusals keep their words (\"login make: …\") — the box's say \"team add: …\" (500)",
+    // SR2 REPIN (2026-12-15): the box's "team add: …" half is gone with the add by email
+    check("M EM4 makeLogin: still 409 \"A login with that email exists.\" for an existing address (nothing created, written or sent) and NO seat for a new one; its other refusals keep their words (\"login make: …\")",
       refusedWith(ex, 409, T.TEAM_COPY.loginExists) && exQuiet && !!fresh.ok && freshSeats === 0 && writes(w.m).length === 0 &&
         boom.e instanceof Error && !(boom.e instanceof TS.TeamRefusal) && boom.e.message === "login make: the login was not made: the auth service fell over" &&
-        boomBox.status === 500 && boomBox.body?.error === "team add: the login was not made: the auth service fell over" && w.sent.length === 0, { ex: String(ex.e), freshSeats, boom: String(boom.e), boomBox });
+        w.sent.length === 0, { ex: String(ex.e), freshSeats, boom: String(boom.e) });
   }
 
   // ── EM3: scripts/make-login.mts — imported (main never runs on import), main() driven with a fake io: nothing real ──
@@ -1807,8 +1693,8 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
     check("M EM3 script: a new login → exit 0 and ONE line on stdout: \"login made: <email> → <username> (<id>) — the email is on its way\"; the client made from .env.local's first tokens; the email's button at NEXT_PUBLIC_APP_URL",
       made === 0 && eq(x.out, [`login made: nina.novak@example.com → nina.novak2 (${NEW}) — the email is on its way`]) && eq(x.got, [["https://golden.supabase.co", "golden-service-role"]]) &&
         x.env.NEXT_PUBLIC_APP_URL === "https://www.ascensuslab.com" && w.sent.length === 1 && String(w.sent[0].body.html).includes('href="https://www.ascensuslab.com/login"'), { made, out: x.out, err: x.err });
-    check("M EM3 script: … the libraries' log lines go to stderr (mail's \"<subject> → <to> (<id>)\"), the console put back after; the first password in neither stream",
-      eq(x.err, [`mail: Your ${BRAND.name} login → nina.novak@example.com (em_1)`]) && eq([console.log, console.info, console.warn, console.error], consoleWas) && !!sPw &&
+    check("M EM3 script: … the libraries' log lines go to stderr (mail's \"<subject> (<id>)\" — SR2 REPIN: no address), the console put back after; the first password in neither stream",
+      eq(x.err, [`mail: Your ${BRAND.name} login (em_1)`]) && eq([console.log, console.info, console.warn, console.error], consoleWas) && !!sPw &&
         ![...x.out, ...x.err].some((l) => l.includes(sPw) || PW_LIKE.test(l.replace(UUID_G, ""))), x.err);
     w = world();
     x = io({ db: w.m.db });
@@ -1839,40 +1725,32 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
       eq(T.usernameCandidates("李", "li.wei@gmail.com", "ascensuslab.com")[0], "li.wei") && T.usernameCandidates("x".repeat(40), "a@b.co", "ascensuslab.com")[8] === `${"x".repeat(31)}9` &&
       T.usernameCandidates("x".repeat(40), "a@b.co", "ascensuslab.com").length === 9 && eq(T.usernameCandidates("李", "李@b.co", "ascensuslab.com"), []) &&
       T.usernameCandidates("Ab", "a@b.co", "x.com").every((u) => T.MEMBER_USERNAME_RE.test(u)));
-  // EM2 REPIN (2026-11-05): the words of the add (the brief's), tooManyInvites gone (nothing reads it). EM3 REPIN (2026-11-05):
-  // EM3's words — "Add to the team", the title / hint / one toast; invitedExisting1 gone; noLogin + loginExists new.
-  // EM4 REPIN (2026-11-09): the title "Add someone by email", the hint, invitedNew1 new; noLogin gone (nothing reads it); loginExists stays (makeLogin)
-  check("M the words (EM4's brief)", T.TEAM_COPY.invite === "Add to the team" && T.TEAM_COPY.inviteTitle === "Add someone by email" && T.TEAM_COPY.email === "Email" && T.TEAM_COPY.role === "Role" && T.TEAM_COPY.inviteSend === "Add" &&
-    T.TEAM_COPY.inviteHint === "They get an email. No login yet? We make one and send a first password." &&
-    T.TEAM_COPY.invited1("Nina") === "Nina added — the email is on its way" && T.TEAM_COPY.invitedNew1("Nina") === "Nina invited — the email is on its way" && !("invitedExisting1" in T.TEAM_COPY) &&
+  // EM2 REPIN (2026-11-05): the words of the add (the brief's), tooManyInvites gone (nothing reads it). EM3 / EM4 REPINs: the
+  // box's words. SR2 REPIN (2026-12-15 — the approved mock-up): the box's add words go with it (invite / inviteTitle /
+  // inviteSend / inviteHint / invited1 / invitedNew1); the Team section's words; loginExists stays (makeLogin)
+  check("M the words (SR2's mock-up)", !("invite" in T.TEAM_COPY) && !("inviteTitle" in T.TEAM_COPY) && !("inviteSend" in T.TEAM_COPY) && !("inviteHint" in T.TEAM_COPY) && !("invited1" in T.TEAM_COPY) && !("invitedNew1" in T.TEAM_COPY) &&
+    T.TEAM_COPY.email === "Email" && T.TEAM_COPY.role === "Role" && T.TEAM_COPY.members === "Members" && T.TEAM_COPY.removedGroup === "Removed" && T.TEAM_COPY.find === "Find someone" &&
+    T.TEAM_COPY.peopleMeta(6, 2) === "6 people · 2 waiting to join" && T.TEAM_COPY.peopleMeta(6, 0) === "6 people" && T.TEAM_COPY.foot === "Daily caps reset at midnight UTC. Owners are never capped." &&
+    T.TEAM_COPY.notYourRole === "You cannot change your own role." && T.TEAM_COPY.lastOwner === "The team needs at least one owner." && T.TEAM_COPY.teamRowFixed === "The team's own row cannot be changed." &&
+    T.TEAM_COPY.wasLine("manager", "$100", "12 Nov", "Daniel") === "Was a manager · $100 a day · removed 12 Nov by Daniel" &&
     !("noLogin" in T.TEAM_COPY) && T.TEAM_COPY.loginExists === "A login with that email exists." &&
     T.TEAM_COPY.inviteFromTeam === "Add members from inside a team." && T.TEAM_COPY.mailNotSetUp === "Email is not set up on this server." && T.TEAM_COPY.mailFailed === "The email was not sent — nothing was changed. Try again." &&
     T.TEAM_COPY.notYourself === "You cannot remove yourself." && T.TEAM_COPY.alreadyOnTeam === "That person is already on the team." && !("tooManyInvites" in T.TEAM_COPY) && !("addInternal" in T.TEAM_COPY));
   const ts = src("src/lib/teamStore.ts");
   check("M the store: addMember kept as is (the internal path); EM1's invite plumbing gone — no inviteUserByEmail, no signInWithOtp, no anon client (createAnonClient deleted from supabase/server.ts: nothing imports it)",
     /export async function addMember\(admin: SupabaseClient, ownerId: string, input: MemberInput, emailDomain: string\): Promise<string> \{\n  const \{ data, error \} = await admin\.rpc\("create_member", \{/.test(ts) &&
-      !/inviteMember|setInviteAnon|inviteAnon|OtpClient|signInWithOtp|inviteUserByEmail|createAnonClient/.test(ts) && !/createAnonClient/.test(src("src/lib/supabase/server.ts")) &&
-      // EM3 REPIN: "existing" only. EM4 REPIN (2026-11-09): "new" | "existing" + the inviter's name (byName) last
-      /export async function addByEmail\(\n  admin: SupabaseClient,\n  accountId: string,\n  input: InviteInput,\n  appUrl: string,\n  by: string = accountId,\n  byName: string \| null = null,\n\): Promise<\{ id: string; added: "new" \| "existing" \}> \{\n  if \(!mailReady\(\)\) throw new TeamRefusal\(TEAM_COPY\.mailNotSetUp, 503\);/.test(ts));
-  // EM3: the box's store made no login; makeLogin makes no seat. EM4 REPIN (2026-11-09): the box's store makes a login for an
-  // address with none — through createFirstLogin (shared with makeLogin), then the seat, the profile (THE TEAM), the invitation;
-  // EM2's unconfirmed branch (updateUserById) stays gone; the existing path never touches the login (no profile write, no
-  // auth call); makeLogin still writes no seat
-  const abe = ts.slice(ts.indexOf("export async function addByEmail("), ts.indexOf("/** a live seat of the account"));
-  const abeNew = abe.slice(0, abe.indexOf("const before = await seatBefore("));
-  const abeOld = abe.slice(abe.indexOf("const before = await seatBefore("));
-  const mkl = ts.slice(ts.indexOf("export async function makeLogin("), ts.indexOf("/** EM2 → EM3 → EM4 — POST /api/account/members' store"));
-  const cfl = ts.slice(ts.indexOf("async function createFirstLogin("), ts.indexOf("/** the seat: upserted on"));
-  check("M EM4 the store: the new path = createFirstLogin → writeSeat → finishProfile(the TEAM) → inviteEmail, its undo undoNewLogin (the seat, then undoLogin: the profile, the login); the race lists again and falls to the existing path; no updateUserById anywhere; the existing path makes no auth call and writes only the seat",
-    abe.length > 200 && abeNew.length > 100 && abeOld.length > 100 &&
-      /const made = await createFirstLogin\(admin, "team add", input\.email, input\.displayName\);\n    if \(made\) \{\n      try \{\n        await writeSeat\(admin, accountId, made\.id, input, by\);\n        await finishProfile\(admin, accountId, made\.id, input\);\n        await sendMail\(\{ to: input\.email, \.\.\.inviteEmail\(\{ brand: BRAND, name: input\.displayName, email: input\.email, password: made\.secret, teamName, by: byName, loginUrl: `\$\{base\}\/login` \}\) \}\);\n      \} catch \(e\) \{\n        await undoNewLogin\(admin, accountId, made\.id\);\n        throw afterUndo\(e\);\n      \}\n      return \{ id: made\.id, added: "new" \};/.test(abeNew) &&
-      /id = await authUserByEmail\(admin, input\.email\);\n    if \(!id\) throw new Error\(/.test(abeNew) &&
-      !/updateUserById/.test(ts) && !/createUser|deleteUser|firstPassword|accessEmail|finishProfile|createFirstLogin|from\("profiles"\)/.test(abeOld) &&
-      /async function undoNewLogin\(admin: SupabaseClient, accountId: string, personId: string\): Promise<void> \{\n  await undoSeat\(admin, accountId, personId, null\);\n  await undoLogin\(admin, personId, "team add"\);\n\}/.test(ts) &&
+      // SR2 REPIN (2026-12-15): EM4's addByEmail signature dropped — the function is gone (the invites replace it)
+      !/inviteMember|setInviteAnon|inviteAnon|OtpClient|signInWithOtp|inviteUserByEmail|createAnonClient/.test(ts) && !/createAnonClient/.test(src("src/lib/supabase/server.ts")));
+  // EM3: makeLogin makes no seat. EM4: on createFirstLogin (once shared with the box). SR2 REPIN (2026-12-15): the box's half
+  // (addByEmail → writeSeat → finishProfile → inviteEmail, undoNewLogin) is gone; makeLogin's checks stay as they were
+  const mkl = ts.slice(ts.indexOf("export async function makeLogin("), ts.indexOf("/** a live seat of the account"));
+  const cfl = ts.slice(ts.indexOf("async function createFirstLogin("), ts.indexOf("/** a seat as it is written"));
+  check("M the store: makeLogin = createFirstLogin (a first password → createUser, confirmed) → finishProfile(its OWN id) → accessEmail, its undo undoLogin; no seat; no updateUserById anywhere; EM4's add by email gone",
+    mkl.length > 200 && cfl.length > 100 && !/addByEmail|writeSeat|undoNewLogin|inviteEmail|teamEmail/.test(ts) && !/updateUserById/.test(ts) &&
       /const secret = firstPassword\(\);\n  const \{ data, error \} = await admin\.auth\.admin\.createUser\(\{ email, password: secret, email_confirm: true, user_metadata: \{ display_name: displayName, first_password: true \} \}\);/.test(cfl) &&
       /^export async function makeLogin\(admin: SupabaseClient, input: \{ email: string; displayName: string \}, appUrl: string\): Promise<\{ id: string; username: string \| null \}> \{\n  if \(!mailReady\(\)\) throw new TeamRefusal\(TEAM_COPY\.mailNotSetUp, 503\);/.test(mkl) &&
-      /const made = await createFirstLogin\(admin, "login make", email, displayName\);/.test(mkl) &&
-      !/writeSeat|account_members/.test(mkl) && /await finishProfile\(admin, id, id, \{ email, displayName \}\);/.test(mkl), { abe: abe.slice(0, 300), mkl: mkl.slice(0, 300) });
+      /const made = await createFirstLogin\(admin, "login make", email, displayName\);/.test(mkl) && /await undoLogin\(admin, id\);/.test(mkl) &&
+      !/upsertSeat|account_members/.test(mkl) && /await finishProfile\(admin, id, id, \{ email, displayName \}\);/.test(mkl), { mkl: mkl.slice(0, 300) });
 
   // firstPassword()
   const draws = Array.from({ length: 200 }, () => FP.firstPassword());
@@ -1898,63 +1776,20 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   check("M accessEmail text: the same in plain text — the login and the password on their own lines",
     eq(a.text.split("\n").slice(0, 9), ["You have access", "", "Hi <b>x & y, Ascensus Lab is ready for you. Sign in with:", "", "Login: nina@example.com", "First password: abcd-efgh-jkmn", "", "Sign in: https://www.ascensuslab.com/login", ""]) &&
       a.text.includes("After your first sign-in we email you a link to choose your own password."), a.text);
-  const te = MT.teamEmail({ brand, name: "Else", email: "else@gmail.com", teamName: "<i>Crew", loginUrl: "https://www.ascensuslab.com/login", forgotUrl: "https://www.ascensuslab.com/login?view=forgot" });
-  check("M teamEmail: subject \"You're on <team>\"; title \"You're on the team\"; the team (escaped), the login, \"the team is in your account menu\", Sign in, the Forgot link (plain); no password",
-    te.subject === "You're on <i>Crew" && te.html.includes(">You&#39;re on the team</h1>") && te.html.includes("&lt;i&gt;Crew") && !te.html.includes("<i>Crew") && te.html.includes("else@gmail.com") &&
-      te.html.includes("the team is in your account menu") && /<a href="https:\/\/www\.ascensuslab\.com\/login" [^>]*>Sign in<\/a>/.test(te.html) &&
-      te.html.includes('Forgot your password? <a href="https://www.ascensuslab.com/login?view=forgot"') && !/First password/.test(te.html + te.text) &&
-      te.text.includes("Hi Else, you were added to <i>Crew on Ascensus Lab. Sign in with your login else@gmail.com and your password — the team is in your account menu.") &&
-      te.text.includes("Forgot your password? https://www.ascensuslab.com/login?view=forgot"), te.text);
-  check("M a subject is one line (a team name with a newline cannot add a header)",
-    MT.teamEmail({ brand, name: "x", email: "e@x.co", teamName: "A\nBcc: x@y.z", loginUrl: "u", forgotUrl: "f" }).subject === "You're on A Bcc: x@y.z");
-  // EM4 (2026-11-09): the team's name equal to the brand's (trimmed, case-blind) → " on <brand>" dropped (no "Ascensus Lab on
-  // Ascensus Lab"). No existing check pinned the equal case (the one above names "<i>Crew"), so no repin — a new check
-  const teSame = MT.teamEmail({ brand, name: "Else", email: "else@gmail.com", teamName: " ascensus LAB ", loginUrl: "https://www.ascensuslab.com/login", forgotUrl: "https://www.ascensuslab.com/login?view=forgot" });
-  check("M EM4 teamEmail: the team's name = the brand's (trimmed, case-blind) → \"you were added to <team>.\" without \" on <brand>\" (html and text); a different name keeps it (above)",
-    teSame.text.includes("Hi Else, you were added to  ascensus LAB . Sign in with your login") && !teSame.text.includes(" on Ascensus Lab") &&
-      teSame.html.includes(`you were added to <b style="font-weight:600;color:#1b1917"> ascensus LAB </b>. Sign in with your login`) && !teSame.html.includes(" on Ascensus Lab") &&
-      te.html.includes("&lt;i&gt;Crew</b> on Ascensus Lab. Sign in"), teSame.text);
-  // inviteEmail — the invitation (a login made for a team seat): the four sentence variants, the credentials, escaping, the text
-  const inv = (teamName: string, by: string | null) =>
-    MT.inviteEmail({ brand, name: "<b>Nina & co", email: "nina@example.com", password: "abcd-efgh-jkmn", teamName, by, loginUrl: "https://www.ascensuslab.com/login" });
-  const i1 = inv("Ascensus Lab", "Daniel");
-  const i2 = inv("Ascensus Lab", "");
-  const i3 = inv("<i>Crew", "Adam <x>");
-  const i4 = inv("<i>Crew", null);
-  const lineOf = (w: { text: string }) => w.text.split("\n")[2];
-  check("M EM4 inviteEmail: subject \"You're invited to <team>\" (one line); title \"You're invited\"; the Login + First password block (monospace 15 px, letter-spaced, selectable); Sign in → the login page; the small line",
-    i1.subject === "You're invited to Ascensus Lab" && i3.subject === "You're invited to <i>Crew" && inv("A\nBcc: x@y.z", "D").subject === "You're invited to A Bcc: x@y.z" &&
-      i1.html.includes(">You&#39;re invited</h1>") &&
-      /<b[^>]*>Login<\/b><\/td><td style="[^"]*font-family:ui-monospace[^"]*font-size:15px[^"]*letter-spacing:0\.06em[^"]*user-select:all[^"]*">nina@example\.com<\/td>/.test(i1.html) &&
-      /<b[^>]*>First password<\/b><\/td><td style="[^"]*font-size:15px[^"]*">abcd-efgh-jkmn<\/td>/.test(i1.html) &&
-      /<a href="https:\/\/www\.ascensuslab\.com\/login" style="[^"]*background:#1b1917[^"]*">Sign in<\/a>/.test(i1.html) && i1.html.includes("After your first sign-in we email you a link to choose your own password.") &&
-      i1.html.includes("background:#f3efeb") && i1.html.includes("max-width:480px") && !/Forgot/.test(i1.html + i1.text), i1.html.slice(0, 400));
-  check("M EM4 inviteEmail: the sentence — \"Hi <name>, <by> added you to <b><team></b> on <brand>. Sign in with:\"; no `by` → \"you were added to …\"; the team's name = the brand's → no \" on <brand>\" (the four variants, html and text)",
-    eq([i1, i2, i3, i4].map(lineOf), [
-      "Hi <b>Nina & co, Daniel added you to Ascensus Lab. Sign in with:",
-      "Hi <b>Nina & co, you were added to Ascensus Lab. Sign in with:",
-      "Hi <b>Nina & co, Adam <x> added you to <i>Crew on Ascensus Lab. Sign in with:",
-      "Hi <b>Nina & co, you were added to <i>Crew on Ascensus Lab. Sign in with:",
-    ]) &&
-      i1.html.includes(`Hi &lt;b&gt;Nina &amp; co, Daniel added you to <b style="font-weight:600;color:#1b1917">Ascensus Lab</b>. Sign in with:`) &&
-      i2.html.includes(`Hi &lt;b&gt;Nina &amp; co, you were added to <b style="font-weight:600;color:#1b1917">Ascensus Lab</b>. Sign in with:`) &&
-      i3.html.includes(`Hi &lt;b&gt;Nina &amp; co, Adam &lt;x&gt; added you to <b style="font-weight:600;color:#1b1917">&lt;i&gt;Crew</b> on Ascensus Lab. Sign in with:`) &&
-      i4.html.includes(`Hi &lt;b&gt;Nina &amp; co, you were added to <b style="font-weight:600;color:#1b1917">&lt;i&gt;Crew</b> on Ascensus Lab. Sign in with:`) &&
-      lineOf(inv("Ascensus Lab", "   ")) === lineOf(i2), [i1, i2, i3, i4].map(lineOf));
-  // Fable's glue (2026-11-09): the seat names are lower-case ("daniel", "admin") — the inviter starts with a capital, html and text
-  check("M EM4 inviteEmail: a lower-case inviter gets a capital — \"daniel\" → \"Daniel added you to\"; a name that has one is untouched",
-    inv("Ascensus Lab", "daniel").html.includes("co, Daniel added you to <b") && inv("Ascensus Lab", "daniel").text.includes("co, Daniel added you to Ascensus Lab.") &&
-      !inv("Ascensus Lab", "daniel").html.includes("daniel added") && inv("Ascensus Lab", "McAdam").text.includes("co, McAdam added you to"));
-  check("M EM4 inviteEmail: every value escaped — the name, the inviter, the team, the login, the password never come out as a tag",
-    [i1, i3].every((x) => !x.html.includes("<b>Nina") && !x.html.includes("<i>Crew") && !x.html.includes("Adam <x>")) &&
-      inv("T", "D").html.includes("&lt;b&gt;Nina &amp; co") &&
-      MT.inviteEmail({ brand, name: "N", email: "a<b>@x.co", password: "<pw>", teamName: "T", by: "D", loginUrl: "u" }).html.includes(">a&lt;b&gt;@x.co</td>") &&
-      MT.inviteEmail({ brand, name: "N", email: "a@x.co", password: "<pw>", teamName: "T", by: "D", loginUrl: "u" }).html.includes(">&lt;pw&gt;</td>"));
-  check("M EM4 inviteEmail text: the same in plain text — the title, the sentence, the login and the password on their own lines, Sign in, the small line, the footer",
-    eq(i3.text.split("\n").slice(0, 11), [
-      "You're invited", "", "Hi <b>Nina & co, Adam <x> added you to <i>Crew on Ascensus Lab. Sign in with:", "", "Login: nina@example.com", "First password: abcd-efgh-jkmn", "",
-      "Sign in: https://www.ascensuslab.com/login", "", "After your first sign-in we email you a link to choose your own password.", "",
-    ]) && i3.text.endsWith("—\nAscensus Lab · www.ascensuslab.com"), i3.text);
+  // SR2 REPIN (2026-12-15): EM4's teamEmail ("You're on <team>") and inviteEmail (a login + a first password) are gone with the
+  // add by email; the invitation is joinEmail — a JOIN LINK that works once, never a password (invites-golden sends it)
+  const j1 = MT.joinEmail({ brand, name: "<b>Nina & co", teamName: "<i>Crew", by: "daniel", role: "manager", joinUrl: "https://www.ascensuslab.com/join/TOKEN", until: "22 Dec" });
+  const j2 = MT.joinEmail({ brand, name: "Nina", teamName: "A\nBcc: x@y.z", by: null, role: "owner", joinUrl: "https://www.ascensuslab.com/join/T2", until: "22 Dec" });
+  check("M SR2 joinEmail: subject \"<By> invited you to <team>\" (one line; no inviter → \"You're invited to <team>\"); the title; the sentence (the inviter capitalised, the role with its article); Join the team → the link; the small line; escaped",
+    j1.subject === "Daniel invited you to <i>Crew" && j2.subject === "You're invited to A Bcc: x@y.z" && j1.html.includes(">You&#39;re invited to &lt;i&gt;Crew</h1>") &&
+      j1.html.includes("Hi &lt;b&gt;Nina &amp; co, Daniel added you to the team as a manager.") && !j1.html.includes("<b>Nina") && j2.text.includes("Hi Nina, you were added to the team as an owner.") &&
+      /<a href="https:\/\/www\.ascensuslab\.com\/join\/TOKEN" style="[^"]*background:#1b1917[^"]*">Join the team<\/a>/.test(j1.html) &&
+      j1.html.includes("The link works once, until 22 Dec. Not expecting this? Ignore the email.") && j1.html.includes("background:#f3efeb") && j1.html.includes("max-width:480px"), j1.html.slice(0, 600));
+  check("M SR2 joinEmail: no password, no login block, no first-password words — html or text",
+    ![j1, j2].some((x) => /password|Login:|First password/i.test(x.html + x.text)));
+  check("M SR2 joinEmail text: the title, the sentence, the link on its own line, the small line, the footer",
+    eq(j1.text.split("\n").slice(0, 7), ["You're invited to <i>Crew", "", "Hi <b>Nina & co, Daniel added you to the team as a manager.", "", "Join the team: https://www.ascensuslab.com/join/TOKEN", "", "The link works once, until 22 Dec. Not expecting this? Ignore the email."]) &&
+      j1.text.endsWith("—\nAscensus Lab · www.ascensuslab.com"), j1.text);
 
   // mail.ts itself (a fake transport; the key a stand-in)
   {
@@ -2000,9 +1835,10 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
       fromDefault === `${BRAND.name} <noreply@${apex}>` && !fromDefault.includes("@www.") && fromSet === "Lab <lab@example.com>", { fromDefault, fromSet });
     check("M mail: mailReady — no key / a blank key → false (the log names the env: \"mail: RESEND_API_KEY missing\"), a key → true",
       eq(ready, [false, false, true]) && logs.filter((l) => l === "mail: RESEND_API_KEY missing").length === 2, { ready, logs });
-    check("M mail: a 2xx → Resend's id, logged \"mail: <subject> → <to> (<id>)\"", eq(ok, { id: "em_ok" }) && logs.includes("mail: S → a@b.co (em_ok)"), { ok, logs });
+    // SR2 REPIN (2026-12-15 — "Never log the token, the password or the email address"): the line names the subject alone
+    check("M mail: a 2xx → Resend's id, logged \"mail: <subject> (<id>)\" — never the address", eq(ok, { id: "em_ok" }) && logs.includes("mail: S (em_ok)") && !logs.some((l) => l.includes("a@b.co")), { ok, logs });
     check("M mail: a 422 → MailError(422, Resend's own message); neither the error nor any log line carries the key or what we sent",
-      e422 instanceof ML.MailError && (e422 as Any).status === 422 && (e422 as Error).message === "Invalid `to` field." && logs.includes("mail: S → a@b.co not sent: 422 Invalid `to` field.") &&
+      e422 instanceof ML.MailError && (e422 as Any).status === 422 && (e422 as Error).message === "Invalid `to` field." && logs.includes("mail: S not sent: 422 Invalid `to` field.") &&
         !logs.some((l) => l.includes(KEY) || l.includes("SECRET")) && !String((e422 as Error)?.message).includes(KEY), { e422: String(e422), logs });
     check("M mail: a network error → MailError status 0; no key → MailError, nothing fetched", eNet instanceof ML.MailError && (eNet as Any).status === 0 && (eNet as Error).message === "fetch failed" &&
       eNoKey instanceof ML.MailError && (eNoKey as Any).status === 0 && (eNoKey as Error).message !== "fetched", { eNet: String(eNet), eNoKey: String(eNoKey) });
@@ -2019,7 +1855,9 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   };
   walkM(join(ROOT, "src"));
   // EM2 REPIN (2026-11-05): EM1's "no mail key anywhere in src" → the app sends two emails itself, from src/lib/mail.ts ONLY
-  const named = all.filter((pth) => /\bResend\b|RESEND_API_KEY|api\.resend\.com|smtp\.resend\.com|from "resend"|nodemailer/.test(readFileSync(pth, "utf8"))).map((pth) => pth.slice(ROOT.length));
+  // SR2 REPIN (2026-12-15): the bare word "Resend" dropped from the markers — the Team section's button says Resend (an invite
+  // sent again); the service's key, its API hosts and a package still are named in mail.ts alone
+  const named = all.filter((pth) => /RESEND_API_KEY|api\.resend\.com|smtp\.resend\.com|from "resend"|nodemailer/.test(readFileSync(pth, "utf8"))).map((pth) => pth.slice(ROOT.length));
   const ml = src("src/lib/mail.ts");
   check("M the mail service is named in src/lib/mail.ts ONLY (Resend, RESEND_API_KEY, its API); never a NEXT_PUBLIC_ key; no mail package in package.json; one fetch, no SDK",
     eq(named, ["src/lib/mail.ts"]) && !all.some((pth) => /NEXT_PUBLIC_RESEND|NEXT_PUBLIC_MAIL/.test(readFileSync(pth, "utf8"))) && !/"resend"|"nodemailer"/.test(src("package.json")) &&

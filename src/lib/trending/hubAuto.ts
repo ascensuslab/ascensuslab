@@ -66,8 +66,9 @@ export function safeReturnTo(v: unknown): string {
 }
 
 // ── the middleware's question ──
-/** never sent to the CRM from these: the API, Next's own paths, the sign-in / account pages, well-known files */
-const SKIP_PREFIXES = ["/api", "/_next", "/_vercel", "/.well-known", "/login", "/signup", "/auth", "/reset", "/welcome"] as const;
+/** never sent to the CRM from these: the API, Next's own paths, the sign-in / account pages, an invite's join page (SR2 —
+ *  its path carries the invite's token: it never goes into a return path), well-known files */
+const SKIP_PREFIXES = ["/api", "/_next", "/_vercel", "/.well-known", "/login", "/signup", "/auth", "/reset", "/welcome", "/join/"] as const;
 /** Next.js router / RSC / data fetches — never a page load */
 const ROUTER_HEADERS = ["rsc", "next-router-prefetch", "next-router-state-tree", "next-router-segment-prefetch", "x-middleware-prefetch", "x-nextjs-data"] as const;
 
