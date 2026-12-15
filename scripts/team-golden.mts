@@ -931,11 +931,12 @@ section("F the Members box");
   // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the gate moved, unchanged, from CostsNext to SettingsPage
   // SR1 REPIN (2026-12-15 — the Settings frame; only this line): the frame mounts the Team section (#members, after
   // Connections) and keeps the same gate — the owner role + team mode (sectionsFor)
+  // SR4 REPIN (2026-12-15 — Settings › Costs): an owner's last section is Costs (#costs), after Activity
   const settingsSrc = src("src/components/settings/SettingsPage.tsx");
   const SPf = await import("@/components/settings/SettingsPage");
   const forSeat = pick<(seat: Any) => string[]>(SPf, "sectionsFor");
   check("F Settings mounts the Team section for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), after Connections (ST1: moved from Costs)",
-    forSeat({ role: "owner", mode: true }).join() === "account,keys,connect,members,activity" && !forSeat({ role: "owner", mode: false }).includes("members") && !forSeat({ role: "manager", mode: true }).includes("members") &&
+    forSeat({ role: "owner", mode: true }).join() === "account,keys,connect,members,activity,costs" && !forSeat({ role: "owner", mode: false }).includes("members") && !forSeat({ role: "manager", mode: true }).includes("members") &&
     (settingsSrc.match(/<TeamSection meId=/g) ?? []).length === 1 && /<Section id=\{current\} meId=\{team\.actor\.id\} \/>/.test(settingsSrc) &&
     !/MembersBox|useTeam/.test(src("src/components/costs/CostsNext.tsx").replace(/^\s*\/\/.*$/gm, "")));
 }
@@ -2019,7 +2020,11 @@ section("M add by email (EM1 → EM2 → EM3, 2026-11-05)");
   };
   walkM(join(ROOT, "src"));
   // EM2 REPIN (2026-11-05): EM1's "no mail key anywhere in src" → the app sends two emails itself, from src/lib/mail.ts ONLY
-  const named = all.filter((pth) => /\bResend\b|RESEND_API_KEY|api\.resend\.com|smtp\.resend\.com|from "resend"|nodemailer/.test(readFileSync(pth, "utf8"))).map((pth) => pth.slice(ROOT.length));
+  // SR4 REPIN (2026-12-15 — Settings › Costs): the costs inventory (lib/costs/appKeys.ts, lib/costs/services.ts) NAMES the
+  // service and its key as data (Set / Missing, the billing page) — it sends nothing: no fetch, no mail API there
+  const INVENTORY = ["src/lib/costs/appKeys.ts", "src/lib/costs/services.ts"];
+  const named = all.filter((pth) => /\bResend\b|RESEND_API_KEY|api\.resend\.com|smtp\.resend\.com|from "resend"|nodemailer/.test(readFileSync(pth, "utf8"))).map((pth) => pth.slice(ROOT.length))
+    .filter((pth) => !(INVENTORY.includes(pth) && !/fetch\(|api\.resend\.com|from "@\/lib\/mail"/.test(src(pth))));
   const ml = src("src/lib/mail.ts");
   check("M the mail service is named in src/lib/mail.ts ONLY (Resend, RESEND_API_KEY, its API); never a NEXT_PUBLIC_ key; no mail package in package.json; one fetch, no SDK",
     eq(named, ["src/lib/mail.ts"]) && !all.some((pth) => /NEXT_PUBLIC_RESEND|NEXT_PUBLIC_MAIL/.test(readFileSync(pth, "utf8"))) && !/"resend"|"nodemailer"/.test(src("package.json")) &&
@@ -2157,8 +2162,9 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
   const ownerTeam = { role: "owner", mode: true };
   const ownerSolo = { role: "owner", mode: false };
   const manager = { role: "manager", mode: true };
-  check("N the frame's rows per seat: an owner in a team Account · API keys · Connections · Team · Activity; a personal account's owner no Team; a manager Account · API keys · Connections",
-    eq(sectionsFor(ownerTeam), ["account", "keys", "connect", "members", "activity"]) && eq(sectionsFor(ownerSolo), ["account", "keys", "connect", "activity"]) &&
+  // SR4 REPIN (2026-12-15 — Settings › Costs): + Costs, an owner's section, last (a manager keeps the row → /credits)
+  check("N the frame's rows per seat: an owner in a team Account · API keys · Connections · Team · Activity · Costs; a personal account's owner no Team; a manager Account · API keys · Connections",
+    eq(sectionsFor(ownerTeam), ["account", "keys", "connect", "members", "activity", "costs"]) && eq(sectionsFor(ownerSolo), ["account", "keys", "connect", "activity", "costs"]) &&
       eq(sectionsFor(manager), ["account", "keys", "connect"]) && eq(sectionsFor({ role: "manager", mode: false }), ["account", "keys", "connect"]));
   const hashes = ["", "#", "#account", "#keys", "#connect", "#hub", "#members", "#team", "#activity", "#Connect", "#day"];
   check("N the hash opens the section: none → none (the desktop shows Account, the phone the list); #keys; #connect and #hub → Connections; #members and #team → Team; unknown → Account",
@@ -2851,8 +2857,9 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   const sp = src("src/components/settings/SettingsPage.tsx");
   const SPx = await import("@/components/settings/SettingsPage");
   const seatRows = pick<(seat: Any) => string[]>(SPx, "sectionsFor");
-  check("X SettingsPage: Activity LAST (after Team), for an owner — in a team and in a personal account; not a manager; the box's section #activity",
-    seatRows({ role: "owner", mode: true }).at(-1) === "activity" && seatRows({ role: "owner", mode: false }).at(-1) === "activity" && !seatRows({ role: "manager", mode: true }).includes("activity") &&
+  // SR4 REPIN (2026-12-15 — Settings › Costs): Activity is the last but one — Costs (#costs, owners) comes after it
+  check("X SettingsPage: Activity after Team and before Costs, for an owner — in a team and in a personal account; not a manager; the box's section #activity",
+    seatRows({ role: "owner", mode: true }).at(-2) === "activity" && seatRows({ role: "owner", mode: false }).at(-2) === "activity" && seatRows({ role: "owner", mode: true }).at(-1) === "costs" && !seatRows({ role: "manager", mode: true }).includes("activity") &&
       (sp.match(/<ActivitySection \/>/g) ?? []).length === 1 && !/ActivityBox/.test(sp) &&
       /<section ref=\{ref\} id=\{ACTIVITY_ANCHOR\} className=\{className\} aria-label=\{ACTIVITY_COPY\.title\} data-settings-activity>/.test(src("src/components/settings/ActivityBox.tsx")) && AW.ACTIVITY_ANCHOR === "activity");
   const sql = src("supabase/phase-ce-account-events.sql");
