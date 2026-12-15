@@ -14,6 +14,7 @@ import { ROW_COLUMNS } from "@/lib/jobs";
 import { parallel } from "@/lib/parallel";
 import { RUN_COLS_BASE, RUN_COLS_BY, RUNS_READ_MAX, namedRunIdsOf, runColsWithOwnedParent, type FeedRunRow } from "@/lib/feedRunRows";
 import { missingColumn } from "@/lib/team";
+import type { Timings } from "@/lib/serverTiming";
 
 export type CharacterStats = { videos: number | null; last: string | null };
 
@@ -49,13 +50,29 @@ export async function characterStatsOf(admin: SupabaseClient, accountId: string,
   }
 }
 
-/** every character's stats at once (4 at a time) — ids already checked as the account's own by the caller or not:
- *  a foreign id simply counts 0, because every read is scoped to the account */
-export async function readCharacterStats(admin: SupabaseClient, accountId: string, ids: readonly string[]): Promise<Record<string, CharacterStats>> {
+/** the counts read 4 at a time */
+export const STATS_LANES = 4;
+/** CH4 (2026-12-14): GET /api/characters/stats' Server-Timing parts, in this order (ms; `bytes` = the body's size): the
+ *  session check, the account's ids (?all=1), every count (STATS_LANES at a time), the slowest one count, the body */
+export const STATS_TIMING_PARTS = ["auth", "ids", "counts", "slowest", "json", "bytes"] as const;
+export type StatsTimingPart = (typeof STATS_TIMING_PARTS)[number];
+
+/** every character's stats at once (STATS_LANES at a time) — ids already checked as the account's own by the caller or
+ *  not: a foreign id simply counts 0, because every read is scoped to the account. `t` (CH4) keeps the counts' time and
+ *  the slowest one count's (measure only). */
+export async function readCharacterStats(admin: SupabaseClient, accountId: string, ids: readonly string[], t?: Timings<StatsTimingPart>): Promise<Record<string, CharacterStats>> {
   const out: Record<string, CharacterStats> = {};
-  await parallel(ids, 4, async (id) => {
+  const t0 = performance.now();
+  let slowest = 0;
+  await parallel(ids, STATS_LANES, async (id) => {
+    const c0 = performance.now();
     out[id] = await characterStatsOf(admin, accountId, id);
+    slowest = Math.max(slowest, performance.now() - c0);
   });
+  if (t) {
+    t.counts = performance.now() - t0;
+    t.slowest = slowest;
+  }
   return out;
 }
 
