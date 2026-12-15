@@ -74,7 +74,7 @@ export function addRefs(refs: readonly HerRef[], add: readonly HerRef[]): HerRef
 
 /** DG11 (the owner 12-14 09:44Z: "in describe and generate the default 3 pics should also be face front, bust up and knee
  *  up body like in motion control"): her three — Motion control's own defaults (hwHerDefaults: her face ★, her bust-up
- *  06, her body front 08, each with its fallbacks), named as Her photos names them. Pure. */
+ *  06, her knee-up 07 since KU1 (was her body front 08), each with its fallbacks), named as Her photos names them. Pure. */
 export function describeHerRefs(c: CharacterWithAssets | null): HerRef[] {
   if (!c) return [];
   const d = hwHerDefaults(c);

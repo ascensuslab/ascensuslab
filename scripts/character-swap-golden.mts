@@ -39,7 +39,7 @@
 //      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, POSE_WRITER, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
-import { hasCircle } from "@/lib/characterSwap/herBody";
+import { hasCircle, herKneeUp } from "@/lib/characterSwap/herBody";
 import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
   BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
@@ -71,7 +71,7 @@ import { LIKE_PICTURE, nearestShape, newDraft, openedDraft, ratioOf } from "@/li
 import { APP_WORDS } from "@/lib/activityWords";
 import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
-import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PressUsd, readQwen21Settings } from "@/lib/studio/qwen21Engine";
+import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PicsOf, qwen21PressUsd, readQwen21Settings } from "@/lib/studio/qwen21Engine";
 import { definition as qwen21Def } from "@/lib/qwen21/definition";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { composeSystem } from "@/lib/swapPrompt";
@@ -402,6 +402,22 @@ const greyPair = [{ id: "g1", url: "gb", is_default: false, sort: 0, label: "Bod
 const withSlots = { assets: { face: [asset("f", true, 0)], body: [asset("b1", true, 2), { url: "b8", is_default: false, sort: 1, slot: 8 }], expressions: [], extra: [...greyPair, { id: "s6", url: "b6", is_default: false, sort: 2, slot: 6, label: "Bust-up" }] } } as never;
 ok(JSON.stringify(herThree(withSlots)) === JSON.stringify({ face: "f", bust: "b6", body: "b8" }) && JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [], expressions: [], extra: greyPair } } as never)) === JSON.stringify({ face: "f", bust: null, body: null }),
   "B/NG1 her three: her bust-up 06 and body front 08, never her grey pair (even when it is all she has)");
+// KU1 (the owner 12-15: "I want the default to be the knee-up instead of the full body for the third image"): her
+// knee-up 07 first, then her body front 08; Qwen 2.1's body the same knee-up unless a body picture is tagged for it
+const withKnee = { assets: { ...(withSlots as { assets: object }).assets, extra: [...(withSlots as { assets: { extra: object[] } }).assets.extra, { id: "s7", url: "b7", is_default: false, sort: 3, slot: 7, label: "Half body" }] } } as never;
+ok(JSON.stringify(herThree(withKnee)) === JSON.stringify({ face: "f", bust: "b6", body: "b7" }) && JSON.stringify(herThree(withSlots)) === JSON.stringify({ face: "f", bust: "b6", body: "b8" }) &&
+  herKneeUp(withKnee)?.id === "s7" && herKneeUp(withSlots) === null && !hasCircle(withKnee, "b7"),
+  "KU1 her three: her knee-up 07, else her body front 08; the knee-up has no white circle");
+{
+  const q = (body: object[], extra: object[]) => ({ id: "c", name: "Q", assets: { face: [{ id: "f1", url: "f", is_default: true, sort: 0 }], body, expressions: [{ id: "x1", url: "x", is_default: true, sort: 0 }], extra } }) as never;
+  const b8 = { id: "b8", url: "b8", is_default: true, sort: 0, slot: 8 };
+  const k7 = { id: "s7", url: "b7", is_default: false, sort: 3, slot: 7, label: "Half body" };
+  const roles = (c: never) => qwen21PicsOf(c).map((p) => `${p.role}:${p.asset.id}`).join(" ");
+  ok(roles(q([b8], [k7])) === "face:f1 body:s7 expressions:x1" && roles(q([b8], [])) === "face:f1 body:b8 expressions:x1" &&
+    roles(q([b8, { id: "bq", url: "bq", is_default: false, sort: 1, for_use: "qwen21-bfs" }], [k7])) === "face:f1 body:bq expressions:x1" &&
+    roles(q([], [k7])) === "face:f1 body:s7 expressions:x1",
+    "KU1 Qwen 2.1: face · her knee-up 07 (else her body ★) · expressions; a body picture tagged for Qwen 2.1 wins");
+}
 ok(hasCircle(withSlots, "gb") && !hasCircle(withSlots, "b8") && !hasCircle(withSlots, null) && !hasCircle(null, "gb"), "NG1 the white circle: only her grey body picture has it");
 ok(swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" }, circle: false }).inputs.circle === false &&
   !("circle" in swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" }, circle: true }).inputs) &&

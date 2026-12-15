@@ -9,6 +9,7 @@
 // worker as the clothing picture after her pictures; an empty slot = she keeps the photo's clothes.
 
 import { pickAsset, type AssetConsumer, type CharacterAsset, type CharacterWithAssets } from "@/lib/characters";
+import { herKneeUp } from "@/lib/characterSwap/herBody";
 import { estSwapUsd } from "@/lib/pricing";
 import type { ProviderKeyStates } from "@/lib/providerKeys";
 import type { ProviderId } from "@/lib/providers";
@@ -58,11 +59,15 @@ export type Qwen21Role = (typeof QWEN21_ROLES)[number];
 export const QWEN21_ROLE_NAMES: Record<Qwen21Role, string> = { face: "Her face", body: "Her body", expressions: "Her expressions" };
 export type Qwen21Pic = { role: Qwen21Role; asset: Pick<CharacterAsset, "id" | "url"> };
 
-/** her face, body and expressions for Qwen 2.1, in the worker's order (a role she has no picture for is left out). Pure. */
+/** her face, body and expressions for Qwen 2.1, in the worker's order (a role she has no picture for is left out). Her
+ *  body is her knee-up (slot 07, KU1 — the owner, 2026-12-15: "Quen takes the expressions and the knee-up"), unless
+ *  one of her body pictures is tagged for Qwen 2.1; else her body pick as before. The run's character step takes any of
+ *  her pictures by id (refAssets). Pure. */
 export function qwen21PicsOf(c: CharacterWithAssets | null | undefined): Qwen21Pic[] {
   if (!c) return [];
   return QWEN21_ROLES.flatMap((role) => {
-    const a = pickAsset(c, role, QWEN21_USE)?.asset;
+    const p = pickAsset(c, role, QWEN21_USE);
+    const a = role === "body" && p?.rule !== "model" ? (herKneeUp(c) ?? p?.asset) : p?.asset;
     return a ? [{ role, asset: { id: a.id, url: a.url } }] : [];
   });
 }

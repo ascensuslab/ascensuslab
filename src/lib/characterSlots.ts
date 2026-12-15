@@ -70,6 +70,10 @@ export const FACE_SLOT = 1;
 export const BODY_SLOT = 8;
 /** the slot that is her bust-up (Motion control's default bust, OF9) */
 export const BUST_UP_SLOT = 6;
+/** the slot that is her knee-up (07 "Half body": head to mid-thigh, the framing of her old grey swap body) — every
+ *  engine's default body picture since KU1 (the owner, 2026-12-15: "I want the default to be the knee-up instead of the
+ *  full body for the third image") */
+export const KNEE_UP_SLOT = 7;
 
 export function isSlot(n: unknown): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= SLOT_COUNT;

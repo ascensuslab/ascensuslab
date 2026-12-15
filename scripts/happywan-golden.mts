@@ -763,6 +763,11 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   assert.equal(hwHerDefaults(her([asset({ url: S("p/03.png"), role: "extra", slot: 3 }), asset({ url: S("p/02.png"), role: "extra", slot: 2 })])).angle, null);
   // the prompt of the three: @Image1 her face, @Image2 + @Image3 her body
   assert.match(hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: GREY }), /^Create a new video\. Use @Image1 for her face and identity, @Image2 and @Image3 for her body shape, and @Image4 for her outfit\./);
+  // KU1 (the owner 12-15: "I want the default to be the knee-up instead of the full body for the third image"): her
+  // knee-up 07 first, then her body front 08
+  const knee = her([...(elena.assets!.extra! as unknown as Asset[]), asset({ url: S("e/07.png"), role: "extra", slot: 7, label: "Half body" })]);
+  assert.deepEqual(hwHerDefaults(knee), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/06.png"), body: S("e/07.png") }, "KU1: 01 · 06 · 07 by default");
+  assert.deepEqual(hwGreyOf(knee, hwHerDefaults(knee)), { bust: false, body: false }, "KU1: her knee-up is not grey");
   assert.deepEqual(hwHerDefaults(null), { face: null, angle: null, expressions: null, bust: null, body: null });
   // OF1: her grey words only for her grey swap pictures (her "Bust, clothes grey" / "Body, no face, clothes grey")
   assert.deepEqual(hwGreyOf(elena, hwHerDefaults(elena)), { bust: false, body: false }, "OF9: her 06 and 08 are not grey");
