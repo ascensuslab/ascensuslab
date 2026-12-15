@@ -1,6 +1,9 @@
-// TU3 (2026-12-15): the Tutorials page's pure rules (src/lib/tutorials/videos.ts) — the slots in his order, the count,
-// which links play and how. Run: npm run tutorials:golden
-import { checkTutorialInput, embedOf, nextOrderIn, playingSrc, recordedOf, sectionsOf, TUTORIAL_PLAN, type Tutorial } from "@/lib/tutorials/videos";
+// TU3 (2026-12-15): the Tutorials page's rules (src/lib/tutorials/videos.ts, the store's row reader) — the sections in
+// his order, which tutorial the player shows and what comes next, which files play, the player's clock and speeds, and
+// TU3d's "nothing to add on the page". Run: npm run tutorials:golden
+import { readFileSync, existsSync } from "node:fs";
+import { chapterAt, chaptersOf, clockOf, fileOf, inOrder, nextOf, nextSpeed, pickedOf, sectionsOf, TUTORIAL_PLAN, TUTORIALS_COPY, type Tutorial } from "@/lib/tutorials/videos";
+import { tutorialOfRow } from "@/lib/tutorials/videosStore";
 import { destOf, groupOf, STRIP_GROUPS } from "@/components/shell/dest";
 
 let pass = 0;
@@ -16,90 +19,58 @@ function check(name: string, got: unknown, want: unknown) {
 }
 
 const S = "https://storage.example.com";
-const LOOM = "3f3d2b56db7d4092b7ba466ebf9c232d";
+const T = (id: string, section: Tutorial["section"], order: number, url: string | null, seconds = 0): Tutorial => ({ id, section, title: id, url, order, seconds, chapters: [] });
 
-check("A the plan: his videos in his order, by section", sectionsOf(TUTORIAL_PLAN).map((s) => [s.label, s.items.map((x) => x.title)]), [
+check("A the plan: his videos in his order, by section (TU3d: no Later, no Claude connector)", sectionsOf(TUTORIAL_PLAN).map((s) => [s.label, s.items.map((x) => x.title)]), [
   ["The app", ["Trending Hub", "Studio", "Media", "Playground"]],
   ["Image Studio", ["Pose control", "Describe & generate", "Picture models"]],
   ["Video Studio", ["Motion control", "Video models"]],
-  ["Later", ["Claude connector"]],
 ]);
-check("A plan ids are unique and none has a video", [new Set(TUTORIAL_PLAN.map((t) => t.id)).size, TUTORIAL_PLAN.every((t) => t.url === null)], [10, true]);
-check("A an empty section stays (an owner can add to it); a section's order wins over the list's", sectionsOf([
-  { id: "b", section: "video", title: "B", sub: "", url: null, order: 20 },
-  { id: "a", section: "video", title: "A", sub: "", url: null, order: 10 },
-]).map((s) => [s.key, s.items.map((x) => x.id)]), [["app", []], ["image", []], ["video", ["a", "b"]], ["later", []]]);
-const T = (id: string, section: Tutorial["section"], url: string | null): Tutorial => ({ id, section, title: id, sub: "", url, order: 10 });
-check("B the count: nine to record in the plan; Later is never counted; a video ticks", [
-  recordedOf(TUTORIAL_PLAN),
-  recordedOf([T("a", "app", "https://youtu.be/dQw4w9WgXcQ"), T("b", "image", null), T("c", "later", "https://youtu.be/dQw4w9WgXcQ")]),
-  recordedOf([]),
-], [{ done: 0, total: 9 }, { done: 1, total: 2 }, { done: 0, total: 0 }]);
-check("B the next order is after the section's last", [nextOrderIn(TUTORIAL_PLAN, "app"), nextOrderIn(TUTORIAL_PLAN, "later"), nextOrderIn([], "video")], [50, 20, 10]);
-check("B an owner's input, checked", [
-  checkTutorialInput({ title: "  Qwen   2.1 ", sub: " the swap ", section: "image", url: `${S}/uploads/a/qwen.mp4` }, S),
-  checkTutorialInput({ title: "Saving", section: "app", url: "" }, S),
-  checkTutorialInput({ title: "", section: "app" }, S).ok,
-  checkTutorialInput({ title: "x".repeat(81), section: "app" }, S).ok,
-  checkTutorialInput({ title: "Krea 2", section: "nowhere" }, S).ok,
-  checkTutorialInput({ title: "Krea 2", section: "image", url: "https://vimeo.com/1" }, S).ok,
-], [
-  { ok: true, title: "Qwen 2.1", sub: "the swap", section: "image", url: `${S}/uploads/a/qwen.mp4` },
-  { ok: true, title: "Saving", sub: "", section: "app", url: null },
-  false, false, false, false,
-]);
+check("A plan ids are unique; none has a video, a length or chapters", [new Set(TUTORIAL_PLAN.map((t) => t.id)).size, TUTORIAL_PLAN.every((t) => t.url === null && t.seconds === 0 && t.chapters.length === 0)], [9, true]);
+const L = [T("b", "video", 20, `${S}/b.mp4`), T("a", "video", 10, null), T("s", "app", 20, `${S}/s.mp4`), T("t", "app", 10, null), T("p", "image", 10, `${S}/p.mp4`)];
+check("A a section with nothing is left out; each in its own order", sectionsOf([T("a", "video", 20, null), T("b", "video", 10, null)]).map((s) => [s.key, s.items.map((x) => x.id)]), [["video", ["b", "a"]]]);
+check("A the page's order runs section by section", inOrder(L).map((t) => t.id), ["t", "s", "p", "a", "b"]);
 
-check("C Loom: share, share with a title and ?sid, embed → the embed player", [
-  embedOf(`https://www.loom.com/share/${LOOM}`, S),
-  embedOf(`https://www.loom.com/share/Studio-tour-${LOOM}?sid=abc`, S)?.kind === "frame" ? embedOf(`https://www.loom.com/share/Studio-tour-${LOOM}?sid=abc`, S)!.src : null,
-  embedOf(`https://loom.com/embed/${LOOM.toUpperCase()}`, S)?.kind === "frame" ? embedOf(`https://loom.com/embed/${LOOM.toUpperCase()}`, S)!.src : null,
+check("B the player shows the one asked for (?v=) when it has a video, else the first with one", [
+  pickedOf(L, "b")?.id, pickedOf(L, null)?.id, pickedOf(L, "a")?.id, pickedOf(L, "nope")?.id, pickedOf([T("x", "app", 10, null)], null),
+], ["b", "s", "s", "s", null]);
+check("B Up next skips the ones not recorded; nothing after the last", [nextOf(L, "s")?.id, nextOf(L, "p")?.id, nextOf(L, "b"), nextOf(L, "a")], ["p", "b", null, null]);
+
+check("C our own video files play; other hosts, pages, climbs and junk don't", [
+  fileOf(`${S}/uploads/a/1.mp4`, S), fileOf(`${S}/uploads/a/1.mp4?x=1#t`, S), fileOf(`${S}/a.webm`, S),
+  fileOf(`${S}/a.png`, S), fileOf("https://evil.example.com/a.mp4", S), fileOf(`http://storage.example.com/a.mp4`, S),
+  fileOf(`${S}/a/%2e%2e/b.mp4`, S), fileOf(`${S}/a/../b.mp4`, S), fileOf("https://www.loom.com/share/3f3d2b56db7d4092b7ba466ebf9c232d", S),
+  fileOf(42, S), fileOf("", S),
+], [`${S}/uploads/a/1.mp4`, `${S}/uploads/a/1.mp4`, `${S}/a.webm`, null, null, null, null, null, null, null, null]);
+check("C a row: hidden or an old section (Later) left out; a bad link = not recorded; the length kept", [
+  tutorialOfRow({ id: "1", name: "Studio", values: { section: "app", url: `${S}/s.mp4`, order: 20, seconds: 206.7 } }, S),
+  tutorialOfRow({ id: "2", name: "Gone", values: { section: "video", url: `${S}/g.mp4`, order: 20, hidden: true } }, S),
+  tutorialOfRow({ id: "3", name: "Claude connector", values: { section: "later", url: null, order: 10 } }, S),
+  tutorialOfRow({ id: "4", name: "Media", values: { section: "app", url: "https://youtu.be/dQw4w9WgXcQ", order: "x" } }, S),
 ], [
-  { kind: "frame", src: `https://www.loom.com/embed/${LOOM}`, from: "Loom" },
-  `https://www.loom.com/embed/${LOOM}`,
-  `https://www.loom.com/embed/${LOOM}`,
+  { id: "1", section: "app", title: "Studio", url: `${S}/s.mp4`, order: 20, seconds: 206.7, chapters: [] },
+  null, null,
+  { id: "4", section: "app", title: "Media", url: null, order: 0, seconds: 0, chapters: [] },
 ]);
-const yt = (u: string) => {
-  const e = embedOf(u, S);
-  return e && e.kind === "frame" ? e.src : null;
-};
-check("C YouTube: watch, youtu.be, shorts, embed, m. → youtube-nocookie", [
-  yt("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=10"),
-  yt("https://youtu.be/dQw4w9WgXcQ?si=x"),
-  yt("https://www.youtube.com/shorts/dQw4w9WgXcQ"),
-  yt("https://www.youtube.com/embed/dQw4w9WgXcQ"),
-  yt("https://m.youtube.com/watch?v=dQw4w9WgXcQ"),
-], Array(5).fill("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"));
-check("C our own video files play in a <video>; other files and hosts don't", [
-  embedOf(`${S}/uploads/a/b/tutorial.mp4`, S),
-  embedOf(`${S}/uploads/a/b/tutorial.MOV?x=1`, S),
-  embedOf(`${S}/uploads/a/b/pic.png`, S),
-  embedOf("https://evil.example.com/a.mp4", S),
-  embedOf(`${S}/uploads/%2e%2e/a.mp4`, S),
-], [
-  { kind: "file", src: `${S}/uploads/a/b/tutorial.mp4` },
-  { kind: "file", src: `${S}/uploads/a/b/tutorial.MOV` },
-  null, null, null,
-]);
-check("C refused: http, a userinfo, a bad id, a Loom page that isn't a video, not a string, too long", [
-  embedOf(`http://www.loom.com/share/${LOOM}`, S),
-  embedOf(`https://me:pw@www.loom.com/share/${LOOM}`, S),
-  embedOf("https://www.loom.com/share/abc", S),
-  embedOf(`https://www.loom.com/looms/${LOOM}`, S),
-  embedOf("https://www.youtube.com/watch?v=short", S),
-  embedOf("https://www.youtube.com/@channel", S),
-  embedOf(42, S),
-  embedOf(`https://youtu.be/dQw4w9WgXcQ?${"a".repeat(2100)}`, S),
-  embedOf("not a link", S),
-], Array(9).fill(null));
-check("D the press plays: Loom without its top bar, YouTube from the same channel", [
-  playingSrc({ kind: "frame", src: `https://www.loom.com/embed/${LOOM}`, from: "Loom" }),
-  playingSrc({ kind: "frame", src: "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ", from: "YouTube" }),
-  playingSrc({ kind: "file", src: `${S}/a.mp4` }),
-], [
-  `https://www.loom.com/embed/${LOOM}?autoplay=1&hideEmbedTopBar=true`,
-  "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0",
-  `${S}/a.mp4`,
-]);
+const CH = [{ at: 0, title: "Media" }, { at: 183, title: "Playground" }];
+check("C a joined video's chapters: kept in order; junk, repeats and a lone one dropped; none without a video", [
+  chaptersOf([{ at: 183, title: " Playground " }, { at: 0, title: "Media" }, { at: 183, title: "Again" }, { at: -1, title: "x" }, { at: 9, title: "" }, "x", { at: "1", title: "y" }]),
+  chaptersOf([{ at: 0, title: "Only" }]), chaptersOf("x"), chaptersOf(null),
+  tutorialOfRow({ id: "5", name: "Media & Playground", values: { section: "app", url: `${S}/m.mp4`, order: 30, chapters: CH } }, S)?.chapters,
+  tutorialOfRow({ id: "6", name: "Media & Playground", values: { section: "app", url: null, order: 30, chapters: CH } }, S)?.chapters,
+], [CH, [], [], [], CH, []]);
+check("C the chapter playing", [chapterAt(CH, 0)?.title, chapterAt(CH, 182.9)?.title, chapterAt(CH, 183)?.title, chapterAt(CH, 400)?.title, chapterAt([], 5)], ["Media", "Media", "Playground", "Playground", null]);
+
+check("D the clock", [clockOf(0), clockOf(9.9), clockOf(61), clockOf(426.17), clockOf(3725), clockOf(NaN), clockOf(-3)], ["0:00", "0:09", "1:01", "7:06", "1:02:05", "0:00", "0:00"]);
+check("D the speeds step 1 → 1.25 → 1.5 → 2 → 1; an odd one goes to 1×", [nextSpeed(1), nextSpeed(1.25), nextSpeed(1.5), nextSpeed(2), nextSpeed(0.7)], [1.25, 1.5, 2, 1, 1]);
+check("D not recorded yet says so", TUTORIALS_COPY.notYet, "Still needs to be recorded");
+
+// TU3d: nothing to add or change on the page (his "it should be added internally")
+const page = readFileSync("src/components/tutorials/TutorialsPage.tsx", "utf8");
+check("E the page: no ticks, no count, no descriptions, no add / edit / upload, no write route", [
+  /tu-tick|recordedOf|\.sub\b|Add video|Add tutorial|uploadFile|\/api\/tutorials|canEdit/.test(page),
+  existsSync("src/app/api/tutorials/route.ts"),
+], [false, false]);
 check("E the tab: after the Playground, lit on /tutorials", [STRIP_GROUPS.map((g) => g.label).slice(-2), destOf("/tutorials"), groupOf(destOf("/tutorials"))], [
   ["Playground", "Tutorials"], "tutorials", "tutorials",
 ]);
