@@ -5,6 +5,9 @@
 // The step keys mirror Krea 2 / Character swap (describe · paragraph · swapPrompt · swaps · swapCheck) so the Studio's
 // tries, Stop before generating and the live RunPod progress read it as they read those; `who` and `message` come first.
 // The worker and its graph are unchanged (docs/SWAP_QWEN21.md); the recipe is src/lib/recipes/qwen21.ts.
+// Q21o (v2, 2026-12-15): an outfit picture (the old Image Studio's Clothing) — the writer sees it after her pictures (the
+// sheet's ADDITIONAL line: a garment to dress her in) and the worker gets it as its clothing picture; none = the photo's
+// clothes stay.
 
 import { MODELS } from "@/lib/llm-models";
 import { QWEN21_DEFAULT_STEPS, QWEN21_MAX_TAKES, QWEN21_SLUG, QWEN21_STEP_CHOICES, QWEN21_VERSION } from "@/lib/qwen21/constants";
@@ -35,11 +38,12 @@ export const definition: WorkflowDefinition = {
   slug: QWEN21_SLUG,
   version: QWEN21_VERSION,
   description:
-    "Her into the photo on our own GPU: Gemini 3.8 Flash writes the swap prompt from the photo and her face, body and expressions (the bfs_fullbody sheet), then the Qwen 2.1 BFS head-swap worker runs on your RunPod endpoint, one job per try.",
+    "Her into the photo on our own GPU: Gemini 3.8 Flash writes the swap prompt from the photo and her face, body and expressions (the bfs_fullbody sheet) and the outfit when one is given, then the Qwen 2.1 BFS head-swap worker runs on your RunPod endpoint, one job per try.",
   inputs: [
     { key: "place", type: "image", widget: "upload", label: "Photo", required: true, note: "the person in it is replaced by her" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: true, roles: ["head", "body", "expressions"] },
     { key: "refAssets", type: "json", widget: "refs", label: "Her pictures", required: false, note: "the picture per slot { face, body, expressions } (her pick for Qwen 2.1 when empty)" },
+    { key: "outfit", type: "image", widget: "upload", label: "Her outfit", required: false, note: "Q21o: the clothing she wears instead of the photo's, after her pictures (none = the photo's clothes stay)" },
     { key: "steps", type: "number", widget: "cells", label: "Steps", default: QWEN21_DEFAULT_STEPS, options: [...QWEN21_STEP_CHOICES], min: 4, max: 200 },
     { key: "takes", type: "number", widget: "number", label: "Tries", min: 1, max: QWEN21_MAX_TAKES, default: 1 },
     { key: "paragraph", type: "text", widget: "textarea", label: "Written prompt to reuse", required: false, maxLength: 12000 },
@@ -77,6 +81,7 @@ export const definition: WorkflowDefinition = {
         face: `${P}.face.url`,
         body: `${P}.body.url`,
         expressions: `${P}.expressions.url`,
+        outfit: "$inputs.outfit",
         herExtras: "$steps.who.outputs.extras",
         kinds: "$steps.who.outputs.kinds",
         override: "$inputs.prompt",
@@ -109,6 +114,7 @@ export const definition: WorkflowDefinition = {
         head: `${P}.face.url`,
         body: `${P}.body.url`,
         expressions: `${P}.expressions.url`,
+        clothing: "$inputs.outfit",
         extras: "$steps.message.outputs.extras",
         prompt: "$steps.swapPrompt.outputs.prompt",
         steps: "$inputs.steps",
