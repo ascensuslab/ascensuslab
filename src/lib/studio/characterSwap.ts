@@ -29,7 +29,7 @@ import { estSwapUsd } from "@/lib/pricing";
 import { KREA2_READER_DEFAULT, KREA2_READER_USD } from "@/lib/krea2/template";
 import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
 import { POSE_WRITER, SWAP_MODEL, SWAP_NEON } from "@/lib/characterSwap/definition";
-import { swapBodyRefs } from "@/lib/characterSwap/herBody";
+import { herBustBody } from "@/lib/characterSwap/herBody";
 import { lookOf, type StoredLook } from "@/lib/characterSwap/look";
 import { MATCHES, MATCH_DEFAULT, MATCH_WORDS, PC_NOTE_MAX, USER_MESSAGE, VIDEO_MATCHES, neonFields, neonSystem, pcNoteOf, pcPromptFor, readMatch, type SwapMatch } from "@/lib/characterSwap/templates";
 import { PICTURE_READER_NAME, PICTURE_READER_USD, pictureReaderOf, readerNameOf } from "@/lib/llm-models";
@@ -411,6 +411,8 @@ export function swapSentView(o: {
   count: number;
   /** PM1: the picked model's name (none = Seedream 5.5 Edit) */
   modelName?: string;
+  /** NG1: her body picture has the white circle (hasCircle); absent = true */
+  circle?: boolean;
 }): SentView {
   const ctl = SWAP_CONTROLS.find((c) => c.value === o.match) ?? SWAP_CONTROLS[0];
   const made = `${mapLabelOf(o.match)}, made from this picture during the run`;
@@ -431,7 +433,7 @@ export function swapSentView(o: {
       preview: ctl.preview ?? null,
     },
     refs,
-    prompt: pcPromptFor(o.match, lookOf(o.look), SWAP_PHOTO_TOKEN, outfit),
+    prompt: pcPromptFor(o.match, lookOf(o.look), SWAP_PHOTO_TOKEN, outfit, o.circle !== false),
     later: [{ token: SWAP_PHOTO_TOKEN, says: `${POSE_WRITER_NAME} reads the picture${o.match === "body" ? ", her bust and her body" : ""}${o.outfit ? ", her outfit (it writes the outfit, not the picture's clothes)" : ""}${note ? " and your note" : ""} and writes her pose, action, expression, clothes and the scene here during the run` }],
     settings,
     notes: o.count > 1 ? [`${o.count} pictures: one run each, the same references and settings`] : [],
@@ -445,20 +447,18 @@ export const swapQualitiesOf = (options: readonly { value: string | number }[]):
     return sh && imageClassOf(sh.w, sh.h) === q;
   }));
 
-// ── her three pictures: face, bust, body (the reel's rule — src/lib/blueprintMode at 8fbb355 reelPictures: her face ★ for
-// Seedream, then her swap body pictures (lib/characterSwap/herBody: her greyed bust and body extras, else her body
-// pictures ★ first); the swap sends the first two: the bust and the body, clothes greyed) ──
+// ── her three pictures: face, bust, body — her face ★ for Seedream, then (NG1, 2026-12-15: no default shows her grey
+// bikini pair) her bust-up 06 and her body front 08, as every engine starts them (lib/characterSwap/herBody) ──
 export type HerThree = { face: string | null; bust: string | null; body: string | null };
 export function herThree(c: Pick<CharacterWithAssets, "assets"> | null): HerThree {
   if (!c) return { face: null, bust: null, body: null };
   const face = pickAsset(c as CharacterWithAssets, "face", { model: SWAP_MODEL })?.asset.url ?? null;
-  const [bust, body] = swapBodyRefs(c, 2);
-  return { face, bust: bust ?? null, body: body ?? null };
+  return { face, ...herBustBody(c) };
 }
 export const HER_LABELS: Readonly<Record<keyof HerThree, { alt: string; name: string }>> = {
   face: { alt: "Her face", name: "Face" },
-  bust: { alt: "Her bust, grey", name: "Bust" },
-  body: { alt: "Her body, grey", name: "Body" },
+  bust: { alt: "Her bust", name: "Bust" },
+  body: { alt: "Her body", name: "Body" },
 };
 /** why Generate is off (null = it can go): the picture, her, her pictures */
 export function swapBlocked(place: StudioPic | null, characterId: string | null, her: HerThree, name: string | null): string | null {
@@ -528,6 +528,9 @@ export type SwapRequest = {
   stop?: boolean;
   /** PM1: the picked model (none = Seedream 5.5 Edit) */
   maker?: SwapMaker | null;
+  /** NG1: her body picture is her grey one with the white circle over the face (hasCircle); false = the prompt says
+   *  nothing of a circle. Absent = true (a run from before NG1: its words as they were) */
+  circle?: boolean;
 };
 /** the POST /api/studio/swap body: the inputs, her, the note, the Studio's stamp. Pure. */
 export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, unknown>; characterId: string; note: string; stopAfter?: string; studio: StudioStamp & { swap: SwapStampPart } } {
@@ -543,6 +546,7 @@ export function swapBody(r: SwapRequest): { id: string; inputs: Record<string, u
       characterId: r.characterId,
       face: r.her.face,
       bodyRefs: [r.her.bust, r.her.body].filter(Boolean),
+      ...(r.circle === false ? { circle: false } : {}),
       match: r.settings.match,
       size: r.size,
       // CS3: Seedream's other rows as the bar set them (its Atlas schema)

@@ -36,7 +36,7 @@ import {
 } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD, GRID_MAX, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
 import { ownKeysOf, ownNameOf, type CarouselTemplatesInput } from "@/lib/carousel/templates";
-import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
+import { herBustUp } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_QUALITIES, swapSize, type SwapQuality } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
 import { CAROUSEL_GRID_SIZE, CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE } from "@/lib/carousel/makers";
@@ -107,7 +107,7 @@ export const CAROUSEL_WORDS = {
   gridCount: (n: number) => `× ${n}`,
   gridSlides: (n: number) => `${n} × 4 slides`,
   /** the Grid's row when she has no bust picture */
-  noBust: "Needs her “Bust, clothes grey” picture",
+  noBust: "Needs her Bust-up picture (06)",
   /** CB5b: the Positions header's door to the templates, and an edited built-in's mark (CM1: "Edit", the manager) */
   templates: "Edit",
   templatesTip: "The positions' templates: what the prompt model is asked and the picture prompts. Edit one, show or hide it, or make a new position.",
@@ -122,7 +122,7 @@ export const CAROUSEL_WORDS = {
   noPicture: "Put her picture in first",
   noFaceBlock: "She has no face picture: add one on her page",
   noStyle: "Pick at least one position",
-  noBustBlock: `The Grid needs her “${SWAP_BUST_LABEL}” picture: add it on her page, or turn the Grid off`,
+  noBustBlock: "The Grid needs her Bust-up picture (06): add it on her page, or turn the Grid off",
   /** CM1: a picked model is named after the rate ("× $0.042 (Nano Banana 2 Dev · 2K)"); the defaults' words as before */
   breakdown: (n: number, rate: string, m?: { read?: string; reader?: string; slides?: string | null }) =>
     `${n} ${n === 1 ? "slide" : "slides"} × ${rate}${m?.slides ? ` (${m.slides})` : ""} on your Atlas key, plus the read ≈ ${m?.read ?? `$${CAROUSEL_READ_USD}`} (${m?.reader ?? CAROUSEL_READ_MODEL})`,
@@ -246,11 +246,9 @@ export function positionsOf(p: PlanState, bust = true, defs: readonly PositionDe
   };
   return [...defs.filter((d) => !d.grid).map(row), ...defs.filter((d) => d.grid).map(row)];
 }
-/** her bust picture (the Grid's third): her extra labelled “Bust, clothes grey” (no case, no outer spaces); null = none */
-export function bustOf(c: { assets?: { extra?: readonly { id: string; url: string; label?: string | null }[] } } | null | undefined): { id: string; url: string } | null {
-  const a = (c?.assets?.extra ?? []).find((x) => (x.label ?? "").trim().toLowerCase() === SWAP_BUST_LABEL.toLowerCase() && !!x.url);
-  return a ? { id: a.id, url: a.url } : null;
-}
+/** her bust picture (the Grid's third): NG1 (2026-12-15, no default shows her grey bikini pair) her bust-up, slot 06
+ *  (herBustUp), no longer her “Bust, clothes grey” extra; null = none */
+export const bustOf = (c: Parameters<typeof herBustUp>[0]): { id: string; url: string } | null => herBustUp(c);
 /** a slide's name: "Pro 2" */
 export const slideTag = (style: string, n: number): string => `${isCarouselStyle(style) ? STYLE_COPY[style].name : style} ${n}`;
 /** a grid's slide: "Grid 1 · 2/4" */

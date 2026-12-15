@@ -37,6 +37,7 @@ import {
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
+import { hasCircle } from "@/lib/characterSwap/herBody";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import { runMatch } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
@@ -122,6 +123,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // PC2: the outfit under each picture still in the bar (Describe & generate's clothing)
   const outfits = swapOutfitsIn(settings, places);
   const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
+  // NG1: the prompt names the white circle only when her body picture is her grey one (picked by hand)
+  const circle = hasCircle(character, her.body);
   // the rows as set: the Studio's starts, the size "Like picture 1" (each picture's own; a draft from before keeps the
   // shape its rows asked for), the bar's own picks over them
   const params = settings.params;
@@ -176,7 +179,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // HD1: her description alone (or none: switched off on her page) — the press's and the Inputs popup's
   const look = pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details);
   // EP2 · CS3: what Seedream gets from this press (the Inputs popup beside Generate)
-  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length, modelName: makerName }) : null;
+  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length, modelName: makerName, circle }) : null;
   // the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
@@ -198,7 +201,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const given = sized.map((x) => ({ place: x.place, size: x.size!, params: x.params }));
-    const base = { characterId: draft.characterId!, her, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
+    const base = { characterId: draft.characterId!, her, circle, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
     for (const body of bodies) if (!(await send(body, tries))) break;
@@ -234,6 +237,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
         place: pic,
         characterId: cid,
         her: { face: i.face, bust: body[0] ?? null, body: body[1] ?? null },
+        // NG1: the run's own circle words
+        circle: i.circle !== false,
         size: i.size,
         // CS3: Seedream's rows as that run sent them
         ...(i.params && typeof i.params === "object" && !Array.isArray(i.params) ? { sent: swapParamsOf(i.params as Record<string, unknown>) } : {}),
