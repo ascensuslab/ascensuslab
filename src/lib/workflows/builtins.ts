@@ -47,7 +47,6 @@ import { UPSCALE_MODEL, nanoEditRequestBody, upscaleRequestBody } from "@/lib/at
 import { ANALYSIS_SCHEMA_NAME, ANALYSE, BASE_FACE, BASE_HIDDEN, BASE_SCENE, BASE_SCENE_FACE, GEMINI_STYLES, SCENE_RULES, analysisJsonSchema, isPoseStyle, mergedPrompt } from "@/lib/carousel/prompts";
 import { READ_EDGE, READ_TEMPERATURE } from "@/lib/carousel/read";
 import { GRID_BASE, GRID_MAX, GRID_PANELS, GRID_READER, GRID_SCHEMA, GRID_SCHEMA_NAME, gridRequestBody } from "@/lib/carousel/grid";
-import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_WORDS } from "@/lib/carousel/start";
 import { CAROUSEL_STYLES, DEFAULT_PLAN, FACE_VISIBLE, MAX_CAROUSEL_SLIDES, NANO_EDIT_MODEL, NOW_MAX, PER_STYLE, SCENE_STYLES, readCount, readPlan } from "@/lib/carousel/types";
 import { MODELS } from "@/lib/llm-models";
@@ -316,7 +315,6 @@ const SCRIPT_CONSTANTS: readonly { key: ScriptKey; name: string; want: unknown }
   { key: "carousel/grid-reading", name: "SCHEMA_NAME", want: GRID_SCHEMA_NAME },
   { key: "carousel/grid-reading", name: "SCHEMA", want: GRID_SCHEMA },
   { key: "carousel/grid-reading", name: "READ_EDGE", want: READ_EDGE },
-  { key: "carousel/grid-reading", name: "BUST_LABEL", want: SWAP_BUST_LABEL },
   { key: "carousel/grid-prompt", name: "BASE", want: GRID_BASE },
   { key: "carousel/grid-prompt", name: "PANELS", want: GRID_PANELS },
   { key: "carousel/grid-prompt", name: "GRID_MAX", want: GRID_MAX },
@@ -715,7 +713,7 @@ export function builtinLimitProblems(defs: Defs = BUILTINS): string[] {
   llmStep("carousel", "gridRead", { model: MODELS.carouselRead, system: undefined, temperature: READ_TEMPERATURE, reasoning: undefined, usdOnRow: true });
   const gridAsk = stepOf("carousel", "gridReading");
   if (gridAsk && typeof gridAsk.with.code === "string") {
-    const extras = [{ url: "https://storage.example/bust.png", label: SWAP_BUST_LABEL, assetId: "b" }];
+    const extras = [{ url: "https://storage.example/bust.png", label: "Bust-up", assetId: "b" }];
     try {
       const out = runScriptCode(gridAsk.with.code, { photo: "https://storage.example/photo.jpg", face: "https://storage.example/face.png", extras });
       expect(p, "carousel.steps.gridReading → parts", out.parts, [{ text: GRID_READER }, { file: "https://storage.example/photo.jpg", kind: "image", image: { edge: READ_EDGE } }]);

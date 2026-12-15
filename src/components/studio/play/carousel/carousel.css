@@ -77,8 +77,8 @@
 .st-view.cb-view>.stage{min-width:0}
 .cb-view .cb-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px}
 .cb-picks .cs-setr .l{width:96px}
-/* the bar: no grey bust picture — the slot spans the row, its words in full */
-.cp-slots .cp-cell.cp-slot:has(>.w[aria-label^="No grey bust picture"]){grid-column:1/-1;aspect-ratio:auto;height:48px}
+/* the bar: no bust-up picture — the slot spans the row, its words in full */
+.cp-slots .cp-cell.cp-slot:has(>.w[aria-label^="No bust-up picture"]){grid-column:1/-1;aspect-ratio:auto;height:48px}
 
 /* ── CM1 (2026-12-12): the models are Describe & generate's rows as they are (swap.css .dg-*); the template manager
    (DescribeBar's MetaEditor) with two or three parts — each part its line over its text; the texts scroll, the buttons

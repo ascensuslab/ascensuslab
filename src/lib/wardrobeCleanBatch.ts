@@ -213,7 +213,7 @@ const SETTING_RE = /^[a-z0-9_][a-z0-9_.#-]{0,63}$/i;
 /** the class a batch starts on */
 export const CLEAN_DEFAULT_CLASS = "2K";
 /** a model setting as these rules read it (lib/models/types.ts FieldSpec) */
-export type CleanField = { name: string; kind?: string; hidden?: boolean; default?: unknown; options?: { value: string | number; label: string }[]; min?: number; max?: number; maxLength?: number };
+export type CleanField = { name: string; kind?: string; hidden?: boolean; default?: unknown; options?: { value: string | number; label: string }[]; min?: number; max?: number; maxLength?: number; ownTiers?: boolean };
 
 /** The engine's resolution setting as a batch offers it: the first shown size / resolution setting (lib/models/sizeClass
  *  isSizeField) whose Studio options (SZ1b: one true option per class) read as picture classes — for a shape setting
@@ -234,7 +234,7 @@ export function cleanResolutionOf(fields: readonly CleanField[]): { field: strin
       });
     }
     const sized = opts
-      .map((o) => ({ o, c: classicSize(o.value, "image", f.name) }))
+      .map((o) => ({ o, c: classicSize(o.value, "image", f.name, !!f.ownTiers) }))
       .filter((x): x is { o: (typeof opts)[number]; c: NonNullable<ReturnType<typeof classicSize>> } => !!x.c && !x.c.suffix)
       .sort((a, b) => a.c.rank - b.c.rank || a.c.px - b.c.px);
     const seen = new Set<string>();

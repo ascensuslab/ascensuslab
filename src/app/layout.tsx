@@ -12,6 +12,7 @@ import { HISTORY_EARLY_BOOT } from "@/lib/early/historyEarly";
 import { TRENDING_EARLY_BOOT } from "@/lib/early/trendingEarly";
 import { SAVED_EARLY_BOOT } from "@/lib/early/savedEarly";
 import { CHARACTER_EARLY_BOOT } from "@/lib/early/characterEarly";
+import { CHARACTERS_LIST_EARLY_BOOT } from "@/lib/early/charactersEarly";
 import { PROFILES_EARLY_BOOT } from "@/lib/early/profilesEarly";
 import { FEED_EARLY_BOOT } from "@/lib/early/feedEarly";
 import { PLAYGROUND_EARLY_BOOT } from "@/lib/early/playgroundEarly";
@@ -69,6 +70,9 @@ export default function RootLayout({
         {/* C1: a document load of one character's page (/characters/<uuid>) starts her Made with page and the character
             list now (src/lib/early/characterEarly.ts); an async module beside the others, for the same reason */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: CHARACTER_EARLY_BOOT }} />
+        {/* CH4: a document load of the Characters list (/characters) starts the cards' numbers and the character list now
+            (src/lib/early/charactersEarly.ts); an async module beside the others, for the same reason */}
+        <script type="module" async dangerouslySetInnerHTML={{ __html: CHARACTERS_LIST_EARLY_BOOT }} />
         {/* P1b: a document load of /trending (no query) or /saved (no folder) starts the followed profiles' read now, for the
             tiles' character names (src/lib/early/profilesEarly.ts); an async module beside the others, for the same reason */}
         <script type="module" async dangerouslySetInnerHTML={{ __html: PROFILES_EARLY_BOOT }} />

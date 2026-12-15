@@ -123,12 +123,13 @@ export function paragraphOf(i: { text?: unknown; given?: unknown; prompt?: unkno
 /** the swap prompt: the one written by hand, else the template's with her look and the paragraph; one take per try.
  *  No match = the reel's words, as before the templates: a version-1 run (its outline's step has no `match` port) and
  *  the video swap (recipes/characterSwapVideo.ts, which keeps the reel's wording). PC1: `pc` = Pose control's words
- *  (pcPromptFor), with the outfit line when `outfitAt` names its image (its Library words `outfit`). Pure. */
-export function promptOf(i: { match?: unknown; look?: unknown; paragraph?: unknown; prompt?: unknown; takes?: unknown; pc?: unknown; outfit?: unknown; outfitAt?: unknown }): Obj {
+ *  (pcPromptFor), with the outfit line when `outfitAt` names its image (its Library words `outfit`); NG1: `circle`
+ *  false = her body picture has no white circle (absent = it has: a run from before NG1). Pure. */
+export function promptOf(i: { match?: unknown; look?: unknown; paragraph?: unknown; prompt?: unknown; takes?: unknown; pc?: unknown; outfit?: unknown; outfitAt?: unknown; circle?: unknown }): Obj {
   const own = str(i.prompt).trim();
   const at = num(i.outfitAt);
   const outfit = at !== null && at >= 2 ? { words: str(i.outfit), n: Math.round(at) } : null;
-  const templated = (m: unknown) => (i.pc === true ? pcPromptFor(readMatch(m), lookOf(i.look), str(i.paragraph), outfit) : swapPromptFor(readMatch(m), lookOf(i.look), str(i.paragraph)));
+  const templated = (m: unknown) => (i.pc === true ? pcPromptFor(readMatch(m), lookOf(i.look), str(i.paragraph), outfit, i.circle !== false) : swapPromptFor(readMatch(m), lookOf(i.look), str(i.paragraph)));
   return {
     prompt: own || (i.match === undefined || i.match === null || i.match === "" ? swapPrompt(readLook(i.look), str(i.paragraph)) : templated(i.match)),
     takes: Array.from({ length: takesOf(i.takes) }, (_, k) => k + 1),
@@ -244,7 +245,7 @@ export const characterSwap: Recipe = {
     if (givenParagraph || givenPrompt) await skip("describe");
     else neonText = str((await node("describe", neonFields(match, place, bodyRefs, { model: SETTINGS.writer, note, outfit: outfitAt ? { url: outfitUrl, n: outfitAt } : null }))).text);
     const para = await code("paragraph", paragraphOf, { text: neonText, given: givenParagraph, prompt: givenPrompt });
-    const sp = await code("swapPrompt", promptOf, { match, look, paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes"), pc: true, outfit: outfitWords, outfitAt });
+    const sp = await code("swapPrompt", promptOf, { match, look, paragraph: para.paragraph, prompt: givenPrompt, takes: input("takes"), pc: true, outfit: outfitWords, outfitAt, ...(input("circle") === false ? { circle: false } : {}) });
 
     // SS1: the pictures changed on a try go as they are, in their order
     // CS3: Seedream's other rows as the bar set them (its Atlas schema: output format, background …), under what the engine fills

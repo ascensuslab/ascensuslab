@@ -481,7 +481,7 @@ const clearSlots = () => {
   const plainAt = l.search(/<script dangerouslySetInnerHTML=/);
   check("wiring: the layout runs the boot as an async module, once, in the body ahead of every plain inline script", [modAt > l.indexOf("<body"), plainAt > modAt, (l.match(/__html: CHARACTER_EARLY_BOOT/g) ?? []).length], [true, true, 1]);
   const e = src("src/lib/early/characterEarly.ts");
-  check("wiring: characterEarly.ts imports only charactersEarly.ts (which imports nothing): the root layout imports it", [(e.match(/^import /gm) ?? []).length, /^import \{ CHARACTERS_EARLY_KEYS, CHARACTERS_EARLY_START \} from "@\/lib\/early\/charactersEarly";$/m.test(e), /^import /m.test(src("src/lib/early/charactersEarly.ts"))], [1, true, false]);
+  check("wiring: characterEarly.ts imports only charactersEarly.ts (which imports nothing): the root layout imports it", [(e.match(/^import /gm) ?? []).length, /^import \{ CHARACTERS_EARLY_KEYS, CHARACTERS_EARLY_START, STATS_EARLY_KEYS \} from "@\/lib\/early\/charactersEarly";$/m.test(e) /* CH4 (2026-12-14) REPIN: + the numbers' keys, dropped with the others */, /^import /m.test(src("src/lib/early/charactersEarly.ts"))], [1, true, false]);
   check("wiring: the list's GET is CHARACTERS_READ_PATH (the boot's URL)", /"GET", CHARACTERS_READ_PATH\)\)\.characters \?\? \[\];/.test(src("src/lib/characters.ts")), true);
   check("wiring: the shell's pattern row warms through warmMadeWithEarly with the link's path", /pageOf: characterPageIdOf,\s*warm: \(url\) => \{\s*warmMadeWithEarly\(url\.pathname\);\s*\},/.test(src("src/components/shell/warmers.ts")), true);
   const boxes = src("src/components/characters/useSubjectBoxes.ts");
