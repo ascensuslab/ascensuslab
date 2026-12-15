@@ -105,3 +105,23 @@ say so, and *"we need a better player ... Right now, it just opens in a very sma
 passed · team: the same 4 reds as main · build clean. The look: a throwaway dev page (deleted) with the live rows at
 1440 light and dark and 390, playing from storage, a chapter press, the keys: 0 console errors, nothing wider than the
 screen.
+
+## TU3e — subtitles, and a clearer list (12-15, 07:35–07:44Z)
+
+His words: *"can we also add english and french subtitles available"*; then, on the Describe & generate tile with its
+chapter rows under it: *"fix this ... it looks bad and make it more clear which videos are which category, i dont think u
+should even include those special timestamp"*, and *"when done auto merge please so everything is live when im back"*.
+
+- **Subtitles.** A CC button in the player opens Off / English / Français (the languages that tutorial has). The line
+  being said shows over the bottom of the picture, white on a dark chip, sized to the player (bigger in full screen), and
+  moves up while the controls show. Off by default; the choice is kept for every tutorial (localStorage
+  `tutorials:subtitles`). Key: c turns them on / off. The files are WebVTT on our storage next to each video
+  (`<video>.mp4.en.vtt`, `.fr.vtt`, `text/vtt; charset=utf-8`), on the row as `values.subtitles` [{ lang, url }]
+  (`subtitlesOf`: known language, own storage, .vtt only). The page reads them itself (`parseVtt`, `cueAt`) rather than a
+  `<track>`: no `crossOrigin` on the video, and the line stays inside our own full screen. (On an iPhone's native full
+  screen the subtitles don't show.) The 18 files were made by the editing thread (timed to the final cuts).
+- **The list.** No chapter rows under a tile any more (the bar still marks them, the time under the pointer names
+  them). Each section has a clear heading (15 px, ink) with a hairline between sections.
+
+**Gates (TU3e).** tsc 0 · lint 0 · wan:golden 7/7 · tutorials 19/19 · shell 148/148 · build clean. The look: a throwaway dev page (deleted) with the live rows at 1440 light and dark and 390: French and English lines shown while playing, the menu, c off and on, the choice kept; 0 console errors, nothing wider than the screen, no chapter rows.
+

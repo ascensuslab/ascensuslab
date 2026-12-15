@@ -9,10 +9,13 @@
 //   (1× → 1.25× → 1.5× → 2×), the sound (the app's one volume: ui/volume.ts), full screen. They fade while it plays and
 //   the pointer rests. Keys: space / k play, ← → 10 s, f full screen, m sound. At the end: Up next (the next tutorial
 //   with a video) or Play again. Under it: the title and its section.
-// - The list (right; under the player on a narrow screen): the sections, each tutorial a row — its still, its length and
-//   its title; the one on show is marked. One not recorded yet is a row that says so and cannot be pressed. A video
-//   that joins parts lists its chapters under it (a press plays from there; the one playing is marked) and the bar
-//   marks where each starts (the time under the pointer names its chapter).
+// - The list (right; under the player on a narrow screen): the sections, each under a clear heading, each tutorial a
+//   row — its still, its length and its title; the one on show is marked. One not recorded yet is a row that says so
+//   and cannot be pressed. A video that joins parts has its chapters marked on the player's bar (the time under the
+//   pointer names its chapter); TU3e (his 07:44Z "it looks bad"): no chapter rows under a tile any more.
+// - Subtitles (TU3e, his "english and french subtitles"): the CC button opens Off / English / Français (the languages
+//   the tutorial has); the line being said shows over the picture, above the controls. The choice is kept for every
+//   tutorial (localStorage) and Off by default. Key: c turns them on / off.
 // - `?v=<id>` names the tutorial on show (kept in the address as the list is pressed, so a link opens it); none = the
 //   first with a video. Nothing plays before a press.
 // - Nothing here changes the list: tutorials are added internally (lib/tutorials/videosStore.ts).
@@ -24,14 +27,21 @@ import { audibleOf, ensureAudible, percentOf, setVolumeLevel, toggleVolumeMuted,
 import {
   chapterAt,
   clockOf,
+  cueAt,
+  isSubtitleLang,
   nextOf,
   nextSpeed,
+  parseVtt,
   pickedOf,
   sectionsOf,
   SKIP_SECONDS,
+  SUBTITLE_LANGS,
+  SUBTITLE_STORE_KEY,
   TUTORIAL_SECTIONS,
   TUTORIALS_COPY as C,
   type Chapter,
+  type Cue,
+  type SubtitleLang,
   type Tutorial,
 } from "@/lib/tutorials/videos";
 
@@ -44,18 +54,38 @@ export default function TutorialsPage({ list, readFailed, asked }: Props) {
   const [pickedId, setPickedId] = useState<string | null>(() => pickedOf(list, asked)?.id ?? null);
   // a press in the list (or Up next) plays at once; the page's first tutorial waits for a press
   const [start, setStart] = useState(false);
-  // a chapter pressed: where to play from (n = the press, so the same chapter twice jumps twice)
-  const [jump, setJump] = useState<{ at: number; n: number } | null>(null);
-  // the chapter playing (the Player says when it changes)
-  const [onAt, setOnAt] = useState<number | null>(null);
+  // the subtitles' language (null = Off), the same for every tutorial; `lastOn` = the one c turns back on
+  const [lang, setLang] = useState<SubtitleLang | null>(null);
+  const [lastOn, setLastOn] = useState<SubtitleLang>(SUBTITLE_LANGS[0].key);
   const picked = list.find((t) => t.id === pickedId && !!t.url) ?? pickedOf(list, null);
   const next = picked ? nextOf(list, picked.id) : null;
 
-  const pick = useCallback((t: Tutorial, at?: number) => {
+  useEffect(() => {
+    try {
+      const kept = window.localStorage.getItem(SUBTITLE_STORE_KEY);
+      if (isSubtitleLang(kept)) {
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- a read of localStorage after mount
+        setLang(kept);
+        setLastOn(kept);
+      }
+    } catch {
+      // no storage: Off
+    }
+  }, []);
+  const chooseLang = useCallback((l: SubtitleLang | null) => {
+    setLang(l);
+    if (l) setLastOn(l);
+    try {
+      if (l) window.localStorage.setItem(SUBTITLE_STORE_KEY, l);
+      else window.localStorage.removeItem(SUBTITLE_STORE_KEY);
+    } catch {
+      // kept for this visit only
+    }
+  }, []);
+
+  const pick = useCallback((t: Tutorial) => {
     setPickedId(t.id);
     setStart(true);
-    setJump(at === undefined ? null : (j) => ({ at, n: (j?.n ?? 0) + 1 }));
-    if (at === undefined) setOnAt(null);
     try {
       window.history.replaceState(window.history.state, "", `?v=${encodeURIComponent(t.id)}`);
     } catch {
@@ -73,7 +103,7 @@ export default function TutorialsPage({ list, readFailed, asked }: Props) {
       <div className="tu-body">
         <main className="tu-main">
           {picked?.url ? (
-            <Player key={picked.id} t={picked} url={picked.url} start={start} jump={jump} next={next} onNext={(t) => pick(t)} onChapter={setOnAt} />
+            <Player key={picked.id} t={picked} url={picked.url} start={start} next={next} onNext={(t) => pick(t)} lang={lang} lastOn={lastOn} onLang={chooseLang} />
           ) : (
             <div className="tu-screen tu-blank">{readFailed ? "" : C.none}</div>
           )}
@@ -88,43 +118,23 @@ export default function TutorialsPage({ list, readFailed, asked }: Props) {
           {sections.map((sec) => (
             <section key={sec.key} className="tu-sec" data-section={sec.key}>
               <h3 className="tu-h">{sec.label}</h3>
+              <div className="tu-rows">
               {sec.items.map((t) =>
                 t.url ? (
-                  <div key={t.id} className="tu-item">
-                    <button
-                      type="button"
-                      className={`tu-row${picked?.id === t.id ? " on" : ""}`}
-                      aria-current={picked?.id === t.id ? "true" : undefined}
-                      onClick={(e) => {
-                        if (e.detail > 0) e.currentTarget.blur(); // a pointer press: the keys go back to the player
-                        pick(t);
-                      }}
-                      data-tutorial={t.id}
-                    >
-                      <Still url={t.url} seconds={t.seconds} />
-                      <span className="tu-rt">{t.title}</span>
-                    </button>
-                    {t.chapters.length > 0 && (
-                      <ol className="tu-chs">
-                        {t.chapters.map((c) => (
-                          <li key={c.at}>
-                            <button
-                              type="button"
-                              className={`tu-ch${picked?.id === t.id && onAt === c.at ? " on" : ""}`}
-                              onClick={(e) => {
-                                if (e.detail > 0) e.currentTarget.blur();
-                                pick(t, c.at);
-                              }}
-                              data-chapter={c.at}
-                            >
-                              <span className="tnum">{clockOf(c.at)}</span>
-                              {c.title}
-                            </button>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
-                  </div>
+                  <button
+                    key={t.id}
+                    type="button"
+                    className={`tu-row${picked?.id === t.id ? " on" : ""}`}
+                    aria-current={picked?.id === t.id ? "true" : undefined}
+                    onClick={(e) => {
+                      if (e.detail > 0) e.currentTarget.blur(); // a pointer press: the keys go back to the player
+                      pick(t);
+                    }}
+                    data-tutorial={t.id}
+                  >
+                    <Still url={t.url} seconds={t.seconds} />
+                    <span className="tu-rt">{t.title}</span>
+                  </button>
                 ) : (
                   <div key={t.id} className="tu-row off" data-tutorial={t.id} data-state="not-yet">
                     <span className="tu-th empty" aria-hidden />
@@ -135,6 +145,7 @@ export default function TutorialsPage({ list, readFailed, asked }: Props) {
                   </div>
                 ),
               )}
+              </div>
             </section>
           ))}
         </nav>
@@ -155,6 +166,23 @@ function Still({ url, seconds }: { url: string; seconds: number }) {
   );
 }
 
+// the subtitle files read so far (one read per file per visit; a failed read is tried again next time)
+const cueFiles = new Map<string, Promise<Cue[]>>();
+function cuesOf(url: string): Promise<Cue[]> {
+  let p = cueFiles.get(url);
+  if (!p) {
+    p = fetch(url, { mode: "cors", credentials: "omit" })
+      .then((r) => {
+        if (!r.ok) throw new Error(`subtitles ${r.status}`);
+        return r.text();
+      })
+      .then(parseVtt);
+    p.catch(() => cueFiles.delete(url));
+    cueFiles.set(url, p);
+  }
+  return p;
+}
+
 const IDLE_MS = 2500;
 /** the screen's shape before the video says its own (his recordings: 1728 × 1080) */
 const SCREEN_AR = 16 / 10;
@@ -164,18 +192,20 @@ function Player({
   t,
   url,
   start,
-  jump,
   next,
   onNext,
-  onChapter,
+  lang,
+  lastOn,
+  onLang,
 }: {
   t: Tutorial;
   url: string;
   start: boolean;
-  jump: { at: number; n: number } | null;
   next: Tutorial | null;
   onNext: (t: Tutorial) => void;
-  onChapter: (at: number | null) => void;
+  lang: SubtitleLang | null;
+  lastOn: SubtitleLang;
+  onLang: (l: SubtitleLang | null) => void;
 }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -199,11 +229,16 @@ function Player({
   const [idle, setIdle] = useState(false);
   const [hover, setHover] = useState<{ x: number; at: number } | null>(null);
   const dragging = useRef(false);
-  // a chapter's start asked for before the file said its length (applied when it does)
-  const pendingAt = useRef<number | null>(null);
-  const chapterOn = useRef<number | null>(null);
   const chapters: readonly Chapter[] = t.chapters;
   const idleTimer = useRef<number | null>(null);
+  // subtitles: the file of the language chosen (none = Off, or this tutorial lacks it), its lines once read, the one said
+  const sub = t.subtitles.find((s) => s.lang === lang) ?? null;
+  const subUrl = sub?.url ?? null;
+  const [cueFile, setCueFile] = useState<{ url: string; cues: Cue[] } | null>(null);
+  const cues = subUrl && cueFile?.url === subUrl ? cueFile.cues : null;
+  const [said, setSaid] = useState("");
+  const [menu, setMenu] = useState(false);
+  const langs = SUBTITLE_LANGS.filter((l) => t.subtitles.some((s) => s.lang === l.key));
 
   const play = useCallback(() => {
     const v = ref.current;
@@ -235,25 +270,62 @@ function Player({
   useEffect(() => {
     if (start) play();
   }, [start, play]);
-  // a chapter pressed: play from its start
-  const jumpN = jump?.n ?? 0;
-  const jumpAt = jump?.at ?? 0;
+  // the subtitle file of the language chosen, read once
   useEffect(() => {
-    if (!jumpN) return;
+    if (!subUrl) return;
+    let live = true;
+    cuesOf(subUrl).then(
+      (c) => {
+        if (live) setCueFile({ url: subUrl, cues: c });
+      },
+      () => {}, // unreadable: no subtitles, the video plays on
+    );
+    return () => {
+      live = false;
+    };
+  }, [subUrl]);
+  // the line being said, followed frame by frame while it plays (a pause or a seek reads it once)
+  useEffect(() => {
     const v = ref.current;
-    if (!v) return;
-    if (v.readyState >= 1) v.currentTime = jumpAt;
-    else pendingAt.current = jumpAt;
-    play();
-  }, [jumpN, jumpAt, play]);
-  // which chapter plays (the list marks it)
-  const sayChapter = (time: number) => {
-    const at = chapterAt(chapters, time)?.at ?? null;
-    if (at !== chapterOn.current) {
-      chapterOn.current = at;
-      onChapter(at);
-    }
-  };
+    if (!v || !cues) return;
+    let raf = 0;
+    const tick = () => {
+      const now = cueAt(cues, v.currentTime);
+      setSaid((was) => (was === now ? was : now));
+      raf = !v.paused && !v.ended ? window.requestAnimationFrame(tick) : 0;
+    };
+    const again = () => {
+      window.cancelAnimationFrame(raf);
+      raf = window.requestAnimationFrame(tick);
+    };
+    again();
+    const on = ["play", "seeked", "seeking", "pause"] as const;
+    for (const e of on) v.addEventListener(e, again);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      for (const e of on) v.removeEventListener(e, again);
+    };
+  }, [cues]);
+  // the menu closes on a press outside it or Escape
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: PointerEvent) => {
+      if (!(e.target as Element | null)?.closest?.(".tu-cc-w")) setMenu(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    document.addEventListener("pointerdown", out, true);
+    window.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", out, true);
+      window.removeEventListener("keydown", esc);
+    };
+  }, [menu]);
+  const toggleSubs = useCallback(() => {
+    if (!langs.length) return;
+    onLang(sub ? null : (langs.find((l) => l.key === lastOn)?.key ?? langs[0].key));
+  }, [langs, sub, lastOn, onLang]);
   useEffect(() => {
     const on = () => setFull(document.fullscreenElement === wrap.current);
     document.addEventListener("fullscreenchange", on);
@@ -284,11 +356,14 @@ function Player({
       } else if (k === "m") {
         e.preventDefault();
         toggleVolumeMuted();
+      } else if (k === "c") {
+        e.preventDefault();
+        toggleSubs();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [toggle, skip, toggleFull]);
+  }, [toggle, skip, toggleFull, toggleSubs]);
   useEffect(
     () => () => {
       if (idleTimer.current) window.clearTimeout(idleTimer.current);
@@ -332,7 +407,8 @@ function Player({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
-  const shown = !begun || paused || ended || !idle;
+  const shown = !begun || paused || ended || !idle || menu;
+  const saying = cues && begun && !ended && !failed ? said : "";
   const pct = (n: number) => `${total > 0 ? Math.min(100, (n / total) * 100) : 0}%`;
   return (
     <div
@@ -355,14 +431,9 @@ function Player({
           const v = e.currentTarget;
           if (Number.isFinite(v.duration) && v.duration > 0) setLen(v.duration);
           if (v.videoWidth > 0 && v.videoHeight > 0) setAr(Math.max(1, Math.min(2.4, v.videoWidth / v.videoHeight)));
-          if (pendingAt.current !== null) {
-            v.currentTime = pendingAt.current;
-            pendingAt.current = null;
-          }
         }}
         onTimeUpdate={(e) => {
           if (!dragging.current) setTime(e.currentTarget.currentTime);
-          if (chapters.length) sayChapter(e.currentTarget.currentTime);
         }}
         onProgress={(e) => {
           const b = e.currentTarget.buffered;
@@ -379,6 +450,11 @@ function Player({
         onRateChange={(e) => setSpeed(e.currentTarget.playbackRate)}
         onError={() => setFailed(true)}
       />
+      {saying && (
+        <div className="tu-said" data-subtitles={sub?.lang}>
+          <span>{saying}</span>
+        </div>
+      )}
       {failed ? (
         <div className="tu-over">
           <p className="tu-fail">{C.failed}</p>
@@ -467,6 +543,46 @@ function Player({
             >
               {speed}×
             </button>
+            {langs.length > 0 && (
+              <span className="tu-cc-w">
+                <button
+                  type="button"
+                  className={`tu-b tu-cc${sub ? " on" : ""}`}
+                  aria-label={C.subtitles}
+                  title={C.subtitles}
+                  aria-haspopup="menu"
+                  aria-expanded={menu}
+                  onClick={() => setMenu((m) => !m)}
+                >
+                  <Ico d={I_CC} size={18} />
+                </button>
+                {menu && (
+                  <span className="tu-menu" role="menu" aria-label={C.subtitles}>
+                    <span className="tu-menu-h">{C.subtitles}</span>
+                    {[{ key: null, label: C.subtitlesOff }, ...langs].map((o) => {
+                      const on = (sub?.lang ?? null) === o.key;
+                      return (
+                        <button
+                          key={o.key ?? "off"}
+                          type="button"
+                          role="menuitemradio"
+                          aria-checked={on}
+                          className={`tu-mi${on ? " on" : ""}`}
+                          onClick={() => {
+                            onLang(o.key);
+                            setMenu(false);
+                          }}
+                          data-lang={o.key ?? "off"}
+                        >
+                          <span className="ck">{on && <Ico d={I_CHECK} size={14} />}</span>
+                          {o.label}
+                        </button>
+                      );
+                    })}
+                  </span>
+                )}
+              </span>
+            )}
             <span className="tu-vol">
               <button type="button" className="tu-b" aria-label={muted ? C.soundOn : C.soundOff} title={muted ? C.soundOn : C.soundOff} onClick={() => toggleVolumeMuted()}>
                 <Ico d={muted ? I_MUTE : I_SOUND} size={17} />
@@ -501,6 +617,8 @@ const SPEAKER = "M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6a1.4 1.4 0 0 1-1 .4H3a1 1 0 0 
 const I_SOUND = `${SPEAKER} M16 9a5 5 0 0 1 0 6 M19.4 18.4a9 9 0 0 0 0-12.8`;
 const I_MUTE = `${SPEAKER} M22 9l-6 6 M16 9l6 6`;
 const I_FULL = "M8 3H5a2 2 0 0 0-2 2v3 M21 8V5a2 2 0 0 0-2-2h-3 M3 16v3a2 2 0 0 0 2 2h3 M16 21h3a2 2 0 0 0 2-2v-3";
+const I_CC = "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M7 15h4 M15 15h2 M7 11h2 M13 11h4";
+const I_CHECK = "M20 6 9 17l-5-5";
 const I_SMALL = "M8 3v3a2 2 0 0 1-2 2H3 M21 8h-3a2 2 0 0 1-2-2V3 M3 16h3a2 2 0 0 1 2 2v3 M16 21v-3a2 2 0 0 1 2-2h3";
 
 function Ico({ d, size, fill = false }: { d: string; size: number; fill?: boolean }) {
