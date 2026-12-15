@@ -15,9 +15,8 @@
 // default, what every press called before) or HappyWan Prime; the bar reads the picked one's Atlas schema and quote.
 // A press = one run of the system workflow "Motion control" (lib/happywan/model.ts): the reel's first seconds, what
 // drives her, one HappyWan Reference-to-video call — a Studio try like any engine's.
-import { pickAsset, slotOfAsset, type CharacterWithAssets } from "@/lib/characters";
-import { BODY_SLOT, BUST_UP_SLOT } from "@/lib/characterSlots";
-import { SWAP_BODY_LABEL, SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
+import { pickAsset, type CharacterWithAssets } from "@/lib/characters";
+import { SWAP_BODY_LABEL, SWAP_BUST_LABEL, herBustBody } from "@/lib/characterSwap/herBody";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import { samPromptFor } from "@/lib/characterSwap/templates";
 import { readKrea2Config } from "@/lib/krea2/loras";
@@ -58,21 +57,14 @@ export const hwControlPreview = (key: HwControl): { src: string; poster: string 
 // ── her pictures ───────────────────────────────────────────────────────────────────────────────────────────────────
 const same = (a: string | null | undefined, b: string) => (a ?? "").trim().toLowerCase() === b.toLowerCase();
 /** her own: her face ★ (01), her bust-up (06) and her body front (08) from her References page — OF9 (the owner 12-14
- *  08:48Z: "i rather have the references from the references page be used"); an empty 06 / 08 falls back to her grey swap
- *  extra ("Bust, clothes grey" / "Body, no face, clothes grey"), then the body to her body ★. The outfits are the Outfits
+ *  08:48Z: "i rather have the references from the references page be used"); NG1 (12-15: no default shows her grey
+ *  bikini pair): an empty 06 stays empty, an empty 08 falls back to her body ★ (herBustBody). The outfits are the Outfits
  *  group's (OF1). OF6 (07:27Z): the second angle and the expressions places start empty — a picture picked or dropped
  *  there still goes in, after her face. Pure. */
 export function hwHerDefaults(c: CharacterWithAssets | null): HwRefs {
   if (!c) return { face: null, angle: null, expressions: null, bust: null, body: null };
-  const extras = c.assets?.extra ?? [];
-  const grey = (label: string) => extras.find((a) => same(a.label, label))?.url ?? null;
-  return {
-    face: pickAsset(c, "face")?.asset.url ?? null,
-    angle: null,
-    expressions: null,
-    bust: extras.find((a) => slotOfAsset(a) === BUST_UP_SLOT)?.url ?? grey(SWAP_BUST_LABEL),
-    body: (c.assets?.body ?? []).find((a) => slotOfAsset(a) === BODY_SLOT)?.url ?? grey(SWAP_BODY_LABEL) ?? pickAsset(c, "body")?.asset.url ?? null,
-  };
+  const { bust, body } = herBustBody(c);
+  return { face: pickAsset(c, "face")?.asset.url ?? null, angle: null, expressions: null, bust, body };
 }
 /** OF1: which of the bust / body places hold her grey swap pictures ("Bust, clothes grey", "Body, no face, clothes grey" —
  *  the prompt names their grey clothes and the white circle); another picture there (her body ★, one dropped on it) is
