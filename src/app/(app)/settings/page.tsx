@@ -9,6 +9,9 @@
 import SettingsPage from "@/components/settings/SettingsPage";
 import "@/components/costs/costs.css";
 import "@/components/settings/settings.css";
+import "@/components/settings/section.css";
+import "@/components/settings/team/team.css";
+import "@/components/settings/activity/activity.css";
 
 export default function Settings() {
   return <SettingsPage />;
