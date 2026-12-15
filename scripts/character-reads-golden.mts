@@ -194,7 +194,10 @@ const serverAnswer = (db: Map<string, FeedRunRow & { user_id: string }>, o: { em
     /const made = useMadeWith\(cid\);/.test(page), /useMadeWith\(load === "ok"/.test(page), /const stats = useCharacterStats\(ids, \{ early: true \}\);/.test(page),
   ], [true, false, true]);
   check("D the counts: ?all=1 once on arrival; a list it covered is not read again; else by ids as before", [
-    /getJson<StatsAnswer>\("\/api\/characters\/stats\?all=1"\)/.test(data), /if \(first && list\.every\(\(id\) => first\.ids\.has\(id\)\)\) \{/.test(data),
+    // CH4 (2026-12-14) REPIN: the URL is charactersEarly's STATS_ALL_PATH (the document boot asks the same one), and the
+    // document's own read is taken first (scripts/characters-list-golden.mts pins the take)
+    /getJson<StatsAnswer>\(STATS_ALL_PATH\)/.test(data) && /export const STATS_ALL_PATH = "\/api\/characters\/stats\?all=1";/.test(readFileSync("src/lib/early/charactersEarly.ts", "utf8")),
+    /if \(first && list\.every\(\(id\) => first\.ids\.has\(id\)\)\) \{/.test(data),
     /`\/api\/characters\/stats\?ids=\$\{list\.slice\(i, i \+ STATS_CHUNK\)\.join\(","\)\}`/.test(data),
   ], [true, true, true]);
   check("D a page's answer carries its runs (the in-flight re-read none); laid into the runs store before the rows are returned", [
@@ -212,7 +215,8 @@ const serverAnswer = (db: Map<string, FeedRunRow & { user_id: string }>, o: { em
     (store.match(/runInfoOf\(r\)/g) ?? []).length + (readFileSync("src/lib/feedRunsRead.ts", "utf8").match(/runInfoOf\(r\)/g) ?? []).length - (/export function noteRunsRead\([^)]*\): void \{\s*seed\(\);[\s\S]{0,200}const \[id, info\] = runInfoOf\(r\);/.test(store) ? 1 : 0),
   ], [true, true, 2]);
   check("D the stats route: ?all=1 → { ids, stats } of the account's characters; ?ids= as before", [
-    /if \(q\.get\("all"\) === "1"\) \{\s*const ids = await accountCharacterIds\(admin, user\.id\);\s*return NextResponse\.json\(\{ ids, stats: ids\.length \? await readCharacterStats\(admin, user\.id, ids\) : \{\} \}\);/.test(stats),
+    // CH4 (2026-12-14) REPIN: the same reads, each timed (timedPart, the counts' `t`), the same body through answer()
+    /if \(q\.get\("all"\) === "1"\) \{\s*const ids = await timedPart\(t, "ids", \(\) => accountCharacterIds\(admin, user\.id\)\);\s*return answer\(\{ ids, stats: ids\.length \? await readCharacterStats\(admin, user\.id, ids, t\) : \{\} \}, t\);/.test(stats),
     /\.slice\(0, STATS_MAX_IDS\);/.test(stats),
   ], [true, true]);
 }

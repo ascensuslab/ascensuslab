@@ -50,7 +50,7 @@ export const definition: WorkflowDefinition = {
       note: "styles now ≤ 2 · big · moment · pro · angle · spot · prop, each × 1–6 (perStyle, or counts per style)",
     },
     { key: "grid", type: "number", widget: "number", label: "Grids", default: 0, min: 0, max: GRID_MAX, note: "2×2 grids at 4K, 0–3: each one call cut into four slides" },
-    { key: "bust", type: "asset", widget: "extra", label: "Bust", note: "her “Bust, clothes grey” extra (an id) — the grid's third picture" },
+    { key: "bust", type: "asset", widget: "extra", label: "Bust", note: "her bust-up (06, an extra id; NG1 — before it her “Bust, clothes grey” extra) — the grid's third picture" },
     {
       key: "templates", type: "json", label: "Templates", maxLength: TEMPLATE_LIMITS.input,
       note: "the account's texts for the positions (Studio › Templates › Carousels); empty = the built-in texts",

@@ -11,6 +11,9 @@
 //     (GET /api/characters/stats, 60 ids a request). Read once per list of characters, never on the live tick.
 //     SP-W5 2 (2026-12-12): `{ early: true }` (the character page) asks for the account's whole list on arrival
 //     (?all=1), before the page has its characters; a list that answer covers is not read again.
+//     CH4 (2026-12-14): the Characters list asks it the same way (beside its list read, not after it), and that `?all=1`
+//     read first takes the document's own (lib/early/charactersEarly.ts takeStatsEarly: a document load of /characters
+//     starts it with the list) — only a clean answer; anything else → the GET here, as before.
 //   - useMadeWith(id): the newest 150 rows (GET /api/characters/made-with) → the Feed's Job model (rowToJob). `loadMore`
 //     reads the next 150 older than the oldest row read (its RAW created_at, then its id: slides share a created_at —
 //     feed/olderRows; every read ordered by created_at, then id), merged by id, newest first (madeWithPages.mergePage);
@@ -33,6 +36,7 @@ import { inflightIds, isInflightRow, mergeById, mergePage } from "./madeWithPage
 import { noteRuns } from "@/components/feed/useFeedRuns";
 import type { FeedRunRow } from "@/lib/feedRunRows";
 import { dropCharacterEarly, isMadeWithAnswer, madeWithUrl, takeMadeWithEarly } from "@/lib/early/characterEarly";
+import { STATS_ALL_PATH, isStatsAllAnswer, takeStatsEarly } from "@/lib/early/charactersEarly";
 
 /** one page (the route's own number — src/lib/characterRows.ts) */
 export const MADE_WITH_LIMIT = MADE_WITH_PAGE;
@@ -65,7 +69,10 @@ export function useCharacterStats(ids: readonly string[], opts: { early?: boolea
     let on = true;
     queueMicrotask(async () => {
       if (early && !all.current) {
-        all.current = getJson<StatsAnswer>("/api/characters/stats?all=1").then((got) => (Array.isArray(got?.ids) ? { ids: new Set(got.ids), stats: countsOf(got) } : null));
+        // CH4: the document's own read first (once), when it is a clean answer; else the GET
+        const pre = takeStatsEarly();
+        const read = pre ? pre.then((got) => (isStatsAllAnswer(got) ? (got as StatsAnswer) : getJson<StatsAnswer>(STATS_ALL_PATH))) : getJson<StatsAnswer>(STATS_ALL_PATH);
+        all.current = read.then((got) => (Array.isArray(got?.ids) ? { ids: new Set(got.ids), stats: countsOf(got) } : null));
       }
       const first = early ? await all.current : null;
       const list = key ? key.split(",") : [];

@@ -3,7 +3,7 @@
 // = "Auto · 9 s"; a switch = its name when on, left out when off;
 // typed rows (text, json, a line) are left out; a range Duration set by hand = "7 s"; any other row = its chosen option's label. Pure.
 
-import { LIKE_PICTURE, autoDurationLabel, followsPicture, isShapeField, ratioOf, shapeOf } from "./play";
+import { autoDurationLabel, followsPicture, isLikePicture, isShapeField, likeTierOf, ratioOf, shapeOf } from "./play";
 
 type LineOpt = { value: string | number | boolean; label: string; on: boolean };
 type LineRow = {
@@ -20,7 +20,8 @@ export const LINE_MAX = 5;
 const blank = (v: unknown) => v === undefined || v === null || v === "";
 
 function shapeWord(row: LineRow, shown: unknown, sent: unknown): string | null {
-  if (shown === LIKE_PICTURE || (blank(sent) && followsPicture(row.field))) return "Picture 1";
+  // PL3: kept to a tier, "Picture 1 · 1.5K"
+  if (isLikePicture(shown) || (blank(sent) && followsPicture(row.field))) return likeTierOf(shown) ? `Picture 1 · ${likeTierOf(shown)}` : "Picture 1";
   const v = blank(sent) ? shown : sent;
   if (blank(v)) return null;
   const own = row.options.find((o) => String(o.value) === String(v))?.label;

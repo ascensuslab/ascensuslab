@@ -43,9 +43,10 @@ import type { CarouselApi, CarouselCallView } from "./useCarousel";
 const BUST_WORDS = {
   title: "Her bust · for the Grid",
   note: "sent with every grid",
-  label: "Bust, clothes grey",
-  open: "Her bust picture, clothes grey — the Grid's third picture. See it bigger.",
-  none: "No grey bust picture — the Grid can't run",
+  // NG1 (2026-12-15): her bust-up 06, no longer her grey bust picture
+  label: "Bust-up",
+  open: "Her bust-up picture (06) — the Grid's third picture. See it bigger.",
+  none: "No bust-up picture (06) — the Grid can't run",
 } as const;
 
 export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPickHer }: {
