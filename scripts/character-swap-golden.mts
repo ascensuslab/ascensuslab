@@ -71,8 +71,10 @@ import { LIKE_PICTURE, nearestShape, newDraft, openedDraft, ratioOf } from "@/li
 import { APP_WORDS } from "@/lib/activityWords";
 import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
-import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PressUsd } from "@/lib/studio/qwen21Engine";
+import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PressUsd, readQwen21Settings } from "@/lib/studio/qwen21Engine";
 import { definition as qwen21Def } from "@/lib/qwen21/definition";
+import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
+import { composeSystem } from "@/lib/swapPrompt";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
@@ -1184,6 +1186,41 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
   const qr = swapTryOf(run("running", qSteps.slice(0, 1), q.inputs), 1, place, { qwen21: true });
   ok(qr.status === "running" && JSON.stringify(qr.sent) === JSON.stringify(["F", "B", "E"]) && qr.reader === "Gemini 3.8 Flash", "Q21 before the GPU step: her pictures as the character step picked them, the writer named");
   ok(swapRetry({ ...qt, steps: qt.steps.map((x) => (x.key === "swap" ? { ...x, state: "failed" as const } : x)) }).reuse.paragraph === "WORDS", "Q21 Try again after a failed GPU job reuses Gemini's words (only Qwen 2.1 runs again)");
+
+  // Q21o (2026-12-15, the owner: "Qwen had an option to change clothing too … can we add that back?"): the old Image
+  // Studio's Clothing, back as Pose control's outfit slot under each photo — the writer sees it after her pictures, the
+  // worker gets it as its clothing picture; none = the photo's clothes stay
+  const outfit = { url: S("outfit.png"), label: "Red dress · casual" };
+  const qo = qwen21Body({ id: "q3", place, characterId: "c", pics: [{ role: "face", asset: { id: "A1", url: "F" } }], tries: 1, settings: { stop: false, steps: 80 }, outfit });
+  ok(qo.inputs.outfit === outfit.url && !("outfit" in q.inputs) && JSON.stringify(readQwen21Settings(qo.studio.settings).outfits) === JSON.stringify({ [place.url]: outfit }) && !("outfits" in q.studio.settings),
+    `Q21o the request: the photo's outfit as \`outfit\`, kept under its photo in the stamp (none = no outfit, nothing kept): ${JSON.stringify([qo.inputs.outfit, qo.studio.settings.outfits])}`);
+  const rt = readQwen21Settings({ steps: 40, outfits: `${place.url}\t${outfit.url}\t${outfit.label}\nnot a url\tx\ty` });
+  ok(rt.steps === 40 && JSON.stringify(rt.outfits) === JSON.stringify({ [place.url]: outfit }) && JSON.stringify(readQwen21Settings({}).outfits) === "{}", "Q21o the outfits round-trip in the draft (Pose control's lines; a broken line dropped)");
+  const inKey = (k: string) => qwen21Def.inputs.find((x) => x.key === k);
+  const withOf = (k: string) => (qwen21Def.steps.find((x) => x.key === k)?.with ?? {}) as Record<string, unknown>;
+  ok(qwen21Def.version === 2 && inKey("outfit")?.type === "image" && inKey("outfit")?.required === false && withOf("message").outfit === "$inputs.outfit" && withOf("swaps").clothing === "$inputs.outfit",
+    "Q21o the outline v2: an optional outfit input, to the writer's message (outfit) and to the worker (clothing)");
+  const recipeSrc = readFileSync("src/lib/recipes/qwen21.ts", "utf8");
+  ok(/photo: place, face, body, expressions, outfit,/.test(recipeSrc) && /clothing: outfit,/.test(recipeSrc), "Q21o the recipe sends the outfit to the writer's message and to the worker as clothing");
+  const sheet = composeSystem(BFS_FULLBODY_TEMPLATE).system;
+  const imageWriterMessage = (await import("@/lib/workflows/builtins/scripts/image/message.js")).default as (i: Record<string, unknown>) => unknown;
+  const wm = imageWriterMessage({ photo: "P", face: "F", body: "B", expressions: "E", outfit: "O", sheet }) as { parts: { file?: string; text?: string }[]; system: string; extras: string[] };
+  const wm0 = imageWriterMessage({ photo: "P", face: "F", body: "B", expressions: "E", sheet }) as { parts: { file?: string; text?: string }[]; system: string };
+  ok(JSON.stringify(wm.parts.filter((x) => x.file).map((x) => x.file)) === JSON.stringify(["P", "F", "B", "E", "O"]) && wm.parts.some((x) => x.text === "<image5>") && /<image4> onward: ADDITIONAL references/.test(wm.system) && JSON.stringify(wm.extras) === "[]"
+    && JSON.stringify(wm0.parts.filter((x) => x.file).map((x) => x.file)) === JSON.stringify(["P", "F", "B", "E"]) && wm0.system === sheet,
+    "Q21o the writer sees the outfit as <image5> after her expressions (the sheet's ADDITIONAL line: a garment to dress her in); without one the sheet is the template's, byte for byte");
+  const qoSteps = qSteps.map((x) => (x.key === "swaps" ? { ...x, inputs: { ...gpuIn, clothing: outfit.url } } : x));
+  const qot = swapTryOf(run("done", qoSteps, qo.inputs), 1, place, { qwen21: true });
+  ok(JSON.stringify(qot.sent) === JSON.stringify(["F", "B", "E", outfit.url, "X"]) && JSON.stringify(qot.sentNames) === JSON.stringify(["Her face", "Her body", "Her expressions", "Her outfit", "Extra"]),
+    `Q21o a try shows her outfit after her pictures, as the worker got it: ${JSON.stringify(qot.sentNames)}`);
+  const qor = swapTryOf(run("running", qSteps.slice(0, 1), qo.inputs), 1, place, { qwen21: true });
+  ok(JSON.stringify(qor.sent) === JSON.stringify(["F", "B", "E", outfit.url]), "Q21o before the GPU step: the run's outfit after her pictures");
+  const barSrc = readFileSync("src/components/studio/play/qwen21/Qwen21Bar.tsx", "utf8");
+  const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const pressSrc = readFileSync("src/components/studio/play/qwen21/useQwen21Press.ts", "utf8");
+  ok(/under: outfitSlot\(outfit, slot\.pic\.url\)/.test(barSrc) && /<Qwen21Block[\s\S]*?outfit=\{outfitSlots\}/.test(playSrc) && /qwen21On\s*\?\s*\{ places: qwen21\.places, outfits: qwen21\.outfits, set: qwen21\.setOutfits/.test(playSrc)
+    && /outfit: outfits\[place\.url\] \?\? null/.test(pressSrc) && /swapOutfitOf\(i\.outfit,/.test(pressSrc),
+    "Q21o the bar: Pose control's outfit slot under each photo (the same aimed place), each photo's run sends its own; Again sends the try's own");
 }
 // ── PM1 (2026-12-14, the owner: "make the pose control be able to take more models … GPT, Nano, Grok … the favorites"):
 //    the swap's model is picked; Seedream 5.5 Edit (none picked) keeps exactly its fields ──
