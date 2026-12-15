@@ -163,6 +163,7 @@
     "studio:play-golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/studio-play-golden.mts",
     "unified-studio:golden": "tsx scripts/unified-studio-golden.mts",
     "studio:template-prompts-golden": "tsx scripts/template-prompts-golden.mts",
+    "studio:template-tries-golden": "tsx scripts/template-tries-golden.mts",
     "studio:source-golden": "tsx scripts/studio-source-golden.mts",
     "studio:sounds-golden": "tsx scripts/studio-sounds-golden.mts",
     "studio:keep-golden": "tsx scripts/studio-keep-golden.mts",
