@@ -18,7 +18,7 @@
 // A step's details name who served it — an LLM step's model row "Gemini 3.8 Flash · OpenRouter", a paid step's
 // "Provider · Atlas Cloud" (RunPod for the GPU worker); the step list's kinds and the headers keep the model names only.
 
-import { classicSize, imageClassOf, isSizeField, videoClassOf } from "@/lib/models/sizeClass";
+import { OWN_TIER_MODELS, classicSize, imageClassOf, isSizeField, videoClassOf } from "@/lib/models/sizeClass";
 import { callView, type CallView } from "@/components/runs/callView";
 import {
   FREE_KINDS,
@@ -221,7 +221,7 @@ function sizeWordOf(o: Obj): string {
   const video = Object.keys(o).some((k) => SECONDS_KEYS.has(k) || k === "fps" || k === "frames");
   return video ? videoClassOf(w, h) : imageClassOf(w, h);
 }
-function scalarWord(key: string, v: unknown): string {
+function scalarWord(key: string, v: unknown, tiers = false): string {
   if (typeof v === "boolean") return v ? "on" : "off";
   if (typeof v === "number") {
     if (SECONDS_KEYS.has(key)) return `${Number(v.toFixed(1))} s`;
@@ -230,7 +230,8 @@ function scalarWord(key: string, v: unknown): string {
   }
   if (v === null || v === undefined || v === "") return key === "seed" ? "random" : "none";
   // SZ1: a size or resolution value reads its class ("1080p", "2K"); a p name is a clip's, pixels a picture's
-  if (typeof v === "string" && isSizeField(key)) return classicSize(v, /^\d{3,4}p/i.test(v.trim()) ? "video" : "image", key)?.label ?? String(v);
+  // PL3: a model with its own tiers (Seedream) names its 1.5K
+  if (typeof v === "string" && isSizeField(key)) return classicSize(v, /^\d{3,4}p/i.test(v.trim()) ? "video" : "image", key, tiers)?.label ?? String(v);
   return String(v);
 }
 const isScalar = (v: unknown) => v === null || ["string", "number", "boolean"].includes(typeof v);
@@ -624,7 +625,8 @@ export function stepColumns(g: StepGroup, ctx: StepCtx): StepView2 {
       set[k] = v;
     }
     if (!("seed" in set) && ("duration" in set || "resolution" in set)) set.seed = null;
-    for (const [k, v] of Object.entries(set)) if (isScalar(v)) rows.push({ k: labelOf(k), v: scalarWord(k, v) });
+    const tiers = !!id && OWN_TIER_MODELS.test(id);
+    for (const [k, v] of Object.entries(set)) if (isScalar(v)) rows.push({ k: labelOf(k), v: scalarWord(k, v, tiers) });
     if (rows.length) wentIn.push({ type: "kv", title: "", rows });
     if (str(ins.prompt).trim()) wentIn.push({ type: "text", title: "Prompt", text: str(ins.prompt), mono: false, maxH: MAX_H.promptSent });
     if (str(ins.note).trim()) wentIn.push({ type: "text", title: "Note", text: str(ins.note), mono: false, maxH: MAX_H.notes });

@@ -27,7 +27,8 @@ import { chipsOf, specOf } from "@/lib/models/videoPicker";
 import { inputsOf, optionDetail, optionLabel, tierText } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { EDIT_MODELS } from "@/lib/imageEdit/models";
-import { ratioOf, sentSettings, shapeOf, startShapeOf } from "@/lib/studio/play";
+import { likeTiersOf, ratioOf, sentSettings, shapeOf, startShapeOf } from "@/lib/studio/play";
+import { settingsLineOf } from "@/lib/studio/settingsLine";
 import type { CatalogEntry, FieldSpec } from "@/lib/models/types";
 
 let pass = 0;
@@ -91,9 +92,10 @@ const gpt = EDIT_MODELS.find((m) => m.key === "gpt")!.settings.find((x) => x.key
 check("B the old Image mode's GPT sizes read class · shape, never pixels", gpt.options.map((o) => o.label), [
   "1K · 1:1", "1K · 4:3", "1K · 3:4", "1K · 2:3", "1K · 3:2", "2K · 1:1", "2K · 16:9", "2K · 9:16", "2K · 21:9", "2K · 9:21", "4K · 4:3", "4K · 3:4", "4K · 16:9", "4K · 9:16",
 ]);
-check("B showsOddSize: pixels, 768P, 1.5K, 540p, 4k, 720P and SZ1's old 2K+ / 720p+ are odd; the classic set and words are not", [
-  ["2160×2880", "768P", "1.5K", "540p", "4k", "720P", "3K", "2K+", "720p+"].map(showsOddSize), ["1K", "4K · 3:4", "720p upscaled · 60 fps", "1440p", "Square HD (1K)", "auto", "8K", "Low · 1K"].map(showsOddSize),
-], [[true, true, true, true, true, true, true, true, true], [false, false, false, false, false, false, false, false]]);
+// PL3 REPIN (2026-12-15): "1.5K" is Seedream's own tier name, no longer odd ("1.5k" written small still is)
+check("B showsOddSize: pixels, 768P, 1.5k, 540p, 4k, 720P and SZ1's old 2K+ / 720p+ are odd; the classic set, Seedream's 1.5K and words are not", [
+  ["2160×2880", "768P", "1.5k", "540p", "4k", "720P", "3K", "2K+", "720p+"].map(showsOddSize), ["1K", "4K · 3:4", "720p upscaled · 60 fps", "1440p", "Square HD (1K)", "auto", "8K", "Low · 1K", "1.5K · 3:4"].map(showsOddSize),
+], [[true, true, true, true, true, true, true, true, true], [false, false, false, false, false, false, false, false, false]]);
 
 // ── C · every model ──
 type Snap = { models: (CatalogEntry & { price: { rows: { label: string; quoteDefaults?: Record<string, unknown> }[] } })[] };
@@ -139,6 +141,7 @@ const lostPairs = new Set<string>();
 let hiddenOpts = 0;
 const pgLost: string[] = [];
 const pgTwins: string[] = [];
+const marked: string[] = []; // PL3: the models whose size field is marked ownTiers
 let pgOptions = 0;
 let options = 0;
 let sizeModels = 0;
@@ -160,6 +163,7 @@ for (const dir of dirs) {
     for (const f of fields) {
       if (!isSizeField(f.name) || !f.options?.length) continue;
       any = true;
+      if (f.ownTiers) marked.push(m.id);
       // as the settings list shows them (optionLabel over the whole list)
       for (const o of f.options) {
         options++;
@@ -170,6 +174,7 @@ for (const dir of dirs) {
       // as the shape picker shows them (SZ1b: the offered options only): one shape's sizes together, the loose ones
       // together — at most one option per class in each
       const k = sizeKindOf(f.options, m.kind);
+      const t = !!f.ownTiers; // PL3: Seedream's own tiers (1.5K a class of its own)
       const offered = offeredSizeField(f, m.kind).options ?? [];
       const groups = new Map<string, typeof f.options>();
       const allGroups = new Map<string, number>();
@@ -180,11 +185,11 @@ for (const dir of dirs) {
         if (offered.includes(o)) groups.set(key, [...(groups.get(key) ?? []), o]);
       }
       for (const [key, g] of groups) {
-        const ls = classicLabels(g, k, f.name);
+        const ls = classicLabels(g, k, f.name, "studio", t);
         ls.forEach((x, i) => {
           if (showsOddSize(x.label)) odd.push(`${m.id} ${f.name}=${String(g[i].value)} (shape picker) → "${x.label}"`);
         });
-        const names = g.map((o) => classicSize(o.value, k, f.name)).filter((c) => !!c).map((c) => `${c!.ratio ?? ""}|${c!.base}${c!.suffix}`);
+        const names = g.map((o) => classicSize(o.value, k, f.name, t)).filter((c) => !!c).map((c) => `${c!.ratio ?? ""}|${c!.base}${c!.suffix}`);
         if (new Set(names).size !== names.length) twice.push(`${m.id} ${f.name} ${key}: ${ls.map((x) => x.label).join(" · ")}`);
         if ((allGroups.get(key) ?? 0) > g.length) {
           lostPairs.add(`${m.id} · ${key}`);
@@ -193,9 +198,9 @@ for (const dir of dirs) {
       }
       // every hidden option maps to an offered one of its shape and class — an upscale to a native one (Higgsfield's way:
       // no upscale among a model's resolutions unless the list has nothing else, a dedicated upscaler)
-      const { keptAt, shown } = sizeChoices(f.options, k, f.name);
+      const { keptAt, shown } = sizeChoices(f.options, k, f.name, "studio", t);
       const up = (c: ReturnType<typeof classicSize>) => !!c && c.suffix.startsWith(" upscaled");
-      const reads = f.options.map((o) => classicSize(o.value, k, f.name));
+      const reads = f.options.map((o) => classicSize(o.value, k, f.name, t));
       const native = reads.some((c) => c && !up(c));
       f.options.forEach((o, i) => {
         const a = reads[i];
@@ -233,7 +238,7 @@ for (const dir of dirs) {
         groups.set(key, [...(groups.get(key) ?? []), o]);
       }
       for (const [key, g] of groups) {
-        const ls = classicLabels(g, k, f.name, "playground");
+        const ls = classicLabels(g, k, f.name, "playground", !!f.ownTiers);
         ls.forEach((x, i) => {
           if (showsOddSize(x.label)) odd.push(`${m.id} ${f.name}=${String(g[i].value)} (Playground shape picker) → "${x.label}"`);
         });
@@ -265,15 +270,39 @@ const seedEntry = media.find((e) => e.id === "bytedance/seedream-v5.5/edit")!;
 const seedSize = normalizeSchema(seedEntry, JSON.parse(readFileSync(seedFile, "utf8"))).fields.find((f) => f.name === "size")!;
 const shapeOpts = (f: FieldSpec, ratio: string) => (offeredSizeField(f, "image").options ?? []).filter((o) => { const z = shapeOf(o.value); return !!z && ratioOf(z.w, z.h) === ratio; });
 const seed11 = shapeOpts(seedSize, "1:1");
-check("D Seedream 5.5 Edit 1:1 offers 4K · 2K · 1K, 2K = 2048² (1536² hidden), the tips the pixels", [seed11.map((o) => o.value), classicLabels(seed11, "image", "size").map((x) => `${x.label} (${x.title})`)], [["2880*2880", "2048*2048", "1024*1024"], ["4K (2880×2880 px)", "2K (2048×2048 px)", "1K (1024×1024 px)"]]); // MS1 sync REPIN (2026-12-11 catalog, 12-12): Atlas added a 4K size per shape (2880², 2448×3264 …; 24 → 32 options; still billed per image)
-check("D Seedream 5.5 Edit: every shape 4K · 2K · 1K; the default (2048²) kept; 32 options (8 shapes × 4) → 24", [
-  ["3:4", "9:16", "4:3", "16:9", "2:3", "3:2", "21:9"].map((r) => classicLabels(shapeOpts(seedSize, r), "image", "size").map((x) => x.label).join(" · ")),
+// PL3 REPIN (2026-12-15, Bartolic: "seedream 5.5 still doesnt have 4k, 2k 1.5k 1k … like everywhere where seedream is
+// used it must show all of this"): a Seedream size field keeps its own tiers (ownTiers) — 1536² / 1344×1792 are its 1.5K,
+// never hidden behind its 2K; every other model keeps SZ1b's one per class (checked below on the same options without the flag)
+const plainSeed = { ...seedSize, ownTiers: undefined } as FieldSpec;
+check("D Seedream 5.5 Edit 1:1 offers 4K · 2K · 1.5K · 1K (its own tiers), the tips the pixels", [seedSize.ownTiers, seed11.map((o) => o.value), classicLabels(seed11, "image", "size", "studio", true).map((x) => `${x.label} (${x.title})`)], [true, ["2880*2880", "2048*2048", "1536*1536", "1024*1024"], ["4K (2880×2880 px)", "2K (2048×2048 px)", "1.5K (1536×1536 px)", "1K (1024×1024 px)"]]);
+check("D Seedream 5.5 Edit: every shape 4K · 2K · 1.5K · 1K; the default (2048²) kept; 32 options (8 shapes × 4) all offered", [
+  ["3:4", "9:16", "4:3", "16:9", "2:3", "3:2", "21:9"].map((r) => classicLabels(shapeOpts(seedSize, r), "image", "size", "studio", true).map((x) => x.label).join(" · ")),
   offeredSizeField(seedSize, "image").default, seedSize.options!.length, offeredSizeField(seedSize, "image").options!.length,
-], [["4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K", "4K · 2K · 1K"], "2048*2048", 32, 24]);
-check("D Seedream: a saved 1536² (or 1792×1344) shows / is sent as 2048² (2368×1776); the start shape and Like picture 1 pick offered sizes", [
+], [["4K · 2K · 1.5K · 1K", "4K · 2K · 1.5K · 1K", "4K · 2K · 1.5K · 1K", "4K · 2K · 1.5K · 1K", "4K · 2K · 1.5K · 1K", "4K · 2K · 1.5K · 1K", "4K · 2K · 1.5K · 1K"], "2048*2048", 32, 32]);
+check("D Seedream: a saved 1536² (or 1792×1344) stays itself (its 1.5K); the start shape and Like picture 1 pick offered sizes", [
   offeredSizeValue(seedSize, "1536*1536", "image"), offeredSizeValue(seedSize, "1792*1344", "image"), offeredSizeValue(seedSize, "1024*1024", "image"), offeredSizeValue(seedSize, "match", "image"),
   sentSettings([seedSize], { size: "1536*1536" }, null, "image").settings.size, startShapeOf(offeredSizeField(seedSize, "image"), "image"),
-], ["2048*2048", "2368*1776", "1024*1024", "match", "2048*2048", "2448*3264"]); // the start shape = 3:4's largest (AR1) — now its 4K
+], ["1536*1536", "1792*1344", "1024*1024", "match", "1536*1536", "2448*3264"]); // the start shape = 3:4's largest (AR1) — its 4K
+check("D SZ1b unchanged for a model without its own tiers (the same options, no flag): 4K · 2K · 1K, 1536² → 2048², 32 → 24", [
+  classicLabels(shapeOpts(plainSeed, "1:1"), "image", "size").map((x) => x.label).join(" · "), offeredSizeValue(plainSeed, "1536*1536", "image"), offeredSizeField(plainSeed, "image").options!.length,
+], ["4K · 2K · 1K", "2048*2048", 24]);
+check("D PL3 only Seedream's size fields are marked (the 5.0 Pro too, its 1.5K presets); no other model's", [
+  [...seen].filter((id) => /^bytedance\/seedream-/.test(id)).length > 0,
+  normalizeSchema(media.find((e) => e.id === "bytedance/seedream-v5.0-pro/edit")!, JSON.parse(readFileSync("scripts/fixtures/models/schemas/bytedance-seedream-v5.0-pro-edit.json", "utf8"))).fields.find((f) => f.name === "size")?.ownTiers,
+  classicLabels(shapeOpts(normalizeSchema(media.find((e) => e.id === "bytedance/seedream-v5.0-pro/edit")!, JSON.parse(readFileSync("scripts/fixtures/models/schemas/bytedance-seedream-v5.0-pro-edit.json", "utf8"))).fields.find((f) => f.name === "size")!, "3:4"), "image", "size", "studio", true).map((x) => x.label).join(" · "),
+  marked.filter((id) => !/^bytedance\/seedream-/.test(id)),
+], [true, true, "2K · 1.5K", []]);
+const pic34 = { w: 1080, h: 1440 };
+check("D PL3 Like picture 1 kept to a tier: match@1.5K / @2K / @1K / @4K on a 3:4 picture → 1344×1792 / 1776×2368 / 864×1152 / 2448×3264; plain match = the largest; a tier the shape lacks = the largest; the tiers offered 4K · 2K · 1.5K · 1K", [
+  ["match@1.5K", "match@2K", "match@1K", "match@4K", "match", "match@8K"].map((v) => sentSettings([seedSize], { size: v }, pic34, "image").settings.size),
+  sentSettings([seedSize], { size: "match@1.5K" }, { w: 1080, h: 1920 }, "image").settings.size,
+  sentSettings([seedSize], { size: "match@1.5K" }, undefined, "image"),
+  likeTiersOf(offeredSizeField(seedSize, "image").options!, pic34, seedSize), likeTiersOf(offeredSizeField(seedSize, "image").options!, null, seedSize),
+], [["1344*1792", "1776*2368", "864*1152", "2448*3264", "2448*3264", "2448*3264"], "1152*2048", { settings: {}, waiting: true }, ["4K", "2K", "1.5K", "1K"], ["4K", "2K", "1.5K", "1K"]]);
+const seedRow = { field: seedSize, label: "Size", options: [] as { value: string; label: string; on: boolean }[] };
+check("D PL3 the folded line: Picture 1 kept to a tier reads \"Picture 1 · 1.5K\", plain \"Picture 1\"", [
+  settingsLineOf([seedRow], { size: "match@1.5K" }, {}), settingsLineOf([seedRow], { size: "match" }, {}),
+], ["Picture 1 · 1.5K", "Picture 1"]);
 // MiniMax H3 as its live schema has it (the saved one has no 720P): 480P · 720P · 768P · 1440p-sr · 4k-sr, default 768P
 const mm = { name: "resolution", label: "Resolution", description: "", kind: "select", required: false, default: "768P", options: ["480P", "720P", "768P", "1440p-sr", "4k-sr"].map((v) => ({ value: v, label: v })) } as FieldSpec;
 check("D MiniMax 720P · 768P → 768P kept, the larger (720P hidden); the upscales 1440p-sr / 4k-sr hidden: 480p · 720p, tip 768P · 1366×768; the default 768P stays", [
@@ -306,12 +335,12 @@ check("D a flat list of several shapes loses nothing (1K · 1:1, 1K · 4:3 are n
   gpt.options.length, shownSizeOptions(["1024x1024", "1024x768", "auto"].map((value) => ({ value })), "image").length, keptSizeValue([{ value: "auto" }], "auto", "image"),
 ], [14, 3, "auto"]);
 // ── E · SZ1c, the Playground: every option ──
-const pgShown = (opts: readonly { value: unknown; label: string }[], kind: SizeKind, field: string) => classicLabels(opts, kind, field, "playground").map((x) => (x.detail ? `${x.label} [${x.detail}]` : x.label));
+const pgShown = (opts: readonly { value: unknown; label: string }[], kind: SizeKind, field: string, tiers = false) => classicLabels(opts, kind, field, "playground", tiers).map((x) => (x.detail ? `${x.label} [${x.detail}]` : x.label));
 const pgShape = (f: FieldSpec, ratio: string) => (offeredSizeField(f, "image", "playground").options ?? []).filter((o) => { const z = shapeOf(o.value); return !!z && ratioOf(z.w, z.h) === ratio; });
-check("E Seedream 5.5 Edit in the Playground: all 32 options; 1:1 reads 4K · 2K [2048²] · 2K [1536²] · 1K; 3:4 4K · 2K [1776×2368] · 2K [1344×1792] · 1K; the default and a saved 1536² stay themselves", [
-  offeredSizeField(seedSize, "image", "playground").options!.length, pgShown(pgShape(seedSize, "1:1"), "image", "size"), pgShown(pgShape(seedSize, "3:4"), "image", "size"),
+check("E Seedream 5.5 Edit in the Playground: all 32 options; 1:1 reads 4K · 2K · 1.5K · 1K (PL3: its own tiers, no twins); 3:4 alike; the default and a saved 1536² stay themselves", [
+  offeredSizeField(seedSize, "image", "playground").options!.length, pgShown(pgShape(seedSize, "1:1"), "image", "size", true), pgShown(pgShape(seedSize, "3:4"), "image", "size", true),
   offeredSizeField(seedSize, "image", "playground").default, offeredSizeValue(seedSize, "1536*1536", "image", "playground"), inputsOf([seedSize], { size: "1536*1536" }, "image", "playground").inputs,
-], [32, ["4K", "2K [2048²]", "2K [1536²]", "1K"], ["4K", "2K [1776×2368]", "2K [1344×1792]", "1K"], "2048*2048", "1536*1536", { size: "1536*1536" }]);
+], [32, ["4K", "2K", "1.5K", "1K"], ["4K", "2K", "1.5K", "1K"], "2048*2048", "1536*1536", { size: "1536*1536" }]);
 const sdL = sd.map((o) => ({ ...o, label: String(o.value) }));
 check("E Seedance 2.5 in the Playground: all 12 options, the upscales read as such with the model's method", pgShown(sdL, "video", "resolution"), [
   "480p", "720p", "720p upscale [SR]", "720p upscale [ESR]", "1080p", "1080p upscale [SR]", "1080p upscale [ESR]", "1080p upscale [ESR 60fps]", "1440p upscale [SR]", "1440p upscale [ESR]", "4K upscale [ESR]", "4K",
@@ -324,9 +353,9 @@ check("E MiniMax in the Playground: 480p · 720p [720P] · 720p [768P] · 1440p 
 check("E the upscaler's plain targets in the Playground: 240p–540p all offered, told apart by their own name", pgShown(["240p", "360p", "480p", "540p", "720p", "1080p"].map((v) => ({ value: v, label: v })), "video", "target_resolution"), [
   "480p [240p]", "480p [360p]", "480p [480p]", "480p [540p]", "720p", "1080p",
 ]);
-check("E the Studios keep SZ1b (the default mode): Seedream 24 options, MiniMax 480p · 720p, no detail", [
-  offeredSizeField(seedSize, "image").options!.length, mmPanel("768P").map((o) => o.label), mmPanel("768P").some((o) => o.detail), optionDetail(mm, mm.options![1], "video"),
-], [24, ["480p", "720p"], false, null]);
+check("E the Studios keep SZ1b (the default mode): Seedream's 32 (PL3: its own tiers) — 24 without them, MiniMax 480p · 720p, no detail", [
+  [offeredSizeField(seedSize, "image").options!.length, offeredSizeField(plainSeed, "image").options!.length], mmPanel("768P").map((o) => o.label), mmPanel("768P").some((o) => o.detail), optionDetail(mm, mm.options![1], "video"),
+], [[32, 24], ["480p", "720p"], false, null]);
 check("E still alike after the detail: the value as written; a K name's detail its square", [
   pgShown(["1080p-sr", "1080P-SR", "1080p"].map((v) => ({ value: v, label: v })), "video", "resolution"), pgShown(["1.5K", "2K", "1K"].map((v) => ({ value: v, label: v })), "image", "resolution"),
 ], [["1080p upscale [1080p-sr]", "1080p upscale [1080P-SR]", "1080p"], ["2K [1536²]", "2K [2048²]", "1K"]]);
