@@ -2,8 +2,9 @@
 
 // The account menu: opens from the strip's account button at top 46 / right 10, 280 wide, on the popup glass.
 // Identity · the workspace switch rows · This week › (→ /credits) · the active key + its balance (→ the key dialog) ·
-// a hairline · System · Light · Dark · Costs (→ /credits) · Settings (→ /settings — the keys, the connectors, the team)
-// · Connect (→ /settings#connect, the Claude connector box) · Sign out. The phone's popover leads with Library.
+// a hairline · System · Light · Dark · Costs (→ /credits) · Settings (→ /settings — the account, the keys, the
+// connections, the team) · Sign out. The phone's popover leads with Library. (SR1, 2026-12-15 — Bartolic's pick: the
+// Claude connector is reached in Settings only, /settings#connect; the menu's Connect row went.)
 // Click outside and Esc close it. Mounted only while open, so the spend and balance reads stay off every strip render.
 // Team mode (useTeam().mode — ≥ 2 people on the account, docs/TEAM.md): the identity reads "<person> · <account>" (the
 // owner: their name alone) and the role under it, in place of the e-mail. Under it, one row per OTHER workspace the
@@ -14,7 +15,7 @@
 // site as a manager on the team sees it (lib/viewAs.ts); while on it reads "Back to owner view". A click sets the
 // browser's cookie and loads the page again (ViewAsNotice.tsx setViewAs).
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { initialOf, openAtlasKeyDialog, useKeyMeta } from "@/components/shell/KeyMeta";
@@ -55,7 +56,6 @@ export const MENU_COPY = {
   settings: "Settings",
   library: "Library",
   buyCredits: "Buy credits",
-  connect: "Connect",
   signOut: "Sign out",
 } as const;
 
@@ -191,15 +191,38 @@ function MenuBody({ name, email, team = null, switches = [], onSwitch, switching
         <Link href="/settings" onClick={onClose} data-menu-settings>
           {MENU_COPY.settings}
         </Link>
-        <Link href="/settings#connect" onClick={onClose}>
-          {MENU_COPY.connect}
-        </Link>
         <button type="button" className="dim" onClick={onSignOut}>
           {MENU_COPY.signOut}
         </button>
       </div>
     </div>
   );
+}
+
+/** Sign out — the menu's row and Settings › Account's button: the Supabase sign-out, then every early read and kept copy
+ *  this browser holds for the person dropped, then /login. */
+export function useSignOut(): () => void {
+  const router = useRouter();
+  return useCallback(() => {
+    async function signOut() {
+      await createClient().auth.signOut();
+      clearStudioHint(); // OP9: no Studio early-read hint left behind (lib/studio/studioEarly.ts)
+      clearOpenKept(); // OP9 (vi): nor the Studio's kept open answer (studio/play/openKept.ts)
+      dropTrendingEarly(); // SP-W5 6: nor a Trending view read for this session (lib/early/trendingEarly.ts)
+      dropLibraryEarly(); // SP-W5 7: nor a Library list read (lib/early/libraryEarly.ts)
+      dropSavedEarly(); // SP-W5 16: nor Saved's first list page and tree (lib/early/savedEarly.ts)
+      dropCharacterEarly(); // C1 / C2: nor a character's Made with page or the character list (lib/early/characterEarly.ts)
+      clearHistoryKept(); // HK1: nor History's kept list (history/historyKept.ts)
+      clearTrendingKept(); // HK1: nor Trending's kept view (trending/trendingKept.ts)
+      clearProfilesCopy(); // HK1b: nor the followed profiles' minute-old copy (trending/profilesCopy.ts)
+      dropProfilesEarly(); // P1b: nor the document's early profiles read (lib/early/profilesEarly.ts)
+      dropFeedEarly(); // F2: nor All generations' early first screen (lib/early/feedEarly.ts)
+      dropPlaygroundEarly(); // PG-G1: nor the Playground's early catalogue, library and favourites (lib/early/playgroundEarly.ts)
+      router.push("/login");
+      router.refresh();
+    }
+    void signOut();
+  }, [router]);
 }
 
 export default function AccountMenu({ name, email, onClose, phone = false, viewAs }: {
@@ -212,8 +235,8 @@ export default function AccountMenu({ name, email, onClose, phone = false, viewA
   email: string | null;
   onClose: () => void;
 }) {
-  const router = useRouter();
   const theme = useTheme();
+  const signOut = useSignOut();
   const seed = useTeam();
   const team = teamLineOf(seed);
   // the other workspaces (personal / the teams) and the one being switched to
@@ -270,24 +293,6 @@ export default function AccountMenu({ name, email, onClose, phone = false, viewA
     toast({ kind: "err", title: words });
   }
 
-  async function signOut() {
-    await createClient().auth.signOut();
-    clearStudioHint(); // OP9: no Studio early-read hint left behind (lib/studio/studioEarly.ts)
-    clearOpenKept(); // OP9 (vi): nor the Studio's kept open answer (studio/play/openKept.ts)
-    dropTrendingEarly(); // SP-W5 6: nor a Trending view read for this session (lib/early/trendingEarly.ts)
-    dropLibraryEarly(); // SP-W5 7: nor a Library list read (lib/early/libraryEarly.ts)
-    dropSavedEarly(); // SP-W5 16: nor Saved's first list page and tree (lib/early/savedEarly.ts)
-    dropCharacterEarly(); // C1 / C2: nor a character's Made with page or the character list (lib/early/characterEarly.ts)
-    clearHistoryKept(); // HK1: nor History's kept list (history/historyKept.ts)
-    clearTrendingKept(); // HK1: nor Trending's kept view (trending/trendingKept.ts)
-    clearProfilesCopy(); // HK1b: nor the followed profiles' minute-old copy (trending/profilesCopy.ts)
-    dropProfilesEarly(); // P1b: nor the document's early profiles read (lib/early/profilesEarly.ts)
-    dropFeedEarly(); // F2: nor All generations' early first screen (lib/early/feedEarly.ts)
-    dropPlaygroundEarly(); // PG-G1: nor the Playground's early catalogue, library and favourites (lib/early/playgroundEarly.ts)
-    router.push("/login");
-    router.refresh();
-  }
-
   // app + every key; a zero price is never displayed: nothing spent this week → the row shows no amount
   const spendText =
     BILLING_MODE === "usd" ? (spend.loaded ? (spend.combinedUsd > 0 ? fmtUsd(spend.combinedUsd) : "") : "$—") : String(credits ?? "—");
@@ -317,7 +322,7 @@ export default function AccountMenu({ name, email, onClose, phone = false, viewA
         openAtlasKeyDialog();
         onClose();
       }}
-      onSignOut={() => void signOut()}
+      onSignOut={signOut}
       onClose={onClose}
     />
   );

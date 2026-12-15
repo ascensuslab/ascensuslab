@@ -829,7 +829,8 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   etag) overwrites it within seconds and the hourly mirror heals a lost one. The MCP's `mark_done` / `mark_trending` keep the app's
   path (a follow-up — `docs/TO_IMPLEMENT.md`).
 - **Settings** (`src/components/costs/HubConnectBox.tsx`, under the Claude connector; `/settings#hub` — ST1, 2026-11-05: on Costs,
-  `/credits#hub`, before; `docs/SETTINGS.md`): "Trend Hub" · one line of state
+  `/credits#hub`, before; since SR1, 2026-12-15, the Trend Hub CARD in Settings › Connections — its words: `docs/SETTINGS.md`
+  "Connections"; the text below is ST1's box): "Trend Hub" · one line of state
   (Not connected / Connected since <date> · as the account you signed in with / The connection expired — connect again) · "Connect my
   CRM account" (a plain link, a full navigation) or "Disconnect" · "Edits you make on Trending are sent to Trend Hub under your name.
   Only CRM accounts with the Ascensus Lab switch can connect." After the sign-in, one line: "Connected." / "Trend Hub said no: your CRM

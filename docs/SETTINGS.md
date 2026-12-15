@@ -1,52 +1,112 @@
-# Settings (`/settings` — ST1, 2026-11-05)
+# Settings (`/settings` — ST1, 2026-11-05; the frame SR1, 2026-12-15)
 
 Daniel, 2026-11-05: "right now everything is on costs, there should be like costs and setting please and settings is where
 everything else thats not costs its, like keys, conenctors, team" and, as a member seat on the team, "i should not be able as a
 member add keys to team". So Costs (`/credits`) keeps the SPEND — the week / month, the stats, By day, By workflow / By character,
-the CSV (`docs/CREDITS.md`) — and everything else moved here, unchanged. The slice log: `docs/changes/2026-11-05-settings-st1.md`.
+the CSV (`docs/CREDITS.md`) — and everything else lives here. The slice logs: `docs/changes/2026-11-05-settings-st1.md` (the page),
+`docs/changes/2026-12-15-settings-frame-sr1.md` (the redesign: the frame, Account, API keys, Connections).
 
-## The page
-`src/app/(app)/settings/page.tsx` → `src/components/settings/SettingsPage.tsx` (the boxes' styles: `costs.css`; the page's frame:
-`settings.css`). Opened from the account menu's **Settings** row (`data-menu-settings`); a signed-in page (the middleware sends a
-browser without a session to `/login`); no tab lit (`dest.destOf` → none). The boxes, in this order, each with its anchor:
+## The page (SR1, 2026-12-15)
+Bartolic, 2026-12-15: "redesign the settings tab" — the approved mock-up is a two-pane page: a sidebar of sections on the left,
+ONE section on the right. `src/app/(app)/settings/page.tsx` (in a `<Suspense>`: the frame reads `useSearchParams`) →
+`src/components/settings/SettingsPage.tsx` (the frame; `settings.css` — the frame, the shared buttons / fields / tags, the three
+sections' rules; each section's head is `SectionHead` / `SectionBody` / `GroupLabel` in `SectionHead.tsx` + `section.css`).
+Opened from the account menu's **Settings** row (`data-menu-settings`); a signed-in page (the middleware sends a browser without a
+session to `/login`); no tab lit (`dest.destOf` → none).
 
-| group | box | anchor | who |
-|---|---|---|---|
-| **Your account** | Your account — the login email + the username (`settings/AccountBox.tsx`, LG1 §6) | `#account` | EVERYONE (the person's own, personal or team) |
-| **Keys** | Keys — Atlas Cloud · OpenRouter · RunPod (`costs/KeysBox.tsx`, `docs/PROVIDER_KEYS.md`) | `#keys` | everyone; a MEMBER reads only |
-| **Connectors** | the Claude connector (`costs/ConnectPanel.tsx` ConnectBox, `docs/MCP.md`) | `#connect` | everyone (each person's own token) |
-| | Trend Hub (`costs/HubConnectBox.tsx` + `useHubBox`, `docs/TRENDING.md`) | `#hub` | everyone (each person's own sign-in) |
-| **Team** | Members (`costs/MembersBox.tsx`, `docs/TEAM.md`) | `#members` | an OWNER seat inside a team only (`team.mode && team.role === "owner"`) |
-| **Activity** | Activity — the account's event log (`settings/ActivityBox.tsx`, WD1) | `#activity` | EVERYONE of the account (owner and member alike, personal or team) |
-
-- **The desktop:** the title row "Settings" (Costs' `.co-title`) over the boxes on Costs' `.co-keys` frame (a hairline under the title
-  — `settings.css`), inside the `.co-page` scroller. **The phone** (below 700 px): the shell's pushed strip "Settings", Back → the Feed
-  (`PhoneStrip.pushedOf`), the boxes on the `.cp-keys` frame inside the `.cp-page` scroller. Every box keeps its classes and `data-*`
-  hooks; the page root carries `data-settings` (Costs' keeps `data-costs`).
-- **An anchor** (`/settings#account`, `#keys`, `#connect`, `#hub`, `#members`, `#activity`) brings its box into view inside the page's own scroller — on load and
-  on a hash change (each box's own effect; Keys' is `SettingsPage.KeysSection`).
+- **The sidebar** (desktop, 220 px, glass with a hairline on its right): "Settings" (20/600) in the 60 px title row, then one 32 px row
+  per section (radius 5; a 16 px stroke icon + the label; the current one `--m-sel` + 600, `aria-current="page"`; Team shows the
+  number of people) and a last row **Costs** → `/credits`. Every row is a link (`data-settings-row="<id>"`).
+- **The hash is the section.** `/settings` with no hash opens Account; a hash a seat may not open or that is not known opens Account
+  too. A hash change (a sidebar row, a link, Back / Forward) switches the section in place — no reload. Older hashes still land:
+  `#hub` → Connections, `#team` → Team. The section's box carries `data-settings-section="<id>"`; the root `data-settings`.
+- **The phone** (below 700 px, `useIsPhone`): no sidebar. `/settings` with no hash is the list of sections (44 px rows, the same
+  icons, Costs last); a section is a pushed screen — the strip reads the section's name, Back → the list (`usePushedStrip`); the
+  list's own strip is "Settings", Back → the Feed (`PhoneStrip.pushedOf`). 44 px touch targets, 16 px fields.
 - **The old anchors** — `/credits#keys` · `#connect` · `#hub` · `#members` (a bookmark, an old doc, a Trend Hub sign-in sealed before
-  the deploy coming back to `/credits?hub=…#hub`) — are sent on to `/settings` with the query and the anchor kept
+  ST1 coming back to `/credits?hub=…#hub`) — are sent on to `/settings` with the query and the anchor kept
   (`costsModel.settingsRedirectOf`, a `router.replace` from CostsNext); `/credits` itself stays Costs.
 
-## Your account (LG1 §6, 2026-11-05)
-Daniel: "the name should be the username that they assign it to them freely, so username can be changed in settings for your account
-too". The FIRST box, above Keys, for every signed-in person (`data-settings-account`; it is the PERSON's — a member seat sees their own,
-never the team's). `src/components/settings/AccountBox.tsx` (`useAccountBox` + the pure `AccountBoxView`), the words and the rule in
-`src/lib/accountProfile.ts`, the route `src/app/api/account/profile/route.ts`, the store `lib/loginLookup.ts` (`ownUsername`,
-`changeUsername`), the frame's rules in `settings.css` (the fields are Members' `.mb-field`).
-- **Email** — the login's address, read only (text, not a field).
+| section | hash | the code | who |
+|---|---|---|---|
+| **Account** | `#account` (the default) | `settings/AccountSection.tsx`; the words `lib/accountProfile.ts`; the route `api/account/profile` | everyone (the person's own) |
+| **API keys** | `#keys` | `settings/KeysSection.tsx` (`docs/PROVIDER_KEYS.md`) | everyone; a MANAGER reads only |
+| **Connections** | `#connect` (also `#hub`) | `settings/ConnectionsSection.tsx` → `costs/ConnectPanel.tsx` `ConnectCard` (`docs/MCP.md`) + `costs/HubConnectBox.tsx` `HubCard` (`docs/TRENDING.md`) | everyone (each person's own token, own sign-in) |
+| **Team** | `#members` (also `#team`) | `settings/team/TeamSection.tsx` (`docs/TEAM.md`) | an OWNER seat inside a team (`team.mode && team.role === "owner"`) |
+| **Activity** | `#activity` | `settings/activity/ActivitySection.tsx` | an OWNER (the account's own, or an owner seat) |
+| **Costs** | → `/credits` | `docs/CREDITS.md` | everyone |
+
+## Who sees what
+- **An owner** (the account's own owner, or an OWNER SEAT in a team — `team.ts isMemberActor` = the seat's role alone) sees every row:
+  Account, API keys, Connections, Team (in a team only — a personal account has no Team: its owner is the only person), Activity, Costs.
+- **A manager seat** sees Account, API keys (read only), Connections and Costs. Opening `#members` or `#activity` gives Account.
+- **The keys:** owners add, switch, rename and remove; a manager reads the same tables — the name, `····last4`, the balance, which key is
+  in use — with no Add key, no Use this key, no rename, no remove, and one line under the head, **"Only owners change keys."**
+  (`data-keys-owner-only`). The key dialog (`ui/ProviderKeyPanel.tsx` — opened by a 428, the run sheet, the Studio, the Playground, the
+  menu's key row) shows a manager the active key's line + `TEAM_COPY.keysOwnerOnly` + "See the keys in Settings" → `/settings#keys`,
+  never the add form. The server is the gate: `/api/account/keys` POST / PATCH / DELETE and the MCP's `add_key` / `rename_key` /
+  `activate_key` / `remove_key` answer a manager 403 / a refusal in the same words; GET, the balances, `list_keys` and `key_balance`
+  stay everyone's.
+- **The connections are per person** (each person's own Claude connector token, their own Trend Hub sign-in) — a manager has both.
+
+## Account
+Daniel (LG1 §6, 2026-11-05): "the name should be the username that they assign it to them freely, so username can be changed in
+settings for your account too". `AccountSection.tsx` (`data-settings-account`): the state + actions in one hook, the rows in the pure
+`AccountView` (the team golden renders it). A flush panel of 56 px rows, the labels in a 160 px column:
+- **Email** — the login's address, read only (muted text, not a field).
 - **Username** — the name they sign in with (`/login` takes the name or the email — `docs/TEAM.md` "The logins"), prefilled from
-  `profiles.username` (EM3's `makeLogin` set it from the display name); under it "2–32 lower-case letters, digits, dots, dashes or
-  underscores — the name you sign in with"; **Save** (off while the field equals the username, case folded) → `PATCH /api/account/profile
-  { username }` → the toast **"Username saved"** and `router.refresh()` (the account menu's name is the username — the (app) layout's
-  seed). A refusal sits under the field in `--m-red`: "Enter a username." · "A username is 2–32 lower-case letters, digits, dots, dashes
-  or underscores." (400) · "That username is taken — pick another." (409 — another profile's, or another login's local part on the
-  client domain such as `admin`, so a name never shadows a synthetic login).
-- **The route** (`requireActiveUser`; `user.actorId` throughout): `GET` → `{ email, username }`; `PATCH` → `{ username }` (the same as
-  now → nothing written; the unique index's race → the 409), then `forgetSession`. A change takes effect at the next sign-in; the
-  current session is untouched.
-- **No "Display name":** `profiles` has no such column (a team seat's name is `account_members.display_name` — the owner's, in Members).
+  `profiles.username`; **Save** (off while the field equals the username, case folded) → `PATCH /api/account/profile { username }` →
+  the toast **"Username saved"** and `router.refresh()` (the account menu's name is the username — the (app) layout's seed). A refusal
+  sits under the field in `--m-red`: "Enter a username." · "A username is 2–32 lower-case letters, digits, dots, dashes or underscores."
+  (400) · "That username is taken — pick another." (409 — another profile's, or another login's local part on the client domain such
+  as `admin`, so a name never shadows a synthetic login). A change takes effect at the next sign-in; the session is untouched.
+- **Password** — a quiet **Change password** → `POST /api/auth/forgot { login: <the email> }` (the sign-in page's own reset mail) →
+  the toast **"Check your email"**.
+- **Team** — in a team only: "Ascensus Lab · Owner" / "· Manager" (the account's name · the seat's role). A personal account has no row.
+- **Daily cap** — a manager seat with a cap only: **"$8.20 of $25 used today"** (tabular figures) over a 2 px bar (green under 70 %,
+  amber from 70 %, red at 100 %), then "Set by the owners. Resets at midnight UTC." The figures are `memberCap.capToday` — the same
+  read the run gate uses (`docs/TEAM.md`).
+- A quiet **Sign out** under the panel (the account menu's own sign-out, `AccountMenu.useSignOut`).
+- **The route** (`requireActiveUser`; `user.actorId` for the person): `GET` → `{ email, username, cap: { usd, spentUsd } | null }`
+  (cap null for an owner, a manager without a cap, or a failed cap read — the rest still answers); `PATCH` → `{ username }` (the same
+  as now → nothing written; the unique index's race → the 409), then `forgetSession`.
+- **No "Display name":** `profiles` has no such column (a team seat's name is `account_members.display_name` — the owner's, in Team).
+
+## API keys
+`KeysSection.tsx` (`data-settings-keys`; `docs/PROVIDER_KEYS.md` for the store and the routes). Per provider — Atlas Cloud ·
+OpenRouter · RunPod — a group label with the count and a quiet **Add key**, then a table (`role="table"`), one row per live key:
+- **Name** (600; ✎ renames it in place — Enter saves, Escape cancels) · **Key** (mono `····last4` — a key is never shown in full) ·
+  **Balance** (Atlas: what it can still spend; OpenRouter: "$x left" under a cap, "$y used" without; a failed check → the amber tag
+  **"Could not check"** + its words) — for RunPod the column is **Endpoint** (the first worker's endpoint id, mono) · the active key's
+  green tag **"In use"**, or a quiet **Use this key** · icon buttons with full-word labels: check again (Atlas / OpenRouter), rename,
+  remove (confirmed in red: "Remove "<name>"?" → "Remove key"; what it made keeps its name with "(deleted)").
+- **No key yet:** one muted row — "No key yet — Wan videos need one." / "— the LLM steps need one." / "— the face swap needs one."
+- **Add key** opens an inline row at the foot of that table: Name (default "API key N"), the key (a password field), RunPod's endpoint
+  id per worker, black **Save key**, quiet **Cancel** → `POST /api/account/keys` (checked server-side, stored encrypted; only the last
+  four come back). The new key is made active only when the provider has none. Every write answers all providers' state, which
+  replaces the shell's copy (`useKeyMeta`); the balances are read on mount, on check again and for a key with no figure yet
+  (`useKeyBalances`).
+
+## Connections
+`ConnectionsSection.tsx` (`data-settings-connect`): two cards of the same shape — a 36 px icon tile, the name (15/600), a status dot +
+one line, the actions on the right. No explaining paragraphs.
+- **Claude connector** (`ConnectPanel.tsx` `ConnectCard`, `data-connect-box`; `docs/MCP.md`): "Connected · last used <today 14:02 /
+  yesterday 09:10 / 3 Dec>" (green) or "Not connected". Connected → quiet **Show details** / **Hide details** + quiet red
+  **Disconnect** (revokes the current URL, confirmed). Not connected → black **Connect** (makes a token; the new URL is
+  shown ONCE in the details, with **Copy**). The details (collapsed): **Connector URL** (masked mono, + **New URL**; older URLs still
+  live, each with Revoke; machine keys — RI2 — on their own line), **Agent on** (the switch), **Daily cap** ($), **Jobs at once**,
+  **Today** ("$1.20 of $5.00 · 0 of 3 running"), **Set up** — "claude.ai › Settings › Connectors › Add custom connector, then paste the URL."
+  + **Copy Claude Code command** (`claude mcp add --transport http <slug> <url>`).
+- **Trend Hub** (`HubConnectBox.tsx` `HubCard` + `useHubBox`, `data-hub-box`; `docs/TRENDING.md`): "Not connected · your Trending
+  edits go to the agency CRM under your name" (its tooltip: linked automatically when the Lab email has a CRM account with the
+  Ascensus Lab switch, not after a Disconnect) + black **Connect** (the sign-in, `/api/agency/oauth/start?return=/settings%23hub`);
+  "Connected since 1 November 2026" + quiet red **Disconnect** (confirmed); "The connection expired — connect again" + Connect.
+  The sign-in comes back to `/settings?hub=<connected|denied|failed>#hub`: Connections opens and shows the notice (one line;
+  denied / failed in `--m-red`); the query is taken off the address.
+
+## Team
+The Team section is `settings/team/TeamSection.tsx` — the people, the seats, the caps, adding someone by email: `docs/TEAM.md`
+"The Members page".
 
 ## Activity (WD1, 2026-11-06)
 Daniel: "we dont have to make any visual changes to most of the changes but we just need a log on everything in the settings visible
@@ -67,41 +127,27 @@ owner), in a personal account too. `src/components/settings/ActivityBox.tsx` (`u
   from `teamStore.readPeople` (account_members' display names, removed seats too; the account's self row for the owner). The table
   missing (before `supabase/phase-ce-account-events.sql`) → `{ events: [] }` — the box reads "Nothing yet.".
 
-## Who sees what
-- **A MEMBER seat reads the keys** (`useTeam().role === "member"`): the three providers' keys as the owner sees them — the name,
-  `····last4`, which one is active (the switch drawn, disabled — `data-key-active-mark`, never `data-key-activate`), the balance and its
-  ↻ — with NO "+ Add key", NO switch, NO ✎ rename, NO ✕ delete and no per-provider notes; one line under the title,
-  **"Only the owner manages the account's keys."** (`TEAM_COPY.keysOwnerOnly`, `data-keys-owner-only`). The key dialog
-  (`ui/ProviderKeyPanel.tsx` — opened by a 428, the run sheet, the Studio, the Playground, the menu's key row) shows a member the active
-  key's line (or "No key on this account yet.") + the same line + "See the keys in Settings" → `/settings#keys`, never the add form.
-- **Owner seats manage the keys** — the account's own owner and every OWNER SEAT in a team (`team.ts isMemberActor` = the seat's role
-  alone, since ST1: before it, anyone acting in another account counted as a member, so even an owner seat could not add the team's keys).
-  The server is the gate: `/api/account/keys` POST / PATCH / DELETE and the MCP's `add_key` / `rename_key` / `activate_key` / `remove_key`
-  answer a member 403 / a refusal in the same words; GET, the balances, `list_keys` and `key_balance` stay everyone's.
-- **The connectors are per person** (each person's own Claude connector token, their own Trend Hub sign-in) — a member has both.
-- **Members** — an owner inside a team; a personal account has no Team box (its owner is the only person). **Add to the team** (EM4,
-  2026-11-09) takes any email: a login that exists gets the seat + "You're on <team>"; an address with no login gets one made by the
-  server (a first password, emailed in "You're invited to <team>" — the box never shows it) and lands in the team on its first sign-in.
-  The form reads "Add someone by email"; the hint "They get an email. No login yet? We make one and send a first password."
-  (`docs/TEAM.md` "The Members page").
-
 ## The words that point here
 Every key-related sentence says **Settings › Keys**: the run sheet's "No key saved · add one in Settings › Keys", the Models page's and the
 Playground's no-key lines, `providers.noKeysText` ("No OpenRouter key on this account — add one in Settings › Keys." — `NO_KEYS_TEXT_RE`
 still recognises the "Costs › Keys" of the sentences stored before), the llm node's `NO_LLM_KEY`, an upscale's / a carousel slide's
 refused key ("Check it under Settings › Keys."), the MCP's no-key words and key-tool descriptions, the Studio's "Connect it on Settings" /
-"Top up on Settings" (both → `/settings#keys` — the Keys box carries the balance). The connector: the MCP's "switched off (Settings ›
-Claude connector › Safety)" words, the account menu's Connect and the empty reviews board's Connect → `/settings#connect`. Trend Hub: the
+"Top up on Settings" (both → `/settings#keys` — API keys carries the balance). The section is titled "API keys"; the sentences keep
+"Settings › Keys" (pinned words, the engine's scrub reads them). The connector: the MCP's "switched off (Settings › Claude connector ›
+Safety)" words and the Studio's Claude badge → `/settings#connect` (the account menu's Connect row went with SR1). Trend Hub: the
 428 "Connect your CRM account on Settings to edit Trend Hub." (the toast's action "Settings" → `/settings#hub`), the sign-in's return
 path `/settings#hub` (`hubOauth.HUB_RETURN_DEFAULT`, the start link `?return=/settings%23hub`, the callback's fallback), and no session
 → `/login?next=/settings`. The spend's words ("This week", the Costs page's rules, "History and Costs keep them") stay on Costs.
 
 ## Proven offline
-`npm run team:golden` X (WD1 — the log's two choke points, the route, the words, the box, Activity last in both layouts, phase-ce),
-O (LG1 §6 — the profile route through the fake session: 401, the actor's row, the rule, the 409s incl. a
-synthetic login's local part, the race, forgetSession; the box's render; the box FIRST in both layouts, ungated), N (the Keys box and the key dialog per role, the page's boxes in order with their anchors in both layouts, Costs
-without the boxes) and K (isMemberActor by role; an owner seat in a team through the keys route and the MCP); `shell:golden` (the
-menu's Settings row and Connect's href, `/settings` pushed on the phone, no tab lit); `hardening:golden` H (`/settings` behind the
-sign-in gate like `/credits`) and C (the OAuth start / callback → `/login?next=/settings`); `hub:golden` (the return path, the box on
-SettingsPage, the 428 words); `reviews:ui-golden`, `studio:ui-golden`, `keys:golden`, `models:page-golden`, `run-sheet:ui-golden`,
-`workflows:nodes-golden`, `mcp:manage-golden`, `mcp:carousel-golden`, `carousel:bulk-golden`, `guard:golden` (the words).
+`npm run team:golden` N (SR1 — API keys per role: the tables, the add row, no full key; the frame's sections per seat, the hash →
+section, the sidebar's rows; Costs without the boxes), O (the profile route through the fake session: 401, the actor's row, the rule,
+the 409s incl. a synthetic login's local part, the race, forgetSession, the cap; AccountView's rows incl. the team line and the cap's
+bar; Account first and ungated), H (the account menu: no Connect row, the shared sign-out), K (isMemberActor by role; an owner seat in a
+team through the keys route and the MCP) and X (WD1 — the log, the words, the box); `shell:golden` (the menu's rows without Connect,
+`/settings` pushed on the phone, no tab lit); `hardening:golden` H (`/settings` behind the sign-in gate like `/credits`) and C (the OAuth
+start / callback → `/login?next=/settings`); `hub:golden` K / M (the return path, the Trend Hub card's states and notices, Connections
+holding it under the Claude connector's, the 428 words); `brand:golden` (the card's `claude mcp add` line); `raw-intake:golden` G (machine
+keys on their own line in the connector's details); `dubbing:golden` (the menu's rows); `reviews:ui-golden`, `studio:ui-golden`,
+`keys:golden`, `models:page-golden`, `run-sheet:ui-golden`, `workflows:nodes-golden`, `mcp:manage-golden`, `mcp:carousel-golden`,
+`carousel:bulk-golden`, `guard:golden` (the words).

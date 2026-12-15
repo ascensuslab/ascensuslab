@@ -61,14 +61,21 @@
 //   N  (ST1, 2026-11-05) Settings: the Keys box for a member seat (the keys listed; no add / switch / rename / delete; the one
 //      line) and for an owner seat; the key dialog's panel for a member (the line in place of the form) and an owner (→
 //      /settings#keys); SettingsPage's boxes in order with their anchors, both layouts; Costs keeps the spend only. K (ST1
-//      REPIN): isManagerActor is the seat's role alone — an owner seat in a team manages the team's keys
+//      REPIN): isManagerActor is the seat's role alone — an owner seat in a team manages the team's keys.
+//      SR1 REPIN (2026-12-15 — the Settings frame): Settings › API keys' tables per role (In use / Use this key, check again,
+//      rename, remove; a manager: none of the writes + "Only owners change keys."); the inline add row's POST; the frame —
+//      the sidebar's rows per seat (sectionsFor), the hash → the section (sectionOf: the old anchors, a manager's #members /
+//      #activity → Account), the sections mounted by the frame
 //   O  (LG1 §6, 2026-11-05 — Daniel: "the name should be the username that they assign it to them freely, so username can be
 //      changed in settings for your account too") Settings' "Your account": GET / PATCH /api/account/profile through the fake
 //      session — no session → 401 (the body never read); the ACTOR's row (a member seat changes their own, never the team's);
 //      the rule (trimmed, lower-cased; 400 in words); 409 when another profile holds it or another LOGIN is <name>@<client
 //      domain> (a synthetic login's local part); one's own login's local part taken; the same as now → nothing written; the
 //      unique index's race → 409; the identity forgotten (forgetSession); AccountBoxView (Email read only, Username prefilled,
-//      the rule, Save); SettingsPage mounts it FIRST in both layouts, for everyone (#account)
+//      the rule, Save); SettingsPage mounts it FIRST in both layouts, for everyone (#account). SR1 REPIN (2026-12-15 — the
+//      Settings frame): Settings › Account's rows (Email · Username + Save · Password → the reset email · Team in a team · a
+//      manager's Daily cap and its bar) + Sign out; GET's `cap` (memberCap.capToday — a manager seat's only); Account is the
+//      frame's default section, for every seat
 //   P  (OF1, 2026-11-05 — the own-file rule's owner-id set, src/lib/storageOwners.ts) ownerIdsFromRows (the account first,
 //      lower-cased, each once, non-UUID junk dropped, never empty); ownerIdsOf on the in-memory db (ONE read of
 //      account_file_owners by account_id, no .limit; the relation missing → [account]; another error or a sync throw →
@@ -922,9 +929,14 @@ section("F the Members box");
       /<span class="cn-dim mb-bad" role="alert" data-member-form-error="true">The email was not sent — nothing was changed\. Try again\.<\/span>/.test(asOwner), asOwner.slice(asOwner.indexOf("<form"), asOwner.indexOf("<form") + 900)); // EM2 REPIN: the words
   // TM1e REPIN: the box mounts only IN A TEAM (team mode) — in a personal account the person is the owner of themself.
   // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the gate moved, unchanged, from CostsNext to SettingsPage
+  // SR1 REPIN (2026-12-15 — the Settings frame; only this line): the frame mounts the Team section (#members, after
+  // Connections) and keeps the same gate — the owner role + team mode (sectionsFor)
   const settingsSrc = src("src/components/settings/SettingsPage.tsx");
-  check("F Settings mounts the box for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), desktop + phone, under Trend Hub (ST1: moved from Costs)", /const owner = team\.mode && team\.role === "owner" \? team\.actor\.id : null;/.test(settingsSrc) &&
-    (settingsSrc.match(/\{owner !== null && <MembersBox /g) ?? []).length === 2 && settingsSrc.indexOf("<HubConnectBox hub={hub} />") < settingsSrc.indexOf("{owner !== null && <MembersBox meId={owner} />}") &&
+  const SPf = await import("@/components/settings/SettingsPage");
+  const forSeat = pick<(seat: Any) => string[]>(SPf, "sectionsFor");
+  check("F Settings mounts the Team section for an OWNER in a TEAM only — team mode + the role (TM1c, TM1e), after Connections (ST1: moved from Costs)",
+    forSeat({ role: "owner", mode: true }).join() === "account,keys,connect,members,activity" && !forSeat({ role: "owner", mode: false }).includes("members") && !forSeat({ role: "manager", mode: true }).includes("members") &&
+    (settingsSrc.match(/<TeamSection meId=/g) ?? []).length === 1 && /<Section id=\{current\} meId=\{team\.actor\.id\} \/>/.test(settingsSrc) &&
     !/MembersBox|useTeam/.test(src("src/components/costs/CostsNext.tsx").replace(/^\s*\/\/.*$/gm, "")));
 }
 
@@ -1062,6 +1074,13 @@ section("H the account menu");
   check("H an individual account: the name and the e-mail as before, no team line", /<b>mia<\/b><span>mia@clients\.ascensuslab\.com<\/span>/.test(solo) && !/data-team/.test(solo), solo.slice(0, 400));
   const phone = renderToStaticMarkup(h(MenuView, { ...base, phone: true, team: { line: "Mia K. · Daniel", role: "Manager" } }));
   check("H the phone's popover: the same team line", /Mia K\. · Daniel/.test(phone) && /data-team-role/.test(phone));
+  // SR1 (2026-12-15 — Bartolic's pick: Connect lives in Settings only): the menu's rows are Costs · Settings · Sign out (the phone
+  // leads with Library); /settings#connect still opens Connections (the frame's sectionOf)
+  const rowsOf = (html: string) => html.slice(html.indexOf('<div class="rows">'));
+  check("H the menu has no Connect row (desktop + phone); Settings → /settings; the sign-out is one hook (useSignOut) the menu and Settings › Account share",
+    /<div class="rows"><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(team) &&
+      !/settings#connect|>Connect</.test(rowsOf(team) + rowsOf(phone)) && !("connect" in pick<Any>(AM, "MENU_COPY")) && typeof pick<Any>(AM, "useSignOut") === "function" &&
+      /const signOut = useSignOut\(\);/.test(src("src/components/shell/AccountMenu.tsx")), rowsOf(team));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -2069,8 +2088,10 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
   const TeamProvider = pick<Comp>(UT, "TeamProvider");
   const KM = await import("@/components/shell/KeyMeta");
   const KeyMetaProvider = pick<Comp>(KM, "KeyMetaProvider");
-  const KBm = (await import("@/components/costs/KeysBox")) as Any;
-  const KeysBox = (KBm.default?.default ?? KBm.default) as Comp;
+  // SR1 REPIN (2026-12-15): the Keys box became Settings › API keys (KeysSection.tsx) — per provider a table; the active key
+  // wears "In use" (both roles); an owner gets Add key / Use this key / rename / remove, a manager none of them + one line
+  const KSm = (await import("@/components/settings/KeysSection")) as Any;
+  const KeysSection = pick<Comp>(KSm, "KeysSection");
   const PKm = (await import("@/components/ui/ProviderKeyPanel")) as Any;
   const Panel = (PKm.default?.default ?? PKm.default) as Comp;
   const TEAM = "55555555-5555-4555-8555-555555555555";
@@ -2088,19 +2109,33 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
     openrouter: stateOf([key("o1", "LLM", "7d4e", true)]),
     runpod: stateOf([]),
   };
-  const box = (role: "owner" | "manager") => renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(KeyMetaProvider, { initial: states }, h(KeysBox, {}))));
+  const box = (role: "owner" | "manager") => renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(KeyMetaProvider, { initial: states }, h(KeysSection, {}))));
   const mem = box("manager");
   const own = box("owner");
-  check("N the Keys box for a MEMBER seat: the keys listed as before (name, ····last4, which is active) — NO + Add key, NO switch, NO ✎ rename, NO ✕ delete; the one line \"Only the owner manages the account's keys.\" under the title",
-    (mem.match(/data-key-row="/g) ?? []).length === 3 && /data-key-name="true"[^>]*>Main</.test(mem) && /data-key-last4="true">····f3a1</.test(mem) && /data-key-active="true"/.test(mem) &&
-      !/data-key-add/.test(mem) && !/data-key-activate/.test(mem) && !/data-key-rename/.test(mem) && !/data-key-delete/.test(mem) && (mem.match(/data-key-active-mark/g) ?? []).length === 3 &&
-      /<span class="st-ch">Keys<\/span><span class="note" data-keys-owner-only="true">Only the owner manages the account&#x27;s keys\.<\/span>/.test(mem) && /data-keys-read-only="true"/.test(mem), mem.slice(0, 900));
-  check("N the member's switches are drawn, off-limits (disabled, aria-checked kept); the balances' ↻ stays (reading is everyone's); no how-to notes; an empty provider says \"No RunPod key yet.\" (not told to add one)",
-    (mem.match(/class="st-toggle sm on" disabled=""/g) ?? []).length === 2 && (mem.match(/data-key-balance-refresh/g) ?? []).length === 2 && !/New Wan videos use the active key/.test(mem) &&
-      /<span class="st-cempty">No RunPod key yet\.<\/span>/.test(mem) && /<span class="st-cempty">No RunPod key yet — the face swap needs one, with its endpoint id\.<\/span>/.test(own));
-  check("N the Keys box for an OWNER seat in the team: + Add key per provider, the switch, ✎, ✕; no owner-only line",
-    (own.match(/data-key-add="true"/g) ?? []).length === 3 && (own.match(/data-key-activate="true"/g) ?? []).length === 3 && (own.match(/data-key-rename="true"/g) ?? []).length === 3 &&
-      (own.match(/data-key-delete="true"/g) ?? []).length === 3 && !/data-keys-owner-only/.test(own) && !/data-key-active-mark/.test(own) && !/data-keys-read-only/.test(own));
+  const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
+  check("N API keys for a MANAGER seat: the keys listed as the owner sees them (name, ····last4, \"In use\" on the active one) — NO Add key, NO Use this key, NO rename, NO remove; the one line \"Only owners change keys.\" under the head",
+    count(mem, /data-key-row="/g) === 3 && /data-key-name="true" title="Main">Main</.test(mem) && /data-key-last4="true">····f3a1</.test(mem) && /data-key-active="true"/.test(mem) &&
+      count(mem, /data-key-in-use="true">In use</g) === 2 && !/data-key-add/.test(mem) && !/data-key-activate/.test(mem) && !/data-key-rename/.test(mem) && !/data-key-delete/.test(mem) &&
+      /<h1 class="sx-title">API keys<\/h1>[\s\S]*?<div class="sx-body"><p class="sx-note" data-keys-owner-only="true">Only owners change keys\.<\/p>/.test(mem) && /data-keys-read-only="true"/.test(mem), mem.slice(0, 900));
+  check("N the manager keeps \"check again\" on every Atlas / OpenRouter key (reading is everyone's; RunPod has no balance read); an empty provider says \"No key yet.\" (not told to add one)",
+    count(mem, /data-key-balance-refresh="true"/g) === 3 && /aria-label="Check Main again"/.test(mem) && /<div class="se-tr se-empty" role="row" data-key-empty="true">No key yet\.<\/div>/.test(mem) &&
+      /data-key-empty="true">No key yet — the face swap needs one\.<\/div>/.test(own));
+  check("N API keys for an OWNER seat in the team: Add key per provider, Use this key on the one not in use, rename + remove (full-word labels) on every key; no owner-only line",
+    count(own, /data-key-add="true"/g) === 3 && count(own, /data-key-activate="true"/g) === 1 && /aria-label="Use this key \(Spare\)"[^>]*data-key-activate="true">Use this key</.test(own) &&
+      count(own, /data-key-rename="true"/g) === 3 && count(own, /data-key-delete="true"/g) === 3 && /aria-label="Rename Main"/.test(own) && /aria-label="Remove Main"/.test(own) &&
+      !/data-keys-owner-only/.test(own) && !/data-keys-read-only/.test(own));
+  check("N the tables: a group per provider (its name + the count), the columns Name · Key · Balance (RunPod: Endpoint); a figure not read yet reads \"—\"",
+    /<h2 class="sx-gtitle">Atlas Cloud<\/h2><span class="sx-count">2<\/span>/.test(own) && /<h2 class="sx-gtitle">OpenRouter<\/h2><span class="sx-count">1<\/span>/.test(own) &&
+      /<h2 class="sx-gtitle">RunPod<\/h2><span class="sx-count">0<\/span>/.test(own) && count(own, /role="columnheader">Balance</g) === 2 && count(own, /role="columnheader">Endpoint</g) === 1 &&
+      count(own, /data-key-balance="loading"/g) === 3 && !/type="password"/.test(own));
+  const ks = src("src/components/settings/KeysSection.tsx");
+  check("N the inline add row: Name (\"API key N\") · the key as a PASSWORD field · RunPod's endpoint id per worker · Save key / Cancel; POST /api/account/keys, made active only when the provider has none; the field emptied after",
+    /type="password"/.test(ks) && /const \[name, setName\] = useState\(\(\) => defaultName\(meta\)\);/.test(ks) && /RUNPOD_WORKERS\.map\(\(wk\) =>/.test(ks) &&
+      /body: JSON\.stringify\(\{ provider, key: val\.trim\(\), name: name\.trim\(\), activate: !meta\.active, \.\.\.\(p\.needsEndpoint \? \{ extra: \{ endpoints: eps \} \} : \{\}\) \}\)/.test(ks) &&
+      /setVal\(""\);\n      onDone\(\);/.test(ks) && /\{adding && !readOnly && <AddKeyRow /.test(ks) && !/openProviderKeyDialog/.test(ks));
+  check("N remove is confirmed in red (danger) and keeps today's words; rename / switch / remove go through PATCH / DELETE /api/account/keys and take every provider's answer",
+    /confirmLabel: "Remove key",\n      danger: true,/.test(ks) && /keep saying '\$\{k\.name\} ····\$\{k\.last4\} \(deleted\)'/.test(ks) && /send\("PATCH", \{ id: k\.id, active: true \}, "switch keys"\)/.test(ks) &&
+      /send\("DELETE", \{ id: k\.id \}, "remove the key"\)/.test(ks) && /const next = readProviderKeyStates\(answer\);\n      if \(next\) setStates\(next\);/.test(ks));
   // the key dialog's panel (KeyMeta opens it from a 428, "+ Add key", the run sheet, the Studio, the Playground, the menu's key row)
   const panel = (role: "owner" | "manager", provider: string, adding = false) =>
     renderToStaticMarkup(h(TeamProvider, { team: seedOf(role) }, h(Panel, { provider, meta: states[provider], onChange: () => {}, adding })));
@@ -2115,16 +2150,38 @@ section("N Settings — the keys, the connectors, the team (ST1, 2026-11-05)");
   check("N the key dialog for an OWNER: the active key + Add a key + \"Switch or manage (2 keys) in Settings\" → /settings#keys; no key → the add form (RunPod's endpoint field); no owner-only line",
     /data-atlas-key-add="true"/.test(poA) && /href="\/settings#keys"[^>]*>Switch or manage \(2 keys\) in Settings</.test(poA) && !/data-keys-owner-only/.test(poA) &&
       /data-atlas-key-value="true"/.test(poR) && /data-key-endpoint="qwen21-bfs"/.test(poR) && !/data-keys-owner-only/.test(poR) && !/\/credits/.test(poA + poR), { poA: poA.slice(0, 700) });
-  // the page: the four boxes in order, the anchors, the gate; Costs keeps the spend
+  // SR1 REPIN (2026-12-15 — the Settings frame): the page's boxes in one column became a sidebar + the section the hash names
+  const SPm = await import("@/components/settings/SettingsPage");
+  const sectionsFor = pick<(seat: Any) => string[]>(SPm, "sectionsFor");
+  const sectionOf = pick<(hash: string, seat: Any) => string | null>(SPm, "sectionOf");
+  const ownerTeam = { role: "owner", mode: true };
+  const ownerSolo = { role: "owner", mode: false };
+  const manager = { role: "manager", mode: true };
+  check("N the frame's rows per seat: an owner in a team Account · API keys · Connections · Team · Activity; a personal account's owner no Team; a manager Account · API keys · Connections",
+    eq(sectionsFor(ownerTeam), ["account", "keys", "connect", "members", "activity"]) && eq(sectionsFor(ownerSolo), ["account", "keys", "connect", "activity"]) &&
+      eq(sectionsFor(manager), ["account", "keys", "connect"]) && eq(sectionsFor({ role: "manager", mode: false }), ["account", "keys", "connect"]));
+  const hashes = ["", "#", "#account", "#keys", "#connect", "#hub", "#members", "#team", "#activity", "#Connect", "#day"];
+  check("N the hash opens the section: none → none (the desktop shows Account, the phone the list); #keys; #connect and #hub → Connections; #members and #team → Team; unknown → Account",
+    eq(hashes.map((x) => sectionOf(x, ownerTeam)), [null, null, "account", "keys", "connect", "connect", "members", "members", "activity", "connect", "account"]), hashes.map((x) => sectionOf(x, ownerTeam)));
+  check("N a hash the seat may not open lands on Account: a manager's #members / #team / #activity; a personal account's #members",
+    eq(["#members", "#team", "#activity", "#keys"].map((x) => sectionOf(x, manager)), ["account", "account", "account", "keys"]) && sectionOf("#members", ownerSolo) === "account" && sectionOf("#activity", ownerSolo) === "activity");
   const sp = src("src/components/settings/SettingsPage.tsx");
-  const order = (t: string, parts: string[]) => parts.every((p, i) => t.indexOf(p) >= 0 && (i === 0 || t.indexOf(p) > t.indexOf(parts[i - 1])));
-  const phoneHalf = sp.slice(sp.indexOf("return phone ?"), sp.indexOf(") : ("));
-  const deskHalf = sp.slice(sp.indexOf(") : ("), sp.indexOf("export default function SettingsPage"));
-  check("N SettingsPage: Keys (#keys) · the Claude connector (#connect) · Trend Hub (#hub) · Members (#members, owners in a team) — the same order on the desktop and the phone; the root carries data-settings",
-    order(phoneHalf, ['<KeysSection className="co-keys cp-keys" />', '<ConnectBox className="co-keys cp-keys co-connect" />', '<HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />', '{owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}']) &&
-      order(deskHalf, ['<KeysSection className="co-keys" />', "<ConnectBox />", "<HubConnectBox hub={hub} />", "{owner !== null && <MembersBox meId={owner} />}"]) &&
-      /export const KEYS_ANCHOR = "keys";/.test(sp) && /<section ref=\{ref\} id=\{KEYS_ANCHOR\}/.test(sp) && /<div className="co-page se-page" data-settings>/.test(sp) && /<div className="cp-page se-page" data-settings data-phone>/.test(sp) &&
-      /<span className="t">\{SETTINGS_COPY\.title\}<\/span>/.test(sp) && pick<Any>(await import("@/components/settings/SettingsPage"), "SETTINGS_COPY").title === "Settings");
+  check("N SettingsPage mounts the sections (Account the default), the sidebar's rows link /settings#<hash> (Costs → /credits), the root carries data-settings; a hash change switches in place (hashchange · popstate · a router navigation)",
+    /if \(id === "keys"\) return <KeysSection \/>;/.test(sp) && /if \(id === "connect"\) return <ConnectionsSection \/>;/.test(sp) && /if \(id === "members"\) return <TeamSection meId=\{meId\} \/>;/.test(sp) &&
+      /if \(id === "activity"\) return <ActivitySection \/>;/.test(sp) && /return <AccountSection \/>;\n\}/.test(sp) && /<Section id=\{current\} meId=\{team\.actor\.id\} \/>/.test(sp) &&
+      /const current: SectionId \| null = hash === null \? null : \(named \?\? \(phone \? null : "account"\)\);/.test(sp) && /<Link href="\/credits" className="se-row" data-settings-row="costs">/.test(sp) &&
+      /<div className=\{`se-page\$\{phone \? " phone" : ""\}`\} data-settings data-phone=\{phone \? "" : undefined\}>/.test(sp) &&
+      /window\.addEventListener\("hashchange", cb\);\n  window\.addEventListener\("popstate", cb\);/.test(sp) && /const search = useSearchParams\(\);\n  useEffect\(\(\) => \{\n    hashSubs\.forEach\(\(f\) => f\(\)\);\n  \}, \[search\]\);/.test(sp) &&
+      pick<Any>(SPm, "SETTINGS_COPY").title === "Settings");
+  const Frame = pick<Comp>(SPm, "default");
+  const frame = (seed: Any) => renderToStaticMarkup(h(TeamProvider, { team: seed }, h(Frame, {})));
+  const rowsOf = (html: string) => [...html.matchAll(/data-settings-row="(\w+)"/g)].map((m) => m[1]);
+  const fo = frame({ ...seedOf("owner"), people: [{ id: OWNER, name: "Daniel" }, { id: MEMBER, name: "Mia K." }, { id: ELSE, name: "Ella" }] });
+  const fm = frame(seedOf("manager"));
+  check("N the sidebar (before the hash is known no section is mounted): \"Settings\" + the seat's rows + Costs; Team carries the account's people count",
+    eq(rowsOf(fo), ["account", "keys", "connect", "members", "activity", "costs"]) && eq(rowsOf(fm), ["account", "keys", "connect", "costs"]) &&
+      /<div class="se-sidetitle">Settings<\/div>/.test(fo) && /data-settings-row="members" href="\/settings#members"><svg[^]*?<span class="se-label">Team<\/span><span class="se-count">3<\/span>/.test(fo) &&
+      /href="\/settings#keys"/.test(fo) && /href="\/settings#connect"/.test(fo) && /href="\/settings#members"/.test(fo) && !/data-settings-section/.test(fo), rowsOf(fm));
   const page = src("src/app/(app)/settings/page.tsx");
   const costsSrc = src("src/components/costs/CostsNext.tsx").replace(/^\s*\/\/.*$/gm, "");
   check("N the route /settings mounts SettingsPage with costs.css + settings.css; Costs keeps the spend — none of the four boxes, data-costs on both roots",
@@ -2202,9 +2259,27 @@ section("O your account — the username (LG1 §6, 2026-11-05)");
 
   let w = world(MEMBER);
   const gm = await res(await PR.GET());
+  // SR1 REPIN: the answer carries `cap` (null — this seat has no cap)
   check("O GET as a MEMBER seat (acting for the team) → the PERSON's own login email + username, never the team's",
-    gm.status === 200 && eq(gm.body, { email: "mia@gmail.example", username: "mia" }) &&
+    gm.status === 200 && eq(gm.body, { email: "mia@gmail.example", username: "mia", cap: null }) &&
       w.log.some((q) => q.table === "profiles" && q.cols === "username" && eq(q.filters, [["eq", "id", MEMBER]])), gm);
+  {
+    // SR1: a manager seat WITH a cap → { usd, spentUsd } (memberCap.capToday: the seat's daily_cap_usd + memberSpendToday);
+    // an owner seat → null, the cap never read
+    const MC = await import("@/lib/memberCap");
+    const fake = (cap: number | null, spent: number) => ({ capOf: async () => cap, spentToday: async () => spent });
+    const capped = await MC.capToday({} as SupabaseClient, { id: TEAM, actorId: MEMBER, role: "manager" }, fake(25, 8.2));
+    const none = await MC.capToday({} as SupabaseClient, { id: TEAM, actorId: MEMBER, role: "manager" }, fake(null, 3));
+    let asked = 0;
+    const owner = await MC.capToday({} as SupabaseClient, { id: TEAM, actorId: OWNER, role: "owner" }, { capOf: async () => (asked++, 5), spentToday: async () => (asked++, 1) });
+    const self = await MC.capToday({} as SupabaseClient, { id: TEAM, actorId: TEAM, role: "manager" }, { capOf: async () => (asked++, 5), spentToday: async () => (asked++, 1) });
+    check("O capToday: a manager seat's { usd, spentUsd }; a seat with no cap → null; an owner seat / the account itself → null, nothing read",
+      eq(capped, { usd: 25, spentUsd: 8.2 }) && none === null && owner === null && self === null && asked === 0, { capped, none, owner, self, asked });
+    w = world(OWNER);
+    const go = await res(await PR.GET());
+    check("O GET as an OWNER seat → cap null, no account_members cap read for it",
+      go.status === 200 && go.body.cap === null && !w.log.some((q) => q.table === "account_members" && /daily_cap_usd/.test(String(q.cols))), { go, log: w.log.map((q) => `${q.table}:${q.cols}`) });
+  }
 
   w = world(MEMBER);
   const bads = [await res(await patch({})), await res(await patch({ username: "" })), await res(await patch({ username: 5 })), await res(await patch("not json")),
@@ -2266,49 +2341,72 @@ section("O your account — the username (LG1 §6, 2026-11-05)");
   // the words + the rule
   const wordsGot = [
     AP.usernameOf(" Andrei "), AP.usernameOf("rhein.k-2_x"), AP.usernameOf(""), AP.usernameOf(null), AP.usernameOf("a"), AP.usernameOf("a".repeat(32)), AP.usernameOf("a".repeat(33)), AP.readUsernameInput([]),
-    C.title, C.email, C.username, C.rule, C.save, C.saved, C.taken, AP.ACCOUNT_ANCHOR,
+    C.title, C.email, C.username, C.save, C.saved, C.taken, C.password, C.changePassword, C.resetSent, C.team, C.cap, C.capOf("$25.00"), C.capNote, C.signOut,
   ].map((x) => JSON.stringify(x));
   const wordsWant = [
     { ok: "andrei" }, { ok: "rhein.k-2_x" }, { error: C.needUsername }, { error: C.needUsername }, { error: C.badUsername }, { ok: "a".repeat(32) }, { error: C.badUsername }, { error: C.needUsername },
-    "Your account", "Email", "Username", "2–32 lower-case letters, digits, dots, dashes or underscores — the name you sign in with", "Save", "Username saved", "That username is taken — pick another.", "account",
+    // SR1 REPIN: the title is the section's ("Account"); the rule's line under the field went (say less — a refusal carries the
+    // rule's words); the Password / Team / Daily cap rows and Sign out came; the anchor is the frame's (SETTINGS_SECTIONS)
+    "Account", "Email", "Username", "Save", "Username saved", "That username is taken — pick another.", "Password", "Change password", "Check your email", "Team", "Daily cap",
+    "of $25.00 used today", "Set by the owners. Resets at midnight UTC.", "Sign out",
   ].map((x) => JSON.stringify(x));
   check("O usernameOf: trimmed + lower-cased to the rule (team.ts MEMBER_USERNAME_RE); the words", eq(wordsGot, wordsWant), wordsGot);
 
-  // the box, pure on its state
+  // the section, pure on its state (SR1 REPIN: AccountBoxView → AccountView — the label / value rows)
   type Comp = (p: Any) => ReactElement | null;
-  const ABm = (await import("@/components/settings/AccountBox")) as Any;
-  const View = pick<Comp>(ABm, "AccountBoxView");
-  const st = (over: Obj = {}): Any => ({ data: { email: "mia@gmail.example", username: "mia" }, error: null, value: "mia", busy: false, formError: null, setValue: () => {}, save: () => {}, ...over });
-  const html = (over: Obj = {}) => renderToStaticMarkup(h(View, { s: st(over) }));
+  const ASm = (await import("@/components/settings/AccountSection")) as Any;
+  const View = pick<Comp>(ASm, "AccountView");
+  const capBarOf = pick<(c: Any) => Any>(ASm, "capBarOf");
+  const st = (over: Obj = {}): Any => ({ data: { email: "mia@gmail.example", username: "mia", cap: null }, error: null, value: "mia", busy: false, formError: null, resetting: false,
+    setValue: () => {}, save: () => {}, resetPassword: () => {}, signOut: () => {}, ...over });
+  const html = (over: Obj = {}, team: string | null = null) => renderToStaticMarkup(h(View, { s: st(over), team }));
   const idle = html();
   const txt = (x: string) => x.replace(/<[^>]+>/g, "|").replace(/\|+/g, "|").replace(/&#x27;/g, "'");
-  check("O the box: \"Your account\" · Email (read only — text, no input) · Username (the field, prefilled) · the rule under it · Save (off while unchanged); no Display name, no password",
-    txt(idle) === "|Your account|Email|mia@gmail.example|Username|2–32 lower-case letters, digits, dots, dashes or underscores — the name you sign in with|Save|" &&
-      (idle.match(/<input/g) ?? []).length === 1 && /<input class="rs-input" type="text" placeholder="your name" maxLength="32" autoComplete="off" autoCapitalize="none" spellCheck="false" aria-describedby="ac-rule" data-account-username="true" name="username" value="mia"\/>/.test(idle) &&
-      /<span class="v" data-account-email="true">mia@gmail\.example<\/span>/.test(idle) && /<button type="submit" class="cn-btn pri" disabled="" data-account-save="true">Save<\/button>/.test(idle) &&
-      !/display|password/i.test(idle), idle);
+  const input = idle.match(/<input [^>]*>/)?.[0] ?? "";
+  check("O Account: Email (read only — text, no input) · Username (the field, prefilled) + Save (quiet, off while unchanged) · Password (Change password) — then Sign out; no Team row in a personal account, no Display name, no password field",
+    txt(idle) === "|Email|mia@gmail.example|Username|Save|Password|Change password|Sign out|" && (idle.match(/<input/g) ?? []).length === 1 &&
+      [/class="se-input"/, /type="text"/, /name="username"/, /value="mia"/, /maxLength="32"/, /autoComplete="off"/, /spellCheck="false"/, /aria-label="Username"/, /data-account-username="true"/].every((re) => re.test(input)) &&
+      /<span class="se-mute" data-account-email="true">mia@gmail\.example<\/span>/.test(idle) && /<button type="submit" class="se-btn" disabled="" data-account-save="true">Save<\/button>/.test(idle) &&
+      /<button type="button" class="se-btn" data-account-password="true">Change password<\/button>/.test(idle) && /data-account-sign-out="true">Sign out<\/button>/.test(idle) &&
+      !/display|type="password"/i.test(idle) && !/data-account-team|data-account-cap/.test(idle), idle);
   const changed = html({ value: "Mia.K" });
   const refused = html({ value: "zoe", formError: C.taken });
   const busy = html({ value: "mia.k", busy: true });
-  const empty = html({ data: { email: "nina@gmail.example", username: null }, value: "" });
-  check("O the box: Save on once the field differs (case folded); a refusal in --m-red under the field (role alert, aria-invalid); busy → the field readOnly, Save off; no username yet → an empty field",
-    /<button type="submit" class="cn-btn pri" data-account-save="true">Save<\/button>/.test(changed) &&
-      /<span class="cn-dim mb-bad" role="alert" data-account-form-error="true">That username is taken — pick another\.<\/span>/.test(refused) && /aria-invalid="true"/.test(refused) &&
-      /readOnly=""/.test(busy) && /disabled="" data-account-save/.test(busy) && /name="username" value=""/.test(empty) && /disabled="" data-account-save/.test(empty) &&
-      /<button type="submit" class="cn-btn pri" disabled="" data-account-save="true">/.test(html({ value: " MIA " })), { changed: changed.slice(0, 300) });
+  const empty = html({ data: { email: "nina@gmail.example", username: null, cap: null }, value: "" });
+  check("O Account: Save on once the field differs (case folded); a refusal in --m-red under the field (role alert, aria-invalid); busy → the field readOnly, Save off; no username yet → an empty field",
+    /<button type="submit" class="se-btn" data-account-save="true">Save<\/button>/.test(changed) &&
+      /<span class="se-bad se-under" role="alert" data-account-form-error="true">That username is taken — pick another\.<\/span>/.test(refused) && /aria-invalid="true"/.test(refused) &&
+      /readOnly=""/.test(busy) && /disabled="" data-account-save/.test(busy) && /name="username"/.test(empty) && /value=""/.test(empty) && /disabled="" data-account-save/.test(empty) &&
+      /<button type="submit" class="se-btn" disabled="" data-account-save="true">/.test(html({ value: " MIA " })), { changed: changed.slice(0, 300) });
   const reading = [/data-account-loading="true">Loading…</.test(html({ data: null })), /<form/.test(html({ data: null })), /data-account-error="true">not signed in</.test(html({ data: null, error: "not signed in" }))];
-  check("O the box while reading / on a failed read: \"Loading…\" / the words, no form", eq(reading, [true, false, true]), reading);
-  const ab = src("src/components/settings/AccountBox.tsx");
-  check("O the box's save: PATCH /api/account/profile { username } → the toast \"Username saved\" + router.refresh() (the account menu's name); the section id #account, data-settings-account",
+  check("O Account while reading / on a failed read: \"Loading…\" / the words, no rows", eq(reading, [true, false, true]), reading);
+  const teamRow = html({}, "Ascensus Lab · Manager");
+  const capped = html({ data: { email: "mia@gmail.example", username: "mia", cap: { usd: 25, spentUsd: 8.2 } } }, "Ascensus Lab · Manager");
+  check("O Account in a team: the Team row \"Ascensus Lab · Manager\"; a manager with a cap: \"$8.20 of $25.00 used today\", the 2 px bar (33 %, green), \"Set by the owners. Resets at midnight UTC.\"; reset busy → the button off",
+    /data-account-team="true">Ascensus Lab · Manager</.test(teamRow) && !/data-account-cap/.test(teamRow) && txt(capped).includes("|Daily cap|$8.20| |of $25.00 used today|Set by the owners. Resets at midnight UTC.|") &&
+      /<i class="green" style="width:33%"><\/i>/.test(capped) && /disabled="" data-account-password="true"/.test(html({ resetting: true })) &&
+      /disabled="" data-account-password="true"/.test(html({ data: { email: null, username: "mia", cap: null } })), txt(capped));
+  check("O the cap's bar: green under 70 %, amber from 70 %, red at the cap (and past it — the bar full); a $0 cap is used up",
+    eq([capBarOf({ usd: 25, spentUsd: 8.2 }), capBarOf({ usd: 25, spentUsd: 17.5 }), capBarOf({ usd: 25, spentUsd: 25 }), capBarOf({ usd: 25, spentUsd: 40 }), capBarOf({ usd: 0, spentUsd: 0 })],
+      [{ pct: 33, tone: "green" }, { pct: 70, tone: "amber" }, { pct: 100, tone: "red" }, { pct: 100, tone: "red" }, { pct: 100, tone: "red" }]));
+  const ab = src("src/components/settings/AccountSection.tsx");
+  check("O Account's save: PATCH /api/account/profile { username } → the toast \"Username saved\" + router.refresh() (the account menu's name); the section carries data-settings-account",
     /apiCall<UsernameAnswer>\("PATCH", "\/api\/account\/profile", \{ username: read\.ok \}, "account"\)/.test(ab) && /toast\(\{ kind: "ok", title: ACCOUNT_COPY\.saved \}\);\n          \/\/[^\n]*\n          router\.refresh\(\);/.test(ab) &&
-      /apiCall<ProfileAnswer>\("GET", "\/api\/account\/profile", undefined, "account"\)/.test(ab) && /<section ref=\{ref\} id=\{ACCOUNT_ANCHOR\} className=\{className\} aria-label=\{ACCOUNT_COPY\.title\} data-settings-account>/.test(ab));
+      /apiCall<ProfileAnswer>\("GET", "\/api\/account\/profile", undefined, "account"\)/.test(ab) && /<section className="se-sec" aria-label=\{ACCOUNT_COPY\.title\} data-settings-account>/.test(ab));
+  check("O Change password: POST /api/auth/forgot { login: <the person's own email> } (the sign-in page's machinery) → the toast \"Check your email\"; Sign out = the account menu's (useSignOut); the Team row from the seed in team mode only",
+    /apiCall<\{ ok: true \}>\("POST", "\/api\/auth\/forgot", \{ login: email \}, "password reset"\);\n          toast\(\{ kind: "ok", title: ACCOUNT_COPY\.resetSent \}\);/.test(ab) &&
+      /const signOut = useSignOut\(\);/.test(ab) && /import \{ useSignOut \} from "@\/components\/shell\/AccountMenu";/.test(ab) &&
+      /const team = seed\.mode \? `\$\{seed\.account\.name\} · \$\{roleWord\(seed\.role\)\}` : null;/.test(ab));
   const sp = src("src/components/settings/SettingsPage.tsx");
-  const phoneHalf = sp.slice(sp.indexOf("return phone ?"), sp.indexOf(") : ("));
-  const deskHalf = sp.slice(sp.indexOf(") : ("), sp.indexOf("export default function SettingsPage"));
-  check("O SettingsPage: \"Your account\" FIRST (above Keys) in BOTH layouts, for everyone — no team / role gate around it",
-    /^return phone \? \(\n    <>\n      <AccountBox className="co-keys cp-keys co-account" \/>\n      <KeysSection className="co-keys cp-keys" \/>/.test(phoneHalf) &&
-      /^\) : \(\n    <>\n      <AccountBox \/>\n      <KeysSection className="co-keys" \/>/.test(deskHalf) && (sp.match(/<AccountBox/g) ?? []).length === 2 && !/&& <AccountBox/.test(sp),
-    { phone: phoneHalf.slice(0, 160), desk: deskHalf.slice(0, 120) });
+  const SP = await import("@/components/settings/SettingsPage");
+  const S = pick<Any[]>(SP, "SETTINGS_SECTIONS");
+  const sectionsFor = pick<(seat: Any) => string[]>(SP, "sectionsFor");
+  check("O SettingsPage: Account FIRST (#account) and the default with no hash on the desktop, for every seat — no team / role gate on it",
+    S[0].id === "account" && eq(S[0].hashes, ["account"]) && !S[0].owner && !S[0].team && [{ role: "owner", mode: true }, { role: "owner", mode: false }, { role: "manager", mode: true }].every((x) => sectionsFor(x)[0] === "account") &&
+      /named \?\? \(phone \? null : "account"\)/.test(sp) && /return <AccountSection \/>;\n\}/.test(sp));
+  const rt = src("src/app/api/account/profile/route.ts");
+  check("O the route's cap: capToday on the session's user (the account + the person + the role — no user.id in the route), a failed read → cap null (the rest still answers)",
+    /capToday\(sessionAdmin\(\), user\)\.catch\(/.test(rt) && /return null;\n      \}\),\n    \]\);\n    const out: ProfileAnswer = \{ email: user\.email, username, cap \};/.test(rt));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -2747,12 +2845,15 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
       (list.match(/<li class="av-row" data-event="/g) ?? []).length === 3 && txt(list).includes("mia · 5 Nov 14:07 · Deleted a character · connector · failed") &&
       txt(list).includes("daniel · 5 Nov 14:02 · Added a picture to the Library") && /<code class="what raw">POST \/api\/brand-new<\/code>/.test(list) && txt(list).includes("someone · 5 Nov 14:01") &&
       /data-activity-more="true">Load more</.test(list) && !/data-activity-more/.test(last) && !list.includes(CID) && !/\d+ events?/.test(txt(list)), txt(list));
+  // SR1 REPIN (2026-12-15 — the Settings frame; only this line): the frame mounts the Activity section (#activity) LAST, after
+  // Team; Bartolic's approved design shows it to the OWNERS (the account's own owner, an owner seat) — a manager's #activity
+  // opens Account
   const sp = src("src/components/settings/SettingsPage.tsx");
-  const phoneHalf = sp.slice(sp.indexOf("return phone ?"), sp.indexOf(") : ("));
-  const deskHalf = sp.slice(sp.indexOf(") : ("), sp.indexOf("export default function SettingsPage"));
-  check("X SettingsPage: Activity LAST in BOTH layouts (after Members), for everyone — no team / role gate around it; the box's section #activity",
-    /<MembersBox meId=\{owner\} className="co-keys cp-keys co-members" \/>\}\n      <ActivityBox className="co-keys cp-keys co-activity" \/>\n    <\/>/.test(phoneHalf) &&
-      /<MembersBox meId=\{owner\} \/>\}\n      <ActivityBox \/>\n    <\/>/.test(deskHalf) && (sp.match(/<ActivityBox/g) ?? []).length === 2 && !/&& <ActivityBox/.test(sp) &&
+  const SPx = await import("@/components/settings/SettingsPage");
+  const seatRows = pick<(seat: Any) => string[]>(SPx, "sectionsFor");
+  check("X SettingsPage: Activity LAST (after Team), for an owner — in a team and in a personal account; not a manager; the box's section #activity",
+    seatRows({ role: "owner", mode: true }).at(-1) === "activity" && seatRows({ role: "owner", mode: false }).at(-1) === "activity" && !seatRows({ role: "manager", mode: true }).includes("activity") &&
+      (sp.match(/<ActivitySection \/>/g) ?? []).length === 1 && !/ActivityBox/.test(sp) &&
       /<section ref=\{ref\} id=\{ACTIVITY_ANCHOR\} className=\{className\} aria-label=\{ACTIVITY_COPY\.title\} data-settings-activity>/.test(src("src/components/settings/ActivityBox.tsx")) && AW.ACTIVITY_ANCHOR === "activity");
   const sql = src("supabase/phase-ce-account-events.sql");
   const body = sql.replace(/^--.*$/gm, "");

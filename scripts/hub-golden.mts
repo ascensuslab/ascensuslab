@@ -23,7 +23,9 @@
 //      call; the connection gone meanwhile → today's path; Trend Hub's refusal → its words
 //   K  the Settings box (HubConnectBox.tsx — ST1, 2026-11-05: on Costs before): the three states, the three notices, desktop +
 //      phone, the Connect link, Disconnect, the sentence, not configured; readHubNotice; SettingsPage mounts it under the
-//      Claude connector in both layouts (CostsNext no more)
+//      Claude connector in both layouts (CostsNext no more). SR1 REPIN (2026-12-15 — the Settings frame): the box is Trend
+//      Hub's CARD in Settings › Connections (HubCard: the tile, the name, a status dot + one line, Connect / Disconnect, the
+//      notice), under the Claude connector's; #hub opens Connections
 //   L  the 428 words (trendingModel.ts / useCopyData.ts) and the routes / the migration as written
 //   M  (HA1, 2026-11-28 — the auto-link, src/lib/trending/hubAuto.ts) the cookie and its lifetimes; autoLinkTarget's rules
 //      (a document load yes; an RSC fetch, a prefetch, an iframe, /api, the auth pages, a file, a POST, the cookie present,
@@ -723,52 +725,60 @@ const named = <T,>(m: unknown, k: string): T => {
 {
   const BoxMod = await import("@/components/costs/HubConnectBox");
   type Comp = (p: Any) => ReactElement | null;
-  const View = named<Comp>(BoxMod, "HubConnectBoxView");
-  const Section = named<Comp>(BoxMod, "HubConnectBox");
+  // SR1 REPIN (2026-12-15): HubConnectBoxView / HubConnectBox → HubCard (pure on the HubBox) — the section, its id and its own
+  // scroll went with the old column of boxes (the frame mounts Settings › Connections for #connect and #hub)
+  const Card = named<Comp>(BoxMod, "HubCard");
   const COPY = named<Any>(BoxMod, "HUB_COPY");
   const readHubNotice = named<(s: string) => Any>(BoxMod, "readHubNotice");
   const html = (el: ReactElement) => renderToStaticMarkup(el);
   const plain = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
-  const hubOf = (st: Any, notice: Any = null) => ({ st, notice, busy: false, disconnect: () => {} });
-  const LINE = "Edits you make on Trending are sent to Trend Hub under your name. Only CRM accounts with the Ascensus Lab switch can connect.";
-  const none = html(h(Section, { hub: hubOf({ state: "none", configured: true }) }));
-  check("K the section: id \"hub\" (/settings#hub), the .co-keys frame, aria \"Trend Hub\", the title row",
-    /^<section id="hub" class="co-keys co-hub" aria-label="Trend Hub" data-hub-box="true">/.test(none) && /<div class="cn-head"><span class="st-ch">Trend Hub<\/span><\/div>/.test(none), none.slice(0, 300));
-  // ST1 REPIN: the sign-in comes back to Settings (return=/settings%23hub)
-  check("K Not connected: the state line + \"Connect my CRM account\" as a plain link to /api/agency/oauth/start?return=/settings%23hub + the sentence",
-    /data-hub-state="none">Not connected</.test(none) && /<a class="cn-btn pri" href="\/api\/agency\/oauth\/start\?return=\/settings%23hub" data-hub-connect="true">Connect my CRM account<\/a>/.test(none) &&
-    plain(none).includes(LINE) && !/data-hub-disconnect/.test(none), plain(none));
-  const on = html(h(Section, { hub: hubOf({ state: "connected", configured: true, connected_at: "2026-11-01T14:40:00Z", last_used_at: null }) }));
-  check("K Connected: \"Connected since 1 November 2026 · as the account you signed in with\" + Disconnect (a button), no Connect",
-    /data-hub-state="connected">Connected since 1 November 2026 · as the account you signed in with</.test(on) && /<button type="button" class="cn-btn" data-hub-disconnect="true">Disconnect<\/button>/.test(on) && !/data-hub-connect/.test(on), plain(on));
-  const rev = html(h(Section, { hub: hubOf({ state: "revoked", configured: true, connected_at: "2026-10-01T00:00:00Z", revoked_at: "2026-11-01T00:00:00Z", last_error: "x" }) }));
-  check("K Revoked: \"The connection expired — connect again\" + Connect", /data-hub-state="revoked">The connection expired — connect again</.test(rev) && /data-hub-connect/.test(rev) && !/data-hub-disconnect/.test(rev));
-  const notices = (["connected", "denied", "failed"] as const).map((n) => html(h(View, { st: { state: n === "connected" ? "connected" : "none", configured: true, connected_at: "2026-11-01T14:40:00Z" }, notice: n, busy: false, onDisconnect: () => {} })));
-  check("K the three notices after the sign-in, one line each (denied / failed in the refusal colour)",
-    /<span class="hub-note" role="status" data-hub-notice="connected">Connected\.<\/span>/.test(notices[0]) &&
-    /<span class="hub-note bad" role="status" data-hub-notice="denied">Trend Hub said no: your CRM account has no Ascensus Lab access — ask Adam\.<\/span>/.test(notices[1]) &&
-    /<span class="hub-note bad" role="status" data-hub-notice="failed">The connection failed — try again\.<\/span>/.test(notices[2]), notices.map(plain));
-  const phone = html(h(Section, { hub: hubOf({ state: "none", configured: true }, "failed"), className: "co-keys cp-keys co-hub" }));
-  check("K the phone: the same box on the phone's frame (co-keys cp-keys co-hub), the same words and link", /^<section id="hub" class="co-keys cp-keys co-hub"/.test(phone) && /data-hub-connect/.test(phone) && /data-hub-notice="failed"/.test(phone) && plain(phone).includes(LINE));
-  const loading = html(h(View, { st: null, notice: null, busy: false, onDisconnect: () => {} }));
-  const nc = html(h(View, { st: { state: "none", configured: false }, notice: null, busy: false, onDisconnect: () => {} }));
-  const nsu = html(h(View, { st: { state: "none", configured: true, notSetUp: "the Trend Hub connections table is missing — run supabase/phase-bw-agency-connections.sql" }, notice: null, busy: false, onDisconnect: () => {} }));
-  const busy = html(h(View, { st: { state: "connected", configured: true, connected_at: "2026-11-01T14:40:00Z" }, notice: null, busy: true, onDisconnect: () => {} }));
-  check("K loading → \"Loading…\", no button; not configured / not set up → the words, no button; Disconnect disabled while busy",
-    /data-hub-state="loading">Loading…</.test(loading) && !/cn-btn/.test(loading) && /Trend Hub is not configured on this server\./.test(nc) && !/cn-btn/.test(nc) &&
-    /phase-bw-agency-connections\.sql/.test(nsu) && !/cn-btn/.test(nsu) && /<button type="button" class="cn-btn" disabled="" data-hub-disconnect="true">/.test(busy));
+  const hubOf = (st: Any, notice: Any = null, busy = false) => ({ st, notice, busy, disconnect: () => {} });
+  const card = (st: Any, notice: Any = null, busy = false) => html(h(Card, { hub: hubOf(st, notice, busy) }));
+  const none = card({ state: "none", configured: true });
+  check("K the card: the Connections card frame (sx-panel se-card), the icon tile, the name \"Trend Hub\"",
+    /^<div class="sx-panel se-card" data-hub-box="true"><div class="se-chead"><span class="se-tile" aria-hidden="true"><svg/.test(none) && /<span class="se-cname">Trend Hub<\/span>/.test(none), none.slice(0, 300));
+  // ST1 REPIN: the sign-in comes back to Settings (return=/settings%23hub); SR1 REPIN: the one line says what connecting does
+  check("K Not connected: a grey dot + \"Not connected · your Trending edits go to the agency CRM under your name\" + a black \"Connect\" — a plain link to /api/agency/oauth/start?return=/settings%23hub",
+    /data-hub-state="none"[^>]*><i class="se-dot"><\/i><span>Not connected · your Trending edits go to the agency CRM under your name<\/span>/.test(none) &&
+    /<a class="se-btn pri" href="\/api\/agency\/oauth\/start\?return=\/settings%23hub" data-hub-connect="true">Connect<\/a>/.test(none) && !/data-hub-disconnect/.test(none), plain(none));
+  const on = card({ state: "connected", configured: true, connected_at: "2026-11-01T14:40:00Z", last_used_at: null });
+  check("K Connected: a green dot + \"Connected since 1 November 2026\" + a quiet red Disconnect (a button, confirmed — useHubBox), no Connect",
+    /data-hub-state="connected"><i class="se-dot green"><\/i><span class="se-ink">Connected since 1 November 2026<\/span>/.test(on) && /<button type="button" class="se-btn danger" data-hub-disconnect="true">Disconnect<\/button>/.test(on) &&
+    !/data-hub-connect/.test(on) && /danger: true/.test(src("src/components/costs/HubConnectBox.tsx")), plain(on));
+  const rev = card({ state: "revoked", configured: true, connected_at: "2026-10-01T00:00:00Z", revoked_at: "2026-11-01T00:00:00Z", last_error: "x" });
+  check("K Revoked: an amber dot + \"The connection expired — connect again\" + Connect", /data-hub-state="revoked"><i class="se-dot amber"><\/i><span>The connection expired — connect again</.test(rev) && /data-hub-connect/.test(rev) && !/data-hub-disconnect/.test(rev));
+  const notices = (["connected", "denied", "failed"] as const).map((n) => card({ state: n === "connected" ? "connected" : "none", configured: true, connected_at: "2026-11-01T14:40:00Z" }, n));
+  check("K the three notices after the sign-in, one line each under the head (denied / failed in the refusal colour)",
+    /<p class="se-notice" role="status" data-hub-notice="connected">Connected\.<\/p>/.test(notices[0]) &&
+    /<p class="se-notice bad" role="status" data-hub-notice="denied">Trend Hub said no: your CRM account has no Ascensus Lab access — ask Adam\.<\/p>/.test(notices[1]) &&
+    /<p class="se-notice bad" role="status" data-hub-notice="failed">The connection failed — try again\.<\/p>/.test(notices[2]), notices.map(plain));
+  check("K the phone: the same card (the frame's CSS sizes it — no phone markup of its own)", !/phone|cp-/.test(src("src/components/costs/HubConnectBox.tsx").replace(/^\s*\/\/.*$/gm, "")) && /data-hub-notice="failed"/.test(card({ state: "none", configured: true }, "failed")));
+  const loading = card(null);
+  const nc = card({ state: "none", configured: false });
+  const nsu = card({ state: "none", configured: true, notSetUp: "the Trend Hub connections table is missing — run supabase/phase-bw-agency-connections.sql" });
+  const unread = card({ state: "none", error: true });
+  const busy = card({ state: "connected", configured: true, connected_at: "2026-11-01T14:40:00Z" }, null, true);
+  check("K loading → \"Loading…\", no button; not configured / not set up / unread → the words on the state line, no button; Disconnect disabled while busy",
+    /data-hub-state="loading"[^>]*><i class="se-dot"><\/i><span>Loading…</.test(loading) && !/se-btn/.test(loading) && /Trend Hub is not configured on this server\./.test(nc) && !/se-btn/.test(nc) &&
+    /phase-bw-agency-connections\.sql/.test(nsu) && !/se-btn/.test(nsu) && /Could not read the connection — reload the page\./.test(unread) && !/se-btn/.test(unread) &&
+    /<button type="button" class="se-btn danger" disabled="" data-hub-disconnect="true">/.test(busy));
   check("K readHubNotice: ?hub=connected | denied | failed read and taken off (the rest kept); an unknown value taken off, no notice",
     eq(readHubNotice("?hub=connected"), { notice: "connected", search: "" }) && eq(readHubNotice("?a=1&hub=denied"), { notice: "denied", search: "?a=1" }) &&
     eq(readHubNotice("?hub=evil"), { notice: null, search: "" }) && eq(readHubNotice("?a=1"), { notice: null, search: "?a=1" }) && COPY.notices.failed === "The connection failed — try again.");
   // ST1 REPIN (2026-11-05): the box moved from CostsNext to SettingsPage (the same two layouts, one useHubBox() held by the page);
-  // Costs mounts it no more
-  const settings = src("src/components/settings/SettingsPage.tsx");
+  // Costs mounts it no more. SR1 REPIN (2026-12-15): Settings › Connections holds the one useHubBox() and draws the card under
+  // the Claude connector's; the frame opens Connections for #connect and #hub (the sign-in's way back, the 428's link)
+  const sectionSrc = src("src/components/settings/ConnectionsSection.tsx");
   const costs = src("src/components/costs/CostsNext.tsx");
-  check("K SettingsPage: the box under the Claude connector in BOTH layouts, one useHubBox() held by the page; CostsNext mounts no box",
-    /<ConnectBox \/>\s*\n\s*<HubConnectBox hub=\{hub\} \/>/.test(settings) && /<ConnectBox className="co-keys cp-keys co-connect" \/>\s*\n\s*<HubConnectBox hub=\{hub\} className="co-keys cp-keys co-hub" \/>/.test(settings) &&
-    (settings.match(/useHubBox\(\)/g) ?? []).length === 1 && !/<HubConnectBox|useHubBox\(\)|<ConnectBox/.test(costs));
-  const css = src("src/components/costs/costs.css");
-  check("K costs.css: the box's rules on the Hairline tokens (the refusal in --m-red), the link drawn as a button", /\.co-hub \.cn-head\{/.test(css) && /\.hub-note\.bad\{color:var\(--m-red\)\}/.test(css) && /a\.cn-btn\{display:inline-flex/.test(css));
+  const SP = await import("@/components/settings/SettingsPage");
+  const sectionOf = named<(hash: string, seat: Any) => string | null>(SP, "sectionOf");
+  check("K Settings › Connections: the card under the Claude connector's, one useHubBox() held by the section; #hub and #connect open it for every seat; CostsNext mounts no box",
+    /<ConnectCard st=\{conn\.st\} notSetUp=\{conn\.notSetUp\} take=\{conn\.take\} \/>\n\s*<HubCard hub=\{hub\} \/>/.test(sectionSrc) && (sectionSrc.match(/useHubBox\(\)/g) ?? []).length === 1 &&
+    !/useHubBox\(\)/.test(src("src/components/settings/SettingsPage.tsx")) && sectionOf("#hub", { role: "manager", mode: true }) === "connect" && sectionOf("#connect", { role: "owner", mode: false }) === "connect" &&
+    !/<HubConnectBox|<HubCard|useHubBox\(\)|<ConnectBox|<ConnectCard/.test(costs));
+  const css = src("src/components/settings/settings.css");
+  check("K settings.css: the card's rules on the Hairline tokens (the refusal in --m-red), the Connect link drawn as the black button",
+    /\.se-card\{/.test(css) && /\.se-notice\.bad\{color:var\(--m-red\)\}/.test(css) && /\.se-btn\.pri\{[^}]*background:var\(--m-btn\)/.test(css) && !/#[0-9a-f]{3,6}\b/i.test(css));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -1135,14 +1145,16 @@ const named = <T,>(m: unknown, k: string): T => {
     A.silentCallbackSet("connected") === "connected" && A.silentCallbackSet("login_required") === "tried" &&
     ["access_denied", "interaction_required", "failed", "server_error", ""].every((o) => A.silentCallbackSet(o) === "triedWeek"));
 
-  // the Settings box's line
+  // the Settings card's word on the auto-link. SR1 REPIN (2026-12-15 — say less: at most one short line per card): the
+  // sentence left the card's body and is the Not connected line's tooltip
   const HB = await import("@/components/costs/HubConnectBox");
   const HCOPY = named<Any>(HB, "HUB_COPY");
-  const View = named<(p: Any) => ReactElement>(HB, "HubConnectBoxView");
-  const html = renderToStaticMarkup(h(View, { st: { state: "none", configured: true }, notice: null, busy: false, onDisconnect: () => {} }));
-  check("M the Settings box: one more line under it — \"Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect).\"",
+  const Card = named<(p: Any) => ReactElement>(HB, "HubCard");
+  const html = renderToStaticMarkup(h(Card, { hub: { st: { state: "none", configured: true }, notice: null, busy: false, disconnect: () => {} } }));
+  const onHtml = renderToStaticMarkup(h(Card, { hub: { st: { state: "connected", configured: true, connected_at: "2026-11-01T14:40:00Z" }, notice: null, busy: false, disconnect: () => {} } }));
+  check("M the Settings card: the Not connected line's tooltip — \"Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect).\" (none once connected)",
     HCOPY.auto === "Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect)." &&
-    html.includes(`<span class="cn-dim" data-hub-auto="true">${HCOPY.auto}</span>`), html.slice(-400));
+    html.includes(`data-hub-state="none" title="${HCOPY.auto}"`) && !onHtml.includes(HCOPY.auto), html.slice(0, 600));
 }
 
 // the last gate: nothing the golden handed out as a token ever reached a log line

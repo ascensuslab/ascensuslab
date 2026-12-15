@@ -1,105 +1,209 @@
 "use client";
 
-// Settings `/settings` (docs/SETTINGS.md): everything that is not costs. The boxes, in this order, each with its anchor:
-//   Your account #account AccountBox — the PERSON's login email + their username (the name they sign in with —
-//                         editable); EVERY signed-in person, personal or team alike
-//   Keys        #keys     KeysBox — the three providers' keys (a MEMBER seat reads them: no add / switch / rename / delete)
-//   Connectors  #connect  ConnectBox — the Claude connector (the account menu's Connect)
-//               #hub      HubConnectBox — Trend Hub (the CRM sign-in comes back to /settings?hub=<notice>#hub)
-//   Team        #members  MembersBox — an OWNER seat inside a TEAM only (team mode + the role)
-//   Activity    #activity ActivityBox — the account's event log, one quiet line per event; EVERYONE of the account (no
-//                         gate), personal or team
-// The desktop: the title row "Settings" (.co-title) over the boxes on the .co-keys frame, in the .co-page scroller (the
-// boxes bring themselves into view inside it at their anchor). The phone (below 700 px): the shell's pushed strip
-// ("Settings", back → the Feed — PhoneStrip.pushedOf) over the boxes on the .cp-keys frame, in the .cp-page scroller.
-// The boxes share their classes and data-* hooks with Costs; the page root carries data-settings. The page's frame:
-// settings.css; the boxes' styles: costs.css (both loaded by the route).
+// Settings `/settings` (docs/SETTINGS.md; the 2026-12-15 redesign, SR1): the page's FRAME. A left sidebar ("Settings" in
+// the 60 px title row, then one 32 px row per section + Costs → /credits) and the active section filling the rest. Each
+// section draws its own head and body (SectionHead.tsx); the frame only picks which one is mounted.
+//   #account  (the default with no hash)  AccountSection      everyone
+//   #keys                                 KeysSection         everyone (a manager reads them)
+//   #connect  (also #hub)                 ConnectionsSection  everyone (each person's own connector + Trend Hub)
+//   #members  (also #team)                TeamSection         an OWNER seat inside a team (team mode + the role)
+//   #activity                             ActivitySection     an owner (the account's own, or an owner seat)
+// A hash a seat may not open (a manager's #members / #activity) or does not know opens Account. The hash is the section, so
+// every link that points here keeps working (the no-key words' /settings#keys, the 428's /settings#hub, the Trend Hub
+// sign-in's /settings?hub=<notice>#hub, an old /credits#… sent on by Costs). A hash change switches the section in place.
+// The phone (useIsPhone): no sidebar — /settings with no hash is the list of sections (44 px rows); a section is a pushed
+// screen (usePushedStrip: Back · the section's name; Back → the list). Styles: settings.css (+ section.css, the heads).
 
-import { useEffect, useRef } from "react";
-import KeysBox from "@/components/costs/KeysBox";
-import { AccountBox } from "@/components/settings/AccountBox";
-import { ActivityBox } from "@/components/settings/ActivityBox";
-import { ConnectBox } from "@/components/costs/ConnectPanel";
-import { HubConnectBox, useHubBox, type HubBox } from "@/components/costs/HubConnectBox";
-import { MembersBox } from "@/components/costs/MembersBox";
+import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { AccountSection } from "@/components/settings/AccountSection";
+import { KeysSection } from "@/components/settings/KeysSection";
+import { ConnectionsSection } from "@/components/settings/ConnectionsSection";
+import { TeamSection } from "@/components/settings/team/TeamSection";
+import { ActivitySection } from "@/components/settings/activity/ActivitySection";
+import { usePushedStrip } from "@/components/shell/phoneSlots";
+import type { TeamRole } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 export const SETTINGS_COPY = {
   title: "Settings",
+  costs: "Costs",
 } as const;
 
-/** /settings#keys lands on the Keys box (the no-key words' links, the key dialog's "Manage keys in Settings") */
-export const KEYS_ANCHOR = "keys";
+export type SectionId = "account" | "keys" | "connect" | "members" | "activity";
 
-/** the Keys box's frame (id "keys"); opened at /settings#keys it brings itself into view inside the page's own scroller
- *  (as the connector's box does — never the window) */
-function KeysSection({ className }: { className: string }) {
-  const ref = useRef<HTMLElement | null>(null);
+/** The sections in the sidebar's order: the hashes that open each (the first is its own; the rest older words that still
+ *  land on it), the label, who sees it. */
+export const SETTINGS_SECTIONS: readonly { id: SectionId; hashes: readonly string[]; label: string; owner?: true; team?: true }[] = [
+  { id: "account", hashes: ["account"], label: "Account" },
+  { id: "keys", hashes: ["keys"], label: "API keys" },
+  { id: "connect", hashes: ["connect", "hub"], label: "Connections" },
+  { id: "members", hashes: ["members", "team"], label: "Team", owner: true, team: true },
+  { id: "activity", hashes: ["activity"], label: "Activity", owner: true },
+];
+
+type Seat = { role: TeamRole; mode: boolean };
+
+/** The sections a seat sees: a manager Account · API keys · Connections; an owner those + Activity, + Team in a team. */
+export function sectionsFor(seat: Seat): SectionId[] {
+  const owner = seat.role === "owner";
+  return SETTINGS_SECTIONS.filter((s) => (!s.owner || owner) && (!s.team || seat.mode)).map((s) => s.id);
+}
+
+/** The section a URL hash opens for this seat: none named → null (the phone's list; the desktop shows Account); a hash
+ *  the seat may not open, or one nobody knows → Account. */
+export function sectionOf(hash: string, seat: Seat): SectionId | null {
+  const h = hash.replace(/^#/, "").trim().toLowerCase();
+  if (!h) return null;
+  const s = SETTINGS_SECTIONS.find((x) => x.hashes.includes(h));
+  return s && sectionsFor(seat).includes(s.id) ? s.id : "account";
+}
+
+const hrefOf = (id: SectionId) => `/settings#${SETTINGS_SECTIONS.find((s) => s.id === id)?.hashes[0] ?? id}`;
+const labelOf = (id: SectionId) => SETTINGS_SECTIONS.find((s) => s.id === id)?.label ?? id;
+
+// ── the hash, as the page sees it ──
+// The browser's own changes (Back / Forward, a typed #) fire hashchange / popstate. A Next.js navigation (a <Link> to
+// /settings#keys from here or from the account menu, the pushed strip's Back) updates the URL with history.pushState,
+// which fires neither — but it hands the router a new URL, so useSearchParams() answers a new object: the effect below
+// reads the hash again after that commit (the URL is written by then).
+const hashSubs = new Set<() => void>();
+function subscribeHash(cb: () => void): () => void {
+  hashSubs.add(cb);
+  window.addEventListener("hashchange", cb);
+  window.addEventListener("popstate", cb);
+  return () => {
+    hashSubs.delete(cb);
+    window.removeEventListener("hashchange", cb);
+    window.removeEventListener("popstate", cb);
+  };
+}
+const hashNow = () => window.location.hash;
+// null on the server and while hydrating: no section is mounted until the hash is known (no wrong section's reads)
+const hashUnknown = () => null;
+
+function useHash(): string | null {
+  const search = useSearchParams();
   useEffect(() => {
-    const toBox = () => {
-      if (window.location.hash !== `#${KEYS_ANCHOR}`) return;
-      const el = ref.current;
-      const scroller = el?.closest(".co-page, .cp-page") as HTMLElement | null;
-      if (!el || !scroller) return;
-      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-    };
-    toBox();
-    window.addEventListener("hashchange", toBox);
-    return () => window.removeEventListener("hashchange", toBox);
-  }, []);
+    hashSubs.forEach((f) => f());
+  }, [search]);
+  return useSyncExternalStore(subscribeHash, hashNow, hashUnknown);
+}
+
+// ── the icons (16 px strokes) ──
+const ICONS: Record<SectionId | "costs", ReactNode> = {
+  account: (
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" />
+    </>
+  ),
+  keys: (
+    <>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="M11 12l9-9M16 7l3 3M14 9l2 2" />
+    </>
+  ),
+  connect: (
+    <>
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    </>
+  ),
+  members: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20c1-3.5 3.5-5.5 6.5-5.5s5.5 2 6.5 5.5" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.2 2.6 3.8 5.5" />
+    </>
+  ),
+  activity: <path d="M3 12h4l3-8 4 16 3-8h4" />,
+  costs: <path d="M12 3v18M16.5 7.5c-.8-1.3-2.5-2-4.5-2-2.5 0-4.5 1.3-4.5 3.3 0 4.7 9.5 2.4 9.5 7 0 2-2 3.4-5 3.4-2.2 0-4-.8-5-2.2" />,
+};
+
+function Icon({ of }: { of: SectionId | "costs" }) {
   return (
-    <section ref={ref} id={KEYS_ANCHOR} className={className} aria-label="Keys" data-settings-keys>
-      <KeysBox />
-    </section>
+    <svg className="se-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {ICONS[of]}
+    </svg>
   );
 }
 
-/** The page's boxes, desktop or phone (the classes differ; the order and the gates do not). */
-export function SettingsBoxes({ phone, hub, owner }: { phone: boolean; hub: HubBox; owner: string | null }) {
-  return phone ? (
+function Chevron() {
+  return (
+    <svg className="se-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+/** One row per section the seat sees, then Costs. The sidebar's (desktop, 32 px) and the phone's list (44 px) alike. */
+function Rows({ ids, current, count, phone }: { ids: SectionId[]; current: SectionId | null; count: number | null; phone: boolean }) {
+  return (
     <>
-      <AccountBox className="co-keys cp-keys co-account" />
-      <KeysSection className="co-keys cp-keys" />
-      <ConnectBox className="co-keys cp-keys co-connect" />
-      <HubConnectBox hub={hub} className="co-keys cp-keys co-hub" />
-      {owner !== null && <MembersBox meId={owner} className="co-keys cp-keys co-members" />}
-      <ActivityBox className="co-keys cp-keys co-activity" />
-    </>
-  ) : (
-    <>
-      <AccountBox />
-      <KeysSection className="co-keys" />
-      <ConnectBox />
-      <HubConnectBox hub={hub} />
-      {owner !== null && <MembersBox meId={owner} />}
-      <ActivityBox />
+      {ids.map((id) => (
+        <Link key={id} href={hrefOf(id)} scroll={false} prefetch={false} className="se-row" aria-current={id === current ? "page" : undefined} data-settings-row={id}>
+          <Icon of={id} />
+          <span className="se-label">{labelOf(id)}</span>
+          {id === "members" && count !== null ? <span className="se-count">{count}</span> : null}
+          {phone ? <Chevron /> : null}
+        </Link>
+      ))}
+      <Link href="/credits" className="se-row" data-settings-row="costs">
+        <Icon of="costs" />
+        <span className="se-label">{SETTINGS_COPY.costs}</span>
+        {phone ? <Chevron /> : null}
+      </Link>
     </>
   );
+}
+
+/** The active section (each draws its own head + body). */
+function Section({ id, meId }: { id: SectionId; meId: string }) {
+  if (id === "keys") return <KeysSection />;
+  if (id === "connect") return <ConnectionsSection />;
+  if (id === "members") return <TeamSection meId={meId} />;
+  if (id === "activity") return <ActivitySection />;
+  return <AccountSection />;
 }
 
 export default function SettingsPage() {
   const phone = useIsPhone();
-  // the Trend Hub box's state + the sign-in's notice, held here so the desktop / phone switch keeps them
-  const hub = useHubBox();
-  // the Members box — an OWNER only (a member never sees it; the route refuses them too). The role is the seat's (its
-  // members row) — an owner seat sees the box like the account itself. Only IN A TEAM (in a personal account the person
-  // is their own owner and the box would show empty)
   const team = useTeam();
-  const owner = team.mode && team.role === "owner" ? team.actor.id : null;
-  if (phone) {
-    return (
-      <div className="cp-page se-page" data-settings data-phone>
-        <SettingsBoxes phone hub={hub} owner={owner} />
-      </div>
-    );
-  }
+  const hash = useHash();
+  const seat = { role: team.role, mode: team.mode };
+  const ids = sectionsFor(seat);
+  const named = hash === null ? null : sectionOf(hash, seat);
+  // the desktop opens Account with no hash; the phone shows the list
+  const current: SectionId | null = hash === null ? null : (named ?? (phone ? null : "account"));
+  // Team's count beside its row: the account's live people (the shell's seed — no read)
+  const count = team.mode ? team.people.length : null;
+  // the phone: a section is a pushed screen (Back · its name → the list); the list itself is /settings' own pushed strip
+  const pushed = useMemo(() => (phone && current ? { title: labelOf(current), back: "/settings" } : null), [phone, current]);
+  usePushedStrip(pushed);
   return (
-    <div className="co-page se-page" data-settings>
-      <div className="co-title">
-        <span className="t">{SETTINGS_COPY.title}</span>
-      </div>
-      <SettingsBoxes phone={false} hub={hub} owner={owner} />
+    <div className={`se-page${phone ? " phone" : ""}`} data-settings data-phone={phone ? "" : undefined}>
+      {!phone && (
+        <nav className="se-side" aria-label={SETTINGS_COPY.title}>
+          <div className="se-sidetitle">{SETTINGS_COPY.title}</div>
+          <div className="se-rows">
+            <Rows ids={ids} current={current} count={count} phone={false} />
+          </div>
+        </nav>
+      )}
+      {current ? (
+        // the section's own scroller, keyed by the section (a new one starts at the top); the same place in both layouts, so
+        // crossing the phone breakpoint keeps the section (and its state) mounted
+        <div key={current} className="se-main" data-settings-section={current}>
+          <Section id={current} meId={team.actor.id} />
+        </div>
+      ) : phone && hash !== null ? (
+        <nav className="se-list" aria-label={SETTINGS_COPY.title}>
+          <Rows ids={ids} current={null} count={count} phone />
+        </nav>
+      ) : null}
     </div>
   );
 }

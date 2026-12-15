@@ -1,9 +1,20 @@
 "use client";
 
-// The Claude connector: a box on Settings (`/settings#connect` scrolls to it — the account menu's Connect). The route is
-// /api/account/api-tokens; the URL is shown in full only right after it is made; New token = rotate; the switch, the daily
-// cap, jobs in flight, the status, Revoke.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// The Claude connector (docs/MCP.md): its card in Settings › Connections (/settings#connect — the section is
+// src/components/settings/ConnectionsSection.tsx). The route is /api/account/api-tokens.
+//   the head   a 36 px icon tile · "Claude connector" · a status dot + "Connected · last used <when>" ("Off" while the agent
+//              is switched off) or "Not connected"; on the right a quiet "Show details" / "Hide details" + a quiet red
+//              "Disconnect" (= revoke the current URL, confirmed) when there is one, or a black "Connect" (= make one) when not
+//   the details (collapsed; opened by Connect and New URL so the new URL shows) — label / value rows:
+//              Connector URL  shown in full ONCE, right after it is made (+ Copy); else masked (…/api/mcp/<hint>); New URL =
+//                             rotate (confirmed); "An older connector URL still works. Revoke it"
+//              Machine keys   a server pipeline's keys (RI2 — never a connector URL), each with Revoke
+//              Agent on       the switch (off = every generate is refused; reading still works)
+//              Daily cap      USD per UTC day for its jobs (empty = no cap) · Jobs at once (the account's count; empty = no
+//                             limit) — saved on Enter / leaving the field
+//              Today          what its jobs spent of the cap · how many run of the limit
+//              Set up         claude.ai's one line + "Copy Claude Code command" (the `claude mcp add` line)
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 import type { TokenView } from "@/lib/mcp/auth";
@@ -25,20 +36,36 @@ async function call(method: "GET" | "POST" | "PATCH" | "DELETE", body?: Record<s
   return a;
 }
 
-/** The box's words (the title is the brief's; "Connected" / "Off" are the Agent tab's Connect button's, AgentConnect's). */
+/** The card's words. */
 export const CONNECT_COPY = {
   title: "Claude connector",
   connected: "Connected",
   off: "Off",
+  none: "Not connected",
+  loading: "Loading…",
+  lastUsed: (when: string) => `last used ${when}`,
+  notUsed: "not used yet",
+  connect: "Connect",
+  disconnect: "Disconnect",
+  show: "Show details",
+  hide: "Hide details",
+  url: "Connector URL",
+  copy: "Copy",
+  newUrl: "New URL",
+  shownOnce: "Shown once — copy it now.",
+  machines: "Machine keys",
+  agentOn: "Agent on",
+  cap: "Daily cap",
+  jobs: "Jobs at once",
+  today: "Today",
+  setUp: "Set up",
+  setUpLine: "claude.ai › Settings › Connectors › Add custom connector, then paste the URL.",
+  claudeCode: "Copy Claude Code command",
 } as const;
-
-/** The id the box carries: /settings#connect (the account menu's Connect) lands on
-*  it. */
-export const CONNECT_ANCHOR = "connect";
 
 /** The connector's own tokens (oldest first): every live token but the machine keys (auth.ts MACHINE_TOKEN_PREFIX). */
 export const connectorTokens = (st: ConnectState | null): TokenView[] => (st ? st.tokens.filter((t) => !isMachineTokenName(t.name)) : []);
-/** The machine keys (a server pipeline's), listed on their own line. */
+/** The machine keys (a server pipeline's), listed on their own row. */
 export const machineTokens = (st: ConnectState | null): TokenView[] => (st ? st.tokens.filter((t) => isMachineTokenName(t.name)) : []);
 
 /** The newest live connector token decides the word: "Connected" (on), "Off" (switched off), none (no token yet). */
@@ -49,7 +76,7 @@ export function connectionWord(st: ConnectState | null): "connected" | "off" | "
   return !t ? "none" : t.paused ? "off" : "connected";
 }
 
-/** The tokens' state, read once per mount (the button's word) and replaced by every write's answer. */
+/** The tokens' state, read once per mount and replaced by every write's answer. */
 export function useConnection(): { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void } {
   const [st, setSt] = useState<ConnectState | null>(null);
   const [notSetUp, setNotSetUp] = useState<string | null>(null);
@@ -74,21 +101,54 @@ export function useConnection(): { st: ConnectState | null; notSetUp: string | n
   return { st, notSetUp, take };
 }
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "never");
+/** "today 12:40" · "yesterday 09:05" · "3 Dec" (· the year when it is not this one) — on the viewer's own calendar. */
+function usedWhen(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "—";
+  const hm = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(now) - day(d)) / 86_400_000);
+  if (diff === 0) return `today ${hm}`;
+  if (diff === 1) return `yesterday ${hm}`;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+}
+
 const numOrNull = (s: string): number | null => (s.trim() === "" ? null : Number(s));
 const numText = (n: number | null) => (n === null ? "" : String(n));
 
-function Sec({ label, children, data }: { label: string; children: ReactNode; data?: string }) {
+function Row({ label, children, data }: { label: string; children: ReactNode; data?: string }) {
   return (
-    <section className="cn-sec" data-agent-box={data}>
-      <span className="l">{label}</span>
-      {children}
-    </section>
+    <div className="se-kv" data-agent-box={data}>
+      <span className="se-kl">{label}</span>
+      <div className="se-kval">{children}</div>
+    </div>
   );
 }
 
-/** The box's contents (desktop and phone alike) — the Agent tab's Connect panel body, unchanged. */
-export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void }) {
+const icon = (d: ReactNode, size = 14) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    {d}
+  </svg>
+);
+const MARK = icon(<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6L5.6 18.4" />, 18);
+const COPY_ICON = icon(
+  <>
+    <rect x="8" y="8" width="12" height="12" rx="2" />
+    <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+  </>,
+);
+const AGAIN_ICON = icon(
+  <>
+    <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+    <path d="M20 5v6h-6" />
+  </>,
+);
+const CHEVRON = (open: boolean) => icon(<path d={open ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} />);
+
+/** The Claude connector's card (renders on the tokens' state; the golden renders it). `defaultOpen` = the details open. */
+export function ConnectCard({ st, notSetUp, take, defaultOpen = false }: { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void; defaultOpen?: boolean }) {
+  const C = CONNECT_COPY;
+  const [open, setOpen] = useState(defaultOpen);
   const [fresh, setFresh] = useState<{ id: string; url: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [origin, setOrigin] = useState(PROD_ORIGIN);
@@ -126,7 +186,10 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
     }
   }
   const showFresh = (a: Answer | null) => {
-    if (a?.token && a.id) setFresh({ id: a.id, url: `${origin}/api/mcp/${a.token}` });
+    if (a?.token && a.id) {
+      setFresh({ id: a.id, url: `${origin}/api/mcp/${a.token}` });
+      setOpen(true);
+    }
   };
   const create = async () => showFresh(await send("POST", {}, "create the connector URL"));
   const rotate = async () => {
@@ -135,10 +198,10 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
     if (!ok) return;
     const a = await send("POST", { replace: token.id }, "make a new connector URL");
     showFresh(a);
-    if (a?.oldRevoked === false) toast({ title: "The old URL still works", detail: "It could not be revoked — revoke it below." });
+    if (a?.oldRevoked === false) toast({ title: "The old URL still works", detail: "It could not be revoked — revoke it under the URL." });
   };
-  const revoke = async (ids: string[], title: string) => {
-    const ok = await confirm({ title, body: `Claude can no longer reach ${BRAND.name} with it. Jobs it already started keep running.`, confirmLabel: ids.length > 1 ? `Revoke ${ids.length} URLs` : "Revoke", danger: true });
+  const revoke = async (ids: string[], title: string, label = ids.length > 1 ? `Revoke ${ids.length} URLs` : "Revoke") => {
+    const ok = await confirm({ title, body: `Claude can no longer reach ${BRAND.name} with it. Jobs it already started keep running.`, confirmLabel: label, danger: true });
     if (!ok) return;
     for (const id of ids) {
       if (!(await send("DELETE", { id }, "revoke"))) return;
@@ -165,147 +228,128 @@ export function ConnectBody({ st, notSetUp, take }: { st: ConnectState | null; n
     }
   };
 
+  const word = connectionWord(st);
   const freshHere = fresh && token && fresh.id === token.id ? fresh : null;
   const cmd = `claude mcp add --transport http ${BRAND.slug} ${freshHere ? freshHere.url : URL_HOLDER}`;
-  const numInput = (value: string, set: (s: string) => void, save: () => void, label: string, step: string) => (
-    <input type="number" min={0} step={step} inputMode="decimal" aria-label={label} placeholder="none" value={value} disabled={!token || busy}
-      onChange={(e) => set(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }} />
+  const numInput = (value: string, set: (s: string) => void, save: () => void, label: string, step: string, data: string) => (
+    <input className="se-input w-num" type="number" min={0} step={step} inputMode="decimal" aria-label={label} placeholder="none" value={value} disabled={!token || busy}
+      onChange={(e) => set(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") (e.currentTarget as HTMLInputElement).blur(); }} data-agent-number={data} />
   );
 
-  let urlBody: ReactNode;
-  if (notSetUp) urlBody = <span className="cn-dim" data-agent-not-set-up>{notSetUp}</span>;
-  else if (!st) urlBody = <span className="cn-dim">Loading…</span>;
-  else if (!token) {
-    urlBody = (
+  let state: ReactNode;
+  if (notSetUp) state = <span data-agent-not-set-up>{notSetUp}</span>;
+  else if (word === null) state = <span>{C.loading}</span>;
+  else if (word === "none" || !token) state = (<><i className="se-dot" /><span>{C.none}</span></>);
+  else {
+    state = (
       <>
-        <span className="cn-dim">No connector yet. Make one, then add it to Claude.</span>
-        <div className="cn-row"><button type="button" className="cn-btn pri" disabled={busy} onClick={() => void create()} data-agent-create>Create connector URL</button></div>
-      </>
-    );
-  } else if (freshHere) {
-    urlBody = (
-      <>
-        <div className="cn-row">
-          <input className="cn-url" readOnly value={freshHere.url} aria-label="Connector URL" onFocus={(e) => e.currentTarget.select()} data-agent-url />
-          <button type="button" className="cn-btn pri" onClick={() => void copy(freshHere.url, "URL")} data-agent-copy>Copy</button>
-        </div>
-        <span className="cn-dim">Shown in full only now — copy it. Whoever holds this URL acts as you, within the limits below.</span>
-      </>
-    );
-  } else {
-    urlBody = (
-      <>
-        <div className="cn-row">
-          <span className="cn-url" data-agent-url-masked>…/api/mcp/{token.hint || "rs_…"}</span>
-          <button type="button" className="cn-btn" disabled={busy} onClick={() => void rotate()} data-agent-rotate>New token</button>
-        </div>
-        <span className="cn-dim">The full URL was shown once, when it was made. Lost it? Make a new token — the old URL stops working.</span>
+        <i className={`se-dot ${word === "connected" ? "green" : "amber"}`} />
+        <span className="se-ink">{word === "connected" ? C.connected : C.off}</span>
+        <span>· {token.lastUsedAt ? C.lastUsed(usedWhen(token.lastUsedAt)) : C.notUsed}</span>
       </>
     );
   }
 
   return (
-    <>
-      <Sec label="Connector URL" data="url">
-        {urlBody}
-        {older.length > 0 && (
-          <span className="cn-dim" data-agent-older>
-            {older.length === 1 ? "An older connector URL still works. " : `${older.length} older connector URLs still work. `}
-            <button type="button" className="cn-link" disabled={busy}
-              onClick={() => void revoke(older.map((t) => t.id), older.length === 1 ? "Revoke the older URL?" : `Revoke ${older.length} older URLs?`)}>
-              Revoke {older.length === 1 ? "it" : "them"}
+    <div className="sx-panel se-card" data-connect-box data-connect-word={word ?? "loading"}>
+      <div className="se-chead">
+        <span className="se-tile" aria-hidden>{MARK}</span>
+        <div className="se-cid">
+          <span className="se-cname">{C.title}</span>
+          <span className="se-cstate">{state}</span>
+        </div>
+        {!notSetUp && st && token && (
+          <div className="se-cacts">
+            <button type="button" className="se-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)} data-agent-details>
+              {CHEVRON(open)}
+              <span>{open ? C.hide : C.show}</span>
             </button>
-          </span>
+            <button type="button" className="se-btn danger" disabled={busy} onClick={() => void revoke([token.id], "Disconnect the Claude connector?", C.disconnect)} data-agent-revoke>
+              {C.disconnect}
+            </button>
+          </div>
         )}
-        {machines.map((m) => (
-          <span key={m.id} className="cn-dim" data-agent-machine>
-            Machine key · {m.name.slice(MACHINE_TOKEN_PREFIX.length) || "pipeline"} · made {when(m.createdAt)} — used by a server pipeline, not a connector URL.{" "}
-            <button type="button" className="cn-link" disabled={busy} onClick={() => void revoke([m.id], "Revoke this machine key?")}>Revoke</button>
-          </span>
-        ))}
-      </Sec>
-      <Sec label="How to connect" data="howto">
-        <span className="cn-dim"><b style={{ color: "var(--m-ink)", fontWeight: 600 }}>claude.ai</b> · Settings › Connectors › Add custom connector → paste the URL.</span>
-        <span className="cn-dim"><b style={{ color: "var(--m-ink)", fontWeight: 600 }}>Claude Code</b> · in a terminal (VS Code&apos;s too):</span>
-        <div className="cn-row">
-          <code className="cn-code" style={{ flex: 1 }}>{cmd}</code>
-          {freshHere && <button type="button" className="cn-btn" onClick={() => void copy(cmd, "Command")}>Copy</button>}
-        </div>
-        <span className="cn-dim">Then just talk to it. From Claude Code on your Mac it can also upload your local files.</span>
-      </Sec>
-      <Sec label="Safety" data="safety">
-        <div className="cn-kv">
-          <span>Agent {token ? (token.paused ? "off" : "on") : ""}</span>
-          <button type="button" role="switch" aria-checked={!!token && !token.paused} aria-label="Agent on" className={`cn-tog${token && !token.paused ? " on" : ""}`}
-            disabled={!token || busy} data-agent-switch title={token?.paused ? "off — every generate is refused" : "on — the agent may start jobs"}
-            onClick={() => token && void send("PATCH", { id: token.id, paused: !token.paused }, token.paused ? "switch the agent on" : "switch the agent off")} />
-        </div>
-        <span className="cn-dim">Off = every generate is refused; reading still works.</span>
-        <div className="cn-kv"><span>Daily cap ($)</span>{numInput(cap, setCap, () => void saveNumber("daily_usd_cap", cap, token?.dailyUsdCap ?? null, "daily cap"), "Daily cap in dollars (empty = no cap)", "0.5")}</div>
-        <span className="cn-dim">What its jobs may spend per day (UTC); a job that would pass it is refused.</span>
-        <div className="cn-kv"><span>Jobs in flight</span>{numInput(flight, setFlight, () => void saveNumber("max_in_flight", flight, token?.maxInFlight ?? null, "jobs in flight"), "Max jobs in flight (empty = no limit)", "1")}</div>
-        <span className="cn-dim">How many jobs may run at once — the whole account&apos;s count.</span>
-      </Sec>
-      <Sec label="Status" data="status">
-        {([
-          ["Created", token ? when(token.createdAt) : "—"],
-          ["Last used", token ? when(token.lastUsedAt) : "—"],
-          ["Today's spend", token ? `${fmtUsd(token.spentTodayUsd)}${token.dailyUsdCap === null ? "" : ` of ${fmtUsd(token.dailyUsdCap)}`}` : "—"],
-          ["In flight", st ? `${st.inFlight}${token?.maxInFlight == null ? "" : ` of ${token.maxInFlight}`}` : "—"],
-        ] as const).map(([k, v]) => (
-          <div key={k} className="cn-kv" data-agent-status={k}><span>{k}</span><b>{v}</b></div>
-        ))}
-      </Sec>
-      {token && (
-        <div className="cn-row" style={{ alignItems: "baseline" }}>
-          <button type="button" className="cn-link" disabled={busy} data-agent-revoke onClick={() => void revoke([token.id], "Revoke the connector URL?")}>Revoke</button>
-          <span className="cn-dim">The URL stops working at once; jobs it started keep running.</span>
+        {!notSetUp && st && !token && (
+          <div className="se-cacts">
+            <button type="button" className="se-btn pri" disabled={busy} onClick={() => void create()} data-agent-create>
+              {C.connect}
+            </button>
+          </div>
+        )}
+      </div>
+      {open && token && (
+        <div className="sx-panel se-rows-panel se-details">
+          <Row label={C.url} data="url">
+            {freshHere ? (
+              <>
+                <input className="se-input se-mono w-url" readOnly value={freshHere.url} aria-label={C.url} onFocus={(e) => e.currentTarget.select()} data-agent-url />
+                <button type="button" className="se-btn" onClick={() => void copy(freshHere.url, "URL")} data-agent-copy>
+                  {COPY_ICON}
+                  <span>{C.copy}</span>
+                </button>
+              </>
+            ) : (
+              <span className="se-urlbox se-mono" data-agent-url-masked>…/api/mcp/{token.hint || "rs_…"}</span>
+            )}
+            <button type="button" className="se-btn" disabled={busy} onClick={() => void rotate()} data-agent-rotate>
+              {AGAIN_ICON}
+              <span>{C.newUrl}</span>
+            </button>
+            {freshHere && <span className="se-sub se-under">{C.shownOnce}</span>}
+            {older.length > 0 && (
+              <span className="se-sub se-under" data-agent-older>
+                {older.length === 1 ? "An older connector URL still works. " : `${older.length} older connector URLs still work. `}
+                <button type="button" className="se-link" disabled={busy}
+                  onClick={() => void revoke(older.map((t) => t.id), older.length === 1 ? "Revoke the older URL?" : `Revoke ${older.length} older URLs?`)}>
+                  Revoke {older.length === 1 ? "it" : "them"}
+                </button>
+              </span>
+            )}
+          </Row>
+          {machines.length > 0 && (
+            <Row label={C.machines} data="machines">
+              {machines.map((m) => (
+                <span key={m.id} className="se-machine" data-agent-machine>
+                  <span>{m.name.slice(MACHINE_TOKEN_PREFIX.length) || "pipeline"}</span>
+                  <span className="se-mute">· made {usedWhen(m.createdAt)}</span>
+                  <button type="button" className="se-btn sm danger" disabled={busy} onClick={() => void revoke([m.id], "Revoke this machine key?")}>
+                    Revoke
+                  </button>
+                </span>
+              ))}
+            </Row>
+          )}
+          <Row label={C.agentOn} data="agent">
+            <button type="button" role="switch" aria-checked={!token.paused} aria-label={C.agentOn} className={`se-switch${token.paused ? "" : " on"}`}
+              disabled={busy} data-agent-switch title={token.paused ? "Off — every generate is refused" : "On — the agent may start jobs"}
+              onClick={() => void send("PATCH", { id: token.id, paused: !token.paused }, token.paused ? "switch the agent on" : "switch the agent off")} />
+          </Row>
+          <Row label={C.cap} data="cap">
+            <span className="se-affix">
+              <span className="se-mute">$</span>
+              {numInput(cap, setCap, () => void saveNumber("daily_usd_cap", cap, token.dailyUsdCap ?? null, "daily cap"), "Daily cap in dollars (empty = no cap)", "0.5", "cap")}
+            </span>
+          </Row>
+          <Row label={C.jobs} data="jobs">
+            {numInput(flight, setFlight, () => void saveNumber("max_in_flight", flight, token.maxInFlight ?? null, "jobs at once"), "Jobs at once (empty = no limit)", "1", "jobs")}
+          </Row>
+          <Row label={C.today} data="today">
+            <span className="se-num" data-agent-status="today">
+              {fmtUsd(token.spentTodayUsd)}{" "}
+              <span className="se-mute">
+                {token.dailyUsdCap === null ? "· no cap" : `of ${fmtUsd(token.dailyUsdCap)}`} · {st ? st.inFlight : 0}
+                {token.maxInFlight == null ? "" : ` of ${token.maxInFlight}`} running
+              </span>
+            </span>
+          </Row>
+          <Row label={C.setUp} data="setup">
+            <span className="se-mute">{C.setUpLine}</span>
+            <button type="button" className="se-btn sm" title={cmd} onClick={() => void copy(cmd, "Command")} data-agent-command>
+              {C.claudeCode}
+            </button>
+          </Row>
         </div>
       )}
-    </>
-  );
-}
-
-/** The box, pure on the tokens' state (the golden renders it): the title row (+ "Connected" / "Off") over the body. */
-export function ConnectBoxView({ st, notSetUp, take }: { st: ConnectState | null; notSetUp: string | null; take: (a: Answer) => void }) {
-  const word = connectionWord(st);
-  return (
-    <>
-      <div className="cn-head">
-        <span className="st-ch">{CONNECT_COPY.title}</span>
-        {word === "connected" || word === "off" ? (
-          <span className={`cn-word${word === "connected" ? " on" : ""}`} data-connect-word={word}>
-            {word === "connected" ? CONNECT_COPY.connected : CONNECT_COPY.off}
-          </span>
-        ) : null}
-      </div>
-      <div className="cn-grid">
-        <ConnectBody st={st} notSetUp={notSetUp} take={take} />
-      </div>
-    </>
-  );
-}
-
-/** Settings' "Claude connector" box: reads the tokens once (GET only until the owner acts) and, when the page was opened
-*  at /settings#connect, brings itself into view inside the page's own scroller (never the window — no page scroll). */
-export function ConnectBox({ className = "co-keys co-connect" }: { className?: string }) {
-  const conn = useConnection();
-  const ref = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const toBox = () => {
-      if (window.location.hash !== `#${CONNECT_ANCHOR}`) return;
-      const el = ref.current;
-      const scroller = el?.closest(".co-page, .cp-page") as HTMLElement | null;
-      if (!el || !scroller) return;
-      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-    };
-    toBox();
-    window.addEventListener("hashchange", toBox);
-    return () => window.removeEventListener("hashchange", toBox);
-  }, []);
-  return (
-    <section ref={ref} id={CONNECT_ANCHOR} className={className} aria-label={CONNECT_COPY.title} data-connect-box>
-      <ConnectBoxView st={conn.st} notSetUp={conn.notSetUp} take={conn.take} />
-    </section>
+    </div>
   );
 }

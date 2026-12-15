@@ -1,28 +1,169 @@
-/* Settings (ST1, 2026-11-05 — SettingsPage.tsx): the page's frame only. The boxes keep costs.css's rules (.co-keys / .cp-keys
-   and the boxes' own); the scroller is Costs' .co-page (desktop) / .cp-page (phone). Loaded by the route
-   (src/app/(app)/settings/page.tsx) after costs.css. */
+/* Settings (SR1, 2026-12-15 — the redesign Bartolic approved; SettingsPage.tsx): the frame, then Account · API keys ·
+   Connections. Each section's head and body are section.css's (.sx-*); the pieces below are the page's own kit (.se-*):
+   quiet / black / red buttons, icon buttons, fields, the label / value rows, the keys' tables, the connection cards.
+   Tokens only (src/app/hairline.css) — light and dark from the same rules. Loaded by the route
+   (src/app/(app)/settings/page.tsx). */
 
-/* the desktop: a hairline under the title row, as Costs' stats strip draws one (the first box only has its bottom one) */
-.co-page.se-page>.co-title+.co-keys{box-shadow:inset 0 1px 0 var(--m-edge),inset 0 -1px 0 var(--m-edge)}
-/* the end of the page breathes as Costs' does */
-.co-page.se-page{padding-bottom:40px}
-.cp-page.se-page{padding-bottom:28px}
+/* ── the frame: the sidebar (220, the light glass, a hairline on its right) and the active section, each its own scroller ── */
+.se-page{position:absolute;inset:0;display:flex;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:1.35}
+.se-page a{color:inherit;text-decoration:none}
+.se-page :is(a,button,input):focus-visible{outline:2px solid var(--m-edge-2);outline-offset:1px}
+.se-side{width:220px;flex:none;box-sizing:border-box;padding:0 10px 16px;overflow-y:auto;background:var(--m-glass);box-shadow:inset -1px 0 0 var(--m-edge)}
+.se-sidetitle{height:60px;display:flex;align-items:center;padding:0 10px;font-size:20px;font-weight:600;letter-spacing:-0.015em}
+.se-rows{display:flex;flex-direction:column;gap:2px}
+.se-row{display:flex;align-items:center;gap:10px;height:32px;padding:0 10px;border-radius:var(--r-row);font-size:13px;font-weight:500;color:var(--m-ink)}
+.se-row:hover{background:var(--m-sel)}
+.se-row[aria-current=page]{background:var(--m-sel);font-weight:600}
+.se-ico,.se-chev{flex:none}
+.se-chev{color:var(--m-mute)}
+.se-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-count{font-size:11.5px;font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
+.se-main{flex:1;min-width:0;overflow:auto}
 
-/* LG1 §6 (2026-11-05 — AccountBox.tsx): "Your account", the first box — the title row as the other boxes'; Email (read only)
-   over Username (the field, the rule under it, Save), one column. The fields are Members' (.mb-field, costs.css). */
-.co-account .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.co-account .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.ac-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px}
-.ac-form{display:flex;flex-direction:column;align-items:stretch;gap:10px;width:100%;max-width:320px}
-.ac-login .v{font-size:13px;color:var(--m-ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ac-form .cn-row{padding-top:2px}
-.cp-page .ac-form{max-width:none}
-.cp-page .ac-login .v{font-size:15px}
-.cp-page .ac-form .cn-btn{height:40px}
+/* the phone (below 700 px): no sidebar — the list of sections (44 px rows), or one section as a pushed screen (the strip
+   carries its name, so the section's own title is not drawn; a head with nothing else in it goes) */
+.se-page.phone{display:block;overflow:hidden;font-size:15px}
+.se-page.phone .se-main{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden}
+.se-list{position:absolute;inset:0;overflow-y:auto;padding:8px 0 28px}
+.se-list .se-row{height:44px;padding:0 16px;gap:12px;border-radius:0;font-size:15px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.se-list .se-row:hover{background:transparent}
+.se-list .se-row:active{background:var(--m-sel)}
+.se-list .se-count{font-size:13px}
+.se-page.phone .sx-title{display:none}
+.se-page.phone .sx-head:not(:has(.sx-meta,.sx-actions)){display:none}
 
-/* WD1 part 7 (2026-11-06 — ActivityBox.tsx): Activity, the last box — the title row as the other boxes'; one quiet line per event
-   (the person · the day and time · the words), 13 px, the separators and the time in --m-mute, an action without words in mono,
-   "· failed" mute; Load more under the list. No counts, no ids drawn. */
+/* ── the kit ── */
+.se-btn{appearance:none;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;height:var(--h-ctl);padding:0 10px;
+  border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-family:inherit;font-size:12.5px;
+  font-weight:500;line-height:normal;white-space:nowrap;text-decoration:none;cursor:pointer}
+.se-btn:hover:not(:disabled){background:var(--m-glass-2)}
+.se-btn:disabled{opacity:.45;cursor:default}
+.se-btn.sm{height:var(--h-ctl-sm)}
+.se-btn.pri{padding:0 11px;background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-size:13px;font-weight:600}
+.se-btn.pri:hover:not(:disabled){background:var(--m-btn);opacity:.88}
+.se-btn.danger{color:var(--m-red)}
+.se-ibtn{appearance:none;flex:none;width:var(--h-ctl);height:var(--h-ctl);padding:0;border:0;border-radius:var(--r-icon);background:transparent;color:var(--m-mute);
+  display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.se-ibtn:hover:not(:disabled){background:var(--m-sel);color:var(--m-ink)}
+.se-ibtn:disabled{opacity:.45;cursor:default}
+.se-link{appearance:none;border:0;background:transparent;padding:0;font:inherit;color:var(--m-ink);text-decoration:underline;cursor:pointer}
+.se-link:disabled{opacity:.45;cursor:default}
+.se-input{box-sizing:border-box;height:var(--h-ctl);min-width:0;padding:0 9px;border:0;border-radius:var(--r-ctl);background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font:inherit;font-size:12.5px;outline:none}
+.se-input:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.se-input::placeholder{color:var(--m-mute)}
+.se-input[aria-invalid=true]{box-shadow:inset 0 0 0 1px var(--m-red)}
+.se-input[type=number]{appearance:textfield;-moz-appearance:textfield}
+.se-input[type=number]::-webkit-inner-spin-button,.se-input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.se-input.w-name{width:200px}
+.se-input.w-key{width:320px}
+.se-input.w-ep{width:220px}
+.se-input.w-url{width:300px}
+.se-input.w-num{width:120px}
+.se-affix{box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;height:var(--h-ctl);padding-left:9px;border-radius:var(--r-ctl);background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.se-affix:focus-within{box-shadow:inset 0 0 0 1px var(--m-ink)}
+.se-affix .se-input{background:transparent;box-shadow:none;padding-left:0}
+.se-mono{font-family:var(--font-num);font-size:12px}
+.se-mute{color:var(--m-mute)}
+.se-ink{color:var(--m-ink)}
+.se-num{font-variant-numeric:tabular-nums}
+.se-sub{font-size:12px;color:var(--m-mute)}
+.se-under{flex-basis:100%}
+.se-bad{margin:0;font-size:12.5px;color:var(--m-red)}
+/* a tag that is only a label (radius 3): in use (green), could not check (amber) */
+.se-tag{display:inline-flex;align-items:center;height:20px;padding:0 6px;border-radius:var(--r-thumb);font-size:10.5px;font-weight:600;white-space:nowrap}
+.se-tag.green{color:color-mix(in srgb,var(--m-green) 78%,var(--m-ink));background:color-mix(in srgb,var(--m-green) 13%,transparent)}
+.se-tag.amber{color:color-mix(in srgb,var(--m-amber) 55%,var(--m-ink));background:color-mix(in srgb,var(--m-amber) 17%,transparent)}
+/* a status dot (round on purpose — DESIGN.md) */
+.se-dot{flex:none;width:8px;height:8px;border-radius:4px;background:var(--m-edge-2)}
+.se-dot.green{background:var(--m-green)}
+.se-dot.amber{background:var(--m-amber)}
+/* the switch (round on purpose): green when on */
+.se-switch{appearance:none;position:relative;flex:none;width:34px;height:20px;padding:0;border:0;border-radius:10px;background:var(--m-edge-2);cursor:pointer}
+.se-switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:8px;background:var(--m-solid);transition:left .15s}
+html[data-theme="dark"] .se-switch::after{background:var(--m-ink)}
+.se-switch.on{background:var(--m-green)}
+.se-switch.on::after{left:16px}
+.se-switch:disabled{opacity:.45;cursor:default}
+
+/* ── the label / value rows (Account, the connector's details): 56 high, the label column 160 ── */
+.se-rows-panel{display:flex;flex-direction:column}
+.se-kv{box-sizing:border-box;display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px;min-height:56px;padding:10px 16px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.se-kv:last-child{box-shadow:none}
+.se-kl{flex:0 0 160px;font-size:13px;font-weight:600}
+.se-kval{flex:1 1 300px;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px}
+.se-form{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:0}
+.se-form .se-input{width:240px}
+/* a manager's daily cap: the figure, a 2 px bar, the one line */
+.se-cap{display:flex;flex-direction:column;gap:6px}
+.se-capline{font-variant-numeric:tabular-nums}
+.se-bar{display:block;width:220px;max-width:100%;height:2px;border-radius:1px;background:var(--m-sel);overflow:hidden}
+.se-bar i{display:block;height:100%}
+.se-bar i.green{background:var(--m-green)}
+.se-bar i.amber{background:var(--m-amber)}
+.se-bar i.red{background:var(--m-red)}
+
+/* ── API keys: per provider a group, then the table (52 px rows) and the inline add row at its foot ── */
+.se-group{display:flex;flex-direction:column;gap:10px;min-width:0}
+.se-table{overflow-x:auto}
+.se-tr{box-sizing:border-box;display:grid;grid-template-columns:minmax(160px,1.2fr) 120px minmax(200px,1fr) 130px 96px;gap:12px;align-items:center;min-width:700px;
+  min-height:52px;padding:0 12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.se-tr:last-child{box-shadow:none}
+.se-tr.se-th{min-height:34px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.se-tr.se-empty{display:flex;font-size:12.5px;color:var(--m-mute)}
+.c-name{min-width:0}
+.c-name b{display:block;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-name .se-input{width:100%}
+.c-key{color:var(--m-mute)}
+.c-bal{min-width:0;font-size:12.5px}
+.c-acts{display:flex;justify-content:flex-end}
+.se-fail{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.se-addrow{display:flex;align-items:flex-end;flex-wrap:wrap;gap:10px;padding:12px;background:var(--m-sel)}
+.se-field{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:600}
+.se-addacts{display:flex;gap:8px}
+
+/* ── Connections: a card per connection (an icon tile, the name, a status dot + one line, its actions), the details under ── */
+.se-card{padding:18px;display:flex;flex-direction:column}
+.se-chead{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.se-tile{flex:none;width:36px;height:36px;border-radius:var(--r-pop);background:var(--m-sel);display:inline-flex;align-items:center;justify-content:center;color:var(--m-ink)}
+.se-cid{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.se-cname{font-size:15px;font-weight:600}
+.se-cstate{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:12.5px;color:var(--m-mute)}
+.se-cacts{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.se-details{margin-top:16px}
+.se-notice{margin:12px 0 0 48px;font-size:12.5px;color:var(--m-ink)}
+.se-notice.bad{color:var(--m-red)}
+.se-urlbox{box-sizing:border-box;display:inline-block;width:300px;max-width:100%;height:var(--h-ctl);line-height:var(--h-ctl);padding:0 9px;border-radius:var(--r-ctl);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-machine{display:flex;align-items:center;flex-wrap:wrap;gap:8px;flex-basis:100%}
+
+/* ── the phone: 44 px touch targets, 16 px inputs; the rows' label over the value; a key's cells in two columns ── */
+.se-page.phone .se-btn,.se-page.phone .se-input,.se-page.phone .se-affix,.se-page.phone .se-urlbox{height:44px}
+.se-page.phone .se-urlbox{line-height:44px}
+.se-page.phone .se-btn{font-size:14px;padding:0 14px}
+.se-page.phone .se-input{font-size:16px}
+.se-page.phone .se-ibtn{width:44px;height:44px}
+.se-page.phone .se-kv{flex-direction:column;align-items:stretch;gap:8px;padding:12px 16px}
+.se-page.phone .se-kl,.se-page.phone .se-kval{flex:none}
+.se-page.phone .se-form .se-input,.se-page.phone .se-input.w-url,.se-page.phone .se-urlbox{flex:1 1 auto;width:auto}
+.se-page.phone .se-tr{min-width:0;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name use" "key acts" "bal acts";row-gap:4px;padding:12px}
+.se-page.phone .se-tr.se-th{display:none}
+.se-page.phone .se-tr.se-empty{display:flex;padding:14px 12px}
+.se-page.phone .c-name{grid-area:name}
+.se-page.phone .c-key{grid-area:key}
+.se-page.phone .c-bal{grid-area:bal}
+.se-page.phone .c-use{grid-area:use}
+.se-page.phone .c-acts{grid-area:acts}
+.se-page.phone .se-addrow .se-field{flex:1 1 100%}
+.se-page.phone .se-addrow .se-input{width:100%}
+.se-page.phone .se-addacts{flex:1 1 100%}
+.se-page.phone .se-addacts .se-btn{flex:1}
+.se-page.phone .se-notice{margin-left:0}
+
+/* WD1 part 7 (2026-11-06 — ActivityBox.tsx, which the Activity section's stub still mounts; the Activity slice owns what
+   replaces it): the title row as the other boxes'; one quiet line per event (the person · the day and time · the words),
+   13 px, the separators and the time in --m-mute, an action without words in mono, "· failed" mute; Load more under it. */
 .co-activity .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
 .co-activity .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
 .av-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px;min-width:0}
@@ -31,6 +172,3 @@
 .av-row .sep,.av-row .at,.av-row .via,.av-row .bad{color:var(--m-mute)}
 .av-row .at{font-variant-numeric:tabular-nums}
 .av-row .raw{font-family:var(--font-mono, ui-monospace, monospace);font-size:12px}
-.cp-page .av-row{font-size:14px}
-.cp-page .av-body .cn-btn{height:40px}
-
