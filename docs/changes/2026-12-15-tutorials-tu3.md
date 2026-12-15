@@ -39,3 +39,35 @@ Tutorials; + one check: the link lit only on its page) · unified-studio 39/39 �
 "?tool=draw picks Draw") · build clean. The look: a throwaway dev page (deleted) rendered the strip + the page with
 sample links at 1440 light and dark, 390, the link field's refusal and a press on play — 0 console errors, nothing wider
 than the screen. Not walked logged in (no login in the cloud), so the server read and the owner gate were not run live.
+
+## TU3b · a list he grows himself, a top tab, uploads to our storage (12-15 05:51Z)
+
+**Ask (Bartolic):** *"it should be just flexible how many videos I want to have"* (he is recording more: Qwen 2.1,
+Carousel, Krea 2, saving…, and may merge some), *"The tutorials page is another tab next to playground"*, and *"how are
+they gonna be embedded there? Like, through our storage, right?"*.
+
+What changed against the first cut above:
+- **Flexible list.** The nine slots are now only the starting plan (`TUTORIAL_PLAN`). An owner can **add** a tutorial
+  (an "Add tutorial" tile at the end of each section), **edit** one (title, one line, section, video) and **remove** one,
+  all in one dialog. The count is over whatever is listed (Later is still not counted).
+- **Uploads to our storage.** The dialog's "Upload a video" sends the file straight to our R2 bucket (`uploadFile`, the
+  same presigned upload the Studio uses, up to 500 MB, `library: false`), which also writes the poster still; the tile
+  shows that still behind the play button. A Loom or YouTube link still works.
+- **A top tab.** Tutorials is the fifth top tab, after Playground (`STRIP_GROUPS`, mark = a circled play), lit on
+  `/tutorials`; on the phone the bottom bar has five tabs (`.hl-tabbar` grid 4 → 5). The right-group link, the account
+  menu row and the pushed phone screen of the first cut are gone (`Strip.tsx`, `AccountMenu.tsx`, `PhoneStrip.tsx` back
+  to main).
+- **Storage.** `workflow_presets` slug **"tutorials:item"** (was "tutorials:video"), one row per tutorial on the agency
+  account: `name` = the title, `values { section, sub, url, order, plan?, hidden?, by }`. No rows = the plan is shown.
+  The first owner write copies the plan into rows; remove = `hidden: true` (its video file stays where it is).
+  `POST /api/tutorials { id?, title, sub, section, url }` saves (no id = a new one, at the end of its section),
+  `DELETE /api/tutorials?id=` removes; both answer the whole list; both agency owners only. Activity words added
+  (`lib/activityWords.ts`). At most 60 tutorials, a title 80 characters, a line 160.
+
+**Gates (TU3b).** tsc 0 · lint 0 errors · wan:golden 7/7 · tutorials 12/12 (rewritten for the list) · shell-ui
+148/148 (TU3 REPIN for the fifth top tab: marks, data-tab, the phone bar; + destOf/groupOf on /tutorials) · models
+page 312/312 (TU3 REPIN: the ten tabs) · character-swap 416/416 (TU3 REPIN: the top bar labels) · unified-studio 39/39 ·
+draw 27/28 and team 314/318 (the same reds as main) · character-early, dubbing, feed-early, history-ui, kept-lists,
+library-early, playground-grid, profiles-early, saved-early, studio-open, studio-open-kept green · build clean. The
+look: a throwaway dev page (deleted) with the strip + the page at 1440 light and dark, the new / edit dialogs, the
+manager view and 390 with the phone sheet: 0 console errors, nothing wider than the screen. Still not walked logged in.

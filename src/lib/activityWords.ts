@@ -100,6 +100,8 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/account/switch": "Switched account",
   "POST /api/agency/oauth/disconnect": "Disconnected Trend Hub",
   "POST /api/credits/checkout": "Started a top-up",
+  "POST /api/tutorials": "Changed a tutorial", // TU3 (2026-12-15)
+  "DELETE /api/tutorials": "Removed a tutorial",
 };
 
 /** the MCP's tools (the ones it logs — every tool not read-only) → the words; the line adds " · connector" */

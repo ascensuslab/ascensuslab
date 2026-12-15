@@ -35,7 +35,7 @@ import type { ViewAsState } from "@/lib/viewAs";
 
 // the tabs, the groups, the strings and destOf live in dest.ts (the phone kit reads them too, without importing the strip)
 export { destOf, groupOf, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, STRIP_TABS, type StripDest, type StripGroupKey } from "@/components/shell/dest";
-import { destOf, GROUP_HOVER, groupOf, HOME_HREF, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, STRIP_MARKS, TUTORIALS_HREF, type StripDest, type StripGroupKey, type StripTop } from "@/components/shell/dest";
+import { destOf, GROUP_HOVER, groupOf, HOME_HREF, groupTitleOf, RUNNING_HREF, STRIP_COPY, STRIP_GROUPS, type StripDest, type StripGroupKey, type StripTop } from "@/components/shell/dest";
 
 // ── the marks ──
 function Logo() {
@@ -183,12 +183,10 @@ export type StripViewProps = {
   menu?: ReactNode;
   onSearch?: () => void;
   onMenu?: () => void;
-  /** TU3: the page is the Tutorials page (its link on the right is lit) */
-  tutorials?: boolean;
 };
 
 /** The strip's markup, pure (no hooks) — Strip wires it; the shell golden renders it. */
-export function StripView({ active, name, running, group = null, groupEvents = {}, menuOpen = false, menu = null, onSearch, onMenu, tutorials = false }: StripViewProps) {
+export function StripView({ active, name, running, group = null, groupEvents = {}, menuOpen = false, menu = null, onSearch, onMenu }: StripViewProps) {
   return (
     <div className="hl-stripwrap">
       <header className="hl-strip">
@@ -210,11 +208,6 @@ export function StripView({ active, name, running, group = null, groupEvents = {
         </nav>
         <span className="hl-spacer" />
         <div className="hl-right">
-          {/* TU3: left of the search box, so the box and the account keep their places (VT2) */}
-          <Link href={TUTORIALS_HREF} className={`hl-tab hl-tut${tutorials ? " on" : ""}`} aria-current={tutorials ? "page" : undefined} data-tab="tutorials">
-            <TabMark d={STRIP_MARKS.tutorials} />
-            {STRIP_COPY.tutorials}
-          </Link>
           {running > 0 && (
             <Link href={RUNNING_HREF} className="hl-run" data-strip-running>
               <Ring />
@@ -346,7 +339,6 @@ export default function Strip({ pathname, name, email, viewAs }: {
         menu={menuOpen && !phone ? <AccountMenu name={name} email={email} viewAs={viewAs} onClose={closeMenu} /> : null}
         onSearch={openSearch}
         onMenu={toggleMenu}
-        tutorials={pathname === TUTORIALS_HREF || pathname.startsWith(`${TUTORIALS_HREF}/`)}
       />
       {palette && (phone ? <PhoneSearch key={openId} onClose={closePalette} initial={prefill} /> : <Palette key={openId} onClose={closePalette} initial={prefill} />)}
     </>

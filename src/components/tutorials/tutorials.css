@@ -36,14 +36,29 @@
 .tu-btn.main:hover{background:var(--m-btn)}
 .tu-not{font-size:12.5px}
 
-/* the link field, inside the frame */
-.tu-form{width:100%;max-width:320px;display:flex;flex-direction:column;gap:8px;color:var(--m-ink)}
-.tu-form label{font-size:12px;font-weight:600}
-.tu-form input{height:var(--h-ctl);box-sizing:border-box;border:0;border-radius:var(--r-ctl);padding:0 10px;background:var(--m-glass-3);
-  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;outline:none;min-width:0}
-.tu-form input:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-blue)}
+/* an owner's "Add tutorial" tile at the end of a section */
+.tu-page .tu-new{appearance:none;width:100%;font-size:12.5px;font-weight:500;cursor:pointer;color:var(--m-mute)}
+.tu-page .tu-new:hover{background:var(--m-glass-2);color:var(--m-ink)}
+.tu-still{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.75}
+.tu-frame.on .tu-play,.tu-frame.on .tu-change{z-index:1}
+
+/* the dialog (the app's .rs-dialog glass): Title · One line · Section · Video, then Remove · Cancel · Save */
+.rs-dialog.tu-dlg{width:420px;max-width:calc(100vw - 32px);box-sizing:border-box;display:flex;flex-direction:column;gap:12px;color:var(--m-ink);font-family:var(--font-ui);font-size:13px}
+.rs-dialog.tu-dlg h3{margin:0}
+.tu-field{display:flex;flex-direction:column;gap:6px}
+.tu-field>span,.tu-field>label{font-size:12px;font-weight:600}
+.tu-field input,.tu-field select{height:var(--h-ctl);box-sizing:border-box;border:0;border-radius:var(--r-ctl);padding:0 10px;background:var(--m-glass-3);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;color:var(--m-ink);outline:none;min-width:0}
+.tu-field input:focus-visible,.tu-field select:focus-visible{box-shadow:inset 0 0 0 1.5px var(--m-blue)}
+.tu-field input:disabled{opacity:.6}
+.tu-up{display:flex;align-items:center;gap:8px}
+.tu-ok{font-size:11.5px;color:var(--m-green)}
 .tu-err{margin:0;font-size:11.5px;color:var(--m-red)}
-.tu-acts{display:flex;gap:6px;justify-content:flex-end}
+.tu-acts{display:flex;align-items:center;gap:6px;margin-top:4px}
+.tu-sp{flex:1}
+.tu-dlg .tu-btn{color:var(--m-ink)}
+.tu-dlg .tu-btn.main{color:var(--m-on-btn)}
+.tu-dlg .tu-btn.danger{color:var(--m-red)}
 
 /* under the frame: the tick, the title, the state word; one line */
 .tu-line{display:flex;align-items:center;gap:8px;min-height:20px}
@@ -58,6 +73,6 @@
 @media (max-width:699px){
   .tu-title{height:44px}
   .tu-title .t{display:none}
-  .tu-form input{height:40px;font-size:16px}
-  .tu-btn{height:40px}
+  .tu-field input,.tu-field select{height:44px;font-size:16px}
+  .tu-btn{height:44px}
 }

@@ -1,14 +1,15 @@
 // The strip's tabs, strings and the route → tab rule. Pure, shared by the desktop strip (Strip.tsx) and the phone kit.
 // THE CONTRACT:
-// - STRIP_GROUPS = the strip's four TOP tabs, in order (NV3, 2026-12-01; CB1 the same day; US1, 2026-12-05): **Trending Hub**
+// - STRIP_GROUPS = the strip's five TOP tabs, in order (NV3, 2026-12-01; CB1 the same day; US1, 2026-12-05; TU3, 2026-12-15 — Tutorials last): **Trending Hub**
 //   (a plain tab → /trending, the app's home, HOME_HREF) · **Studio** (a plain tab → /studio — US1 merged Image Studio and
 //   Video Studio into one Studio with Image | Video tabs inside the engine picker; /studio/images and /studio/videos
 //   redirect there) · **Media** (a group: Characters · Saved ·
-//   Library · History · All generations = the Feed, /feed · Trash) · **Playground** (a plain tab → /playground). A
+//   Library · History · All generations = the Feed, /feed · Trash) · **Playground** (a plain tab → /playground) · **Tutorials**
+//   (a plain tab → /tutorials, TU3 — the videos the owners record). A
 //   group's items ARE the STRIP_TABS entries (STRIP_TABS is the flat list of the pages — the goldens read it; destOf
 //   maps a path to one). CB1 (2026-12-01, the owner: "move the carousel to a engine inside image studio"): the Carousels
 //   tab is gone — the Carousel is an engine of the Studio; /studio/carousel redirects there (and lights Studio).
-// - groupOf(dest) = the top tab that holds the page ("trending" · "studio" · "media" · "playground"; null = none — `/`, Costs,
+// - groupOf(dest) = the top tab that holds the page ("trending" · "studio" · "media" · "playground" · "tutorials"; null = none — `/`, Costs,
 //   Settings). groupTitleOf(dest) = what that top tab reads on the page: "Media · Library" inside a group, the plain label
 //   for a plain tab ("" for none). GROUP_SEP is the " · " between the two.
 // - Each top tab carries a `mark`: one hairline glyph, a stroke path in the phone bar's 24-unit box (no fill; currentColor,
@@ -22,14 +23,14 @@
 //   Characters); a tap (touch) / Space toggles the menu, ↓ opens it on the first item, ↑ / ↓ /
 //   Home / End move inside, Escape, a click outside, focus leaving and a navigation close it. Its items are links
 //   (role="menuitem", `data-tab=<dest>`, aria-current + lit on the current page).
-// - The phone (TabBar.tsx): the bar = the same four; phoneTabOf(dest) = groupOf(dest)
+// - The phone (TabBar.tsx): the bar = the same five (TU3); phoneTabOf(dest) = groupOf(dest)
 //   (none on a pushed screen); a tap on Studio or Media opens a bottom sheet with the group's pages (the current one ticked;
 //   a tap navigates and closes). The root strip's title is the page's own name
 //   (rootTitleOf). The Library is a tab root under Media (the account menu's Library row stays).
 
 import { BRAND } from "@/lib/brand";
 
-export type StripDest = "feed" | "studio" | "playground" | "characters" | "trending" | "saved" | "library" | "history" | "trash";
+export type StripDest = "feed" | "studio" | "playground" | "characters" | "trending" | "saved" | "library" | "history" | "trash" | "tutorials";
 
 /** One page of the strip (a plain tab's page, or an item of a group). */
 export type StripTab = { dest: StripDest; label: string; href: string };
@@ -50,12 +51,14 @@ export const STRIP_TABS: StripTab[] = [
   { dest: "library", label: "Library", href: "/library" },
   { dest: "history", label: "History", href: "/history" },
   { dest: "trash", label: "Trash", href: "/trash" }, // everything deleted, until an owner deletes it for good (2026-11-25, docs/TRASH.md)
+  // TU3 (2026-12-15 — Bartolic: "The tutorials page is another tab next to playground"): the videos he records
+  { dest: "tutorials", label: "Tutorials", href: "/tutorials" },
 ];
 
 const tab = (dest: StripDest): StripTab => STRIP_TABS.find((t) => t.dest === dest)!;
 
 /** a top tab's key — the plain tabs are named after their page, the groups after what they hold. */
-export type StripGroupKey = "trending" | "studio" | "media" | "playground";
+export type StripGroupKey = "trending" | "studio" | "media" | "playground" | "tutorials";
 
 /** a part of a group's menu (Create's Image and Video): a row that opens its pages beside it; the row itself goes to
  *  its first page */
@@ -85,19 +88,20 @@ export const STRIP_MARKS = {
   playground: "M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2 M6.453 15h11.094 M8.5 2h7",
   /** lucide `signal` — the rising bars */
   trending: "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16",
-  /** lucide `circle-play` — the Tutorials link (TU3), on the strip's right beside the account */
+  /** lucide `circle-play` — the Tutorials tab (TU3), after the Playground */
   tutorials: "M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z M10 8l6 4-6 4z",
 } as const;
 
 const groupOfItems = (items: StripTab[]) => ({ items, dests: items.map((t) => t.dest) });
 
-/** the strip's four top tabs, in order — Trending Hub · Studio · Media · Playground (US1, 2026-12-05: Studio is a plain
+/** the strip's five top tabs, in order — Trending Hub · Studio · Media · Playground · Tutorials (TU3) (US1, 2026-12-05: Studio is a plain
  *  tab → /studio; Media is a group). All generations (the Feed) sits in Media next to History. */
 export const STRIP_GROUPS: StripTop[] = [
   { key: "trending", label: tab("trending").label, href: tab("trending").href, dests: ["trending"], mark: STRIP_MARKS.trending },
   { key: "studio", label: tab("studio").label, href: tab("studio").href, dests: ["studio"], mark: STRIP_MARKS.studio },
   { key: "media", label: "Media", ...groupOfItems([tab("characters"), tab("saved"), tab("library"), tab("history"), tab("feed"), tab("trash")]), mark: STRIP_MARKS.media },
   { key: "playground", label: tab("playground").label, href: tab("playground").href, dests: ["playground"], mark: STRIP_MARKS.playground },
+  { key: "tutorials", label: tab("tutorials").label, href: tab("tutorials").href, dests: ["tutorials"], mark: STRIP_MARKS.tutorials },
 ];
 
 /** Where the app opens: `/`, a sign-in, the logo, Costs' and Settings' back (NV2: the Trending Hub, the first tab). */
@@ -131,13 +135,8 @@ export const STRIP_COPY = {
   fieldTitle: "Search or jump to · ⌘K",
   fieldLabel: "Search or jump to",
   account: "Account",
-  tutorials: "Tutorials",
   running: (n: number) => `${n} running`,
 } as const;
-
-/** TU3 (2026-12-15): the Tutorials page — a link on the strip's right (not a top tab: destOf lights none), a pushed
- *  screen on the phone (PhoneStrip pushedOf) reached from the account menu. */
-export const TUTORIALS_HREF = "/tutorials";
 
 /** History filtered to Running — the "{n} running" link. */
 export const RUNNING_HREF = "/history?status=running";
@@ -158,5 +157,6 @@ export function destOf(path: string): StripDest | null {
   if (under(p, "/library")) return "library";
   if (under(p, "/history") || under(p, "/runs")) return "history";
   if (under(p, "/trash")) return "trash";
+  if (under(p, "/tutorials")) return "tutorials";
   return null;
 }

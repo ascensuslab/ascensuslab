@@ -1,8 +1,7 @@
 // TU3 (2026-12-15): the Tutorials page's pure rules (src/lib/tutorials/videos.ts) — the slots in his order, the count,
 // which links play and how. Run: npm run tutorials:golden
-import { embedOf, playingSrc, recordableSlot, recordedOf, TUTORIAL_SECTIONS } from "@/lib/tutorials/videos";
-import { pushedOf } from "@/components/shell/PhoneStrip";
-import { destOf, TUTORIALS_HREF } from "@/components/shell/dest";
+import { checkTutorialInput, embedOf, nextOrderIn, playingSrc, recordedOf, sectionsOf, TUTORIAL_PLAN, type Tutorial } from "@/lib/tutorials/videos";
+import { destOf, groupOf, STRIP_GROUPS } from "@/components/shell/dest";
 
 let pass = 0;
 let fail = 0;
@@ -19,17 +18,36 @@ function check(name: string, got: unknown, want: unknown) {
 const S = "https://storage.example.com";
 const LOOM = "3f3d2b56db7d4092b7ba466ebf9c232d";
 
-check("A the sections and slots, in his order", TUTORIAL_SECTIONS.map((s) => [s.label, s.slots.map((x) => x.title)]), [
+check("A the plan: his videos in his order, by section", sectionsOf(TUTORIAL_PLAN).map((s) => [s.label, s.items.map((x) => x.title)]), [
   ["The app", ["Trending Hub", "Studio", "Media", "Playground"]],
   ["Image Studio", ["Pose control", "Describe & generate", "Picture models"]],
   ["Video Studio", ["Motion control", "Video models"]],
   ["Later", ["Claude connector"]],
 ]);
-check("A ids are unique", new Set(TUTORIAL_SECTIONS.flatMap((s) => s.slots.map((x) => x.id))).size, 10);
-check("B nine to record; the Claude connector takes no link", [recordedOf({}), recordableSlot("claude-connector"), recordableSlot("nope"), recordableSlot("studio")?.title], [
-  { done: 0, total: 9 }, null, null, "Studio",
+check("A plan ids are unique and none has a video", [new Set(TUTORIAL_PLAN.map((t) => t.id)).size, TUTORIAL_PLAN.every((t) => t.url === null)], [10, true]);
+check("A an empty section stays (an owner can add to it); a section's order wins over the list's", sectionsOf([
+  { id: "b", section: "video", title: "B", sub: "", url: null, order: 20 },
+  { id: "a", section: "video", title: "A", sub: "", url: null, order: 10 },
+]).map((s) => [s.key, s.items.map((x) => x.id)]), [["app", []], ["image", []], ["video", ["a", "b"]], ["later", []]]);
+const T = (id: string, section: Tutorial["section"], url: string | null): Tutorial => ({ id, section, title: id, sub: "", url, order: 10 });
+check("B the count: nine to record in the plan; Later is never counted; a video ticks", [
+  recordedOf(TUTORIAL_PLAN),
+  recordedOf([T("a", "app", "https://youtu.be/dQw4w9WgXcQ"), T("b", "image", null), T("c", "later", "https://youtu.be/dQw4w9WgXcQ")]),
+  recordedOf([]),
+], [{ done: 0, total: 9 }, { done: 1, total: 2 }, { done: 0, total: 0 }]);
+check("B the next order is after the section's last", [nextOrderIn(TUTORIAL_PLAN, "app"), nextOrderIn(TUTORIAL_PLAN, "later"), nextOrderIn([], "video")], [50, 20, 10]);
+check("B an owner's input, checked", [
+  checkTutorialInput({ title: "  Qwen   2.1 ", sub: " the swap ", section: "image", url: `${S}/uploads/a/qwen.mp4` }, S),
+  checkTutorialInput({ title: "Saving", section: "app", url: "" }, S),
+  checkTutorialInput({ title: "", section: "app" }, S).ok,
+  checkTutorialInput({ title: "x".repeat(81), section: "app" }, S).ok,
+  checkTutorialInput({ title: "Krea 2", section: "nowhere" }, S).ok,
+  checkTutorialInput({ title: "Krea 2", section: "image", url: "https://vimeo.com/1" }, S).ok,
+], [
+  { ok: true, title: "Qwen 2.1", sub: "the swap", section: "image", url: `${S}/uploads/a/qwen.mp4` },
+  { ok: true, title: "Saving", sub: "", section: "app", url: null },
+  false, false, false, false,
 ]);
-check("B the count reads the links", recordedOf({ studio: { url: "x", at: "", by: null }, trending: { url: "", at: "", by: null } }), { done: 1, total: 9 });
 
 check("C Loom: share, share with a title and ?sid, embed → the embed player", [
   embedOf(`https://www.loom.com/share/${LOOM}`, S),
@@ -82,8 +100,8 @@ check("D the press plays: Loom without its top bar, YouTube from the same channe
   "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0",
   `${S}/a.mp4`,
 ]);
-check("E the address: no top tab lit, the phone's pushed screen named Tutorials", [TUTORIALS_HREF, destOf("/tutorials"), pushedOf("/tutorials")], [
-  "/tutorials", null, { title: "Tutorials", back: "/trending" },
+check("E the tab: after the Playground, lit on /tutorials", [STRIP_GROUPS.map((g) => g.label).slice(-2), destOf("/tutorials"), groupOf(destOf("/tutorials"))], [
+  ["Playground", "Tutorials"], "tutorials", "tutorials",
 ]);
 
 console.log(`tutorials golden: ${pass}/${pass + fail}`);

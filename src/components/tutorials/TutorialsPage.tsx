@@ -1,34 +1,40 @@
 "use client";
 
-// TU3 (2026-12-15) — the Tutorials page (/tutorials; the slots and the link rules: src/lib/tutorials/videos.ts; the
-// design he OK'd: docs/changes/2026-12-15-tutorials-tu3.md). The title row (Tutorials · "N of 9 recorded"), then a
-// section per part of the app, a 16:9 slot per video:
-// - recorded: a dark frame with a play button; a press puts the player there (Loom / YouTube embed, or our file in a
-//   <video>), playing. The owners' "Change link" sits in its corner.
-// - to record: the dashed "place to add" frame; the owners' "Add video link" opens the field in the frame (Save → POST
-//   /api/tutorials, then the page's server data refreshed); everyone else reads "Not recorded yet".
-// - later (the Claude connector): the dashed frame with a clock, no link.
+// TU3 / TU3b (2026-12-15) — the Tutorials page (/tutorials; the list and the link rules: src/lib/tutorials/videos.ts;
+// docs/changes/2026-12-15-tutorials-tu3.md). The title row (Tutorials · "N of M recorded"), then a section per part of
+// the app, a 16:9 tile per tutorial:
+// - with a video: a dark frame (our file's still when there is one) and a play button; a press puts the player there,
+//   playing (Loom / YouTube embed, or our file in a <video>). The owners' "Edit" sits in its corner.
+// - without: the dashed "place to add" frame; the owners' "Add video" opens the dialog; everyone else reads "Not
+//   recorded yet". Later's (the Claude connector) shows a clock.
+// - the owners also get an "Add tutorial" tile at the end of each section.
 // Under each frame: the tick (green = recorded, an empty box = to record), the title, the state word, one line.
+// The dialog: Title · One line · Section · Video (a link, or Upload a video → our storage, uploadClient.ts), Save /
+// Remove (the row hidden; its file stays). Each answer carries the whole list; the page's server data is refreshed.
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { confirm } from "@/components/ui/Dialog";
+import { posterUrlOf } from "@/lib/poster";
+import { uploadFile } from "@/lib/uploadClient";
 import {
-  embedOf, playingSrc, recordedOf, TUTORIAL_SECTIONS, TUTORIALS_COPY as C, type TutorialId, type TutorialSlot, type TutorialVideo, type TutorialVideos,
+  embedOf, playingSrc, recordedOf, sectionsOf, TUTORIAL_LIMITS, TUTORIAL_SECTIONS, TUTORIALS_COPY as C, type Tutorial, type TutorialSectionKey,
 } from "@/lib/tutorials/videos";
 
-type Props = { initial: TutorialVideos; readFailed: boolean; canEdit: boolean; storage: string };
+type Props = { initial: Tutorial[]; readFailed: boolean; canEdit: boolean; storage: string };
+type Editing = { tutorial: Tutorial | null; section: TutorialSectionKey };
 
 export default function TutorialsPage({ initial, readFailed, canEdit, storage }: Props) {
   const router = useRouter();
-  const [videos, setVideos] = useState<TutorialVideos>(initial);
-  const [editing, setEditing] = useState<TutorialId | null>(null);
-  const [playing, setPlaying] = useState<TutorialId | null>(null);
-  const { done, total } = recordedOf(videos);
+  const [list, setList] = useState<Tutorial[]>(initial);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [playing, setPlaying] = useState<string | null>(null);
+  const { done, total } = recordedOf(list);
 
-  const saved = (id: TutorialId, video: TutorialVideo) => {
-    setVideos((v) => ({ ...v, [id]: video }));
+  const changed = (next: Tutorial[]) => {
+    setList(next);
     setEditing(null);
-    if (playing === id) setPlaying(null);
+    setPlaying(null);
     router.refresh(); // the next visit's server data (the router keeps a page a while)
   };
 
@@ -42,60 +48,60 @@ export default function TutorialsPage({ initial, readFailed, canEdit, storage }:
       </div>
       {readFailed && <p className="tu-note">{C.readFailed}</p>}
       <div className="tu-body">
-        {TUTORIAL_SECTIONS.map((sec) => (
-          <section key={sec.key} className="tu-sec" data-section={sec.key}>
-            <h2 className="tu-h">{sec.label}</h2>
-            <div className="tu-grid">
-              {sec.slots.map((slot) => (
-                <Slot
-                  key={slot.id}
-                  slot={slot}
-                  video={videos[slot.id] ?? null}
-                  storage={storage}
-                  canEdit={canEdit}
-                  editing={editing === slot.id}
-                  playing={playing === slot.id}
-                  onEdit={(on) => setEditing(on ? slot.id : null)}
-                  onPlay={() => setPlaying(slot.id)}
-                  onSaved={(v) => saved(slot.id, v)}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
+        {sectionsOf(list).map((sec) =>
+          !sec.items.length && !canEdit ? null : (
+            <section key={sec.key} className="tu-sec" data-section={sec.key}>
+              <h2 className="tu-h">{sec.label}</h2>
+              <div className="tu-grid">
+                {sec.items.map((t) => (
+                  <Tile
+                    key={t.id}
+                    t={t}
+                    storage={storage}
+                    canEdit={canEdit}
+                    playing={playing === t.id}
+                    onEdit={() => setEditing({ tutorial: t, section: t.section })}
+                    onPlay={() => setPlaying(t.id)}
+                  />
+                ))}
+                {canEdit && (
+                  <article className="tu-slot" data-add-tutorial={sec.key}>
+                    <button type="button" className="tu-frame empty tu-new" onClick={() => setEditing({ tutorial: null, section: sec.key })}>
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+                        <path d="M12 5v14 M5 12h14" />
+                      </svg>
+                      {C.addTutorial}
+                    </button>
+                  </article>
+                )}
+              </div>
+            </section>
+          ),
+        )}
       </div>
+      {editing && <TutorialDialog editing={editing} storage={storage} onClose={() => setEditing(null)} onChanged={changed} />}
     </div>
   );
 }
 
-function Slot({ slot, video, storage, canEdit, editing, playing, onEdit, onPlay, onSaved }: {
-  slot: TutorialSlot;
-  video: TutorialVideo | null;
+function Tile({ t, storage, canEdit, playing, onEdit, onPlay }: {
+  t: Tutorial;
   storage: string;
   canEdit: boolean;
-  editing: boolean;
   playing: boolean;
-  onEdit: (on: boolean) => void;
+  onEdit: () => void;
   onPlay: () => void;
-  onSaved: (v: TutorialVideo) => void;
 }) {
-  const embed = video ? embedOf(video.url, storage) : null;
-  const state = slot.later ? "later" : embed ? "recorded" : "to-record";
+  const embed = t.url ? embedOf(t.url, storage) : null;
+  const state = embed ? "recorded" : t.section === "later" ? "later" : "to-record";
+  const [still, setStill] = useState(true);
+  const poster = embed?.kind === "file" && still ? posterUrlOf(embed.src) : null;
   let frame;
-  if (editing) frame = <LinkForm slot={slot} initial={video?.url ?? ""} onCancel={() => onEdit(false)} onSaved={onSaved} />;
-  else if (slot.later) {
-    frame = (
-      <div className="tu-frame empty">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z M12 6v6l4 2" />
-        </svg>
-      </div>
-    );
-  } else if (embed && playing) {
+  if (embed && playing) {
     frame = (
       <div className="tu-frame on">
         {embed.kind === "frame" ? (
-          <iframe src={playingSrc(embed)} title={slot.title} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
+          <iframe src={playingSrc(embed)} title={t.title} allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" />
         ) : (
           <video src={embed.src} controls autoPlay playsInline preload="auto" />
         )}
@@ -104,14 +110,16 @@ function Slot({ slot, video, storage, canEdit, editing, playing, onEdit, onPlay,
   } else if (embed) {
     frame = (
       <div className="tu-frame on">
-        <button type="button" className="tu-play" aria-label={C.play(slot.title)} title={C.play(slot.title)} onClick={onPlay} data-play={slot.id}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- our own still, shown as stored */}
+        {poster && <img className="tu-still" src={poster} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setStill(false)} />}
+        <button type="button" className="tu-play" aria-label={C.play(t.title)} title={C.play(t.title)} onClick={onPlay} data-play={t.id}>
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
             <path d="M8 5.5v13l11-6.5z" />
           </svg>
         </button>
         {canEdit && (
-          <button type="button" className="tu-change" onClick={() => onEdit(true)} data-change={slot.id}>
-            {C.change}
+          <button type="button" className="tu-change" onClick={onEdit} data-edit={t.id}>
+            {C.edit}
           </button>
         )}
       </div>
@@ -120,20 +128,26 @@ function Slot({ slot, video, storage, canEdit, editing, playing, onEdit, onPlay,
     frame = (
       <div className="tu-frame empty">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" />
+          <path
+            d={
+              state === "later"
+                ? "M12 2a10 10 0 1 1 0 20a10 10 0 1 1 0-20z M12 6v6l4 2"
+                : "M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z M16 13l5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"
+            }
+          />
         </svg>
         {canEdit ? (
-          <button type="button" className="tu-btn" onClick={() => onEdit(true)} data-add={slot.id}>
-            {C.add}
+          <button type="button" className="tu-btn" onClick={onEdit} data-add={t.id}>
+            {C.addVideo}
           </button>
-        ) : (
+        ) : state === "to-record" ? (
           <span className="tu-not">{C.notYet}</span>
-        )}
+        ) : null}
       </div>
     );
   }
   return (
-    <article className="tu-slot" data-slot={slot.id} data-state={state}>
+    <article className="tu-slot" data-slot={t.id} data-state={state}>
       {frame}
       <div className="tu-line">
         {state === "recorded" ? (
@@ -145,68 +159,149 @@ function Slot({ slot, video, storage, canEdit, editing, playing, onEdit, onPlay,
         ) : state === "to-record" ? (
           <span className="tu-tick" aria-hidden />
         ) : null}
-        <h3 className="tu-name">{slot.title}</h3>
+        <h3 className="tu-name">{t.title}</h3>
         <span className={`tu-state${state === "recorded" ? " on" : ""}`}>{state === "later" ? C.later : state === "recorded" ? C.recorded : C.toRecord}</span>
       </div>
-      <p className="tu-sub">{slot.sub}</p>
+      {t.sub && <p className="tu-sub">{t.sub}</p>}
     </article>
   );
 }
 
-function LinkForm({ slot, initial, onCancel, onSaved }: { slot: TutorialSlot; initial: string; onCancel: () => void; onSaved: (v: TutorialVideo) => void }) {
-  const [url, setUrl] = useState(initial);
+function TutorialDialog({ editing, storage, onClose, onChanged }: { editing: Editing; storage: string; onClose: () => void; onChanged: (list: Tutorial[]) => void }) {
+  const t = editing.tutorial;
+  const [title, setTitle] = useState(t?.title ?? "");
+  const [sub, setSub] = useState(t?.sub ?? "");
+  const [section, setSection] = useState<TutorialSectionKey>(t?.section ?? editing.section);
+  const [url, setUrl] = useState(t?.url ?? "");
   const [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState<number | "done" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const fieldId = `tu-link-${slot.id}`;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const uploading = typeof upload === "number";
 
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    if (!/^https:\/\//i.test(url.trim())) return setError(C.badLink); // the server checks the rest (embedOf)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy && !uploading) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, uploading, onClose]);
+
+  const send = async (r: Promise<Response>) => {
     setBusy(true);
     setError(null);
     try {
-      const r = await fetch("/api/tutorials", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: slot.id, url: url.trim() }) });
-      const a = (await r.json().catch(() => ({}))) as { video?: TutorialVideo; error?: string };
-      if (!r.ok || !a.video) setError(a.error ?? C.badLink);
-      else onSaved(a.video);
+      const res = await r;
+      const a = (await res.json().catch(() => ({}))) as { tutorials?: Tutorial[]; error?: string };
+      if (!res.ok || !a.tutorials) setError(a.error ?? C.notSaved);
+      else onChanged(a.tutorials);
     } catch {
-      setError(C.badLink);
+      setError(C.notSaved);
     } finally {
       setBusy(false);
     }
   };
 
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || uploading) return;
+    if (!title.trim()) return setError(C.needTitle);
+    const link = url.trim();
+    if (link && !embedOf(link, storage)) return setError(C.badLink);
+    void send(fetch("/api/tutorials", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: t?.id, title, sub, section, url: link || null }) }));
+  };
+
+  const remove = async () => {
+    if (!t || busy) return;
+    if (!(await confirm({ title: C.removeAsk(t.title), body: C.removeBody, confirmLabel: C.remove }))) return;
+    void send(fetch(`/api/tutorials?id=${encodeURIComponent(t.id)}`, { method: "DELETE" }));
+  };
+
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    setUpload(0);
+    try {
+      const at = await uploadFile(file, { onProgress: (f) => setUpload(Math.round(f * 100)), library: false });
+      setUrl(at);
+      setUpload("done");
+    } catch {
+      setUpload(null);
+      setError(C.uploadFailed);
+    }
+  };
+
   return (
-    <form className="tu-frame empty form" onSubmit={submit} noValidate data-link-form={slot.id}>
-      <div className="tu-form">
-        <label htmlFor={fieldId}>{C.field}</label>
-        <input
-          id={fieldId}
-          type="url"
-          inputMode="url"
-          autoFocus
-          autoComplete="off"
-          placeholder={C.fieldHint}
-          value={url}
-          onChange={(e) => {
-            setUrl(e.target.value);
-            setError(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCancel();
-          }}
-        />
+    <div className="rs-modal-ov" onClick={() => !busy && !uploading && onClose()}>
+      <form className="rs-dialog tu-dlg" onClick={(e) => e.stopPropagation()} onSubmit={submit} noValidate data-tutorial-dialog={t?.id ?? "new"}>
+        <h3>{t ? C.editTitle : C.newTitle}</h3>
+        <label className="tu-field">
+          <span>{C.fieldTitle}</span>
+          <input value={title} maxLength={TUTORIAL_LIMITS.title} autoFocus onChange={(e) => setTitle(e.target.value)} />
+        </label>
+        <label className="tu-field">
+          <span>{C.fieldSub}</span>
+          <input value={sub} maxLength={TUTORIAL_LIMITS.sub} placeholder={C.fieldSubHint} onChange={(e) => setSub(e.target.value)} />
+        </label>
+        <label className="tu-field">
+          <span>{C.fieldSection}</span>
+          <select value={section} onChange={(e) => setSection(e.target.value as TutorialSectionKey)}>
+            {TUTORIAL_SECTIONS.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="tu-field">
+          <label htmlFor="tu-video">{C.fieldVideo}</label>
+          <input
+            id="tu-video"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder={C.fieldVideoHint}
+            value={url}
+            disabled={uploading}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              setUpload(null);
+              setError(null);
+            }}
+          />
+          <div className="tu-up">
+            <button type="button" className="tu-btn" disabled={uploading || busy} onClick={() => fileRef.current?.click()} data-upload>
+              {uploading ? C.uploading(upload) : C.upload}
+            </button>
+            {upload === "done" && <span className="tu-ok">{C.uploaded}</span>}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"
+              hidden
+              onChange={(e) => {
+                void pick(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        </div>
         {error && <p className="tu-err">{error}</p>}
         <div className="tu-acts">
-          <button type="button" className="tu-btn" onClick={onCancel} disabled={busy}>
+          {t && (
+            <button type="button" className="tu-btn danger" onClick={() => void remove()} disabled={busy || uploading} data-remove>
+              {C.remove}
+            </button>
+          )}
+          <span className="tu-sp" />
+          <button type="button" className="tu-btn" onClick={onClose} disabled={busy || uploading}>
             {C.cancel}
           </button>
-          <button type="submit" className="tu-btn main" disabled={busy || !url.trim()}>
+          <button type="submit" className="tu-btn main" disabled={busy || uploading || !title.trim()}>
             {busy ? C.saving : C.save}
           </button>
         </div>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }

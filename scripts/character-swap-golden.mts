@@ -1021,8 +1021,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   const pressS = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
   ok(!/carouselPressBodies|CAROUSEL_ENGINE/.test(pressS) && /const kept = readSwapSettings\(draft\?\.settings\[CHARACTER_SWAP\]\);\s*\/\/[^\n]*\n\s*const settings = \{ \.\.\.kept, matches: \[swapControlOf\(kept\.matches\)\], stop: false \};/.test(pressS), "CB CB1's swap-per-slide press is gone from Character swap");
   // the top bar, History / the lightbox
-  ok(!STRIP_TABS.some((t) => t.href === "/studio/carousel") && JSON.stringify(STRIP_GROUPS.map((g) => g.label)) === JSON.stringify(["Trending Hub", "Studio", "Media", "Playground"]) && destOf("/studio/carousel") === "studio",
-    "CB the top bar: Trending Hub · Studio · Media · Playground; /studio/carousel lights Studio");
+  ok(!STRIP_TABS.some((t) => t.href === "/studio/carousel") && JSON.stringify(STRIP_GROUPS.map((g) => g.label)) === JSON.stringify(["Trending Hub", "Studio", "Media", "Playground", "Tutorials"]) && destOf("/studio/carousel") === "studio",
+    // TU3 REPIN (2026-12-15): Tutorials is the fifth top tab, after the Playground
+    "CB the top bar: Trending Hub · Studio · Media · Playground · Tutorials; /studio/carousel lights Studio");
   const byRun = studioTargetOfRun({ id: RUN, slug: "builtin:carousel", batch: false });
   const byRow = studioTargetOf({ id: "8d2a0000-0000-4000-8000-0000000000ab", params: { workflow: { runId: RUN } } } as never, { workflowRef: "builtin:carousel" });
   ok(byRun?.href === `/studio?open=${RUN}&kind=image` && byRow?.href === `/studio?open=${RUN}&kind=image` && byRun?.label === "Open in Studio",

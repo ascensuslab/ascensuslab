@@ -165,8 +165,6 @@ html [data-flush]::-webkit-scrollbar{display:none;width:0;height:0}
   color:var(--m-ink);font:inherit;text-align:left}
 .hl-field .ph{flex:1;font-size:12.5px;color:var(--m-mute)}
 .hl-field .k{font-size:11px;color:var(--m-mute)}
-/* TU3: the Tutorials link — a tab's look (16 px mark, the lit underline at the strip's foot), first in the right group */
-.hl-strip .hl-right a.hl-tab.hl-tut{align-self:stretch;padding:0 6px}
 .hl-strip a.hl-run{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--m-mute);white-space:nowrap}
 .hl-me{appearance:none;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:var(--m-btn);color:var(--m-on-btn);
   font-family:var(--font-ui);font-size:11.5px;font-weight:700;cursor:pointer}
@@ -431,7 +429,7 @@ body:has(.hl-menu) .va-float[data-spot="under"]{visibility:hidden}
 
   /* the tab bar (README "Tab bar"): 64 px with 8 px bottom padding + the safe area; four columns (CB1, 2026-12-01: Trending
      Hub · Studio · Media · Playground — the Carousels tab removed) */
-  .hl-tabbar{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:20;grid-template-columns:repeat(4,minmax(0,1fr));
+  .hl-tabbar{display:grid;position:fixed;left:0;right:0;bottom:0;z-index:20;grid-template-columns:repeat(5,minmax(0,1fr));
     height:calc(64px + env(safe-area-inset-bottom));padding-bottom:calc(8px + env(safe-area-inset-bottom));box-sizing:border-box;
     font-family:var(--font-ui)}
   .hl-tabbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;color:var(--m-mute);
