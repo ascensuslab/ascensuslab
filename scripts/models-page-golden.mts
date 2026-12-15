@@ -399,7 +399,8 @@ const sending = runJob(7, { status: "submitting", startedAt: NOW - 1000 });
   // DT1 REPIN (2026-12-01): the Edit tab removed with the Edit page (drawing is the Image Studio's Draw tool) — thirteen
   // CB1 REPIN (2026-12-01): no Carousels tab (the Carousel is an engine of the Image Studio) — ten
   // US1 REPIN (2026-12-05): Image Studio and Video Studio merged into one Studio tab — nine
-  check("strip: the nine tabs (US1: one Studio tab; BK1: no Blueprints tab; TU2: no Tutorials tab; CB1: no Carousels tab; TR1: Trash; DT1: no Edit tab; round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; no Workflows; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["All generations", "Studio", "Playground", "Characters", "Trending Hub", "Saved", "Library", "History", "Trash"]);
+  // TU3 REPIN (2026-12-15): Tutorials is a top tab again, after the Playground (the owner: "another tab next to playground") — ten
+  check("strip: the ten tabs (TU3: Tutorials last; US1: one Studio tab; BK1: no Blueprints tab; CB1: no Carousels tab; TR1: Trash; DT1: no Edit tab; round 10 CHANGES §1: the Studio next to Feed, the Agent gone; SV1: Saved after Trending; no Workflows; LT1: the tab reads Trending Hub; LB1: Library after Saved)", labels, ["All generations", "Studio", "Playground", "Characters", "Trending Hub", "Saved", "Library", "History", "Trash", "Tutorials"]);
   check("strip: Playground → /playground (U4)", STRIP_TABS.find((t) => t.dest === "playground")?.href, "/playground");
   check("shell: /playground, /playground/<id> and the old /models light Playground", [destOf("/playground"), destOf("/playground/alibaba/wan-3.0-prime/text-to-video"), destOf("/models"), destOf("/history"), destOf("/")], ["playground", "playground", "playground", "history", null]);
   // NV1 (2026-11-05): the phone bar = Feed · Create · Media · Trending Hub — the Playground is a row of the Create sheet (the
