@@ -71,3 +71,7 @@ draw 27/28 and team 314/318 (the same reds as main) · character-early, dubbing,
 library-early, playground-grid, profiles-early, saved-early, studio-open, studio-open-kept green · build clean. The
 look: a throwaway dev page (deleted) with the strip + the page at 1440 light and dark, the new / edit dialogs, the
 manager view and 390 with the phone sheet: 0 console errors, nothing wider than the screen. Still not walked logged in.
+
+**TU3c fix (12-15 06:2xZ).** Live, `/tutorials` still 307'd to the Video Studio: OP8's redirect rule in `next.config.ts`
+answers before any page renders, so the new page never showed. The rule is removed (`op8:golden` repinned: no
+`/tutorials` rule). Lesson: when a removed page comes back, look in `next.config.ts` `redirects()` too.

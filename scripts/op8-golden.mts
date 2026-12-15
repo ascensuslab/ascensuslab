@@ -38,7 +38,8 @@ const rules = await nextConfig.redirects!();
 const rule = (source: string) => rules.find((r) => r.source === source);
 eq("/ → the home, unless ?reuse=", [rule("/")?.destination, JSON.stringify(rule("/")?.missing)], [HOME_HREF, '[{"type":"query","key":"reuse"}]']);
 eq("/studio/images and /studio/videos → /studio?kind=, unless a kind is given", [rule("/studio/images")?.destination, rule("/studio/videos")?.destination, rule("/studio/images")?.missing?.[0]?.key], ["/studio?kind=image", "/studio?kind=video", "kind"]);
-eq("/runs → History, /tutorials → the Video Studio", [rule("/runs")?.destination, rule("/tutorials")?.destination], ["/history", "/studio?kind=video"]);
+// TU3 REPIN (2026-12-15): /tutorials is a page again (the Tutorials tab), so no rule sends it to the Video Studio
+eq("/runs → History; /tutorials has no rule (TU3: the Tutorials page)", [rule("/runs")?.destination, rule("/tutorials")?.destination ?? null], ["/history", null]);
 eq("DB4: /dubbing (the page removed 2026-12-14) → the Video Studio, not for good (307)", [rule("/dubbing")?.destination, rule("/dubbing")?.permanent], ["/studio?kind=video", false]);
 
 console.log(fail ? `${fail} FAILED` : "all passed");
