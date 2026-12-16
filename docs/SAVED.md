@@ -108,7 +108,8 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
 **SVS1 (2026-12-16 — the owner: "the saved menu from the app is the same saved as in the studio"):** the Studio's Saved
 source shows what this page shows: the same folder pane (`SavedTree` without `edit` = browse only; the open folders
 `SAVED_OPEN_KEY` shared), a folder's reels then its outputs (`savedOutputTiles`), read page by page. Folders are made and
-changed here only. `docs/changes/2026-12-16-studio-saved-svs1.md`.
+changed here only. `docs/changes/2026-12-16-studio-saved-svs1.md`. **Replaced by SL2 (below): the Studio's Saved is
+this page itself.**
 
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
@@ -327,8 +328,14 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
   Old `type=` links read as Kind + From (`pageUrlOf`). `character=` is ignored: the girl is the folder (`herOfFolder`).
 - **Narrowing** (a search, or any filter, inside a folder) = everything inside it, one flat grid, each tile's tag naming
   its folder (`wheresOf` / `whereTagOf`), the line "Everything inside {name}" + Clear; no cards while narrowing.
-- **Studio › Saved**: the same cards (compact) then the folder's own reels and outputs; the count = the folder's total.
-- Walk: `scripts/saved-cards-walk.mts` (fake data, Playwright; `PLAYWRIGHT_CORE=…`).
+- **Studio › Saved** (SL2, the owner 12-16: "the saved in studio must be exactly the same as the saved there"): the page
+  itself — `SavedView({ nav, embed })` mounted by `studio/play/source/saved/SavedSource.tsx` (the query kept with the
+  Studio's view `KeptView.svq`, not the URL; tiles drag into the bar or take + on the phone, the lightbox's and Select's
+  "Put … in the bar"; no Do in the Studio). `docs/changes/2026-12-16-studio-saved-sl2.md`.
+- **Generations first** (SL3, the owner 12-16: "make sure the generations are priority on top in subfolder"): among a
+  folder's subfolders, Generations leads whatever its sort (`model.buildTree`, `isGenerationsName`) — the pane, the cards,
+  the Studio, the Save picker. Opening a folder opens its branch in the pane.
+- Walks: `scripts/saved-cards-walk.mts`, `scripts/studio-saved-walk.mts` (fake data, Playwright; `PLAYWRIGHT_CORE=…`).
 - **Her Generations folder** is made with her folder (`store.ensureGenerations`, from `characterFolder`); the six missing
   ones + the move of the 148 loose outputs (to the Generations of the girl each was made for):
   `supabase/saved-folders-2026-12/02-generations-folders.sql`.

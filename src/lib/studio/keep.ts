@@ -63,6 +63,9 @@ export type KeptView = {
    *  dropped) and Saved's folder ("" = every folder) */
   trq: string;
   folder: string;
+  /** SL2: the Saved view's query (the Studio's Saved is the Saved page — its folder, filters and sort, as /saved puts them
+   *  in its URL; "" = `folder` alone, as before) */
+  svq: string;
   /** the bar's scroll place */
   bar: number;
   /** Your tries narrowed to one template ("none" = made without one); null = all */
@@ -73,7 +76,7 @@ export type KeptView = {
   at: number;
 };
 
-export const newKeptView = (): KeptView => ({ v: 1, sel: null, side: "output", places: {}, trq: "", folder: "", bar: 0, tplShow: null, her: { cid: null, pics: {} }, at: 0 });
+export const newKeptView = (): KeptView => ({ v: 1, sel: null, side: "output", places: {}, trq: "", folder: "", svq: "", bar: 0, tplShow: null, her: { cid: null, pics: {} }, at: 0 });
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -106,6 +109,7 @@ export function readKeptView(v: unknown): KeptView {
     places,
     trq: readTrq(v.trq),
     folder: typeof v.folder === "string" && (v.folder === "" || KEY_RE.test(v.folder)) ? v.folder : d.folder,
+    svq: readTrq(v.svq),
     bar: px(v.bar),
     tplShow: v.tplShow === "none" || (typeof v.tplShow === "string" && ID_RE.test(v.tplShow)) ? (v.tplShow as string) : null,
     her: { cid, pics: cid ? herPics : {} },

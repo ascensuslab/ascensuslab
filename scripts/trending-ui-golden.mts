@@ -1326,7 +1326,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("MX1b no overlap: mix — the badge in the corner, the numbers column above it (desktop, phone); ofm — the badge under the actions (desktop 24 high, phone 28), the top-left stack clear of it; the badge a direct child of .og-wrap on both pages", [
     mixCol >= mixUse + badgeH + 4, mixColP >= mixUseP + badgeH + 4, /\.tr-cell\.ofm \.og-wrap \.og-uses\{[^}]*bottom:auto/.test(tc),
     ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
-    /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
+    /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{embed \? embed\.wrapEntry\(e, media, selOn\) : media\}\s*<UsesBadge /.test(sv) /* SL2 REPIN: the Studio wraps Saved's media too */,
   ], [true, true, true, true, true, true, true, true]);
   // ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side draws the mix tile,
   // so OG2's Done by (bottom-left) and the numbers column (bottom-right) must not meet, nor the tag and the phone's +

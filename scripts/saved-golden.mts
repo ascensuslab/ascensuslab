@@ -1144,7 +1144,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(early) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(early) && /call<ListAnswer>\(savedListUrl\(folder, recursive, page\)\)/.test(hook),
     page.includes("readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })"),
     page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })") && page.includes("appendSavedPage(l.data, page)"),
-    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scroller\.current, rootMargin: "0px 0px 800px 0px" \}/.test(page),
+    // SL2 REPIN: the scroller is the view's own box on /saved, the Studio's pane when embedded (scrollerEl)
+    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scrollerEl\(\), rootMargin: "0px 0px 800px 0px" \}/.test(page) && /const scrollerEl = useCallback\(\(\): Element \| null => \(embedded \? \(scroller\.current\?\.closest\("\.src-pane"\) \?\? null\) : scroller\.current\), \[embedded\]\);/.test(page),
     /if \(filtering \|\| allPending\) fetchPage\(LIST_MAX\);/.test(page),
     (page.match(/\{hasMore && (!?)reelsMore && sentinelEl\}/g) ?? []).length,
     /data-saved-more/.test(page),
@@ -1357,7 +1358,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const srcOf = (f: string) => readFileSync(f, "utf8");
   // SVS1: Saved's outputs through savedOutputs.ts (the Saved page and the Studio's Saved source share it)
   check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/savedOutputs.ts", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
-  check("SVS1 the Saved page and the Studio's Saved source both take their outputs' tiles from savedOutputTiles", ["src/components/saved/SavedPage.tsx", "src/components/studio/play/source/SourcePane.tsx"].map((f) => [/\bsavedOutputTiles\(/.test(srcOf(f)), /\b(savedItemsOf|feedItemsOf)\(/.test(srcOf(f))]), [[true, false], [true, false]]);
+  // SL2 REPIN (2026-12-16): the Studio's Saved source IS the Saved page (SavedView embedded) — one place draws the tiles
+  check("SVS1 the Saved page takes its outputs' tiles from savedOutputTiles; SL2 the Studio's Saved source is the page itself (no tiles of its own)", [
+    [/\bsavedOutputTiles\(/.test(srcOf("src/components/saved/SavedPage.tsx")), /\b(savedItemsOf|feedItemsOf)\(/.test(srcOf("src/components/saved/SavedPage.tsx"))],
+    [/<SavedView nav=\{nav\} embed=\{embed\} \/>/.test(srcOf("src/components/studio/play/source/saved/SavedSource.tsx")), /\b(savedOutputTiles|savedItemsOf|feedItemsOf|readSavedList)\(/.test(srcOf("src/components/studio/play/source/saved/SavedSource.tsx"))],
+    /const SavedSource = dynamic\(\(\) => import\("\.\/saved\/SavedSource"\), \{ ssr: false \}\);/.test(srcOf("src/components/studio/play/source/SourcePane.tsx")) && !/function SavedFeed/.test(srcOf("src/components/studio/play/source/SourcePane.tsx")),
+  ], [[true, false], [true, false], true]);
 }
 
 // ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the
@@ -1842,7 +1848,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 
   // the wiring
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
-  const pane = readFileSync("src/components/studio/play/source/SourcePane.tsx", "utf8");
+  // SL2 REPIN: the Studio's Saved source lives in source/saved/SavedSource.tsx (the Saved page embedded)
+  const pane = readFileSync("src/components/studio/play/source/saved/SavedSource.tsx", "utf8");
   const zip = readFileSync("src/app/api/export/zip/route.ts", "utf8");
   check("(t) SavedPage: the row carries the file; Select, the tiles, the lightbox and Compare read entryMedia; Download takes the pinned file as is (before any copy call) from the tile and both lightboxes", [
     /slide: e\.slide, file: e\.file \?\? null \}/.test(page), /if \(slide !== null\) return !!entryMedia\(\{ item: r\.item, slide, file \}\)\?\.url;/.test(page),
@@ -1852,7 +1859,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /r\.item\.media\[r\.slide \?\? 0\]/.test(page),
   ], [true, true, true, true, true, true, 2, false]);
   check("(t) the Studio's Saved source: the drop and the still through dropOfEntry / entryMedia (no positional read left); the zip route reads the pinned files behind both probes", [
-    /const one = dropOfEntry\(e\);\s*const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane),
+    /const t = dropOfEntry\(e\);/.test(pane) && /const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane),
     /if \(!\(await savedPicturesReady\(admin\)\) \|\| !\(await savedFileReady\(admin\)\)\) return new Map\(\);/.test(zip), /return savedEntries\(body\.wants, items, await pinnedFiles\(admin, userId, body\.wants\)\);/.test(zip),
   ], [true, false, true, true]);
   const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");
@@ -2012,6 +2019,15 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(v) A4 a loop already there: every folder drawn once (the loop from its first folder, at the top; its parent_id null), counts and paths end", [
     drawn.map((n) => `${n.level}:${n.path}:${n.total}`), drawn.find((n) => n.id === "x")?.parent_id, M.pathOf(loopRows, "z"), M.loopsAbove(loopRows, "z"), M.loopsAbove(loopRows, "t"),
   ], [["1:Top:0", "1:X:1", "2:X / Y:0", "2:X / Z:1"], null, "Y / X / Z", true, false]);
+  // SL3 (Bartolic 12-16: "make sure the generations are priority on top in subfolder"): under any folder "Generations"
+  // leads its siblings, whatever its sort or case; the others keep sort → name; the top level keeps the models first
+  const gr = (id: string, parent: string | null, name: string, sort = 0, character_id: string | null = null) => ({ ...fr(id, parent, name), sort, character_id });
+  const genRows = [gr("p", null, "Picks"), gr("g0", null, "Generations"), gr("a", null, "Aria", 0, "c1"), gr("a1", "a", "bikini"), gr("a2", "a", "real uni girl", 1), gr("a3", "a", "Generations", 9), gr("a4", "a", "Archive", 0),
+    gr("p1", "p", "best"), gr("p2", "p", " generations "), gr("a21", "a2", "Generations"), gr("a22", "a2", "cut")];
+  check("(v) SL3 Generations first among a folder's subfolders (any sort, any case, at every level); the top keeps models first then sort → name", [
+    M.flatTree(M.buildTree(genRows, [])).map((n) => n.path),
+    M.isGenerationsName(" generations "), M.isGenerationsName("Generations 2"),
+  ], [["Aria", "Aria / Generations", "Aria / Archive", "Aria / bikini", "Aria / real uni girl", "Aria / real uni girl / Generations", "Aria / real uni girl / cut", "Generations", "Picks", "Picks /  generations ", "Picks / best"], true, false]);
   const m2 = new MemSaved();
   const X = await S.createFolder(m2, U, "X", null);
   const Y = await S.createFolder(m2, U, "Y", X.id);
@@ -2432,7 +2448,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
   const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
   check("(sd1) the wiring: the reels' grid and the outputs' both drag (never the phone); more than one = the shared stack; a failed write empties no set and says so; the lock let go whatever happens", [
-    /onDragStart=\{phone \? undefined : onReelDrag\}/.test(page), /onDragStart=\{phone \? undefined : onOutDrag\}/.test(page), /if \(d\.ids\.length \+ d\.outputs\.length < 2\) return;[\s\S]*showDragStack\(e\.dataTransfer, dragStackOf\(/.test(page),
+    // SL2 REPIN: not in the Studio either (there the media drags into the bar)
+    /onDragStart=\{phone \|\| embed \? undefined : onReelDrag\}/.test(page), /onDragStart=\{phone \|\| embed \? undefined : onOutDrag\}/.test(page), /if \(d\.ids\.length \+ d\.outputs\.length < 2\) return;[\s\S]*showDragStack\(e\.dataTransfer, dragStackOf\(/.test(page),
     /\} catch \(err\) \{(?:(?!setPicks|setOutSel)[\s\S])*SAVED_DROP_COPY\.kept[\s\S]*\} finally \{\s*removing\.current = false;/.test(drop), page.includes('import "@/components/ui/dragGhost.css";'),
   ], [true, true, true, true, true]);
   check("(sd1) the tree: a closed folder under a held drag opens after 600 ms; All saved and Trash take no drop", [/const SPRING_MS = 600;/.test(tree), /data-folder="">/.test(tree) && !/onDrop=[^>]*data-folder=""/.test(tree), !/onDrop=[^>]*data-folder="trash"/.test(tree)], [true, true, true]);

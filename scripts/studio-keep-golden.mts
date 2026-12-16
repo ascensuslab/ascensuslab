@@ -200,14 +200,17 @@ eq("K its own key first", readAdopt(store({ "k@A": '{"own":1}', "old": '{"a":1}'
 eq("K unreadable → null", readAdopt(store({ "k@A": "{" }), "k@A"), null);
 // ST1 REPIN (2026-12-01, Bartolic: "the Trending section should have … the full Accounts, Account Types, and Profiles"):
 // the Studio's Trending is the Hub — its kept filter is the Hub's whole query (`trq`), not the old feed's "Which"
-const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trq: "view=profiles&network=instagram", folder: "66666666-6666-4666-8666-666666666666", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
+const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trq: "view=profiles&network=instagram", folder: "66666666-6666-4666-8666-666666666666", svq: "folder=66666666-6666-4666-8666-666666666666&kind=video&from=ours", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
 eq("K the view read back", readKeptView(JSON.parse(JSON.stringify(view))), { ...view, places: { trending: 2400, her: 311 } });
-eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trq: "a b<script>", folder: "a b", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
+eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trq: "a b<script>", folder: "a b", svq: "q=<img src=x>", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
 eq("K CA1: a view kept on the old Templates source opens Her photos (Templates is one of its tabs now)", readKeptView({ ...view, side: "templates" }).side, "her");
 eq("K junk → a fresh view", [readKeptView(null), readKeptView({ v: 2 })], [newKeptView(), newKeptView()]);
 // ST1: a view kept before (the old feed's "Which", no query) reads safely — the query is the Studio's first one
 eq("K an older view's Which → no query (the Studio's first)", [readKeptView({ ...view, trq: undefined, trending: "todo" }).trq, "trending" in readKeptView({ ...view, trending: "todo" })], ["", false]);
 eq("K a query too long → none", readKeptView({ ...view, trq: `type=carousels&${"tag=x&".repeat(400)}` }).trq, "");
+// SL2 (2026-12-16): the Studio's Saved is the Saved page — its kept filter is the page's whole query (`svq`), read like trq
+eq("K SL2 a view kept before svq → no query (the folder alone opens it)", [readKeptView({ ...view, svq: undefined }).svq, readKeptView({ ...view, svq: undefined }).folder], ["", view.folder]);
+eq("K SL2 a Saved query too long → none", readKeptView({ ...view, svq: `folder=x&${"with=x&".repeat(400)}` }).svq, "");
 
 // ── S ──
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
@@ -223,7 +226,9 @@ eq("S the draft, the tools, Neon's draft and the view are kept per account", [
 ], [true, true, true, true]);
 // ST1 REPIN: Trending's kept start is the Hub's query, read by the Hub's host (source/trending/TrendingSource.tsx)
 const hub = src("components/studio/play/source/trending/TrendingSource.tsx");
-eq("S the feeds get their places and filters back", [/keep=\{srcKeep\}/.test(play), /keep\?\.onPlace\(on,/.test(pane), /firstTrq\(studio, keep\?\.start\.trq, old\)/.test(hub) && /set\?\.\(\{ trq: n \}\)/.test(hub), /keep\?\.start\.folder/.test(pane)], [true, true, true, true]);
+// SL2 REPIN: Saved's kept start is the Saved page's query (svq, else the kept folder), read by its host (source/saved/SavedSource.tsx)
+const sv = src("components/studio/play/source/saved/SavedSource.tsx");
+eq("S the feeds get their places and filters back", [/keep=\{srcKeep\}/.test(play), /keep\?\.onPlace\(on,/.test(pane), /firstTrq\(studio, keep\?\.start\.trq, old\)/.test(hub) && /set\?\.\(\{ trq: n \}\)/.test(hub), /useState\(\(\) => firstSvq\(keep\?\.start\)\)/.test(sv) && /set\?\.\(\{ svq: n \}\)/.test(sv) && /<SavedSource keep=\{keep\}/.test(pane)], [true, true, true, true]);
 
 if (fails.length) {
   console.log(fails.join("\n"));
