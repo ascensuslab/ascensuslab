@@ -273,10 +273,10 @@ section("G the wiring");
   const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
   const pk = src("package.json");
   check("G handlers: runDefinitionFor = the same order (definitionRun); itemParams / extraParams never read from a body; the parent's params + the children's own", [
-    /export function runDefinitionFor\(body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams">/.test(h),
+    /export function runDefinitionFor\(body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "gate">/.test(h), // AG1 REPIN: the connector's spend gate rides along
     /runDefinitionRoute\(req: Request, given\?: Given\): Promise<Response> \{\s*return session\(given, async \(d, user, admin\) => definitionRun\(d, user, admin, await readBody\(req\)\)\);/.test(h),
     /body\.(itemParams|extraParams)/.test(h),
-    /\.\.\.\(meta\.extraParams \?\? \{\}\),\s*\},\s*\.\.\.\(meta\.itemParams\?\.length \? \{ itemParams: meta\.itemParams \} : \{\}\)/.test(h),
+    /\.\.\.\(meta\.extraParams \?\? \{\}\),\s*\.\.\.\(gated\?\.params \?\? \{\}\),\s*\},\s*\.\.\.\(meta\.itemParams\?\.length \? \{ itemParams: meta\.itemParams \} : \{\}\)/.test(h), // AG1 REPIN: the gate's stamp (params.via) after the server's own
     /params: \{ \.\.\.childParams\(params, input\.itemMeta\?\.\[i\]\), \.\.\.\(input\.itemParams\?\.\[i\] \?\? \{\}\) \}/.test(st),
   ], [true, true, false, true, true]);
   check("G OC1 the press: the pair (readOutfitPair), ONE Clean outfit run per photo through runSystemFor (items { photo, characterId }, the four prompts shared), one batch of 8, the Studio note, the parent no try of its own, each child's stamp (Seedream, « Front + back ») + autoClean", [
@@ -289,7 +289,7 @@ section("G the wiring");
     /runDefinitionFor|getModel|buildStudioInputs|checkCleanSettings/.test(strip(sv)),
   ], [true, true, true, true, false, true, false]);
   check("G OC1 handlers: runSystemFor and runSystemRoute share ONE path (systemRun → startRun); the server's params never from a body", [
-    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "capUsdOf">, given\?: Given\)/.test(h),
+    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "capUsdOf" \| "gate">, given\?: Given\)/.test(h), // AG1 REPIN
     /return systemRun\(d, user, admin, workflow, engine, body\);/.test(h) && /session\(given, async \(d, user, admin\) => systemRun\(d, user, admin, workflow, engine, body, extra\)\)/.test(h),
     (h.match(/return startRun\(d, user, admin, \{ body, ref: workflow\.slug, find: async \(\) => found, meta \}\);/g) ?? []).length,
   ], [true, true, 1]);

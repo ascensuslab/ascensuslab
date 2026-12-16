@@ -956,8 +956,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       prompt: draft.prompt,
       template: draft.template?.name ?? null,
       tries: draft.tries,
+      // AG1: the session open here — the connector's runs land in it
+      session: sessOpenId,
     };
-  }, [draft, modelId, model, pics, used, sent.settings, engineKind]);
+  }, [draft, modelId, model, pics, used, sent.settings, engineKind, sessOpenId]);
   const claude = useLive(engineKind, liveState, (prompt) => {
     if (!modelId) return false;
     // TPR1: Claude's prompt is not the template's: the pick goes (a try made with it would not count for it anyway)
