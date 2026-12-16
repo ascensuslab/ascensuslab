@@ -215,8 +215,9 @@ function SwapRunTry({ p, t, gpuLine = null }: { p: SwapTryProps; t: NonNullable<
             total={t.total ? `≈ ${usd(t.total)}${running ? " so far" : ""}` : null}
             steps={[
               // PC1: the Control's map — the depth map, Skeleton's or Previs's (Previs shows its prompt too)
-              ...(depth ? [{ ...liveOf(depth, depth.name, depth.url ? [{ url: depth.url, kind: "image" as const, label: mapLabelOf(t.match) }] : []), ...(depth.text ? { text: depth.text, textLabel: "Prompt" } : {}) }] : []),
-              ...(room ? [liveOf(room, "Room only", room.url ? [{ url: room.url, kind: "image" as const, label: "The room-only depth map" }] : [])] : []),
+              ...(depth ? [{ ...liveOf(depth, depth.name, depth.url ? [{ url: depth.url, kind: "image" as const, label: mapLabelOf(t.match === "body" ? "pose" : t.match) }] : []), ...(depth.text ? { text: depth.text, textLabel: "Prompt" } : {}) }] : []),
+              // PC7: Blurred depth map (Room only's map) — SAM 3's mask, then her place filled from the room
+              ...(room ? [liveOf(room, controlNameOf("body"), room.url ? [{ url: room.url, kind: "image" as const, label: mapLabelOf("body") }] : [])] : []),
               // DS1: the meta prompt the reader was given (its template's words), then what it saw and wrote
               ...(para && t.system ? [{ key: "meta", name: "Meta prompt", line: DESCRIBE_METAS.find((m) => m.value === t.metaName)?.label ?? t.metaName, state: para.state === "reused" ? ("reused" as const) : ("done" as const), text: t.system }] : []),
               ...(para ? [{ ...liveOf(para, "Description", para.state === "waiting" ? [] : sawMedia), text: paraDone ? t.paragraph || null : null }] : []),
@@ -403,7 +404,7 @@ export default function SwapTry(p: SwapTryProps) {
     );
   } else if (pick === "source") stage = pictureStage(place, described ? "The original" : "The picture to reproduce");
   else if (pick === "depth") stage = pictureStage(t.steps[1].url, "The depth map");
-  else if (pick === "room") stage = pictureStage(room?.url ?? null, "The room-only depth map", running && room?.state !== "done");
+  else if (pick === "room") stage = pictureStage(room?.url ?? null, mapLabelOf("body"), running && room?.state !== "done");
   else stage = t.result ? pictureStage(t.result, `${p.characterName ?? "Her"}, remade from the picture`) : pictureStage(place, "The picture to reproduce", running);
   // the Swap step, its prompt written: Picture | Prompt on the stage
   if (pick === "swap" && t.prompt) stage = <StageSwitch prompt={promptOnStage} onPick={setPromptOnStage}>{stage}</StageSwitch>;
