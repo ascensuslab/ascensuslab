@@ -1374,7 +1374,9 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           onOpen={(id) => setOpenKey(lbKeyOfEntry(id))}
           onToggle={onToggle}
           onHold={holdSelect}
-          onPaint={paintPick}
+          // SL4 (the owner 12-16: "when we drag and drop it automatically turn on the selection mode"): in the Studio a
+          // drag means "into the bar" — it paints only once Select mode is on (the Studio's Trending, ST1)
+          onPaint={embed && !selOn ? undefined : paintPick}
           onDownload={(id) => {
             const r = rowById.get(id);
             void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
@@ -1409,7 +1411,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
             onToggle={onOutToggle}
             onHold={onOutHold}
             canPick={selectableItem}
-            onPaint={onOutPaint}
+            onPaint={embed && !selOn ? undefined : onOutPaint}
             onDragStart={phone || embed ? undefined : onOutDrag}
             ctMarks={ct.connected ? ct.marks : undefined}
             savedIn={outWhere}

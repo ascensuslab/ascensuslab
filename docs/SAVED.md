@@ -331,7 +331,8 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
 - **Studio › Saved** (SL2, the owner 12-16: "the saved in studio must be exactly the same as the saved there"): the page
   itself — `SavedView({ nav, embed })` mounted by `studio/play/source/saved/SavedSource.tsx` (the query kept with the
   Studio's view `KeptView.svq`, not the URL; tiles drag into the bar or take + on the phone, the lightbox's and Select's
-  "Put … in the bar"; no Do in the Studio). `docs/changes/2026-12-16-studio-saved-sl2.md`.
+  "Put … in the bar"; no Do in the Studio; SL4: a drag there never paints a selection unless Select mode is on).
+  `docs/changes/2026-12-16-studio-saved-sl2.md`.
 - **Generations first** (SL3, the owner 12-16: "make sure the generations are priority on top in subfolder"): among a
   folder's subfolders, Generations leads whatever its sort (`model.buildTree`, `isGenerationsName`) — the pane, the cards,
   the Studio, the Save picker. Opening a folder opens its branch in the pane.
