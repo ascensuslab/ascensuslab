@@ -286,13 +286,14 @@ section("(d) the stored source: the table fallback is never held; the agency's s
   });
   await s.meta();
   console.warn = warn;
-  check("d2 the fallback is not held: the next load tries the agency again", [metaHits(), dbReads.filter((t) => t === "trending_items").length], [2, 2]);
+  // RT1 (2026-12-16): a 503 is asked once more before it fails, so each failed load = 2 GETs
+  check("d2 the fallback is not held: the next load tries the agency again", [metaHits(), dbReads.filter((t) => t === "trending_items").length], [4, 2]);
   metaStatus = 200;
   metaBody = RAW;
   const t: MetaHoldTimings = {};
   const ok = await s.meta(t);
   const okAgain = await s.meta();
-  check("d3 the agency answers → held (one more GET, no table read)", [metaHits(), dbReads.filter((x) => x === "trending_items").length], [3, 2]);
+  check("d3 the agency answers → held (one more GET, no table read)", [metaHits(), dbReads.filter((x) => x === "trending_items").length], [5, 2]);
   check("d3 the stored source's answer = the agency's", [ok, okAgain], [WANT, WANT]);
   check("d3 its timings come through", [t.held, typeof t.agency], [0, "number"]);
 }

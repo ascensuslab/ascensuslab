@@ -305,9 +305,12 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
     },
   };
   let status = 200;
+  /** RT1: the statuses the next calls answer before `status` again (a 503 blip) */
+  const blips: number[] = [];
   globalThis.fetch = (async (u: string | URL, init?: RequestInit) => {
     asked.push(`${String(u).replace(AG, "")} ${(init?.headers as Record<string, string>)?.Authorization ?? ""}`);
-    return new Response(JSON.stringify(status === 200 ? crm : { error: "storage down" }), { status, headers: { "content-type": "application/json" } });
+    const st = blips.shift() ?? status;
+    return new Response(JSON.stringify(st === 200 ? crm : { error: "storage down" }), { status: st, headers: { "content-type": "application/json", "retry-after": "0" } });
   }) as typeof fetch;
   process.env.TRENDING_API_URL = AG + "/";
   process.env.TRENDING_API_KEY = "test-key";
@@ -333,13 +336,29 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
     eq("CRM page: the end (next_offset null → no cursor); a cursor of another sort asks offset 0", [a2 !== "unsupported" && a2.next_cursor, asked.at(-1)?.includes("&offset=0&")], [null, true]);
     status = 503;
     let err = "";
+    let n0 = asked.length;
     try {
       await agencySource().feed(q);
     } catch (e) {
       err = `${(e as { status?: number }).status} ${(e as Error).message}`;
     }
-    eq("CRM page: the CRM's storage outage (503) → 502 with its words", err, "502 The agency feed's All content failed (HTTP 503) — “storage down”.");
+    eq("CRM page: the CRM's storage outage (503 twice: asked once more) → 502 with its words", [err, asked.length - n0], ["502 The agency feed's All content failed (HTTP 503) — “storage down”.", 2]);
     status = 200;
+    // RT1: one 503 blip ("retry later") → asked once more, the page answers
+    blips.push(503);
+    n0 = asked.length;
+    const a3 = await agencySource().feed(q);
+    eq("CRM page: a 503 blip → asked once more (the same call), the page answers", [asked.length - n0, asked.at(-1) === asked.at(-2), a3 !== "unsupported" && a3.total], [2, true, 0]);
+    // any other failure is not asked again
+    blips.push(500);
+    n0 = asked.length;
+    err = "";
+    try {
+      await agencySource().feed(q);
+    } catch (e) {
+      err = `${(e as { status?: number }).status}`;
+    }
+    eq("CRM page: a 500 → not asked again, 502", [err, asked.length - n0], ["502", 1]);
 
     // the stored source: the CRM's order + the store's rows
     crm = {
