@@ -143,6 +143,9 @@ export type TileProps = {
   paint?: Paint | null;
   /** ST1: the media wrapped by the page that hosts the grid (the Studio: a drag into its bar, +); absent = as it is */
   wrapMedia?: WrapMedia;
+  /** SL5: the saved tag's press (Saved: the popup of where it is saved; outside Select mode) — `el` = the tag; absent =
+   *  the tag is words only. A stable handler (the memo) */
+  onSavedTag?: (id: string, el: HTMLElement) => void;
   /** the OFM tile preview (`?tile=ofm`); absent = the tile as it is */
   ofm?: OfmView | null;
   /** the mix tile (the default since MX1b; the pages pass it unless `?tile=ofm`): EN1's tile, OF1's numbers and ↗ on the media; ignored under `ofm` */
@@ -258,7 +261,7 @@ function SlideArrows({ nav }: { nav: SlideNav }) {
 }
 
 /** OP3: memoized — the grid redraws only the tiles whose props changed (the page keeps rows and handlers stable) */
-export const ReelTileView = memo(function ReelTileView({ t, id, media: first, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, ofm = null, mix: mixAsked = null, under, pics }: TileProps) {
+export const ReelTileView = memo(function ReelTileView({ t, id, media: first, square: squareAsked, phone, open, library, select = false, selected = false, onOpen, onToggle, onHold, onDownload, onDragStart, canPick, paint = null, wrapMedia, onSavedTag, ofm = null, mix: mixAsked = null, under, pics }: TileProps) {
   // CB-NAV: the slide on show (a carousel with more than one slide); the rest of the tile draws `media` as before
   const nav = useSlideNav(pics && pics.length > 1 ? pics.length : 0);
   const media = nav.n ? (pics?.[nav.at] ?? first) : first;
@@ -435,7 +438,15 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
             <PlatformGlyph platform={t.platform} size={15} />
           </span>
         )}
-        {!ofm && t.savedBy && <TileTag tag={t.savedBy} className={`tr-sv${mark ? " m" : ""}`} icon={<Svg d={BOOKMARK_PATH} size={10} sw={2.6} />} />}
+        {!ofm && t.savedBy && (
+          <TileTag
+            tag={t.savedBy}
+            className={`tr-sv${mark ? " m" : ""}`}
+            icon={<Svg d={BOOKMARK_PATH} size={10} sw={2.6} />}
+            onPress={onSavedTag && !select ? (e) => onSavedTag(id, e.currentTarget) : undefined}
+            inside
+          />
+        )}
         {!ofm && !mix && mark && <MarkTag mark={mark} />}
         {mix && (t.stats || mark) && (
           <span className="tr-x-br">
@@ -696,7 +707,7 @@ export type GridRow = { id: string; t: ReelTile; media: TileProps["media"]; pick
 const tileIdOf = (el: Element): string | null => el.closest(".tr-tile[data-id]")?.getAttribute("data-id") ?? null;
 
 /** OP3: memoized as a whole too — a page state the grid does not take (a menu, the set bar, a sheet) skips it */
-export default memo(function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia, ofm = null, mix = null }: {
+export default memo(function TrendingReels({ rows, cols, shape, phone, openKey, library = false, select = false, selected, onOpen, onToggle, onHold, onPaint, onDownload, onDragStart, strips = false, openSlideKey = null, onOpenSlide, wrapMedia, onSavedTag, ofm = null, mix = null }: {
   rows: readonly GridRow[];
   /** each row as a strip of all its slides (the Trending tab's Carousels) */
   strips?: boolean;
@@ -724,6 +735,8 @@ export default memo(function TrendingReels({ rows, cols, shape, phone, openKey, 
   onDragStart?: TileProps["onDragStart"];
   /** ST1: each tile's media wrapped by the host (the Studio's drag into the bar, +) */
   wrapMedia?: WrapMedia;
+  /** SL5: the saved tag's press (Saved) — the tile's onSavedTag */
+  onSavedTag?: TileProps["onSavedTag"];
   /** the OFM tile preview (`?tile=ofm`); null = the tiles as they are */
   ofm?: OfmView | null;
   /** the mix tile (the default since MX1b); null = EN1's tiles (the Studio's right side) */
@@ -758,6 +771,7 @@ export default memo(function TrendingReels({ rows, cols, shape, phone, openKey, 
       canPick={r.pick}
       paint={paint}
       wrapMedia={wrapMedia}
+      onSavedTag={onSavedTag}
       ofm={ofm}
       mix={mix}
       under={r.under}

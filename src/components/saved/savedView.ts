@@ -1,7 +1,7 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
 import { runsOf, type OriginalUses } from "@/lib/originals";
-import { MAX_DEPTH, MORE_NONE, PATH_SHOWN, SAVED_COPY, findByPath, flatTree, moreCount, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow, type SavedFrom, type SavedMore, type SavedOutput, type SavedUrl } from "@/lib/saved/model";
+import { MAX_DEPTH, MORE_NONE, SAVED_COPY, findByPath, flatTree, moreCount, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow, type SavedFrom, type SavedMore, type SavedOutput, type SavedUrl } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -309,16 +309,6 @@ export function herOfFolder(tree: readonly SavedFolderNode[], id: string | null)
   return tree.find((n) => n.id === top)?.character_id ?? null;
 }
 
-/** where a tile sits, said from the folder open (`open` = its path; null = All saved): the path below it, the whole path
- *  elsewhere, null when it sits right here (no tag) */
-export function whereOf(path: string, open: string | null): string | null {
-  if (!path) return null;
-  if (open === null) return path;
-  if (path === open) return null;
-  const pre = `${open}${PATH_SHOWN}`;
-  return path.startsWith(pre) ? path.slice(pre.length) : path;
-}
-
 /** a folder card's pictures: the newest `n` saves inside it (both kinds, by the save's day), each its tile's still */
 export function previewStillsOf(a: { entries: readonly SavedEntry[]; outputs: readonly SavedOutput[] }, stillOfEntry: (e: SavedEntry) => string | null, stillOfOutput: (o: SavedOutput) => string | null, n = 4): string[] {
   const all = [...a.entries.map((e) => ({ at: e.saved_at, still: () => stillOfEntry(e) })), ...a.outputs.map((o) => ({ at: o.saved_at, still: () => stillOfOutput(o) }))];
@@ -330,21 +320,4 @@ export function previewStillsOf(a: { entries: readonly SavedEntry[]; outputs: re
     if (s && !out.includes(s)) out.push(s);
   }
   return out;
-}
-
-/** SL1: the folders a tile sits in, said from the open folder (whereOf) — its saves' order (the newest first), once each;
- *  [] = it sits in the open folder only (no tag) */
-export function wheresOf(saves: readonly { folder: string }[], open: string | null): string[] {
-  const out: string[] = [];
-  for (const s of saves) {
-    const w = whereOf(s.folder, open);
-    if (w && !out.includes(w)) out.push(w);
-  }
-  return out;
-}
-/** SL1: a reel tile's folder tag — the first place, "+N" for the others; the hover names them all and who saved it */
-export function whereTagOf(wheres: readonly string[], savedBy: string | null): { name: string; date: string; tip: string } | null {
-  if (!wheres.length) return null;
-  const tip = [...wheres.map((w) => SAVED_COPY.inTip(w)), ...(savedBy ? [savedBy] : [])].join("\n");
-  return { name: wheres[0], date: wheres.length > 1 ? `+${wheres.length - 1}` : "", tip };
 }

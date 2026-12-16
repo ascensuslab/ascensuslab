@@ -326,8 +326,13 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
   `popoverCount`). Remade → From Trending; Content Tracker or a "Made" person → From Our generations (`withFromOf`);
   turned off again (or the popover's Clear) → From back to All.
   Old `type=` links read as Kind + From (`pageUrlOf`). `character=` is ignored: the girl is the folder (`herOfFolder`).
-- **Narrowing** (a search, or any filter, inside a folder) = everything inside it, one flat grid, each tile's tag naming
-  its folder (`wheresOf` / `whereTagOf`), the line "Everything inside {name}" + Clear; no cards while narrowing.
+- **Narrowing** (a search, or any filter, inside a folder) = everything inside it, one flat grid, the line "Everything
+  inside {name}" + Clear; no cards while narrowing.
+- **The saved tag = who saved it** (SL5, the owner 12-16: "instead of where it's saved, show who saved it … if you click
+  on that button, it will show where it's saved"): every tile, top right on an output, bottom left on a reel — the saver
+  and the day ("Saved · day" when no one is known); outputs also carry who made them (FT1's tag, team mode). A press →
+  `SavedWhere.tsx`, every folder it is in (`lib/saved/whereRead.ts`, a direct `saved_items` read); a row opens it.
+  Not in Select mode or the Trash. `docs/changes/2026-12-16-saved-who-sl5.md`.
 - **Studio › Saved** (SL2, the owner 12-16: "the saved in studio must be exactly the same as the saved there"): the page
   itself — `SavedView({ nav, embed })` mounted by `studio/play/source/saved/SavedSource.tsx` (the query kept with the
   Studio's view `KeptView.svq`, not the URL; tiles drag into the bar or take + on the phone, the lightbox's and Select's
