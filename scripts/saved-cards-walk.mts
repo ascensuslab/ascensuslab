@@ -9,6 +9,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build, type Plugin } from "esbuild";
+import { buildTree } from "../src/lib/saved/model";
 
 const at = process.env.PLAYWRIGHT_CORE;
 if (!at) {
@@ -87,14 +88,11 @@ const pathOf = (id: string): string => {
   return f.parent ? `${pathOf(f.parent)} / ${f.name}` : f.name;
 };
 const under = (id: string): string[] => [id, ...FOLDERS.filter((f) => f.parent === id).flatMap((f) => under(f.id))];
+// SL3: the tree as the server draws it (the app's own buildTree — its order: Generations first among subfolders)
 const tree = () => {
-  const node = (f: (typeof FOLDERS)[number], level: number): Record<string, unknown> => {
-    const children = FOLDERS.filter((x) => x.parent === f.id).map((x) => node(x, level + 1));
-    const own = saves.filter((s) => s.folder === f.id);
-    const sum = (k: string) => children.reduce((n, c) => n + (c[k] as number), 0);
-    return { id: f.id, parent_id: f.parent, name: f.name, sort: 0, character_id: f.character_id, path: pathOf(f.id), level, count: own.length, total: own.length + sum("total"), outputs: own.filter((s) => s.kind === "gen").length + sum("outputs"), children };
-  };
-  return { folders: FOLDERS.filter((f) => !f.parent).map((f) => node(f, 1)), reels: saves.filter((s) => s.kind === "item").length, outputs: saves.filter((s) => s.kind === "gen").length, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
+  const rows = FOLDERS.map((f) => ({ id: f.id, parent_id: f.parent, name: f.name, sort: 0, created_at: "", character_id: f.character_id }));
+  const targets = saves.map((s) => (s.kind === "item" ? { folder_id: s.folder, item_id: `-100:${s.n}` } : { folder_id: s.folder, generation_id: uid(s.n) }));
+  return { folders: buildTree(rows, targets), reels: saves.filter((s) => s.kind === "item").length, outputs: saves.filter((s) => s.kind === "gen").length, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
 };
 const at0 = (n: number) => new Date(Date.UTC(2026, 11, 15, 12, 0) - n * 60_000).toISOString();
 const refs = (s: Save) => [{ folder_id: s.folder, folder: pathOf(s.folder), saved_at: at0(s.n), character_id: null, note: null, saved_by: null }];
@@ -192,8 +190,8 @@ const folderQ = () => new URL(page.url()).searchParams.get("folder");
 
 // 1 · Elena opens on her folders, then what is saved in her folder itself
 await open(`folder=${ELENA}`);
-check("1 the cards: her three subfolders, in the tree's order", await cards(), ["Biker girl", "Generations", "Gym"]);
-check("1 each card says what is inside it (From's words)", await words(), ["5 from Trending", "6 outputs", "3 from Trending"]);
+check("1 the cards: her three subfolders, in the tree's order — her Generations first (SL3)", await cards(), ["Generations", "Biker girl", "Gym"]);
+check("1 each card says what is inside it (From's words)", await words(), ["6 outputs", "5 from Trending", "3 from Trending"]);
 check("1 her Generations card says the Studio's saves land there", await page.locator('[data-saved-folders] .svd-card .lands').allTextContents(), ["Studio saves land here"]);
 check("1 each card: four pictures (Gym: three and an empty place)", await page.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.map((c) => c.querySelectorAll("img").length)), [4, 4, 3]);
 check("1 then 'In Elena itself': only her own two reels", [await page.locator(".svd-hereh .t").allTextContents(), await shown()], [["In Elena itself"], ["9 10", ""]]);
@@ -220,7 +218,7 @@ await wait(500);
 check("3 … and from Our generations: the two video outputs only", await shown(), ["", "5 6"]);
 await page.locator("[data-saved-inside] button").click();
 await wait(700);
-check("3 Clear: the cards are back, Kind and From off", [await cards(), new URL(page.url()).searchParams.get("kind"), new URL(page.url()).searchParams.get("from")], [["Biker girl", "Generations", "Gym"], null, null]);
+check("3 Clear: the cards are back, Kind and From off", [await cards(), new URL(page.url()).searchParams.get("kind"), new URL(page.url()).searchParams.get("from")], [["Generations", "Biker girl", "Gym"], null, null]);
 
 // 4 · a search looks inside too
 await page.locator('.tr-h2 input[type="search"], .tr-h2 .tr-search input').first().fill("@a");
@@ -256,11 +254,11 @@ check("6 Gym: no subfolder, no cards, its three reels", [await page.locator("[da
 
 // 7 · light, and the phone
 await open(`folder=${ELENA}`, "light");
-check("7 light: the same cards", await cards(), ["Biker girl", "Generations", "Gym"]);
+check("7 light: the same cards", await cards(), ["Generations", "Biker girl", "Gym"]);
 await shot("7-elena-light-1440");
 const ph = await pageAt(390, 844, true);
 await open(`folder=${ELENA}`, "dark", ph);
-check("7 the phone: the same cards, each inside the screen", [await cards(ph), await ph.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Biker girl", "Generations", "Gym"], true]);
+check("7 the phone: the same cards, each inside the screen", [await cards(ph), await ph.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Generations", "Biker girl", "Gym"], true]);
 await shot("7-elena-phone-dark", ph);
 
 check("no error in the page", errors, []);

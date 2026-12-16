@@ -46,7 +46,7 @@
 // stable handlers (FeedNext: useCallback over a ref of the items).
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
-import { memo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useRef, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { dragAction, dragPressOf, holdAction, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag from "@/components/ui/TileTag";
@@ -118,6 +118,9 @@ export type FeedTileProps = {
   keep?: KeptTag;
   /** SH1: drawn faded — a character page's sheet build shown again by "Show sheet builds" (lib/sheetBuilds.ts) */
   dim?: boolean;
+  /** SL2: the media wrapped by the page that hosts the grid (the Studio's Saved: a drag into its bar, +); absent = as it
+   *  is. A stable function (the memo compares it by identity) */
+  wrapMedia?: (it: FeedItem, media: ReactNode, select: boolean) => ReactNode;
 };
 
 /** OC3: the Kept / Not kept tag's words (TileTag's value: no day) */
@@ -143,7 +146,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, ct, keep, dim = false }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, ct, keep, dim = false, wrapMedia }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -234,7 +237,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       }
       {...hold}
     >
-      {src && <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />}
+      {src && (wrapMedia && done ? wrapMedia(it, <Media src={src} video={it.video} playing={hover} onDuration={setMetaLen} />, select) : <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />)}
       {q && !src && (
         <span className="fd-qglyph" aria-hidden="true">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
@@ -316,12 +319,14 @@ export type FeedGridProps = {
   ctMarks?: ReadonlyMap<string, CtTileMark>;
   /** OC3: row id → a Clean outfit try's tag (feed/useCleanKept.ts) */
   keptTags?: ReadonlyMap<string, KeptTag>;
+  /** SL2: each finished output's media wrapped by the host (FeedTile's wrapMedia) */
+  wrapMedia?: FeedTileProps["wrapMedia"];
 };
 
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, ctMarks, keptTags }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, ctMarks, keptTags, wrapMedia }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -366,6 +371,7 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 onQuickSave={phone ? undefined : onQuickSave}
                 ct={ctMarks?.get(it.key)}
                 keep={keptTags?.get(rowIdOf(it))}
+                wrapMedia={wrapMedia}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

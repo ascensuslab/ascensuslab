@@ -527,13 +527,17 @@ export function pathOf(rows: readonly SavedFolderRow[], id: string, sep: string 
 }
 
 const order = (a: SavedFolderRow, b: SavedFolderRow) => a.sort - b.sort || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
+/** SL3 (Bartolic 12-16: "make sure the generations are priority on top in subfolder"): among a folder's subfolders
+ *  "Generations" (where her outputs are saved — GENERATIONS_FOLDER) comes first, whatever its `sort`; the others keep
+ *  the order above (a stable sort). Not at the top level (the models' folders lead there). */
+const generationsFirst = (a: SavedFolderRow, b: SavedFolderRow) => Number(!isGenerationsName(a.name)) - Number(!isGenerationsName(b.name));
 /** the top level: a model's folder (character_id kept by buildTree) before any other folder */
 const modelsFirst = (a: SavedFolderNode, b: SavedFolderNode) => Number(!a.character_id) - Number(!b.character_id);
 
 /** The nested tree. `saves` = the user's pointers (folder_id + item_id | generation_id): `own` counts a folder's,
 *  `total` its subtree's distinct targets (a reel or an output — `outputs` of them outputs). A folder whose parent is
-*  gone sits at the top. Siblings by `sort`, then name; at the top the models' folders (linked to a character
-*  still there) come first, then the others. SV3a (A4): a loop already in the rows never hides its folders —
+*  gone sits at the top. Siblings by `sort`, then name — under a folder its "Generations" first (SL3); at the top the
+*  models' folders (linked to a character still there) come first, then the others. SV3a (A4): a loop already in the rows never hides its folders —
 *  its first folder (by the siblings' order) sits at the top, the others under it. SV3a (A8): `live` = the user's
 *  characters there now; given, a folder linked to a character no longer there is drawn as a plain folder. */
 export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[], live?: ReadonlySet<string>): SavedFolderNode[] {
@@ -553,6 +557,7 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveT
     const children = rows
       .filter((c) => c.parent_id === r.id && !seen.has(c.id))
       .sort(order)
+      .sort(generationsFirst)
       .map((c) => {
         const k = node(c, level + 1, path, seen);
         for (const x of k.all) all.add(x);
@@ -739,6 +744,10 @@ export function rowCharacterOf(row: Pick<GenRow, "character_id" | "params">): st
  *  are saved, by default, into "Generations" under her folder (CF1: the top-level folder linked to her —
  *  `characterFolderPlan`); no character → "Generations" at the top. */
 export const GENERATIONS_FOLDER = "Generations";
+/** a folder named "Generations" (any case, spaces around ignored) */
+export function isGenerationsName(name: string): boolean {
+  return name.trim().toLowerCase() === GENERATIONS_FOLDER.toLowerCase();
+}
 export const generationsPathOf = (herFolder: string | null): string => (herFolder ? `${herFolder}/${GENERATIONS_FOLDER}` : GENERATIONS_FOLDER);
 
 /** CF1 (2026-12-03 — the owner: "whenever a new model or character is created, automatically attach it to a folder in

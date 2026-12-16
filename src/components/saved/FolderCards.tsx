@@ -8,7 +8,7 @@
 // newest four kept (savedView previewStillsOf); read again when `tick` changes (a write elsewhere on the page).
 
 import { useEffect, useState } from "react";
-import { GENERATIONS_FOLDER, SAVED_COPY, entryMedia, type SavedEntry, type SavedFolderNode, type SavedOutput } from "@/lib/saved/model";
+import { SAVED_COPY, isGenerationsName, entryMedia, type SavedEntry, type SavedFolderNode, type SavedOutput } from "@/lib/saved/model";
 import { tileStillOf } from "@/lib/tileStill";
 import { savedOutputTiles } from "@/components/saved/savedOutputs";
 import { previewStillsOf } from "@/components/saved/savedView";
@@ -67,7 +67,7 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
       <div className="svd-cgrid">
         {nodes.map((n) => {
           const pics = kept.get(keyOf(n.id, tick)) ?? kept.get(keyOf(n.id, tick - 1)) ?? null;
-          const gen = her && n.name.trim().toLowerCase() === GENERATIONS_FOLDER.toLowerCase();
+          const gen = her && isGenerationsName(n.name);
           return (
             <button
               key={n.id}
