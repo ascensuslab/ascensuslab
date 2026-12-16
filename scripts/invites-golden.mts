@@ -34,7 +34,7 @@
 //      the join page → invalid; the accept → 404; nothing sent. account_members.removed_by missing → Remove / the list / Add
 //      back without it
 //   I  the wiring: the public paths (POST /api/invites/accept, /join/<token>, the hub's skip), the Activity words of every
-//      new route, the routes' log lines (ids only), the migration file (the header, NOT APPLIED, one transaction,
+//      new route, the routes' log lines (ids only), the migration file (the header, the APPLIED line, one transaction,
 //      idempotent, RLS on and no policy, the unique keys), package.json
 //   npm run invites:golden        exit 0 = all passed; otherwise the failures, exit 1
 
@@ -1095,8 +1095,9 @@ section("I the wiring");
     ALL_LOGS.length > 10 && !ALL_LOGS.some((l) => /[A-Za-z0-9_-]{43}/.test(l.replace(/[0-9a-f-]{36}/g, "")) || /nina|olga|eva@|mia@|zed@|race@|max@/i.test(l) || /secret-pw|eva-right|password123/.test(l)), ALL_LOGS.filter((l) => /@/.test(l)).slice(0, 5));
   const sql = src(IV.INVITES_MIGRATION_FILE);
   const body = sql.replace(/^--.*$/gm, "");
-  check("I the migration: the review header; NOT APPLIED (it waits for Bartolic's apply); ONE transaction; idempotent (if not exists)",
-    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN") && /^-- NOT APPLIED\. It waits for Bartolic's "apply"/m.test(sql) && (body.match(/^begin;$/gm) ?? []).length === 1 && (body.match(/^commit;$/gm) ?? []).length === 1 &&
+  // APPLY REPIN (2026-12-16): applied on Bartolic's "Apply it" — the header carries the APPLIED line now
+  check("I the migration: the review header; the APPLIED line (2026-12-16, on Bartolic's word, after the backup); ONE transaction; idempotent (if not exists)",
+    sql.startsWith("-- FOR DANIEL TO REVIEW AND RUN") && /^-- APPLIED 2026-12-16 03:42Z on the Pro project ufjvirqpzggpmxshkssd, on Bartolic's "Apply it"/m.test(sql) && !/^-- NOT APPLIED/m.test(sql) && (body.match(/^begin;$/gm) ?? []).length === 1 && (body.match(/^commit;$/gm) ?? []).length === 1 &&
       /create table if not exists public\.account_invites/.test(body) && /create unique index if not exists account_invites_open_key/.test(body) && /add column if not exists removed_by uuid/.test(body) && !/drop /i.test(body));
   check("I the migration: the token's HASH only (64 hex, unique), one open invite per (team, email) — a partial unique index; RLS on, NO policy, anon / authenticated revoked; never both accepted and cancelled",
     /token_hash     text not null unique check \(token_hash ~ '\^\[0-9a-f\]\{64\}\$'\)/.test(body) && !/\btoken\s+text/.test(body) &&

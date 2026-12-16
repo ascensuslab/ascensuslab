@@ -1,6 +1,7 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
--- NOT APPLIED. It waits for Bartolic's "apply" (SR2, 2026-12-15). (PITR is OFF on the project: confirm a daily backup in the
--- dashboard first.)
+-- APPLIED 2026-12-16 03:42Z on the Pro project ufjvirqpzggpmxshkssd, on Bartolic's "Apply it" (his card tap 03:42:36Z), after
+-- the daily backup of 2026-12-16 01:22Z (COMPLETED; PITR is OFF). Checks after: 0 rows; the pkey, token_hash's key and
+-- account_invites_open_key; RLS on, 0 policies; anon has no select, service_role inserts; account_members.removed_by there.
 -- team-2026-12 · 01 · invites to a team (SR2, 2026-12-15 — Bartolic, approving the Settings › Team mock-up: "managing the
 -- members, adding new, sending invites and so on — that part needs to be good and sound logic"; docs/TEAM.md "Invites (SR2,
 -- 2026-12-15)"; docs/changes/2026-12-15-settings-team-sr2.md). An owner invites by email + name + role (+ a manager's daily

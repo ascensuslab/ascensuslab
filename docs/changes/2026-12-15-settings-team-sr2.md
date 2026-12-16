@@ -29,9 +29,9 @@ its steps in reverse on any failure. Nothing logs the token, the password or the
 Detail: `docs/TEAM.md` "The Members page" and "Invites (SR2, 2026-12-15)".
 
 **The migration** `supabase/team-2026-12/01-account-invites.sql` (idempotent: `account_invites`, its open index, RLS with no
-policy, `account_members.removed_by`) is **NOT APPLIED — it waits for Bartolic's "apply"** (Fable, after the backup check). Until
-then the section says "Invites are not set up yet." (Invite off), the invite routes answer 503, the join page says invalid, and a
-removal is written without `removed_by`.
+policy, `account_members.removed_by`) was **APPLIED 2026-12-16 03:42Z** on Bartolic's "Apply it" (after the 12-16 01:22Z daily backup). Before
+that the section said "Invites are not set up yet." (Invite off), the invite routes answered 503, the join page said invalid, and a
+removal was written without `removed_by` (the code still copes with that).
 
 **Goldens.** New: `npm run invites:golden` (`scripts/invites-golden.mts` — an in-memory database and auth service; 103 checks:
 the token, the states, the 409s, the role / last-owner / self rules and their races, the accept new and existing with the undo

@@ -361,7 +361,7 @@ shapes `lib/invites.ts` (pure).
 - **Not set up** (the table missing — PostgREST's PGRST205): the GET answers `{ invites: [], notSetUp: true }` and the section says
   "Invites are not set up yet." (the Invite button off); every invite write → 503 in those words; the join page → invalid. The members'
   `removed_by` column missing → the remove is written without it (and the Removed line has no "by").
-- **The migration is NOT APPLIED** — it waits for Bartolic's "apply" (Fable, on the Pro project, after the backup check). It is
+- **The migration was APPLIED 2026-12-16 03:42Z** on Bartolic's "Apply it" (on the Pro project, after the 12-16 01:22Z backup). It is
   idempotent: the table, the open index (`account_id, email` where neither accepted nor cancelled), RLS, and `account_members.removed_by`.
 - **The golden:** `npm run invites:golden` (`scripts/invites-golden.mts` — an in-memory database and auth service: the token, the
   states, the 409s, the role / last-owner / self rules, the accept new and existing with its undo, no password in any email, the table
