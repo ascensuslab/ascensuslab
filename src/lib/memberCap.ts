@@ -11,6 +11,7 @@
 //   checkMemberCap(admin, who, estUsd)            the one call every paid start makes: an OWNER (or a user without a role
 //       — a golden's fake) → null, never a read; a MEMBER → their account_members.daily_cap_usd against memberSpendToday →
 //       null | { status 402, error, code "member_cap" } (503 in words when the spend cannot be read)
+//   capToday(admin, who)                          a manager seat's { usd, spentUsd } (Settings › Account) — null for an owner
 //   capGuard(guard, check)                        the MCP's: every paid tool already calls guard.assertCanSpend(est, what)
 //       first — the member's cap is checked there too (the route wraps the request's guard; the claim's WeakMap key is the
 //       same object, so releasing / charging the claims still find it)
@@ -171,4 +172,13 @@ export function capGuard(guard: Guard, check: (estUsd: number) => Promise<CapRef
     return inner(estUsd, what);
   };
   return guard;
+}
+
+/** A manager seat's cap and what they started today (Settings › Account's Daily cap row — GET /api/account/profile):
+ *  null for an owner, a personal account or a seat with no cap (nothing read for them). Throws on a read error. */
+export async function capToday(admin: SupabaseClient, who: CapWho, deps: CapDeps = DEFAULT_CAP_DEPS): Promise<{ usd: number; spentUsd: number } | null> {
+  if (who.role !== "manager" || !who.actorId || who.actorId === who.id) return null;
+  const usd = await deps.capOf(admin, who.id, who.actorId);
+  if (usd === null) return null;
+  return { usd, spentUsd: await deps.spentToday(admin, who.id, who.actorId) };
 }

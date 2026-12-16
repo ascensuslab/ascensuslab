@@ -1,34 +1,34 @@
 "use client";
 
-// Trend Hub (docs/TRENDING.md "Trend Hub both ways"): a box on Settings under the Claude connector; /settings#hub scrolls
-// to it. One line of state (Not connected / Connected since <date> / expired), "Connect my CRM account" (a plain link to
-// /api/agency/oauth/start — a full navigation to the CRM's sign-in and back) or "Disconnect" (POST
-// /api/agency/oauth/disconnect). The CRM sends the person back to /settings?hub=connected | denied | failed#hub — one line
-// in the box, and the query leaves the URL (history.replaceState).
-//   useHubBox()        the state (GET /api/agency/connection, once) + the notice + Disconnect — held by SettingsPage, so
-//                      the desktop / phone switch never reads or loses them twice
-//   HubConnectBoxView  pure on that (the golden renders it)
-//   HubConnectBox      the section (id "hub") + the scroll to it
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+// Trend Hub (docs/TRENDING.md "Trend Hub both ways"): its card in Settings › Connections, under the Claude connector
+// (/settings#connect; /settings#hub lands there too — the 428's "Settings" link, the sign-in's way back). The card: a 36 px
+// icon tile · "Trend Hub" · a status dot + one line (Not connected · what it does / Connected since <date> / expired) · a
+// black "Connect" (a plain link to /api/agency/oauth/start — a full navigation to the CRM's sign-in and back) or a quiet red
+// "Disconnect" (POST /api/agency/oauth/disconnect, confirmed). The CRM sends the person back to
+// /settings?hub=connected | denied | failed#hub — one line under the head, and the query leaves the URL
+// (history.replaceState).
+//   useHubBox()  the state (GET /api/agency/connection, once) + the notice + Disconnect (ConnectionsSection holds it)
+//   HubCard      pure on that (the golden renders it)
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { apiCall } from "@/lib/apiCall";
 import { confirm } from "@/components/ui/Dialog";
 import { toast } from "@/components/ui/feedback";
 
-/** the id the box carries: /settings#hub (the 428's "Settings" link, the sign-in's way back) lands on it */
-export const HUB_ANCHOR = "hub";
-/** the Connect link: the sign-in starts here and comes back to the box on Settings */
+/** the Connect link: the sign-in starts here and comes back to Settings › Connections (#hub) */
 export const HUB_START = "/api/agency/oauth/start?return=/settings%23hub";
 
 export const HUB_COPY = {
   title: "Trend Hub",
   loading: "Loading…",
   none: "Not connected",
-  connected: (date: string) => `Connected since ${date} · as the account you signed in with`,
+  /** after "Not connected ·" — what connecting does */
+  why: "your Trending edits go to the agency CRM under your name",
+  connected: (date: string) => `Connected since ${date}`,
   revoked: "The connection expired — connect again",
-  connect: "Connect my CRM account",
+  connect: "Connect",
   disconnect: "Disconnect",
-  line: "Edits you make on Trending are sent to Trend Hub under your name. Only CRM accounts with the Ascensus Lab switch can connect.",
-  /** HA1 (2026-11-28): the auto-link (src/lib/trending/hubAuto.ts) — never after a Disconnect in this browser */
+  /** HA1 (2026-11-28): the auto-link (src/lib/trending/hubAuto.ts) — never after a Disconnect in this browser; the state
+   *  line's tooltip while not connected */
   auto: "Linked automatically when your Lab email has a CRM account with the Ascensus Lab switch (not after a Disconnect).",
   notConfigured: "Trend Hub is not configured on this server.",
   unread: "Could not read the connection — reload the page.",
@@ -62,12 +62,16 @@ export const hubDate = (iso: string | undefined): string => {
   return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "—";
 };
 
-/** the one line of state (null = still reading) */
+/** the one line of state (null = still reading): the read's failure, the server not set up / not configured, else the
+ *  connection's state */
 export function hubStateLine(st: HubState | null): string {
   if (!st) return HUB_COPY.loading;
+  if (st.error) return HUB_COPY.unread;
+  if (st.notSetUp) return st.notSetUp;
+  if (st.configured === false) return HUB_COPY.notConfigured;
   if (st.state === "connected") return HUB_COPY.connected(hubDate(st.connected_at));
   if (st.state === "revoked") return HUB_COPY.revoked;
-  return HUB_COPY.none;
+  return `${HUB_COPY.none} · ${HUB_COPY.why}`;
 }
 
 /** `?hub=<notice>` → the notice + the search without it ("" when nothing is left) */
@@ -131,70 +135,50 @@ export function useHubBox(): HubBox {
   return { st, notice, busy, disconnect };
 }
 
-/** The box's contents, pure on the state (desktop and phone alike — the page's CSS sizes them). */
-export function HubConnectBoxView({ st, notice, busy, onDisconnect }: { st: HubState | null; notice: HubNoticeWord | null; busy: boolean; onDisconnect: () => void }) {
-  const unusable = !!st && (st.configured === false || !!st.notSetUp);
+const TREND = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M4 18l5-6 4 3 7-9" />
+    <path d="M15 6h5v5" />
+  </svg>
+);
+
+/** Trend Hub's card, pure on the state (the same shape as the Claude connector's). */
+export function HubCard({ hub }: { hub: HubBox }) {
+  const { st, notice, busy } = hub;
+  const usable = !!st && !st.error && st.configured !== false && !st.notSetUp;
+  const kind = !st ? "loading" : !usable ? "unusable" : st.state;
   let action: ReactNode = null;
-  if (st && !unusable && !st.error) {
+  if (usable) {
     action =
       st.state === "connected" ? (
-        <button type="button" className="cn-btn" disabled={busy} onClick={onDisconnect} data-hub-disconnect>
+        <button type="button" className="se-btn danger" disabled={busy} onClick={hub.disconnect} data-hub-disconnect>
           {HUB_COPY.disconnect}
         </button>
       ) : (
-        <a className="cn-btn pri" href={HUB_START} data-hub-connect>
+        <a className="se-btn pri" href={HUB_START} data-hub-connect>
           {HUB_COPY.connect}
         </a>
       );
   }
+  const dot = kind === "connected" ? " green" : kind === "revoked" ? " amber" : "";
   return (
-    <>
-      <div className="cn-head">
-        <span className="st-ch">{HUB_COPY.title}</span>
-      </div>
-      <div className="hub-body">
-        <span className={`hub-state ${st ? st.state : "loading"}`} data-hub-state={st ? st.state : "loading"}>
-          {hubStateLine(st)}
-        </span>
-        {notice && (
-          <span className={`hub-note${notice === "connected" ? "" : " bad"}`} role="status" data-hub-notice={notice}>
-            {HUB_COPY.notices[notice]}
+    <div className="sx-panel se-card" data-hub-box>
+      <div className="se-chead">
+        <span className="se-tile" aria-hidden>{TREND}</span>
+        <div className="se-cid">
+          <span className="se-cname">{HUB_COPY.title}</span>
+          <span className="se-cstate" data-hub-state={kind} title={kind === "none" ? HUB_COPY.auto : undefined}>
+            <i className={`se-dot${dot}`} />
+            <span className={kind === "connected" ? "se-ink" : undefined}>{hubStateLine(st)}</span>
           </span>
-        )}
-        {st?.error && <span className="cn-dim" data-hub-unread>{HUB_COPY.unread}</span>}
-        {st?.notSetUp ? (
-          <span className="cn-dim" data-hub-not-set-up>{st.notSetUp}</span>
-        ) : st?.configured === false ? (
-          <span className="cn-dim" data-hub-not-configured>{HUB_COPY.notConfigured}</span>
-        ) : null}
-        {action && <div className="cn-row">{action}</div>}
-        <span className="cn-dim">{HUB_COPY.line}</span>
-        <span className="cn-dim" data-hub-auto>{HUB_COPY.auto}</span>
+        </div>
+        {action && <div className="se-cacts">{action}</div>}
       </div>
-    </>
-  );
-}
-
-/** Settings' "Trend Hub" box: the section (id "hub"); opened at /settings#hub it brings itself into view inside the page's
- *  own scroller (as the connector's box does — never the window). */
-export function HubConnectBox({ hub, className = "co-keys co-hub" }: { hub: HubBox; className?: string }) {
-  const ref = useRef<HTMLElement | null>(null);
-  const ready = hub.st !== null;
-  useEffect(() => {
-    const toBox = () => {
-      if (window.location.hash !== `#${HUB_ANCHOR}`) return;
-      const el = ref.current;
-      const scroller = el?.closest(".co-page, .cp-page") as HTMLElement | null;
-      if (!el || !scroller) return;
-      scroller.scrollTop += el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 8;
-    };
-    toBox();
-    window.addEventListener("hashchange", toBox);
-    return () => window.removeEventListener("hashchange", toBox);
-  }, [ready]);
-  return (
-    <section ref={ref} id={HUB_ANCHOR} className={className} aria-label={HUB_COPY.title} data-hub-box>
-      <HubConnectBoxView st={hub.st} notice={hub.notice} busy={hub.busy} onDisconnect={hub.disconnect} />
-    </section>
+      {notice && (
+        <p className={`se-notice${notice === "connected" ? "" : " bad"}`} role="status" data-hub-notice={notice}>
+          {HUB_COPY.notices[notice]}
+        </p>
+      )}
+    </div>
   );
 }

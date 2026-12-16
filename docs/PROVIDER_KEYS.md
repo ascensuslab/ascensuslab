@@ -83,9 +83,9 @@ one entry + its id in the table's check + one catalog adapter + one node kind.
 - `shell/KeyMeta.tsx`: `meta` (Atlas — the readers that gate on the media key), `states`, `setStates`,
   `openProviderKeyDialog(provider, { add, activate })` (`openAtlasKeyDialog` / `openAddAtlasKeyDialog` its Atlas calls).
   `ui/ProviderKeyPanel.tsx` (was AtlasKeyPanel): the words per provider, RunPod's "Endpoint id · Qwen 2.1 swap" field, the
-  registry's "Get a key →". Settings › Keys (`costs/KeysBox.tsx` on `/settings#keys` — on Costs until ST1, `docs/SETTINGS.md`; a member
-  seat reads it only, the dialog shows a member "Only the owner manages the account's keys."): three sections — Atlas Cloud (balance) · OpenRouter ("$x
-  left" under a cap, "$y used" without) · RunPod (the endpoint id). `lib/useKeyBalances.ts` (per provider; `useAtlasBalances`
+  registry's "Get a key →". Settings › API keys (`settings/KeysSection.tsx` on `/settings#keys` — on Costs until ST1, a table per provider since SR1,
+  `docs/SETTINGS.md` "API keys"; a manager seat reads it only — "Only owners change keys." — the dialog shows a manager "Only the owner manages the
+  account's keys."): per provider — Atlas Cloud (balance) · OpenRouter ("$x left" under a cap, "$y used" without) · RunPod (the endpoint id). `lib/useKeyBalances.ts` (per provider; `useAtlasBalances`
   wrappers).
 - The Run popover blocks with "No OpenRouter key saved · add one in Settings › Keys" (`runSheetView.missingKeysOf`); the editor
   opens the missing provider's dialog on a 428; the Studio's modes refuse per provider (`studioView.STUDIO_PROVIDERS` —

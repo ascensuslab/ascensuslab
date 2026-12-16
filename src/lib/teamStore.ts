@@ -3,27 +3,30 @@
 //   readTeamSeed     the (app) layout's seed: the account's live people, its name, team mode, the person's workspaces
 //   switchAccount    POST /api/account/switch — "personal" or a team the person holds a live seat on
 //   readPeople       id → display name (Saved's "Saved by X"); any failure → {}
-//   listMembers      the Members box's list (removed ones last), without the spend
+//   listMembers      Settings › Team's list (removed ones last, who removed them, the last active time), without the spend
 //   addMember        create_member (security definer): the login, the profile, the row (internal path)
 //   makeLogin        a login made INTERNALLY with NO team seat (`npm run login:make`): a first password + an email
-//   addByEmail       POST /api/account/members — seat an existing login, or make one and invite them
-//   setMemberCap     a member's daily cap
-//   removeMember     soft (removed_at); the person falls back to their PERSONAL account; the login is never switched off
-// The team tables missing → TeamNotSetUp (the box shows TEAM_COPY.notSetUp).
+//   setMemberCap     a manager's daily cap
+//   setMemberRole    PATCH /api/account/members/role — owner ↔ manager; the team always keeps a live owner seat
+//   removeMember     soft (removed_at, removed_by); the person falls back to their PERSONAL account; the login stays on
+//   restoreMember    POST /api/account/members/restore — Add back: the removed seat live again, its role and cap as they were
+//   seatBefore / upsertSeat / undoSeat   a seat written and put back (the invite's accept — inviteStore.ts)
+// People join a team through an invite (SR2 — inviteStore.ts; EM4's add-by-email and its first password went with it).
+// The team tables missing → TeamNotSetUp (the section shows TEAM_COPY.notSetUp).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BRAND } from "@/lib/brand";
 import { firstPassword } from "@/lib/firstPassword";
 import { MailError, mailReady, sendMail } from "@/lib/mail";
-import { accessEmail, inviteEmail, teamEmail } from "@/lib/mailTemplates";
+import { accessEmail } from "@/lib/mailTemplates";
 import {
   MEMBER_CAP_DEFAULT_USD,
   TEAM_COPY,
   memberRefusalOf,
+  missingColumn,
   readInviteInput,
   soloSeed,
   teamMode,
   usernameCandidates,
-  type InviteInput,
   type MemberInput,
   type MemberView,
   type TeamPerson,
@@ -40,9 +43,11 @@ export class TeamNotSetUp extends Error {
     this.name = "TeamNotSetUp";
   }
 }
-/** a refusal in words (400 / 403 / 404 / 409; 502 — the email did not go, the writes undone; 503 — no sending key) */
+/** a refusal in words (400 / 403 / 404 / 409; 401 — a wrong password at the invite's accept; 410 — an expired invite; 429 —
+ *  the auth service's rate limit; 502 — the email did not go, the writes undone; 503 — no sending key, the service not
+ *  reached) */
 export class TeamRefusal extends Error {
-  constructor(message: string, readonly status: 400 | 403 | 404 | 409 | 502 | 503 = 400) {
+  constructor(message: string, readonly status: 400 | 401 | 403 | 404 | 409 | 410 | 429 | 502 | 503 = 400) {
     super(message);
     this.name = "TeamRefusal";
   }
@@ -235,18 +240,52 @@ export async function readPeople(admin: SupabaseClient, accountId: string): Prom
   }
 }
 
-/** The Members box's list: every person of the account (live first, the owner first), with their username; the spend is
- *  the route's (memberCap). */
+/** the team account's own name (its self row), or TEAM_COPY.unnamedTeam */
+export async function teamNameOf(admin: SupabaseClient, accountId: string): Promise<string> {
+  return (await accountNamesOf(admin, [accountId])).get(accountId) ?? TEAM_COPY.unnamedTeam;
+}
+
+type ListRow = MemberRow & { removed_by?: string | null };
+/** the account's rows with who removed each (SR2's removed_by — the column missing: read again without it) */
+async function listRowsOf(admin: SupabaseClient, accountId: string): Promise<ListRow[]> {
+  const read = (cols: string) => admin.from("account_members").select(cols).eq("account_id", accountId).order("added_at", { ascending: true }).limit(500);
+  let { data, error } = await read(`${MEMBER_COLS}, removed_by`);
+  if (error && missingColumn(error, "removed_by")) ({ data, error } = await read(MEMBER_COLS));
+  check(error, "members read");
+  return (data ?? []) as unknown as ListRow[];
+}
+
+/** each person's newest event on the account (account_events: ONE read of the newest 1000, on its (account_id, at)
+ *  index) — a person not among them, the table missing or the read failing → none. Never throws. */
+export async function lastActiveOf(admin: SupabaseClient, accountId: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  try {
+    const { data, error } = await admin.from("account_events").select("actor_id, at").eq("account_id", accountId).order("at", { ascending: false }).limit(1000);
+    if (error) return out;
+    for (const r of (data ?? []) as { actor_id?: unknown; at?: unknown }[]) {
+      if (typeof r.actor_id === "string" && typeof r.at === "string" && !out.has(r.actor_id)) out.set(r.actor_id, r.at);
+    }
+  } catch {
+    // the last active times are a nicety: never a failure of the list
+  }
+  return out;
+}
+
+/** Settings › Team's list: every person of the account (live first, the owner first, then the removed ones, newest
+ *  removal first), with their username, who removed them and when they were last active; the spend is the route's
+ *  (memberCap). */
 export async function listMembers(admin: SupabaseClient, accountId: string): Promise<Omit<MemberView, "spentTodayUsd">[]> {
-  const rows = await rowsOf(admin, accountId);
+  const rows = await listRowsOf(admin, accountId);
   const ids = rows.map((r) => r.member_user_id);
   const names = new Map<string, string | null>();
-  if (ids.length) {
-    const { data, error } = await admin.from("profiles").select("id, username").in("id", ids);
-    if (error) throw new Error(`team profiles read: ${error.message}`);
-    for (const p of (data ?? []) as { id: string; username: string | null }[]) names.set(p.id, p.username ?? null);
-  }
-  const live = peopleOf(liveOf(rows), accountId);
+  const [profiles, active] = await Promise.all([
+    ids.length ? admin.from("profiles").select("id, username").in("id", ids) : Promise.resolve({ data: [], error: null }),
+    lastActiveOf(admin, accountId),
+  ]);
+  if (profiles.error) throw new Error(`team profiles read: ${profiles.error.message}`);
+  for (const p of (profiles.data ?? []) as { id: string; username: string | null }[]) names.set(p.id, p.username ?? null);
+  const seatName = new Map(rows.map((r) => [r.member_user_id, r.display_name] as const));
+  const live = peopleOf(liveOf(rows), accountId) as ListRow[];
   const gone = rows.filter((r) => !!r.removed_at).sort((a, b) => (b.removed_at ?? "").localeCompare(a.removed_at ?? ""));
   return [...live, ...gone].map((r) => ({
     id: r.member_user_id,
@@ -256,6 +295,8 @@ export async function listMembers(admin: SupabaseClient, accountId: string): Pro
     dailyCapUsd: roleOf(r.role) === "manager" ? capOf(r.daily_cap_usd) : null,
     addedAt: r.added_at,
     removedAt: r.removed_at,
+    removedBy: r.removed_at && typeof r.removed_by === "string" && r.removed_by ? { id: r.removed_by, name: seatName.get(r.removed_by) ?? null } : null,
+    lastActiveAt: active.get(r.member_user_id) ?? null,
   }));
 }
 
@@ -278,10 +319,10 @@ export async function addMember(admin: SupabaseClient, ownerId: string, input: M
   return data;
 }
 
-// ── logins and seats by email (docs/TEAM.md "Emails") ──
-// Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation, email change). The APP sends exactly three
-// of its own through lib/mail.ts (the one file that names the mail service): accessEmail (makeLogin), teamEmail
-// (addByEmail seating an existing login) and inviteEmail (addByEmail making a login for its seat).
+// ── logins and seats (docs/TEAM.md "Emails") ──
+// Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation, email change). The APP sends two of its own
+// through lib/mail.ts (the one file that names the mail service): accessEmail (makeLogin — `npm run login:make`) and the
+// join invitation (inviteStore.ts — Settings › Team's Invite).
 
 /** the auth user Supabase knows by this address (the admin API's listing — the auth schema is not served by PostgREST;
  *  the project holds tens of logins, one page) → its id, or null. Confirmed or not, a login is a login. Exported for
@@ -301,18 +342,20 @@ export async function authUserByEmail(admin: SupabaseClient, email: string): Pro
 }
 
 type AuthErr = { code?: string | null; status?: number | null; message?: string | null } | null | undefined;
-const alreadyThere = (e: AuthErr) => !!e && (e.code === "email_exists" || e.code === "user_already_exists" || /already (been )?registered/i.test(e.message ?? ""));
-const badAddress = (e: AuthErr) => !!e && (e.code === "email_address_invalid" || e.code === "email_address_not_authorized" || (e.code === "validation_failed" && /email/i.test(e.message ?? "")));
-/** `label` = the caller's log / error prefix ("login make" — makeLogin; "team add" — addByEmail) */
+/** the auth service says the address already has a login (exported for inviteStore's accept) */
+export const alreadyThere = (e: AuthErr) => !!e && (e.code === "email_exists" || e.code === "user_already_exists" || /already (been )?registered/i.test(e.message ?? ""));
+/** the auth service refuses the address itself */
+export const badAddress = (e: AuthErr) => !!e && (e.code === "email_address_invalid" || e.code === "email_address_not_authorized" || (e.code === "validation_failed" && /email/i.test(e.message ?? "")));
+/** `label` = the caller's log / error prefix ("login make" — makeLogin) */
 function authRefusal(e: AuthErr, label: string, what: string): Error {
   if (badAddress(e)) return new TeamRefusal(TEAM_COPY.badEmail, 400);
   return new Error(`${label}: ${what}: ${e?.message || e?.code || "no answer from the auth service"}`);
 }
 
-/** The login itself, shared by makeLogin and addByEmail: a FIRST password (lib/firstPassword) → auth.admin.createUser
- *  (confirmed, user_metadata { display_name, first_password: true }). → the new id + the first password (it lives in
- *  the caller and the email only), or null when the address got a login meanwhile (nothing was made). An address it
- *  refuses → TeamRefusal 400 badEmail; any other refusal → an Error under `label`. */
+/** The login itself, for makeLogin: a FIRST password (lib/firstPassword) → auth.admin.createUser (confirmed, user_metadata
+ *  { display_name, first_password: true }). → the new id + the first password (it lives in the caller and the email only),
+ *  or null when the address got a login meanwhile (nothing was made). An address it refuses → TeamRefusal 400 badEmail; any
+ *  other refusal → an Error under `label`. */
 async function createFirstLogin(admin: SupabaseClient, label: string, email: string, displayName: string): Promise<{ id: string; secret: string } | null> {
   const secret = firstPassword();
   const { data, error } = await admin.auth.admin.createUser({ email, password: secret, email_confirm: true, user_metadata: { display_name: displayName, first_password: true } });
@@ -325,16 +368,19 @@ async function createFirstLogin(admin: SupabaseClient, label: string, email: str
   return { id: raw.toLowerCase(), secret };
 }
 
+/** a seat as it is written: the role, the name, the cap (an owner's: the column's default — owners are never capped), who
+ *  added it */
+export type SeatInput = { role: TeamRole; displayName: string; dailyCapUsd: number | null; addedBy: string | null };
 /** the seat: upserted on (account_id, member_user_id) — a removed one comes back (removed_at cleared, added_at now) */
-async function writeSeat(admin: SupabaseClient, accountId: string, personId: string, input: InviteInput, by: string): Promise<void> {
+export async function upsertSeat(admin: SupabaseClient, accountId: string, personId: string, input: SeatInput): Promise<void> {
   const { error } = await admin.from("account_members").upsert(
     {
       account_id: accountId,
       member_user_id: personId,
       role: input.role,
       display_name: input.displayName,
-      daily_cap_usd: input.role === "manager" ? input.dailyCapUsd : MEMBER_CAP_DEFAULT_USD,
-      added_by: by,
+      daily_cap_usd: input.role === "manager" ? (input.dailyCapUsd ?? MEMBER_CAP_DEFAULT_USD) : MEMBER_CAP_DEFAULT_USD,
+      added_by: input.addedBy,
       added_at: new Date().toISOString(),
       removed_at: null,
     },
@@ -343,9 +389,9 @@ async function writeSeat(admin: SupabaseClient, accountId: string, personId: str
   check(error, "seat write");
 }
 
-/** the person's seat on the account as it was BEFORE the add (null = none) — what a failed send puts back */
-type SeatBefore = { role: unknown; display_name: unknown; daily_cap_usd: unknown; added_by: unknown; added_at: unknown; removed_at: unknown } | null;
-async function seatBefore(admin: SupabaseClient, accountId: string, personId: string): Promise<SeatBefore> {
+/** the person's seat on the account as it was BEFORE a write (null = none) — what a failed step puts back */
+export type SeatBefore = { role: unknown; display_name: unknown; daily_cap_usd: unknown; added_by: unknown; added_at: unknown; removed_at: unknown } | null;
+export async function seatBefore(admin: SupabaseClient, accountId: string, personId: string): Promise<SeatBefore> {
   const { data, error } = await admin
     .from("account_members")
     .select("role, display_name, daily_cap_usd, added_by, added_at, removed_at")
@@ -357,8 +403,8 @@ async function seatBefore(admin: SupabaseClient, accountId: string, personId: st
 }
 
 /** the username part of a profile: the first of usernameCandidates(name, email) no profile holds yet (one read), or
- *  null (nothing usable — the menu shows the email) */
-async function freeUsername(admin: SupabaseClient, displayName: string, email: string): Promise<string | null> {
+ *  null (nothing usable — the menu shows the email). Exported for the join page's suggestion (inviteStore.joinStateOf). */
+export async function freeUsername(admin: SupabaseClient, displayName: string, email: string): Promise<string | null> {
   const wanted = usernameCandidates(displayName, email);
   if (!wanted.length) return null;
   const { data: taken, error } = await admin.from("profiles").select("username").in("username", wanted);
@@ -368,7 +414,7 @@ async function freeUsername(admin: SupabaseClient, displayName: string, email: s
 }
 
 /** a new login's profile (the trigger on auth.users made it — id only): a name for the menu (one already there is
- *  kept, else freeUsername), `accountId` as the account they act for (makeLogin: their OWN id; addByEmail: THE TEAM),
+ *  kept, else freeUsername), `accountId` as the account they act for (makeLogin: their OWN id),
  *  credits 0. profiles.is_active is never written here. → the username the profile holds now (null = none) */
 async function finishProfile(admin: SupabaseClient, accountId: string, personId: string, input: { email: string; displayName: string }): Promise<string | null> {
   const { data: prof, error: readErr } = await admin.from("profiles").select("id, username").eq("id", personId).maybeSingle();
@@ -389,7 +435,7 @@ async function finishProfile(admin: SupabaseClient, accountId: string, personId:
 }
 
 /** one undo step, best effort: a failure is logged, never thrown (the next step still runs) */
-async function undoStep(label: string, what: string, step: () => PromiseLike<{ error: { message?: string | null } | null }>): Promise<void> {
+export async function undoStep(label: string, what: string, step: () => PromiseLike<{ error: { message?: string | null } | null }>): Promise<void> {
   try {
     const { error } = await step();
     if (error) console.error(`${label}: undo: ${what} failed: ${error.message || "no answer"}`);
@@ -399,27 +445,21 @@ async function undoStep(label: string, what: string, step: () => PromiseLike<{ e
 }
 
 /** the seat back as it was: none before → the row deleted; a removed (or live) one before → its values written back */
-async function undoSeat(admin: SupabaseClient, accountId: string, personId: string, before: SeatBefore): Promise<void> {
+export async function undoSeat(admin: SupabaseClient, accountId: string, personId: string, before: SeatBefore, label = "team join"): Promise<void> {
   if (!before) {
-    await undoStep("team add", "the seat's delete", () => admin.from("account_members").delete().eq("account_id", accountId).eq("member_user_id", personId));
+    await undoStep(label, "the seat's delete", () => admin.from("account_members").delete().eq("account_id", accountId).eq("member_user_id", personId));
     return;
   }
   const { role, display_name, daily_cap_usd, added_by, added_at, removed_at } = before;
-  await undoStep("team add", "the seat's restore", () =>
+  await undoStep(label, "the seat's restore", () =>
     admin.from("account_members").update({ role, display_name, daily_cap_usd, added_by, added_at, removed_at }).eq("account_id", accountId).eq("member_user_id", personId),
   );
 }
 
-/** a login made by makeLogin, undone in this order: the profile row (it points at the login), then the login */
-async function undoLogin(admin: SupabaseClient, personId: string, label = "login make"): Promise<void> {
+/** a login made here, undone in this order: the profile row (it points at the login), then the login */
+export async function undoLogin(admin: SupabaseClient, personId: string, label = "login make"): Promise<void> {
   await undoStep(label, "the profile's delete", () => admin.from("profiles").delete().eq("id", personId));
   await undoStep(label, "the login's delete", () => admin.auth.admin.deleteUser(personId));
-}
-
-/** a login made by addByEmail for its seat, undone in this order: the seat, the profile row, the login */
-async function undoNewLogin(admin: SupabaseClient, accountId: string, personId: string): Promise<void> {
-  await undoSeat(admin, accountId, personId, null);
-  await undoLogin(admin, personId, "team add");
 }
 
 /** an error after the writes → the answer: a send that did not go → 502 in words; anything else as it is */
@@ -453,60 +493,9 @@ export async function makeLogin(admin: SupabaseClient, input: { email: string; d
   }
 }
 
-/** POST /api/account/members' store. `accountId` = the TEAM (the route refuses a personal account first); `by` = the
- *  person adding; `appUrl` = where the email's buttons land; `byName` = their name for the invitation.
- *    no sending key → TeamRefusal 503 mailNotSetUp, nothing read or written
- *    no login with this address → createFirstLogin → the seat → the profile (account_id = THE TEAM) → inviteEmail →
- *      "new". Anything after the createUser fails → undone, best effort (the seat, the profile row, the login) → a
- *      failed send answers 502 mailFailed. A login made meanwhile (a race) → listed again, then the path below.
- *    a login, confirmed OR not → a live seat on this team → 409 alreadyOnTeam; else the seat (a removed one comes back)
- *      → teamEmail → "existing"; a failed send puts the seat back → 502. The login itself is NEVER touched.
- *  The first password lives in this call and the email only: never in the answer, a log line or an error.
- *  → the id + the path. */
-export async function addByEmail(
-  admin: SupabaseClient,
-  accountId: string,
-  input: InviteInput,
-  appUrl: string,
-  by: string = accountId,
-  byName: string | null = null,
-): Promise<{ id: string; added: "new" | "existing" }> {
-  if (!mailReady()) throw new TeamRefusal(TEAM_COPY.mailNotSetUp, 503);
-  const base = appUrl.replace(/\/+$/, "");
-  let id = await authUserByEmail(admin, input.email);
-  if (!id) {
-    // no login with this address — made here, for the seat
-    const teamName = (await accountNamesOf(admin, [accountId])).get(accountId) ?? TEAM_COPY.unnamedTeam;
-    const made = await createFirstLogin(admin, "team add", input.email, input.displayName);
-    if (made) {
-      try {
-        await writeSeat(admin, accountId, made.id, input, by);
-        await finishProfile(admin, accountId, made.id, input);
-        await sendMail({ to: input.email, ...inviteEmail({ brand: BRAND, name: input.displayName, email: input.email, password: made.secret, teamName, by: byName, loginUrl: `${base}/login` }) });
-      } catch (e) {
-        await undoNewLogin(admin, accountId, made.id);
-        throw afterUndo(e);
-      }
-      return { id: made.id, added: "new" };
-    }
-    // made between the listing and the createUser (a race): listed again, then as a login that exists
-    id = await authUserByEmail(admin, input.email);
-    if (!id) throw new Error("team add: the address has a login but it was not found");
-  }
-  const before = await seatBefore(admin, accountId, id);
-  if (before && !before.removed_at) throw new TeamRefusal(TEAM_COPY.alreadyOnTeam, 409);
-  const teamName = (await accountNamesOf(admin, [accountId])).get(accountId) ?? TEAM_COPY.unnamedTeam;
-  await writeSeat(admin, accountId, id, input, by);
-  try {
-    await sendMail({ to: input.email, ...teamEmail({ brand: BRAND, name: input.displayName, email: input.email, teamName, loginUrl: `${base}/login`, forgotUrl: `${base}/login?view=forgot` }) });
-  } catch (e) {
-    await undoSeat(admin, accountId, id, before);
-    throw afterUndo(e);
-  }
-  return { id, added: "existing" };
-}
-
-/** a live seat of the account, owner or member (none, or removed → 404 notMember) */
+/** a live seat of the account, owner or member (none, or removed → 404 notMember). Exported as liveSeatOf (the reset
+ *  route checks the seat before it asks for the email). */
+export const liveSeatOf = (admin: SupabaseClient, accountId: string, id: string): Promise<MemberRow> => liveSeat(admin, accountId, id);
 async function liveSeat(admin: SupabaseClient, accountId: string, id: string): Promise<MemberRow> {
   const { data, error } = await admin.from("account_members").select(MEMBER_COLS).eq("account_id", accountId).eq("member_user_id", id).maybeSingle();
   check(error, "member read");
@@ -528,19 +517,72 @@ export async function setMemberCap(admin: SupabaseClient, accountId: string, id:
   check(error, "cap write");
 }
 
-/** Soft: removed_at; nothing they made moves. A removal NEVER switches off the login (profiles.is_active untouched): a
- *  person acting for this team falls back to their personal account (profiles.account_id = their own id); the route
- *  drops their remembered identity. requireActiveUser refuses a removed seat on other instances within ACTIVE_TTL_MS.
- *  Any live seat goes, owner or member; the route refuses the account's own self row and the person's own seat. */
-export async function removeMember(admin: SupabaseClient, accountId: string, id: string): Promise<void> {
-  await liveSeat(admin, accountId, id);
-  const { error } = await admin
-    .from("account_members")
-    .update({ removed_at: new Date().toISOString() })
-    .eq("account_id", accountId)
-    .eq("member_user_id", id)
-    .is("removed_at", null);
+/** the account's live OWNER seats that are people (the team's own self row is the team, not a person) */
+async function ownerPeopleOf(admin: SupabaseClient, accountId: string): Promise<string[]> {
+  const { data, error } = await admin.from("account_members").select("member_user_id, role, removed_at").eq("account_id", accountId).eq("role", "owner").is("removed_at", null).limit(500);
+  check(error, "owners read");
+  return ((data ?? []) as { member_user_id?: unknown; role?: unknown; removed_at?: unknown }[])
+    .filter((r) => r.role === "owner" && !r.removed_at && typeof r.member_user_id === "string" && r.member_user_id !== accountId)
+    .map((r) => r.member_user_id as string);
+}
+
+/** PATCH /api/account/members/role's store: a live seat's role, owner ↔ manager (the route refuses your own seat and the
+ *  team's self row first). The same role → nothing written. To owner: the cap is dropped (the column's default is written —
+ *  owners are never capped); to manager: the default cap ($25). The team never ends without a live owner seat: an owner made
+ *  a manager when no other owner is left → 400 lastOwner, nothing written; and if two owners demote each other at once, the
+ *  count read after the write finds none → the change put back → 400 lastOwner. → true when something changed. */
+export async function setMemberRole(admin: SupabaseClient, accountId: string, id: string, role: TeamRole): Promise<boolean> {
+  const seat = await liveSeat(admin, accountId, id);
+  const was = roleOf(seat.role);
+  if (was === role) return false;
+  const demoting = was === "owner";
+  if (demoting && !(await ownerPeopleOf(admin, accountId)).some((o) => o !== id)) throw new TeamRefusal(TEAM_COPY.lastOwner, 400);
+  const write = (r: TeamRole, cap: unknown) =>
+    admin.from("account_members").update({ role: r, daily_cap_usd: cap }).eq("account_id", accountId).eq("member_user_id", id).is("removed_at", null);
+  const { error } = await write(role, MEMBER_CAP_DEFAULT_USD);
+  check(error, "role write");
+  if (demoting && (await ownerPeopleOf(admin, accountId)).length === 0) {
+    await undoStep("team role", "the role's restore", () => write(was, seat.daily_cap_usd));
+    throw new TeamRefusal(TEAM_COPY.lastOwner, 400);
+  }
+  return true;
+}
+
+/** Soft: removed_at (+ removed_by = `by`, once SR2's column is there); nothing they made moves. A removal NEVER switches
+ *  off the login (profiles.is_active untouched): a person acting for this team falls back to their personal account
+ *  (profiles.account_id = their own id); the route drops their remembered identity. requireActiveUser refuses a removed
+ *  seat on other instances within ACTIVE_TTL_MS. Any live seat goes, owner or manager; the route refuses the account's own
+ *  self row and the person's own seat. The last owner seat never goes (400 lastOwner — before the write, and after it when
+ *  two owners remove each other at once: the seat put back). */
+export async function removeMember(admin: SupabaseClient, accountId: string, id: string, by: string | null = null): Promise<void> {
+  const seat = await liveSeat(admin, accountId, id);
+  const owner = roleOf(seat.role) === "owner";
+  if (owner && !(await ownerPeopleOf(admin, accountId)).some((o) => o !== id)) throw new TeamRefusal(TEAM_COPY.lastOwner, 400);
+  const at = new Date().toISOString();
+  const write = (stamp: Record<string, unknown>) => admin.from("account_members").update(stamp).eq("account_id", accountId).eq("member_user_id", id).is("removed_at", null);
+  let { error } = await write(by ? { removed_at: at, removed_by: by } : { removed_at: at });
+  if (error && by && missingColumn(error, "removed_by")) ({ error } = await write({ removed_at: at }));
   check(error, "remove");
+  if (owner && (await ownerPeopleOf(admin, accountId)).length === 0) {
+    await undoStep("team remove", "the seat's restore", () => admin.from("account_members").update({ removed_at: null }).eq("account_id", accountId).eq("member_user_id", id).eq("removed_at", at));
+    throw new TeamRefusal(TEAM_COPY.lastOwner, 400);
+  }
   const { error: pErr } = await admin.from("profiles").update({ account_id: id }).eq("id", id).eq("account_id", accountId);
   if (pErr) throw new Error(`team remove: the person was not moved to their personal account: ${pErr.message}`);
+}
+
+/** POST /api/account/members/restore's store — Add back: a REMOVED seat live again with the role, the name and the cap it
+ *  had (removal only stamped it), no new invite. None → 404 notMember; live already → 409 notRemoved. Their profile is not
+ *  touched: the team is in their account menu again. (A person may sit on many accounts — unique (account_id,
+ *  member_user_id) — so a seat elsewhere never stands in the way.) */
+export async function restoreMember(admin: SupabaseClient, accountId: string, id: string): Promise<void> {
+  const { data, error } = await admin.from("account_members").select(MEMBER_COLS).eq("account_id", accountId).eq("member_user_id", id).maybeSingle();
+  check(error, "member read");
+  const r = data as MemberRow | null;
+  if (!r) throw new TeamRefusal(TEAM_COPY.notMember, 404);
+  if (!r.removed_at) throw new TeamRefusal(TEAM_COPY.notRemoved, 409);
+  const write = (stamp: Record<string, unknown>) => admin.from("account_members").update(stamp).eq("account_id", accountId).eq("member_user_id", id).not("removed_at", "is", null);
+  let { error: wErr } = await write({ removed_at: null, removed_by: null });
+  if (wErr && missingColumn(wErr, "removed_by")) ({ error: wErr } = await write({ removed_at: null }));
+  check(wErr, "restore");
 }

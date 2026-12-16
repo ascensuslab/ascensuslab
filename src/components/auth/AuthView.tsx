@@ -153,8 +153,9 @@ function Forgot(p: AuthViewProps) {
 
 /** The chrome every signed-out page shares: the mono field, the strip, and <main> — the page's scroller — holding the
 *  stack: the mark large, then the column. Desktop: the stack in the middle of the window; phone: anchored to the bottom
-*  (the keyboard pushes the page: <main> scrolls). `logoIsTitle`: sign in, where the mark is the page's h1. */
-function AuthFrame({ view, logoIsTitle = false, children }: { view: string; logoIsTitle?: boolean; children: ReactNode }) {
+*  (the keyboard pushes the page: <main> scrolls). `logoIsTitle`: sign in, where the mark is the page's h1. Exported for
+*  the invite's join page (JoinView.tsx — SR2). */
+export function AuthFrame({ view, logoIsTitle = false, children }: { view: string; logoIsTitle?: boolean; children: ReactNode }) {
   return (
     <div className="hl-auth" data-view={view}>
       <AuthAmbient />

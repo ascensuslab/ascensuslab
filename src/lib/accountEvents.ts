@@ -12,7 +12,7 @@
 //               its arguments (≤ 2 levels), status 200 · 400 (a refusal) · 500 (it threw).
 // The insert runs AFTER the response (next/server after()); outside a request nothing is written — the golden injects
 // its own sink (setEventDeps). It never fails a request: the table missing → ONE console.warn per process, any other
-// failure → one warning too, then silence. Read by GET /api/account/events (Settings › Activity).
+// failure → one warning too, then silence. Read by Settings › Activity's export (GET /api/account/export/events — SR3).
 
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -27,7 +27,7 @@ export type AccountEventRow = {
   target_ids: string[];
   status: number | null;
 };
-/** a row as it is read (GET /api/account/events) */
+/** a row as it is read (the export) */
 export type StoredEvent = AccountEventRow & { id: number; at: string };
 
 export const EVENTS_TABLE = "account_events";
@@ -197,24 +197,16 @@ export function recordEvent(admin: () => SupabaseClient, row: AccountEventRow | 
   }
 }
 
-// ── the read (GET /api/account/events) ──
-export const EVENTS_PAGE = 50;
-export const EVENTS_PAGE_MAX = 100;
-/** `before` / `limit` as the route takes them: a positive whole id (else none), 1 … 100 (else the default 50) */
-export function readEventsQuery(sp: URLSearchParams): { before: number | null; limit: number } {
-  const b = Number(sp.get("before"));
-  const l = Number(sp.get("limit"));
-  return {
-    before: Number.isSafeInteger(b) && b > 0 ? b : null,
-    limit: Number.isInteger(l) && l >= 1 ? Math.min(EVENTS_PAGE_MAX, l) : EVENTS_PAGE,
-  };
-}
+// ── the read (Settings › Activity's export — GET /api/account/export/events, lib/activityExportServer.ts) ──
+/** one page of the account's rows in [from, to) — newest first (at, then id: the (account_id, at desc, id desc) index);
+ *  `actor` = one person's (null = everyone); `before` = the last id of the page before (the identity follows the time of
+ *  writing, so the next page is the ids below it). */
+export type EventsPageQuery = { from: string; to: string; actor: string | null; before: number | null; limit: number };
 
-/** The account's rows, newest first (at, then id — the (account_id, at desc) index), `before` = the last id shown (the
- *  identity follows the time of writing, so the next page is the ids below it); the table missing → [] (nothing recorded
- *  yet). Other errors throw (the route answers 500). */
-export async function readEvents(admin: SupabaseClient, accountId: string, q: { before: number | null; limit: number }): Promise<StoredEvent[]> {
-  let read = admin.from(EVENTS_TABLE).select("id, account_id, actor_id, at, source, action, target_ids, status").eq("account_id", accountId);
+/** One page; the table missing → [] (nothing recorded yet). Other errors throw (the export answers 500 / is cut off). */
+export async function readEvents(admin: SupabaseClient, accountId: string, q: EventsPageQuery): Promise<StoredEvent[]> {
+  let read = admin.from(EVENTS_TABLE).select("id, account_id, actor_id, at, source, action, target_ids, status").eq("account_id", accountId).gte("at", q.from).lt("at", q.to);
+  if (q.actor) read = read.eq("actor_id", q.actor);
   if (q.before !== null) read = read.lt("id", q.before);
   const { data, error } = await read.order("at", { ascending: false }).order("id", { ascending: false }).limit(q.limit);
   if (error) {
@@ -222,4 +214,16 @@ export async function readEvents(admin: SupabaseClient, accountId: string, q: { 
     throw new Error(`account events read: ${error.message}`);
   }
   return ((data ?? []) as unknown as StoredEvent[]).map((r) => ({ ...r, id: Number(r.id), target_ids: Array.isArray(r.target_ids) ? r.target_ids : [] }));
+}
+
+/** How many rows the same range holds (the export's row count, before it streams); the table missing → 0. */
+export async function countEvents(admin: SupabaseClient, accountId: string, q: Pick<EventsPageQuery, "from" | "to" | "actor">): Promise<number> {
+  let read = admin.from(EVENTS_TABLE).select("id", { count: "exact", head: true }).eq("account_id", accountId).gte("at", q.from).lt("at", q.to);
+  if (q.actor) read = read.eq("actor_id", q.actor);
+  const { count, error } = await read;
+  if (error) {
+    if (MISSING.has(error.code ?? "")) return 0;
+    throw new Error(`account events count: ${error.message}`);
+  }
+  return typeof count === "number" ? count : 0;
 }

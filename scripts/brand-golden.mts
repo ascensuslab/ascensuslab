@@ -5,7 +5,7 @@
 //      gives today's value — crossSite's origins, the MCP server's name + instructions, the
 //      sign-in domain, the buckets and the storage base, the thumbs, the own-file
 //      checks, the model ids the agent / the Playground show, the strip's logo, the wordmark, the stand-in files, the
-//      Connect box's `claude mcp add` line, OpenRouter's two headers
+//      Connect box's `claude mcp add` line (SR1 2026-12-15: the Connections card's details), OpenRouter's two headers
 //   B  the same probe in a CHILD process with the five Ascensus Lab values set: every value follows, the legacy
 //      "realstagram/…" ids are still taken, and the whole MCP tool list never says
 //      "realstagram"
@@ -93,9 +93,11 @@ async function probe(): Promise<Record<string, unknown>> {
   const orHeaders = headersSeen.at(-1) ?? {};
 
   const own = `${B.BRAND.storageUrl}/uploads/0b8e2f4c-1111-4111-8111-111111111111/a.png`;
-  const box = renderToStaticMarkup(createElement(CP.ConnectBoxView as Any, {
+  // SR1 REPIN (2026-12-15): ConnectBoxView → ConnectCard (Settings › Connections), its details open — the command is the
+  // "Copy Claude Code command" button's title
+  const box = renderToStaticMarkup(createElement(CP.ConnectCard as Any, {
     st: { tokens: [{ id: "t1", name: "Claude", hint: "rs_ab12…wxyz", createdAt: "2026-10-02T10:00:00.000Z", lastUsedAt: null, dailyUsdCap: 5, maxInFlight: 3, paused: false, spentTodayUsd: 1.2 }], inFlight: 0 },
-    notSetUp: null, take: () => {},
+    notSetUp: null, take: () => {}, defaultOpen: true,
   }));
   return {
     brand: { ...B.BRAND },

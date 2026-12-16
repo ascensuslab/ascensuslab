@@ -12,9 +12,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { pageAll } from "@/lib/pageAll";
-import { isCarouselRow } from "@/lib/carousel/types";
-import { readUpscaleParams } from "@/lib/jobs";
-import { isModelRunRow, readRunParams } from "@/lib/models/types";
 import { isEditRow } from "@/lib/editedMediaModel";
 import {
   DEFAULT_IMAGE_GPU_SEC,
@@ -22,6 +19,10 @@ import {
   gpuUsd,
   rowGpuSeconds,
 } from "@/lib/pricing";
+import { isVideoRow, isWanRow, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/lib/costLedger";
+// The row rules live in lib/costLedger.ts (pure — the server's activity export reads them too, SR3); re-exported here
+// for every reader that imports them from this file.
+export { VIDEO_MODE_PREFIX, isVideoRow, isWanRow, rowUsd, wanAnalysisUsd, wanAtlasUsd, type SpendRow } from "@/lib/costLedger";
 
 export type SpendSummary = {
   totalUsd: number;
@@ -53,60 +54,7 @@ const EMPTY: SpendSummary = {
   loaded: false,
 };
 
-export type SpendRow = {
-  mode: string | null;
-  prompt: string | null;
-  params: Record<string, unknown> | null;
-  image_urls: string[] | null;
-};
 type Row = SpendRow;
-
-// Every video generation carries a mode starting with "video" ("video", and the legacy "video-wan" / "video-scail").
-// Match the prefix: a failed video-wan row has no output URL and no [video] in its prompt, so an exact match would
-// price it as an image and drop it from History's Video filter.
-export const VIDEO_MODE_PREFIX = "video";
-
-export function isVideoRow(r: SpendRow): boolean {
-  if (r.mode?.startsWith(VIDEO_MODE_PREFIX) || r.mode === "upscale") return true;
-  if (r.prompt?.startsWith("[video]")) return true;
-  // a model run says its kind (a pending / failed one has no output to tell it by)
-  if (readRunParams(r.params)?.kind === "video") return true;
-  const url = r.image_urls?.[0];
-  return !!url && /\.(mp4|webm)(\?|$)/i.test(url);
-}
-
-type WithParams = { mode?: string | null; params?: Record<string, unknown> | null };
-const posUsd = (v: unknown) => {
-  const n = Number(v);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-};
-
-/** A Wan 3.0 generation (params.wan) — on the user's Atlas key. Also an upscale, a carousel slide (mode "carousel" /
- *  params.carousel) and a model run (mode "model" / params.run): params.atlasUsd is its own-key line, slide 1's
- *  params.analysisUsd the reading's app spend — never priced as RunPod. */
-export function isWanRow(r: WithParams): boolean {
-  return (
-    !!r.params?.wan ||
-    readUpscaleParams(r.params) !== null ||
-    isCarouselRow({ mode: r.mode, params: r.params }) ||
-    isModelRunRow({ mode: r.mode, params: r.params })
-  );
-}
-/** Atlas's estimate for a Wan row's video: the user's own key, never app spend. */
-export const wanAtlasUsd = (r: WithParams): number => posUsd(r.params?.atlasUsd);
-/** Gemini's analysis before a Wan row (the app's OpenRouter key): app spend. */
-export const wanAnalysisUsd = (r: WithParams): number => posUsd(r.params?.analysisUsd);
-
-/** one row's APP $: exact when the webhook captured gpuSeconds, estimated otherwise. A Wan row's video is $0 here
- *  (the user's key) — its app spend is only the Gemini analysis before it, so History, the Costs ledger and totalUsd
- *  agree. LE5: an edit made in the lightbox (mode "edit") spent nothing — $0 (the Details show no Cost line). */
-export function rowUsd(r: SpendRow): number {
-  if (isEditRow(r)) return 0;
-  if (isWanRow(r)) return wanAnalysisUsd(r);
-  const sec = rowGpuSeconds(r.params);
-  if (sec != null) return gpuUsd(sec);
-  return gpuUsd(isVideoRow(r) ? DEFAULT_VIDEO_GPU_SEC : DEFAULT_IMAGE_GPU_SEC);
-}
 
 function summarizeSpend(rows: Row[], carouselCount = 0): SpendSummary {
   let totalUsd = 0;
