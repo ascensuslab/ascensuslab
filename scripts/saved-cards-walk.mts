@@ -38,7 +38,13 @@ import "@/app/rs.css"; import "@/app/stone.css"; import "@/app/hairline.css";
 import SavedPage from "@/components/saved/SavedPage";
 import { ToastHost } from "@/components/ui/feedback";
 import { ViewToolsLayer, ViewToolsProvider } from "@/components/shell/ViewTools";
-createRoot(document.getElementById("root")).render(<><ViewToolsProvider><SavedPage /><ViewToolsLayer /></ViewToolsProvider><ToastHost /></>);
+import { TeamProvider } from "@/lib/useTeam";
+// SL5: ?team=1 = a team account (Daniel the owner, Adam) — the tags say who; else one person (the tags say "Saved")
+const dan = { id: "${"00000000-0000-4000-8000-000000007001"}", name: "Daniel" }, adam = { id: "${"00000000-0000-4000-8000-000000007002"}", name: "Adam" };
+const team = new URLSearchParams(location.search).get("team") === "1"
+  ? { mode: true, role: "owner", account: dan, actor: dan, people: [dan, adam], workspaces: { personal: dan, teams: [], current: dan.id } }
+  : { mode: false, role: "owner", account: dan, actor: dan, people: [dan], workspaces: { personal: dan, teams: [], current: dan.id } };
+createRoot(document.getElementById("root")).render(<TeamProvider team={team}><ViewToolsProvider><SavedPage /><ViewToolsLayer /></ViewToolsProvider><ToastHost /></TeamProvider>);
 `;
 const stubs: Plugin = {
   name: "stubs",
@@ -64,6 +70,7 @@ const HTML = (theme: string) => `<!doctype html><html class="${theme}" data-them
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ELENA = uid(9001), BIKER = uid(9002), GENS = uid(9003), GYM = uid(9004), VAL = uid(9005), VGENS = uid(9006);
 const E = uid(8001), V = uid(8002);
+const DAN = uid(7001), ADAM = uid(7002);
 const FOLDERS = [
   { id: ELENA, name: "Elena", parent: null as string | null, character_id: E as string | null },
   { id: BIKER, name: "Biker girl", parent: ELENA as string | null, character_id: null },
@@ -95,20 +102,22 @@ const tree = () => {
   return { folders: buildTree(rows, targets), reels: saves.filter((s) => s.kind === "item").length, outputs: saves.filter((s) => s.kind === "gen").length, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
 };
 const at0 = (n: number) => new Date(Date.UTC(2026, 11, 15, 12, 0) - n * 60_000).toISOString();
-const refs = (s: Save) => [{ folder_id: s.folder, folder: pathOf(s.folder), saved_at: at0(s.n), character_id: null, note: null, saved_by: null }];
+// SL5: Adam saved Gym's reels, Daniel the rest; Adam made outputs 1–4, Daniel 5–6; output 1 is in Valentine's Generations too
+const saverOf = (s: Save) => (s.folder === GYM ? ADAM : DAN);
+const refs = (s: Save) => [{ folder_id: s.folder, folder: pathOf(s.folder), saved_at: at0(s.n), character_id: null, note: null, saved_by: saverOf(s) }];
 const asked: string[] = [];
 const listOf = (folder: string | null, recursive: boolean, offset: number, limit: number) => {
   const inside = folder ? (recursive ? under(folder) : [folder]) : null;
   const mine = saves.filter((s) => !inside || inside.includes(s.folder)).sort((a, b) => a.n - b.n);
   const es = mine.filter((s) => s.kind === "item"), os = mine.filter((s) => s.kind === "gen");
   return {
-    folder: folder ? { id: folder, path: pathOf(folder) } : null, recursive, entry_total: es.length, output_total: os.length, offset, limit, has_more: Math.max(es.length, os.length) > offset + limit, people: {},
+    folder: folder ? { id: folder, path: pathOf(folder) } : null, recursive, entry_total: es.length, output_total: os.length, offset, limit, has_more: Math.max(es.length, os.length) > offset + limit, people: { [DAN]: "Daniel", [ADAM]: "Adam" },
     entries: es.slice(offset, offset + limit).map((s) => ({
       item: { id: `-100:${s.n}`, type: "reel", network: "instagram", country: "US", status: "todo", author_handle: "@a", original_url: "https://lab.test/x", caption: null, tags: [], model: null, models: [], models_done: [], added_by: { id: "x", name: "x" }, created_at: at0(s.n), updated_at: at0(s.n), media: [{ kind: "video", url: `https://lab.test/m/${s.n}.mp4`, poster_url: `https://lab.test/m/${s.n}.png`, width: 720, height: 1280, duration_seconds: 5 }], source: "telegram" },
       slide: null, saves: refs(s), saved_at: at0(s.n),
     })),
     outputs: os.slice(offset, offset + limit).map((s) => ({
-      row: { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: s.video ? "seedance-2" : "seedream", params: s.video ? { kind: "video" } : {}, image_urls: [`https://lab.test/o/${s.n}.${s.video ? "mp4" : "png"}`], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: E, started_by: null },
+      row: { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: s.video ? "seedance-2" : "seedream", params: s.video ? { kind: "video" } : {}, image_urls: [`https://lab.test/o/${s.n}.${s.video ? "mp4" : "png"}`], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: E, started_by: s.n <= 4 ? ADAM : DAN },
       saves: refs(s), saved_at: at0(s.n),
     })),
   };
@@ -126,9 +135,18 @@ async function answer(route: any) {
   if (u.pathname === "/a.css") return route.fulfill({ contentType: "text/css", body: CSS });
   if (/^\/[mo]\//.test(u.pathname)) return route.fulfill({ contentType: "image/svg+xml", body: png(parseInt(u.pathname.slice(3), 10), u.pathname[1] === "o") });
   if (u.pathname === "/saved") return route.fulfill({ contentType: "text/html", body: HTML(u.searchParams.get("theme") ?? "dark") });
-  asked.push(`${req.method()} ${u.pathname}${u.pathname === "/api/saved/items" ? `?${u.searchParams}` : ""}`);
+  asked.push(`${req.method()} ${u.pathname}${u.pathname === "/api/saved/items" || u.pathname === "/rest/v1/saved_items" ? `?${u.searchParams}` : ""}`);
   if (u.pathname === "/rest/v1/generations") return json((u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? []).map((id) => ({ id, character_id: E, cids: null, rc: null })));
   if (u.pathname === "/rest/v1/characters") return json([{ id: E, name: "Elena" }, { id: V, name: "Valentine" }]);
+  // SL5: where an item is saved (readWhere) — every pointer to it, whatever the view; output 1 also in Valentine's Generations
+  if (u.pathname === "/rest/v1/saved_items") {
+    const gen = /^eq\.(.+)$/.exec(u.searchParams.get("generation_id") ?? "")?.[1];
+    const item = /^eq\.(.+)$/.exec(u.searchParams.get("item_id") ?? "")?.[1];
+    const mine = saves.filter((x) => (gen ? x.kind === "gen" && uid(x.n) === gen : x.kind === "item" && `-100:${x.n}` === item));
+    const rows = mine.map((x) => ({ folder_id: x.folder, saved_by: saverOf(x), created_at: at0(x.n), ...(item ? { media_index: -1 } : {}) }));
+    if (gen === uid(1)) rows.push({ folder_id: VGENS, saved_by: ADAM, created_at: at0(30) });
+    return json(rows);
+  }
   if (u.pathname === "/api/characters") return json({ characters: [{ id: E, name: "Elena", agency_names: ["Elena"] }, { id: V, name: "Valentine", agency_names: ["Valentine"] }] });
   if (u.pathname === "/api/saved/folders") return json(u.searchParams.get("only") === "holding" ? { holding: {} } : tree());
   if (u.pathname !== "/api/saved/items") return json({}, 404);
@@ -171,11 +189,11 @@ const pageAt = async (width: number, height: number, phone = false) => {
 };
 const page = await pageAt(1440, 1000);
 const wait = (ms: number, p = page) => p.waitForTimeout(ms);
-const open = async (q: string, theme = "dark", p = page) => {
+const open = async (q: string, theme = "dark", p = page, team = p === page) => {
   saves = START.map((s) => ({ ...s }));
   calls = [];
   asked.length = 0;
-  await p.goto(`https://lab.test/saved?${q}${q ? "&" : ""}theme=${theme}`);
+  await p.goto(`https://lab.test/saved?${q}${q ? "&" : ""}theme=${theme}${team ? "&team=1" : ""}`);
   await p.waitForSelector(".fd-tile, .tr-tile, [data-saved-folders], [data-filters-none]");
   await wait(900, p);
 };
@@ -185,7 +203,7 @@ const words = (p = page) => p.locator("[data-saved-folders] .svd-card .k").allTe
 const nums = async (sel: string, dir: string, p = page) =>
   ((await p.locator(sel).evaluateAll((ts: Element[]) => ts.map((t) => t.outerHTML.replace(/%2F/gi, "/")))) as string[]).map((t) => Number(new RegExp(`/${dir}/(\\d+)\\.`).exec(t)?.[1] ?? 0)).sort((x, y) => x - y).join(" ");
 const shown = async (p = page) => [await nums(".tr-tile", "m", p), await nums(".fd-tile", "o", p)];
-const tags = (p = page) => p.locator(".tr-tile .tr-sv, .fd-tile .fd-saved, .fd-tile .tr-sv").allTextContents();
+const tags = (p = page) => p.locator(".tr-tile .tr-sv, .fd-tile .fd-svd").allTextContents();
 const folderQ = () => new URL(page.url()).searchParams.get("folder");
 
 // 1 · Elena opens on her folders, then what is saved in her folder itself
@@ -209,9 +227,10 @@ await page.locator('.tr-h2 [data-seg="Kind"] [data-key="video"]').click();
 await wait(1500);
 // (the outputs sit under the reels, out of sight: their pictures load later — counted by tile here, by number below)
 check("3 Videos inside Elena: every reel of her subfolders + her two video outputs; no cards", [(await shown())[0], await page.locator(".fd-tile").count(), await page.locator("[data-saved-folders]").count()], ["1 2 3 4 5 6 7 8 9 10", 2, 0]);
-check("3 the line says where it looks", (await page.locator("[data-saved-inside]").innerText()).replace(/\s+/g, " ").trim(), "Everything inside Elena and its folders that matches. Each tile says which folder it is in. Clear filters");
+check("3 the line says where it looks", (await page.locator("[data-saved-inside]").innerText()).replace(/\s+/g, " ").trim(), "Everything inside Elena and its folders that matches. A tile's Saved tag shows where it is. Clear filters");
 const t3: string[] = await tags();
-check("3 a tile in a subfolder names it; one saved in Elena herself has no tag", [t3.filter((t: string) => /Biker girl/.test(t)).length, t3.filter((t: string) => /Gym/.test(t)).length, t3.filter((t: string) => /Generations/.test(t)).length], [5, 3, 2]);
+// SL5: the tag says WHO saved it (and the day), never where — Adam saved Gym's three, Daniel the rest
+check("3 every tile's tag says who saved it, no folder names (SL5)", [t3.length, t3.filter((t: string) => /^Daniel/.test(t)).length, t3.filter((t: string) => /^Adam/.test(t)).length, t3.filter((t: string) => /Biker|Gym|Generations|Elena/.test(t)).length], [12, 9, 3, 0]);
 await shot("3-elena-videos-dark-1440");
 await page.locator('.tr-h2 [data-seg="From"] [data-key="ours"]').click();
 await wait(500);
@@ -260,6 +279,42 @@ const ph = await pageAt(390, 844, true);
 await open(`folder=${ELENA}`, "dark", ph);
 check("7 the phone: the same cards, each inside the screen", [await cards(ph), await ph.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Generations", "Biker girl", "Gym"], true]);
 await shot("7-elena-phone-dark", ph);
+
+// 8 · SL5: who made it, who saved it; the saved tag opens where it is saved
+await open(`folder=${GENS}`);
+const outTag = (n: number) => page.locator(".fd-tile", { has: page.locator(`img[src*="/o/${n}."], video[src*="/o/${n}."], video[poster*="/o/${n}."]`) }).first();
+check("8 each output: who saved it top right (Daniel), who made it bottom left (Adam made 1–4, Daniel 5–6)", [await page.locator(".fd-tile .fd-svd .nm").allTextContents(), (await page.locator(".fd-tile .fd-by .nm").allTextContents()).sort()], [["Daniel", "Daniel", "Daniel", "Daniel", "Daniel", "Daniel"], ["Adam", "Adam", "Adam", "Adam", "Daniel", "Daniel"]]);
+check("8 the saved tag says when, and its tip says a click shows where", [await page.locator(".fd-tile .fd-svd .dt").first().innerText(), await page.locator(".fd-tile .fd-svd").first().getAttribute("title")], ["· 15 Dec", "Saved by Daniel · 15 Dec\nClick to see where it is saved"]);
+await shot("8-outputs-who-dark-1440");
+await outTag(1).locator(".fd-svd").click();
+await page.waitForSelector(".svd-where [data-saved-where]");
+await wait(400);
+const where1 = async () => page.locator(".svd-where [data-saved-where]").evaluateAll((rs: Element[]) => rs.map((r) => [r.getAttribute("data-saved-where"), r.querySelector(".p")?.textContent, r.querySelector(".w")?.textContent]));
+check("8 output 1's tag opens where it is saved: Elena's Generations (Daniel) and Valentine's (Adam), read for every folder", [await page.locator(".svd-where [data-saved-where-head]").innerText(), await where1()], ["Saved in", [[GENS, "Elena / Generations", "Daniel · 15 Dec"], [VGENS, "Valentine / Generations", "Adam · 15 Dec"]]]);
+check("8 the read asked saved_items by the generation", asked.filter((a) => a.includes("/rest/v1/saved_items")).map((a) => a.includes(`generation_id=eq.${uid(1)}`)), [true]);
+check("8 the click did not open the Lightbox or pick the tile", [await page.locator(".lb, [data-lightbox]").count(), await page.locator(".fd-tile.on, .fd-tile[aria-pressed=true]").count()], [0, 0]);
+await shot("8-where-dark-1440");
+await page.locator(`.svd-where [data-saved-where="${VGENS}"]`).click();
+await wait(800);
+check("8 a row opens that folder; the popup closes", [folderQ(), await page.locator(".svd-where").count()], [VGENS, 0]);
+await open(`folder=${BIKER}`);
+await page.locator(".tr-tile .tr-sv").first().click();
+await page.waitForSelector(".svd-where [data-saved-where]");
+await wait(300);
+check("8 a reel's tag (inside its tile button: a span role=button) opens where it is saved", [await page.locator(".tr-tile .tr-sv[role=button]").count(), await page.locator("button button").count(), (await where1()).map((r: (string | null | undefined)[]) => r[1])], [5, 0, ["Elena / Biker girl"]]);
+await page.keyboard.press("Escape");
+await wait(300);
+check("8 Escape closes it", await page.locator(".svd-where").count(), 0);
+await open(`folder=${GENS}`, "light", page, false);
+check("8 one person (no team): the tag says Saved and the day, no made-by tag", [[...new Set(await page.locator(".fd-tile .fd-svd .nm").allTextContents())], await page.locator(".fd-tile .fd-by").count()], [["Saved"], 0]);
+await shot("8-outputs-solo-light-1440");
+await open(`folder=${GENS}`, "dark", ph, true);
+check("8 the phone: who saved (top right) and who made it (bottom left) on each output", [(await ph.locator(".fd-tile .fd-svd .nm").allTextContents()).length, (await ph.locator(".fd-tile .fd-by .nm").allTextContents()).length], [6, 6]);
+await ph.locator(".fd-tile .fd-svd").first().tap();
+await ph.waitForSelector(".svd-where [data-saved-where]");
+await wait(400, ph);
+check("8 the phone: a tap on it shows where (inside the screen), no Lightbox", [await ph.locator(".svd-where [data-saved-where] .p").allTextContents(), await ph.locator(".svd-where").evaluate((m: Element) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }), await ph.locator(".lb, [data-lightbox]").count()], [["Elena / Generations", "Valentine / Generations"], true, 0]);
+await shot("8-where-phone-dark", ph);
 
 check("no error in the page", errors, []);
 await browser.close();

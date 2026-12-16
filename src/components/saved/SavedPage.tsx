@@ -57,9 +57,9 @@ import { useDoneMarksRead, useOurCharacters } from "@/components/trending/useTre
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, isDoneFor, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
-import { LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, popoverCount, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type OutputKind, type SavedEntry, type SavedEntryFile, type SavedFrom, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
+import { type SaveRef, LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, popoverCount, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type OutputKind, type SavedEntry, type SavedEntryFile, type SavedFrom, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
-import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, wheresOf, whereTagOf, withFromOf, type DragItems, type OutTile } from "@/components/saved/savedView";
+import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, withFromOf, type DragItems, type OutTile } from "@/components/saved/savedView";
 import FolderCards from "@/components/saved/FolderCards";
 import { unionOf } from "@/components/saved/savedRank";
 import { useSavedRank } from "@/components/saved/useSavedRank";
@@ -83,9 +83,13 @@ import { runsFor } from "@/lib/originals";
 import { ChipFilter, DateFilter, FiltersButton, InlinePick, NothingMatches, PersonFilter, FILTERS_COPY } from "@/components/ui/filters/Filters";
 import { useDayStart } from "@/components/ui/filters/useDayStart";
 import { peopleRowsOf } from "@/lib/filters/people";
-import { lightboxItemsOf, makerOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
+import { byTagOf, lightboxItemsOf, makerOf, rowIdOf, withByTags, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
 import { runUnread, useFeedRuns } from "@/components/feed/useFeedRuns";
-import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
+import { saverName, saverRowOf, savedMetaOf, savedOnDate, whoRowOf } from "@/lib/team";
+import SavedWhere, { type WhereRow } from "@/components/saved/SavedWhere";
+import { readWhere, type WhereOf, type WhereSave } from "@/lib/saved/whereRead";
+import { createClient } from "@/lib/supabase/client";
+import type { TileTagValue } from "@/components/ui/TileTag";
 import { useTeam } from "@/lib/useTeam";
 import { filterOutputs, rowCharacterOf, sortOutputs, type SavedOutput } from "@/lib/saved/model";
 import { useCtTiles } from "@/components/ctExport/useCtTiles";
@@ -330,6 +334,22 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   const answerPeople = (data as { people?: Record<string, string> } | null)?.people;
   const people = useMemo(() => ({ ...Object.fromEntries(team.people.map((p) => [p.id, p.name])), ...(answerPeople ?? {}) }), [team.people, answerPeople]);
   const saverOf = (s: { saved_by?: string | null } | undefined): string | null => saverName(team.mode, s?.saved_by, people);
+  /** SL5: a tile's saved tag — who saved it and the day ("Saved" when no name is known: one person on the account, or a
+   *  save made before saves were signed); the hover adds that a press shows where (SavedWhere) */
+  const savedByTagOf = (s0: { saved_by?: string | null; saved_at?: string | null } | undefined): TileTagValue | null => {
+    if (!s0) return null;
+    const who = savedTagOf(saverOf(s0), s0.saved_at);
+    const base = who ?? { name: SAVED_COPY.savedTag, date: savedOnDate(s0.saved_at), tip: SAVED_COPY.savedTag };
+    return { ...base, tip: `${base.tip}\n${SAVED_COPY.whereTip}` };
+  };
+  // SL5: the popup of where a pressed tag's item is saved — the saves known (`read`: every folder's, else this view's)
+  const [where, setWhere] = useState<{ saves: WhereSave[]; read: boolean } | null>(null);
+  const whereAnchor = useRef<HTMLElement | null>(null);
+  const whereAsk = useRef(0);
+  const closeWhere = useCallback(() => {
+    whereAsk.current++;
+    setWhere(null);
+  }, []);
   /** the lightbox's meta line: the folder line + " · Saved by Daniel · 4 Nov" (team mode; else the line as it was) */
   const metaOf = (sub: string | null, s: { saved_by?: string | null; saved_at?: string } | undefined): string | null => savedMetaOf(sub, saverOf(s), s?.saved_at);
   // more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
@@ -842,6 +862,31 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     dragNow.current = { beginDrag, outOf };
   });
   const onReelDrag = useCallback((id: string, e: React.DragEvent<HTMLDivElement>) => dragNow.current.beginDrag({ id }, null, e), []);
+  // SL5: a tile's saved tag pressed → where it is saved (the saves this view holds at once, then every folder — readWhere)
+  const openWhere = (of: WhereOf, saves: readonly SaveRef[] | undefined, el: HTMLElement) => {
+    whereAnchor.current = el;
+    const mine = (saves ?? []).map((x): WhereSave => ({ folder_id: x.folder_id, saved_by: x.saved_by ?? null, saved_at: x.saved_at }));
+    const ask = ++whereAsk.current;
+    setWhere({ saves: mine, read: false });
+    readWhere(createClient() as never, of)
+      .then((all) => ask === whereAsk.current && setWhere((w) => (w ? { saves: all, read: true } : w)))
+      .catch(() => ask === whereAsk.current && setWhere((w) => (w ? { ...w, read: true } : w)));
+  };
+  const whereNow = useRef<{ reel: (id: string, el: HTMLElement) => void; out: (key: string, el: HTMLElement) => void } | null>(null);
+  useEffect(() => {
+    whereNow.current = {
+      reel: (id, el) => {
+        const r = rowById.get(id) as EntryRow | undefined;
+        if (r) openWhere({ kind: "entry", id: r.post ?? r.item.id, slide: r.slide ?? null }, byId.get(id)?.saves, el);
+      },
+      out: (key, el) => {
+        const row = key.split("#")[0];
+        openWhere({ kind: "output", id: row }, outByRow.get(row)?.saves, el);
+      },
+    };
+  });
+  const onReelSavedTag = useCallback((id: string, el: HTMLElement) => whereNow.current?.reel(id, el), []);
+  const onOutSavedTag = useCallback((key: string, el: HTMLElement) => whereNow.current?.out(key, el), []);
   const onOutDrag = useCallback((key: string, e: React.DragEvent<HTMLDivElement>) => {
     const it = dragNow.current.outOf(key);
     if (it) dragNow.current.beginDrag({ row: rowIdOf(it) }, stillOfOut(it), e);
@@ -927,23 +972,17 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   };
 
   // ── the tiles and the lightbox ──
-  // SL1: a view of more than one folder (All saved; a folder's filter or search, which looks through everything inside)
-  // tags each tile with the folder it sits in, said from the folder open
-  const openPath = node?.path ?? null;
-  const showWhere = !trashView && (!url.folder || sub);
   // a picture's tile = its own file (SV2b: the pinned one, else media[slide] — entryMedia) and its corner `{slide + 1}/{N}`;
   // Select takes every entry (savedPick)
   const tiles: GridRow[] = shown.map((r) => {
     const m = entryMedia(r);
     const saves = byId.get(r.item.id)?.saves;
     const s0 = signedOf(saves);
-    const who = savedTagOf(saverOf(s0), s0?.saved_at);
-    const where = showWhere && saves ? whereTagOf(wheresOf(saves, openPath), who?.tip ?? null) : null;
     return {
       id: r.item.id,
       // the top tag = the person who added the trend to the app (name only, no followed profiles); the bookmark tag = who
-      // saved it here and the day (team mode) — SL1: where it sits, when the view shows more than one folder
-      t: { ...tileOf(r, flt.remade ? withChar : char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: where ?? who },
+      // saved it and the day — SL5: never where (a press on it shows where: SavedWhere)
+      t: { ...tileOf(r, flt.remade ? withChar : char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: savedByTagOf(s0) },
       media: m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null,
       pick: savedPick(r),
     };
@@ -970,9 +1009,20 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   const openEntry = openKey ? byId.get(entryOfLbKey(openKey)) : undefined;
   const lbHint = openEntry?.saves[0]?.character_id ?? char?.id ?? null;
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
-  // SL1: the outputs' folder tag (the Feed tile's Saved tag, read only here) — the same views as the reels'
-  const outWhere = showWhere ? new Map(known.outputs.map((o) => [o.row.id, wheresOf(o.saves, openPath)] as const).filter(([, w]) => w.length > 0)) : undefined;
-  const outLb = lightboxItemsOf(withRunFrom(outItems.filter((it) => it.status === "done" && it.url), outRuns), outItems).map((x) => {
+  // SL5: the outputs' saved tag = who saved it (the Feed tile's tag, words given here — never where; its press: SavedWhere)
+  const outSavedTags = trashView ? undefined : new Map(known.outputs.flatMap((o) => { const t = savedByTagOf(signedOf(o.saves)); return t ? [[o.row.id, t] as const] : []; }));
+  // SL5: the popup's rows — one per folder still in the tree (the newest save there), who saved it there and the day
+  const whereRows: WhereRow[] = [];
+  for (const w of where?.saves ?? []) {
+    const n = findNode(folders, w.folder_id);
+    if (!n || whereRows.some((r) => r.folderId === w.folder_id)) continue;
+    whereRows.push({ folderId: w.folder_id, path: n.path, who: saverOf(w), date: savedOnDate(w.saved_at) });
+  }
+  // SL5: who generated it, on every finished output (the Feed's FT1 tag, bottom left — team mode, the maker's name and day)
+  const madeByOf = (it: FeedItem) => saverName(team.mode, makers.get(rowIdOf(it)), people);
+  const madeAtOf = (it: FeedItem) => (Number.isFinite(it.job.startedAt) ? new Date(it.job.startedAt).toISOString() : null);
+  const outGrid = team.mode ? withByTags(outItems, (it) => byTagOf(madeByOf(it), madeAtOf(it))) : outItems;
+  const outLb = lightboxItemsOf(withRunFrom(outItems.filter((it) => it.status === "done" && it.url), outRuns), outItems, (it) => whoRowOf(team.mode, makers.get(rowIdOf(it)), people, madeAtOf(it))).map((x) => {
     const s0 = signedOf(outByRow.get(x.key.split("#")[0])?.saves);
     // the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
     const sub = metaOf(s0?.folder ?? null, s0);
@@ -1385,6 +1435,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           // OP3: tiles skip a redraw when only wrapMedia changes (sameTile) — the badges stay right only because `tiles`
           // is rebuilt each render (a new row object); memoize `tiles` here and the og badges freeze
           wrapMedia={ogWrap}
+          onSavedTag={trashView ? undefined : onReelSavedTag}
           ofm={tileFlag === "ofm" ? { now } : null}
           mix={tileFlag === "ofm" ? null : { now }}
         />
@@ -1400,7 +1451,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
             <span className="f" title={outRowsShown !== outItems.length ? SAVED_COPY.filesTip : undefined}>{`· ${SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)}`}</span>
           </div>
           <FeedGrid
-            sections={[{ key: "outputs", title: "", facts: "", items: outItems }]}
+            sections={[{ key: "outputs", title: "", facts: "", items: outGrid }]}
             shape={gridShape}
             size={outSizeOf(prefs.zoom)}
             phone={phone}
@@ -1414,7 +1465,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
             onPaint={embed && !selOn ? undefined : onOutPaint}
             onDragStart={phone || embed ? undefined : onOutDrag}
             ctMarks={ct.connected ? ct.marks : undefined}
-            savedIn={outWhere}
+            savedTags={outSavedTags}
+            onSavedTag={onOutSavedTag}
             wrapMedia={embed?.wrapOutput}
           />
         </div>
@@ -1538,6 +1590,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={lbOutAction} />
       {ct.ui}
+      <SavedWhere anchor={whereAnchor} open={!!where} rows={whereRows} reading={!!where && !where.read} onOpen={goFolder} onClose={closeWhere} />
       {/* (the Studio's own HoverTips covers the embedded view) */}
       {!phone && !embed && <HoverTips />}
       {!embed && <SavedShell tools={viewTools} hideTabBar={hideTabBar} />}

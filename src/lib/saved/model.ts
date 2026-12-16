@@ -128,9 +128,17 @@ export const SAVED_COPY = {
   insideMeta: (n: number, folders: number) => `${n.toLocaleString("en-US")} saved inside${folders ? ` · ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}` : ""}`,
   searchInside: "Search inside this folder",
   /** a filter or a search in a folder looks through everything inside it */
-  everyInside: (name: string) => `Everything inside ${name} and its folders that matches. Each tile says which folder it is in.`,
-  /** the tile's folder tag hover */
-  inTip: (path: string) => `In ${path}`,
+  everyInside: (name: string) => `Everything inside ${name} and its folders that matches. A tile's Saved tag shows where it is.`,
+  // SL5 (the owner 12-16: "instead of where it's saved, show who saved it … if you click on that button, it will show
+  // where it's saved"): the tile's saved tag = who saved it; a press lists where (components/saved/SavedWhere.tsx)
+  /** the tag's words when no name is known (one person on the account, or a save made before saves were signed) */
+  savedTag: "Saved",
+  /** the tag's hover, under who saved it */
+  whereTip: "Click to see where it is saved",
+  whereHead: "Saved in",
+  whereReading: "Reading…",
+  whereOpen: (path: string) => `Open ${path}`,
+  whereNone: "In no folder you can open",
   /** items a filter cannot answer yet (their runs, their Content Tracker state, what was made from them) */
   notChecked: (n: number) => `${n.toLocaleString("en-US")} not checked yet`,
   emptyFilter: "Nothing matches",
