@@ -2833,5 +2833,47 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(sv2) … two posted at the same time: the last saved first", posted([tie("a", 5), tie("z", 1), tie("m", 3)]), ["z", "m", "a"]);
 }
 
+// ── (sl5) 2026-12-16: a tile's saved tag = who saved it (never where); pressed, it lists every folder it is in ──
+{
+  const W = await import("@/lib/saved/whereRead");
+  const rows = [
+    { folder_id: "f-old", saved_by: "u-adam", created_at: "2026-12-01T10:00:00Z", media_index: -1 },
+    { folder_id: "f-new", saved_by: null, created_at: "2026-12-15T10:00:00Z", media_index: null },
+    { folder_id: "f-slide", saved_by: "u-dan", created_at: "2026-12-10T10:00:00Z", media_index: 2 },
+    { folder_id: 7, created_at: "2026-12-10T10:00:00Z" },
+  ];
+  check("(sl5) a whole post's pointers: newest first, the slide's left out, a bad row skipped, no saver = null", W.whereSavesOf(rows, { kind: "entry", id: "p", slide: null }), [
+    { folder_id: "f-new", saved_by: null, saved_at: "2026-12-15T10:00:00Z" }, { folder_id: "f-old", saved_by: "u-adam", saved_at: "2026-12-01T10:00:00Z" },
+  ]);
+  check("(sl5) a picture's pointers: that slide's only", W.whereSavesOf(rows, { kind: "entry", id: "p", slide: 2 }).map((x) => x.folder_id), ["f-slide"]);
+  check("(sl5) an output's: every row (no slides)", W.whereSavesOf(rows, { kind: "output", id: "g" }).map((x) => x.folder_id), ["f-new", "f-slide", "f-old"]);
+  check("(sl5) not an array: none", W.whereSavesOf(null, { kind: "output", id: "g" }), []);
+  const asked: string[] = [];
+  const client = (answer: { data: unknown; error: { message: string } | null }): import("@/lib/saved/whereRead").WhereClient => ({
+    from: (t) => ({ select: (cols) => ({ eq: (col, id) => { asked.push(`${t} ${cols} ${col}=${id}`); return Promise.resolve(answer); } }) }),
+  });
+  await W.readWhere(client({ data: [], error: null }), { kind: "output", id: "g1" });
+  await W.readWhere(client({ data: [], error: null }), { kind: "entry", id: "-100:4", slide: null });
+  check("(sl5) the read: saved_items by generation_id (an output) or item_id (a reel, with media_index)", asked, ["saved_items folder_id, saved_by, created_at generation_id=g1", "saved_items folder_id, saved_by, created_at, media_index item_id=-100:4"]);
+  let threw = false;
+  try { await W.readWhere(client({ data: null, error: { message: "no column" } }), { kind: "output", id: "g1" }); } catch { threw = true; }
+  check("(sl5) a failed read throws (the page keeps the view's own saves)", threw, true);
+
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const grid = readFileSync("src/components/feed/FeedGrid.tsx", "utf8");
+  const reels = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
+  const tag = readFileSync("src/components/ui/TileTag.tsx", "utf8");
+  check("(sl5) the page: no folder tag any more (wheresOf / whereTagOf / savedIn gone); reels and outputs get savedByTagOf", [
+    /wheresOf|whereTagOf|savedIn=/.test(page), /savedBy: savedByTagOf\(s0\)/.test(page), /savedByTagOf\(signedOf\(o\.saves\)\)/.test(page),
+  ], [false, true, true]);
+  check("(sl5) no one named: the tag still says Saved and the day; the tip says a click shows where", /const who = savedTagOf\(saverOf\(s0\), s0\.saved_at\);\s+const base = who \?\? \{ name: SAVED_COPY\.savedTag, date: savedOnDate\(s0\.saved_at\)/.test(page) && /SAVED_COPY\.whereTip/.test(page), true);
+  check("(sl5) outputs also say who made them (team mode, the Feed's FT1 tag)", /team\.mode \? withByTags\(outItems, \(it\) => byTagOf\(madeByOf\(it\), madeAtOf\(it\)\)\)/.test(page), true);
+  check("(sl5) the popup reads saved_items itself (every folder, not the view's), the view's saves first", [/readWhere\(createClient\(\) as never, of\)/.test(page), /<SavedWhere anchor=\{whereAnchor\}/.test(page)], [true, true]);
+  check("(sl5) Trash: no press (no where to show)", [/savedTags=\{outSavedTags\}/.test(page), /outSavedTags = trashView \? undefined/.test(page), /onSavedTag=\{trashView \? undefined : onReelSavedTag\}/.test(page)], [true, true, true]);
+  check("(sl5) the grid: the page's tag wins over savedIn; pressed only outside Select mode", [/const ownTag = done && savedTag \? savedTag : null/.test(grid), /!select && onSavedTag \?/.test(grid)], [true, true]);
+  check("(sl5) a reel's tag sits inside its tile's <button>: a span role=button (no button in a button), only outside Select mode", [/onPress=\{onSavedTag && !select \?/.test(reels), /: undefined\}\s+inside\s+\/>/.test(reels), /<span\s+role="button"\s+tabIndex=\{0\}/.test(tag)], [true, true, true]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

@@ -152,6 +152,13 @@ async function answer(route: any) {
   asked.push(`${req.method()} ${u.pathname}${u.pathname === "/api/saved/items" ? `?${u.searchParams}` : ""}`);
   if (u.pathname === "/rest/v1/generations") return json((u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? []).map((id) => ({ id, character_id: E, cids: null, rc: null })));
   if (u.pathname === "/rest/v1/characters") return json([{ id: E, name: "Elena" }]);
+  // SL5: where an output is saved (the saved tag's popup reads every pointer to it) — output 1 is in Gym too
+  if (u.pathname === "/rest/v1/saved_items") {
+    const gen = /^eq\.(.+)$/.exec(u.searchParams.get("generation_id") ?? "")?.[1];
+    const rows = SAVES.filter((x) => x.kind === "gen" && uid(x.n) === gen).map((x) => ({ folder_id: x.folder, saved_by: null, created_at: "2026-12-15T12:00:00.000Z" }));
+    if (gen === uid(1)) rows.push({ folder_id: GYM, saved_by: null, created_at: "2026-12-14T12:00:00.000Z" });
+    return json(rows);
+  }
   if (u.pathname === "/api/characters") return json({ characters: [{ id: E, name: "Elena", agency_names: ["Elena"] }] });
   if (u.pathname === "/api/saved/folders") return json(u.searchParams.get("only") === "holding" ? { holding: {} } : tree());
   if (u.pathname === "/api/studio/clip" && req.method() === "POST") {
@@ -244,6 +251,21 @@ await wait(800);
 check("2 the Generations card opens it here: its six outputs, no cards; kept as the Studio's Saved query", [
   await page.locator(".sts .fd-tile").count(), await page.locator(".sts [data-saved-folders]").count(), (await lastKept()).get("folder"), new URL(page.url()).searchParams.get("folder"),
 ], [6, 0, GENS, null]);
+// 2b · SL5: the saved tag says it is saved (one person: "Saved"), never where; pressed, it shows every folder it is in,
+// and a folder there opens here, in the Studio
+check("2b the outputs' saved tags say Saved, no folder names", [...new Set(await page.locator(".sts .fd-tile .fd-svd .nm").allTextContents())], ["Saved"]);
+await page.locator(".sts .fd-tile .fd-svd").first().click();
+await page.waitForSelector(".svd-where [data-saved-where]");
+await wait(300);
+check("2b pressed: Saved in Elena / Generations and Elena / Gym", await page.locator(".svd-where [data-saved-where] .p").allTextContents(), ["Elena / Generations", "Elena / Gym"]);
+await page.locator(`.svd-where [data-saved-where="${GYM}"]`).click();
+await wait(800);
+check("2b Gym picked there: it opens in the Studio (kept as the Studio's query, not in the URL)", [await page.locator(".svd-where").count(), (await lastKept()).get("folder"), new URL(page.url()).searchParams.get("folder")], [0, GYM, null]);
+await open(null);
+await page.locator('.sts .svd-tree [data-folder="' + ELENA + '"] .svd-pick').click();
+await wait(600);
+await page.locator(".sts [data-saved-folders] .svd-card", { hasText: "Generations" }).click();
+await wait(800);
 
 // 3 · a picture output dragged into the bar lands at once; a reel is brought over (the Studio's clip) and lands
 await dragTo(".sts .fd-tile:not(:has(video)) .sts-drag > *, .sts .fd-tile .sts-drag > *");

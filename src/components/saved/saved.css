@@ -225,3 +225,29 @@ span.svd-cv{cursor:default}
 /* TM1 (2026-11-04 — docs/TEAM.md): "Saved by <name>" — team mode only, never on a tile (Daniel, 2026-11-04): the lightbox's
    meta line carries it with the folder (the page's `sub`), and the Saved rows a `Saved by` row under In: (SaveRows). */
 .lb-panel .kv.svd-by .v{font-weight:500}
+
+/* SL5 (2026-12-16): where a pressed saved tag's item is saved (SavedWhere) — on the popup glass, a folder per row with
+   who saved it there and the day under its path's line */
+.svd-where{min-width:220px}
+.svd-whereh{padding:6px 9px 4px;font-size:11px;font-weight:600;color:var(--m-mute);display:flex;gap:8px;align-items:center}
+.svd-whereh .r{font-weight:500}
+.svd-where>button{min-height:34px}
+.svd-where>button .p{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.svd-where>button .w{flex:none;font-size:11px;color:var(--m-mute)}
+.svd-wherenone{padding:6px 9px 8px;font-size:12px;color:var(--m-mute)}
+/* the reel tile's saved tag, pressable (a span role=button inside the tile) */
+.tr-sv[role="button"]{cursor:pointer}
+.tr-sv[role="button"]:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+/* an output's saved tag is a <button> (feed.css button.fd-svd); the page's .tr-root button {font:inherit;color:inherit}
+   outweighs .tr-sv, so the tag's own type comes back here (10 / 700, dark on its white) */
+.tr-root button.tr-sv{font-size:10px;font-weight:700;line-height:16px;color:#111}
+/* a narrow tile (a video's): the saved tag keeps the name whole and drops the day (the tooltip still says it) */
+@container (max-width:139px){
+  .tr-root .fd-tile .fd-svd .dt{display:none}
+}
+/* SL5 · a reel's saved tag says who saved it: in the mix tile it shares the foot with the numbers (trending.css keeps it
+   110 px clear of them), so a tile under 230 px wide keeps the name whole and drops the day (the tooltip still says it) */
+.svd-root .tr-tile{container-type:inline-size}
+@container (max-width:229px){
+  .svd-root .tr-cell.mix .tr-sv .dt{display:none}
+}
