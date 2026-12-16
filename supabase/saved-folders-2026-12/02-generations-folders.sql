@@ -1,4 +1,6 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
+-- APPLIED 2026-12-16 06:37Z with PR 480's deploy (his "yes" to shipping, 06:23Z; backup 12-16 01:22Z): 6 Generations
+--   folders made, 146 pointers moved (Anna 6 · Aria 20 · Elena 1 · Isa 1 · Katzu 25 · Valentine 93), 2 to the Trash; 0 loose (verified).
 -- SL1 · every character's Saved folder gets a "Generations" subfolder, and the outputs saved loose in a character's top
 -- folder move into the Generations folder of the girl each was MADE FOR (Bartolic 2026-12-16 05:47Z, "ok thats good ig
 -- lets do it like this" on the Saved logic proposal: "Build it all"; 05:54Z on the 21 Valentine outputs saved in Elena's
