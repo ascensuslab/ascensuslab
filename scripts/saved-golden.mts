@@ -794,7 +794,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{onOutPaint\}/.test(page),
     /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? \/>/.test(page), /target: "output",/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows", "Saved"\)/.test(page),
-    page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /\{ key: "output", label: SAVED_COPY\.typeOutputs \}/.test(page),
+    // REPIN (SL1 2026-12-16): the retired Type's Outputs choice = From's "Our generations" (SAVED_COPY.fromOpts)
+    page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /const FROM_OPTS = SAVED_COPY\.fromOpts\.map/.test(page) && M.SAVED_COPY.fromOpts.some(([k]) => k === "ours"),
   ], [true, true, true, true, true, true, true, true]);
 }
 
@@ -1184,7 +1185,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(o) … Anna Lush's → her linked Anna folder; nobody's → Generations; two of Anna's beat one of Aria's; none found → no rows", [
     (await S.findOutputs(m3, U, [url(9)])).home, (await S.findOutputs(m3, U, [url(3)])).home, (await S.findOutputs(m3, U, [url(1), url(2), url(6)])).home, await S.findOutputs(m3, U, [url(5)]),
   ], ["Anna/Generations", "Generations", "Anna/Generations", { rows: [], missing: 1, home: "Generations" }]);
-  check("(o) … only her folder made (Aria's, linked), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA]], 0]);
+  // REPIN (SL1 2026-12-16): her folder is made with its Generations folder (store.ensureGenerations) — the Save's start
+  check("(o) … only her folder made (Aria's, linked, with its Generations), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA], ["Generations", null]], 0]);
 
   // ── CF1 (2026-12-03): every character owns one top-level folder, linked by her id ──
   const cf = (id: string, parent: string | null, name: string, character_id: string | null = null): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort: 0, created_at: "", character_id });
@@ -1235,7 +1237,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   m3.charNames.delete(ISA);
   m3.characters.delete(ISA);
   const gone = await S.deleteFolder(m3, U, isa1.id, true);
-  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 2]);
+  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 3]); // REPIN (SL1 2026-12-16): + the Generations folder made with her folder
 
   // the picker's start folder (savedView: homeAtOf / homeOpenOf)
   const fr = (id: string, parent: string | null, name: string, sort = 0): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort, created_at: "" });
@@ -2480,7 +2482,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     u.more, JSON.stringify(url(M.savedSearch(u).replace(/^\?/, ""))) === JSON.stringify(u), M.moreCount(u.more),
     "more" in url("type=reel&q=rain"), "more" in url("by=x&who=zz&kind=gif&ct=maybe&remade=1&with=nope&when=1y"), "more" in url(`by=made&with=${ELENA}`), url("remade=no&with=nope").more?.with ?? null,
     M.savedSearch({ ...url("type=reel"), more: M.MORE_NONE }) === M.savedSearch(url("type=reel")),
-  ], [{ by: "made", who: [DAN], kind: "video", ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  ], [{ by: "made", who: [DAN], kind: "video", from: null, ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  // SL1 (2026-12-16): From read and written back; it counts as a filter (every page read first)
+  check("(sl1) the URL's From: trending | ours, unknown ignored; written back; a filter (not a windowed list)", [
+    url("from=ours").more?.from, url("from=trending").more?.from, "more" in url("from=x"), M.savedSearch(url("from=ours&kind=photo")), M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, from: "trending" } }, "saved"),
+  ], ["ours", "trending", false, "kind=photo&from=ours", false]);
   check("(fl1) any of them = not a windowed list (every page is read first); the route's own read (and the MCP's) knows none of them", [
     M.windowedList({ type: null, character: null, q: "", more: M.MORE_NONE }, "saved"), ...(["who", "kind", "ct", "remade", "when"] as const).map((k) => M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, [k]: u.more![k] } }, "saved")),
     JSON.stringify(M.readListQuery(new URLSearchParams(all))) === JSON.stringify(M.readListQuery(new URLSearchParams(""))),
@@ -2502,8 +2508,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(fl1) Saved by: any of an item's saves", [run({ who: [JOR] }), run({ who: [DAN] })], [[[T, N, N], [N, T, N]], [[T, N, N], [T, N, N]]]);
   check("(fl1) … and the date: one same save answers both (Joris saved e1 on the 2nd, not today)", [run({ who: [JOR], when: "today" }), run({ when: "7d" })], [[[N, N, N], [N, T, N]], [[T, T, N], [T, T, T]]]);
   check("(fl1) Made by: outputs only, by their maker; not recorded = nobody's; a run not read yet is neither", [run({ by: "made", who: [JOR] }), run({ by: "made", who: [DAN] })], [[[N, N, N], [T, N, null]], [[N, N, N], [N, N, null]]]);
-  check("(fl1) Outputs: Photos | Videos, outputs only; Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[N, N, N], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
-  check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", kind: "photo" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
+  // REPIN (SL1 2026-12-16): Kind asks reels and outputs alike (these entries have no file: they read as photos)
+  check("(fl1) Kind: Photos | Videos over both kinds (SL1); Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[T, T, T], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
+  const vid = { ...E2, item: { id: "e4", type: "reel", media: [{ kind: "video", url: "https://x/r.mp4" }] } } as typeof E2;
+  check("(sl1) Kind reads the entry's own file (a reel = Videos); From: Trending = the reels, posts and pictures, Our generations = the outputs", [M.entryKindOf(vid), M.entryKindOf(E2), run({ from: "trending" }), run({ from: "ours" })], ["video", "photo", [[T, T, T], [N, N, N]], [[N, N, N], [T, T, T]]]);
+  // REPIN (SL1 2026-12-16): two that exclude each other = Remade (Trending only) and the Content Tracker (ours only)
+  check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", ct: "sent" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
   check("(fl1) the Content Tracker, per tile: there or on its way = sent; a failed send or none = not sent yet; not read = neither", [(["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("sent", s) ?? null), (["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("unsent", s) ?? null), M.ctPasses(null, undefined)], [[T, T, N, N, null], [N, N, T, T, null], T]);
   check("(fl1) keepPassing counts what has no answer; the save a tile signs = the one the filter found it by", [
     M.keepPassing([1, 2, 3, 4], (n) => (n === 4 ? undefined : n > 1)), M.signedSaveOf(E1.saves, ctx({ who: [JOR] }))?.saved_by === JOR, M.signedSaveOf(E1.saves, null)?.saved_by === DAN, M.signedSaveOf(E1.saves, ctx({ by: "made", who: [JOR] }))?.saved_by === DAN,
@@ -2551,7 +2561,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 
   // the page
   check("(fl1) the wiring: after the search in row 2 and in the phone's sheet, the same sections; names in team mode only, the Content Tracker only when connected; the output counts asked only while Remade is on", [
-    /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
+    // REPIN (SL1 2026-12-16): the button counts the popover's own filters (Kind and From are the row's)
+    /\{search\(false\)\}\s*<FiltersButton count=\{popoverCount\(flt\)\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
     /useOutputCounts\(useMemo\(\(\) => \(flt\.remade && entries \?/.test(page), page.includes('import "@/components/ui/filters/filters.css";'),
   ], Array(6).fill(true));
 }
