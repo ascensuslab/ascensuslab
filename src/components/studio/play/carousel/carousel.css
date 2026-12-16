@@ -76,7 +76,17 @@
    Describe & generate's label width (its foot class is PromptFoot's now) ── */
 .st-view.cb-view>.stage{min-width:0}
 .cb-view .cb-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px}
-.cb-picks .cs-setr .l{width:96px}
+.cb-picks .cs-setr .l{width:64px}
+/* CB7 (2026-12-16, the shorter bar): the models one row each — the label, the picker on one line (32 high, the reader's
+   chip's height), its Quality beside it (Settings folded away) */
+.cb-mrow .dg-ctl{gap:6px}
+.cb-eng{flex:1;min-width:0;display:flex}
+.cb-eng .bp-model.vp-compact{width:100%;min-height:0;height:32px;padding:0 8px 0 6px;gap:8px;align-items:center}
+.cb-eng .vp-compact .tx{gap:0}
+.cb-eng .vp-compact .n{font-size:13px;font-weight:500;letter-spacing:0}
+.cb-eng .vp-compact .vp-mark{border-radius:var(--r-icon)}
+.cb-q{flex:none;display:flex}
+.cb-q .bp-mbtn{height:32px;min-width:58px}
 /* the bar: no bust-up picture — the slot spans the row, its words in full */
 .cp-slots .cp-cell.cp-slot:has(>.w[aria-label^="No bust-up picture"]){grid-column:1/-1;aspect-ratio:auto;height:48px}
 

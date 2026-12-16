@@ -25,15 +25,19 @@
 // CB6 (2026-12-14, the owner: "the carousel mode must have the same ui thing as the motion control and character swap"):
 // the foot is PromptFoot as Motion control's and Character swap's — the models on top, Settings folded with each call's
 // Quality as a model's settings rows, the count, the Inputs popup (lib/studio/carouselEngine carouselSentView) and Generate.
-
+// CB7 (2026-12-16, the owner: "i like the shorter bar"; "idk about the little thumbnails on the carousel options"; "it
+// should just be able to do more at once … no special UI for the bulk"; 10:03Z: "her picture should be above, references
+// below, just like before"): her pictures on top (up to 20, Pose control's Bulk mark and "one carousel each" with several,
+// "Drop more · 4 of 20" last), her face and her bust-up below as before; the Positions as before (text rows); the models
+// one row each — Prompts (the reader, ≈ one reading) · Slides · Grid (the Grid on), each model's Quality beside it, so the
+// folded Settings row is gone. The foot: "4 carousels · 48 slides", Generate 4 with the whole press's price.
 import { useState } from "react";
-import { Icon } from "@/components/blueprints/bits";
+import { Icon, Menu } from "@/components/blueprints/bits";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
-import type { Panel, SettingRow } from "@/components/playground/modelPageView";
-import { CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_MAX, CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
 import { CAROUSEL_READ_USD } from "@/lib/carousel/types";
-import { usd } from "@/lib/studio/characterSwap";
+import { generateWords, usd } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import TemplateManager from "./TemplateManager";
@@ -54,29 +58,43 @@ export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPic
   hasHer: boolean;
   /** a drag the place takes is on */
   ready: boolean;
-  /** DZ1: a picture on its way into the place (shown on it) */
+  /** DZ1: the pictures on their way into the place (a waiting tile each) */
   incoming: number;
-  /** a click on the empty place: the right side's last source */
+  /** a click on the add place: the right side's last source */
   onAdd: () => void;
   /** the picture bigger */
   onOpen: (url: string) => void;
   /** no character: a click on her face asks for her */
   onPickHer: () => void;
 }) {
-  const pic = c.state.picture;
-  const place: PicSlot = pic
-    ? {
-        key: `place:${pic.url}`,
-        pic,
-        tag: "",
-        onClick: () => onOpen(pic.url),
-        clickLabel: `Her picture${pic.from ? ` · ${pic.from}` : ""} — see it bigger. A drop replaces it.`,
-        empty: "",
-        onRemove: () => c.setPicture(null),
-        onBack: null,
-        bringing: incoming,
-      }
-    : { key: "place:empty", pic: null, tag: "", onClick: onAdd, clickLabel: CAROUSEL_WORDS.pictureTip, empty: CAROUSEL_WORDS.pictureEmpty, onRemove: null, onBack: null, add: true, drop: true, bringing: incoming };
+  const pictures = c.state.pictures;
+  const bulk = pictures.length > 1;
+  const full = pictures.length >= CAROUSEL_MAX;
+  // CB7: her pictures (one carousel each), the ones on their way, then the add place ("Drop more · 4 of 20")
+  const placed = pictures.map((pic): PicSlot => ({
+    key: `place:${pic.url}`,
+    pic,
+    tag: "",
+    onClick: () => onOpen(pic.url),
+    clickLabel: `Her picture${pic.from ? ` · ${pic.from}` : ""} — see it bigger`,
+    empty: "",
+    onRemove: () => c.removePicture(pic.url),
+    onBack: null,
+  }));
+  const waiting = Array.from({ length: incoming }, (_, i): PicSlot => ({ key: `place:incoming:${i}`, pic: null, tag: "", onClick: null, clickLabel: "Bringing the picture over", empty: "Bringing it over…", onRemove: null, onBack: null, busy: true }));
+  const more: PicSlot = {
+    key: "place:more",
+    pic: null,
+    tag: "",
+    onClick: onAdd,
+    clickLabel: full ? CAROUSEL_WORDS.full : CAROUSEL_WORDS.pictureTip,
+    empty: pictures.length ? (full ? "The most at once" : CAROUSEL_WORDS.more) : CAROUSEL_WORDS.pictureEmpty,
+    count: pictures.length ? CAROUSEL_WORDS.moreCount(pictures.length) : null,
+    onRemove: null,
+    onBack: null,
+    add: true,
+    drop: true,
+  };
   const thumbs = faceThumbsOf(c.faces, c.state.face);
   const faces: PicSlot[] = !hasHer
     ? [{ key: "face:pick", pic: null, tag: "", onClick: onPickHer, clickLabel: "Pick her", empty: "Pick her", onRemove: null, onBack: null }]
@@ -86,7 +104,7 @@ export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPic
           pic: { url: t.url, kind: "image", label: t.title, from: "" },
           tag: t.star ? "★" : "",
           onClick: () => c.chooseFace(t.id),
-          clickLabel: `${t.title}${t.on ? " — sent with this carousel" : " — send this one"}`,
+          clickLabel: `${t.title}${t.on ? ` — sent with ${bulk ? "every" : "this"} carousel` : " — send this one"}`,
           empty: "",
           onRemove: null,
           onBack: null,
@@ -94,7 +112,13 @@ export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPic
         }))
       : [{ key: "face:none", pic: null, tag: "", onClick: null, clickLabel: CAROUSEL_WORDS.noFace, empty: "No face yet", onRemove: null, onBack: null }];
   const groups: SlotGroup[] = [
-    { key: "picture", title: CAROUSEL_WORDS.picture, note: CAROUSEL_WORDS.pictureNote, slots: [place] },
+    {
+      key: "picture",
+      title: bulk ? CAROUSEL_WORDS.pictures : CAROUSEL_WORDS.picture,
+      bulk,
+      note: bulk ? CAROUSEL_WORDS.picturesNote : CAROUSEL_WORDS.pictureNote,
+      slots: [...placed, ...waiting, more],
+    },
     { key: "face", title: "Face", note: CAROUSEL_WORDS.faceNote, slots: faces },
   ];
   // CB5a (the owner: "I think we don't even have the bust photo, or maybe we do, but it doesn't show on the left that it's
@@ -117,7 +141,7 @@ export function CarouselBlock({ c, hasHer, ready, incoming, onAdd, onOpen, onPic
   }
   return (
     <>
-      <SlotsPanel label="Her picture and her face" groups={groups} ready={ready} />
+      <SlotsPanel label={bulk ? `Her pictures (${pictures.length}) and her face` : "Her picture and her face"} groups={groups} ready={ready} />
       <Positions c={c} hasHer={hasHer} />
     </>
   );
@@ -133,7 +157,7 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
       <span className="v" data-count={t.style}>
         {t.count}
       </span>
-      <button type="button" aria-label={`${t.name}: ${CAROUSEL_WORDS.more}`} aria-disabled={!t.canInc} className={t.canInc ? undefined : "fade"} onClick={() => t.canInc && c.step(t.style, 1)} data-inc={t.style}>
+      <button type="button" aria-label={`${t.name}: ${CAROUSEL_WORDS.oneMore}`} aria-disabled={!t.canInc} className={t.canInc ? undefined : "fade"} onClick={() => t.canInc && c.step(t.style, 1)} data-inc={t.style}>
         +
       </button>
     </div>
@@ -181,7 +205,7 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
       <div className="cp-ghd cb-hd">
         <b>{CAROUSEL_WORDS.positions}</b>
         <span className="n" data-plan-count>
-          {CAROUSEL_WORDS.count(c.n)}
+          {CAROUSEL_WORDS.countEach(c.n, c.count)}
         </span>
         <span className="sp" />
         <button type="button" className="lnk" disabled={isDefaultPlan(c.state.plan, c.tpl.defs)} onClick={c.reset} data-plan-reset>
@@ -198,51 +222,57 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
   );
 }
 
-/** CB6: the Settings rows — each call's Quality, drawn as a model's own rows in the foot (PromptFoot: Settings folded,
- *  its line "Slides 1K · Grid 4K · 3:4"); a model that picks its own size has no row (its line says "auto") */
-function qualityPanel(c: CarouselApi): Panel {
-  const row = (name: "slides" | "grid", v: CarouselCallView): SettingRow => {
-    // a model that picks its own size: one "auto", and the words why (nothing to choose)
-    const own = v.pick.maker.size === "none";
-    const on = own ? "auto" : (v.quality ?? v.asked);
-    // (a model whose sizes are still being read: the quality it goes at, alone)
-    const qs = own ? ["auto"] : v.pick.qualities.length ? v.pick.qualities : [on];
-    return {
-      field: { name, label: name === "grid" ? "Grid" : "Slides", description: "", kind: "select", required: true, options: qs.map((q) => ({ value: q, label: q })) },
-      label: name === "grid" ? "Grid" : "Slides",
-      hint: own ? CAROUSEL_WORDS.ownSize(v.name) : "",
-      control: "seg",
-      options: qs.map((q) => ({ value: q, label: q, on: q === on })),
-    };
-  };
-  const rows: SettingRow[] = [];
-  if (c.slides > 0) rows.push(row("slides", c.slide));
-  if (c.grids > 0) rows.push(row("grid", c.grid));
-  return { prompt: null, media: [], settings: rows, seed: null, fixed: [] };
+/** CB7: a model's Quality beside its picker (a model that picks its own size: "auto", the words why) */
+function Quality({ v, label, onPick }: { v: CarouselCallView; label: string; onPick: (q: string) => void }) {
+  const own = v.pick.maker.size === "none";
+  const on = own ? "auto" : (v.quality ?? v.asked);
+  // (a model whose sizes are still being read: the quality it goes at, alone)
+  const qs = own ? ["auto"] : v.pick.qualities.length ? v.pick.qualities : [on];
+  return (
+    <span className="cb-q" title={own ? CAROUSEL_WORDS.ownSize(v.name) : undefined} data-quality={label.toLowerCase()}>
+      <Menu label={`${label} quality`} value={on} options={qs.map((x) => ({ value: x, label: x }))} onPick={(x) => void (x !== "auto" && onPick(x))} />
+    </span>
+  );
 }
 
-/** the models (Describe & generate's DescribePicks): the reader with ≈ one reading, the slides' model, the grid's model
- *  while the Grid is on; a model going at another quality than asked says so under its picker */
+/** the models, one row each (CB7, the shorter bar): Prompts (the reader, ≈ one reading) · Slides · Grid (while the Grid is
+ *  on), each model's Quality beside it; a model going at another quality than asked says so under its row */
 function CarouselPicks({ c }: { c: CarouselApi }) {
   const s = c.slide;
   const g = c.grid;
   return (
     <div className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models>
-      <div className="cs-setr dg-setr" data-pick="reader">
+      <div className="cs-setr dg-setr cb-mrow" data-pick="reader">
         <span className="l">{CAROUSEL_WORDS.readerRow}</span>
         <span className="dg-ctl">
           <LlmMenu llms={c.llms} value={c.readerId} pics={[{ kind: "image" }]} onPick={(id) => c.setPick("reader", id)} />
           <span className="dg-usd" title="One reading of her picture; the Grid's is another">≈ {usd(c.readUsd ?? CAROUSEL_READ_USD)}</span>
         </span>
       </div>
-      <div className="dg-engine" data-pick="slides">
-        <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.slidesRow} value={s.pick.maker.id} onPick={(id) => c.setPick("maker", id)} />
-      </div>
-      {s.note ? <div className="cb-gnote" data-note="slides">{s.note}</div> : null}
+      {c.slides > 0 || c.grids === 0 ? (
+        <>
+          <div className="cs-setr dg-setr cb-mrow" data-pick="slides">
+            <span className="l">{CAROUSEL_WORDS.slidesRow}</span>
+            <span className="dg-ctl">
+              <span className="cb-eng">
+                <EnginePicker compact kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.slidesRow} value={s.pick.maker.id} onPick={(id) => c.setPick("maker", id)} />
+              </span>
+              <Quality v={s} label={CAROUSEL_WORDS.slidesRow} onPick={(q) => c.setPick("quality", q)} />
+            </span>
+          </div>
+          {s.note ? <div className="cb-gnote" data-note="slides">{s.note}</div> : null}
+        </>
+      ) : null}
       {c.grids > 0 ? (
         <>
-          <div className="dg-engine" data-pick="grid">
-            <EnginePicker kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.gridRow} value={g.pick.maker.id} onPick={(id) => c.setPick("gridMaker", id)} />
+          <div className="cs-setr dg-setr cb-mrow" data-pick="grid">
+            <span className="l">{CAROUSEL_WORDS.gridRow}</span>
+            <span className="dg-ctl">
+              <span className="cb-eng">
+                <EnginePicker compact kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.gridRow} value={g.pick.maker.id} onPick={(id) => c.setPick("gridMaker", id)} />
+              </span>
+              <Quality v={g} label={CAROUSEL_WORDS.gridRow} onPick={(q) => c.setPick("gridQuality", q)} />
+            </span>
           </div>
           {g.note ? <div className="cb-gnote" data-note="grid">{g.note}</div> : null}
         </>
@@ -252,34 +282,23 @@ function CarouselPicks({ c }: { c: CarouselApi }) {
 }
 
 /** CB6 (2026-12-14, the owner: "the same ui thing as the motion control and character swap"): the foot IS the plain
- *  model's (composer/PromptFoot), as Motion control's and Character swap's — the models on top (CM1's pickers), Settings
- *  folded (each call's Quality), why Generate can't go, the count, the Inputs popup and Generate with the press's price.
- *  No prompt box: Gemini writes each slide's prompt from its position's template. */
+ *  model's (composer/PromptFoot), as Motion control's and Character swap's — the models on top, why Generate can't go, the
+ *  count, the Inputs popup and Generate with the press's price. No prompt box: Gemini writes each slide's prompt from its
+ *  position's template. CB7: each Quality sits beside its model (no Settings row); several pictures → "4 carousels · 48
+ *  slides" and "Generate 4", the price the whole press's. */
 export function CarouselFoot({ c, shared }: { c: CarouselApi; shared: FootShared }) {
-  const panel = qualityPanel(c);
-  const q = (v: CarouselCallView) => (v.pick.maker.size === "none" ? "auto" : (v.quality ?? v.asked));
   return (
     <PromptFoot
       {...shared}
       top={<CarouselPicks c={c} />}
-      settings={{
-        panel,
-        values: { slides: q(c.slide), grid: q(c.grid) },
-        shapes: {},
-        line: CAROUSEL_WORDS.settingsLine(q(c.slide), c.grids > 0 ? q(c.grid) : null),
-        first: null,
-        noPicture: true,
-        kind: "image",
-        onValue: (name, v) => void (v !== "auto" && c.setPick(name === "grid" ? "gridQuality" : "quality", String(v))),
-        label: "Carousel settings",
-      }}
+      settings={{ panel: null, values: {}, shapes: {}, line: "", first: null, noPicture: true, kind: "image", onValue: () => {}, label: "Carousel settings" }}
       blocked={c.blocked}
       left={
         <span className="l" data-plan-count>
-          {CAROUSEL_WORDS.count(c.n)}
+          {CAROUSEL_WORDS.bulkCount(c.count, c.n)}
         </span>
       }
-      gen={{ disabled: !!c.blocked, title: c.blocked ?? c.price.tip, price: c.n > 0 ? `≈ ${usd(c.price.usd)}` : null }}
+      gen={{ disabled: !!c.blocked, title: c.blocked ?? c.price.tip, price: c.n > 0 ? `≈ ${usd(c.price.usd)}` : null, label: generateWords(c.count) }}
       sent={c.sent}
     />
   );
