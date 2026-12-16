@@ -899,7 +899,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     "CB the counts: 1–6 (now ≤ 2), grids 1–3; every style off = no plan (the Grid alone: 4 slides; off too: none)");
   // the page keeps it under its engine id (values only), so the other engines' pictures stay
   const pic = { url: "https://storage.ascensuslab.com/u/x/her.jpg", kind: "image" as const, label: "Try 4", from: "Character swap" };
-  const st = { picture: pic, plan: p1, face: "f-2" };
+  const st = { pictures: [pic], plan: p1, face: "f-2" };
   const kept = ce.carouselSettingsOf(st);
   ok(Object.values(kept).every((v) => ["string", "number", "boolean"].includes(typeof v)) && JSON.stringify(ce.carouselStateOf(kept)) === JSON.stringify(st) &&
     JSON.stringify(ce.carouselStateOf(undefined)) === JSON.stringify(ce.emptyCarousel()) && kept.grid === true && kept.grids === 2,
@@ -913,8 +913,39 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     ce.positionsOf(p0, false)[4].need === "Needs her Bust-up picture (06)" && ce.positionsOf(ce.togglePlan(p0, "grid"), false)[4].need === null,
     "CB4/NG1 her bust picture: her bust-up 06 (her grey extra is never it); the Grid on without it → its row says so");
   const d0 = { ...newDraft(), pictures: [{ ...pic, url: "https://storage.ascensuslab.com/u/x/other.jpg" }] };
-  const d1 = withCarousel(d0, (s) => ({ ...s, picture: pic }));
-  ok(carouselIn(d1).picture?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
+  const d1 = withCarousel(d0, (s) => ({ ...s, pictures: [pic] }));
+  ok(carouselIn(d1).pictures[0]?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
+  // CB7 (2026-12-16, the owner: "it should just be able to do more at once, and then each one is a separate generation"):
+  // up to 20 of her pictures, one run each, each exactly the run that picture alone makes
+  {
+    const p2 = { url: "https://storage.ascensuslab.com/u/x/two.jpg", kind: "image" as const, label: "Try 5", from: "Saved" };
+    const p3 = { url: "https://storage.ascensuslab.com/u/x/three.jpg", kind: "image" as const, label: "", from: "Trending" };
+    const three = { pictures: [pic, p2, p3], plan: p1, face: "f-2" };
+    const kept3 = ce.carouselSettingsOf(three);
+    ok(kept.picture === pic.url && !("morePictures" in kept) && kept3.picture === pic.url && typeof kept3.morePictures === "string" &&
+      JSON.stringify(ce.carouselStateOf(kept3)) === JSON.stringify(three) && Object.values(kept3).every((v) => ["string", "number", "boolean"].includes(typeof v)),
+      "CB7 several pictures kept in the page: the first in today's keys, the rest in morePictures (one picture = today's keys only), read back the same");
+    const messy = ce.carouselStateOf({ ...kept3, morePictures: JSON.stringify([{ url: pic.url }, { url: "javascript:x" }, { url: p2.url, label: "Try 5", from: "Saved" }, { url: p2.url }, 7]) });
+    ok(JSON.stringify(messy.pictures.map((x) => x.url)) === JSON.stringify([pic.url, p2.url]) && ce.carouselStateOf({ morePictures: JSON.stringify([{ url: p2.url }]) }).pictures.length === 0 &&
+      ce.carouselStateOf({ ...kept3, morePictures: "not json" }).pictures.length === 1,
+      "CB7 the page's pictures read safely: twice the same once, a bad url dropped, no first picture = none, bad JSON = the first alone");
+    const many = Array.from({ length: 20 }, (_, i) => ({ url: `https://storage.ascensuslab.com/u/x/${i}.jpg`, kind: "image" as const, label: "", from: "" }));
+    ok(ce.CAROUSEL_MAX === 20 && JSON.stringify(ce.withPicture([pic], p2)) === JSON.stringify([pic, p2]) && JSON.stringify(ce.withPicture([pic, p2], { ...p2, label: "again" })) === JSON.stringify([pic, p2]) &&
+      ce.withPicture(many, p2) === null && ce.withPicture(many, many[3])?.length === 20 &&
+      ce.carouselStateOf(ce.carouselSettingsOf({ pictures: [...many, p2], plan: p1, face: null })).pictures.length === 20,
+      "CB7 a drop ADDS after the others; one already in stays where it is; at 20 a new one is refused (none past 20 kept)");
+    let n = 0;
+    const base = { characterId: "c-1", faceAssetId: "f-2", plan: ce.planOf(p1)!, grids: 1, bust: "x-3" };
+    const bodies = ce.carouselPressBodies([pic, p2, p3], base, () => `run-${++n}`);
+    ok(bodies.length === 3 && bodies.every((b, i) => JSON.stringify(b) === JSON.stringify(ce.carouselRunBody({ ...base, picture: [pic, p2, p3][i] }, `run-${i + 1}`))) &&
+      bodies.map((b) => b.body.inputs.photo).join() === [pic.url, p2.url, p3.url].join() && ce.carouselPressBodies([pic], base, () => "one")[0].body.id === "one",
+      "CB7 one press with 3 pictures = 3 runs of builtin:carousel, in order, each exactly its picture's own run (its own id)");
+    const sv = ce.carouselSentView({ photo: pic.url, face: "u2", bust: null, slides: 8, grids: 0, names: { reader: "Gemini 3.8 Flash", slides: "Nano Banana 2", grid: "Nano Banana 2", slideQuality: "1K", gridQuality: "4K" }, pictures: 3 });
+    ok(ce.CAROUSEL_WORDS.bulkCount(1, 12) === "12 slides" && ce.CAROUSEL_WORDS.bulkCount(4, 12) === "4 carousels · 48 slides" && ce.CAROUSEL_WORDS.countEach(12, 4) === "12 slides each" &&
+      ce.CAROUSEL_WORDS.countEach(12, 1) === "12 slides" && ce.CAROUSEL_WORDS.moreCount(4) === "4 of 20" && sv.refs[0].label === "Her picture · 1 of 3, one carousel each" &&
+      ce.carouselSentView({ photo: pic.url, face: null, bust: null, slides: 8, grids: 0, names: { reader: "G", slides: "N", grid: "N", slideQuality: "1K", gridQuality: "4K" } }).refs[0].label === "Her picture",
+      "CB7 the words: the foot's \"4 carousels · 48 slides\", the Positions' \"12 slides each\", the add place's \"4 of 20\", the Inputs popup's first picture");
+  }
   // blocked words
   ok(ce.carouselBlocked({ characterId: null, picture: pic, face: "f", slides: 8 }) === "Pick her first" && ce.carouselBlocked({ characterId: "c", picture: null, face: "f", slides: 8 }) === "Put her picture in first" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: null, slides: 8 }) === "She has no face picture: add one on her page" && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 0 }) === "Pick at least one position" &&
@@ -967,11 +998,11 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     "CB a Carousel run is ONE try; a CB1 run (swap-stamped) reads as a Character swap try with its takes");
   // a run back in the bar (Again, a tap, ?open=, History's Open in Studio)
   const back = carouselDraftOf(newDraft(), { inputs: body.inputs, studio: body.studio });
-  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ picture: { ...pic }, plan: { ...p1, grid: false, grids: 1 }, face: "f-2" }) &&
+  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ pictures: [{ ...pic }], plan: { ...p1, grid: false, grids: 1 }, face: "f-2" }) &&
     carouselDraftOf(newDraft(), { inputs: { photo: "" } }) === null,
     "CB Again: the same picture, positions and face back in the bar, on the Carousel engine (CB4: a run with no grid → the Grid off)");
   const unstamped = carouselDraftOf(newDraft(), { inputs: { photo: pic.url, characterId: "c-9", plan: { styles: ["pro"], perStyle: 4 } } });
-  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).picture?.label === "From the run" &&
+  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).pictures[0]?.label === "From the run" &&
     !carouselIn(unstamped).plan.grid,
     "CB an older carousel run (no stamp) opens too: its picture and plan from its inputs (CB4: no grid in it → the Grid off)");
   const backG = carouselDraftOf(newDraft(), { inputs: g2.body.inputs, studio: g2.body.studio });

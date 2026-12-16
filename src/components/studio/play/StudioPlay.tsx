@@ -490,9 +490,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     } catch {
       open = null;
     }
-    // CB2: her picture handed over lands in the Carousel's place
+    // CB2: her picture handed over lands in the Carousel's place (CB7: alone, as before)
     const withPhoto = (d: StudioDraft): StudioDraft =>
-      photo ? { ...d, settings: { ...d.settings, [CAROUSEL_ENGINE]: carouselSettingsOf({ ...carouselStateOf(d.settings[CAROUSEL_ENGINE]), picture: { url: photo, kind: "image", label: "Her picture", from: "Handed over" } }) } } : d;
+      photo ? { ...d, settings: { ...d.settings, [CAROUSEL_ENGINE]: carouselSettingsOf({ ...carouselStateOf(d.settings[CAROUSEL_ENGINE]), pictures: [{ url: photo, kind: "image", label: "Her picture", from: "Handed over" }] }) } } : d;
     const bareKind = !open && !show && !from && !tool && !engine && !tpl && !model && kindParam ? kindParam : null;
     queueMicrotask(() =>
       setDraftState(
@@ -761,9 +761,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const qwen21 = useQwen21Press({ draft, character, setDraft, add: runs.add, drop: runs.drop, select: setSel });
   // CB2: the Carousel's bar and press
   const carousel = useCarousel({ on: carouselOn, draft, setDraft, character, add: runs.add, drop: runs.drop, select: setSel });
-  // AM1: the photos the bar would reproduce (lib/studio/alreadyMade.ts sourcesOf) — the Carousel keeps its picture apart
-  const carouselPic = carouselOn ? carousel.state.picture : null;
-  const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselOn ? (carouselPic ? [carouselPic] : []) : pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselOn, carouselPic, pics, character]);
+  // AM1: the photos the bar would reproduce (lib/studio/alreadyMade.ts sourcesOf) — the Carousel keeps its pictures apart
+  const carouselPics = carouselOn ? carousel.state.pictures : null;
+  const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselPics ?? pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselPics, pics, character]);
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
   // HC1: the files this press sends that may be another character's (lib/studio/herCheck.ts) — a plain model's pictures,
@@ -771,7 +771,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const herCheckPics: readonly HerCheckPic[] = toolOn
     ? []
     : carouselOn
-      ? (carouselPic ? [carouselPic] : [])
+      ? (carouselPics ?? [])
       : swapOn
         ? swap.places
         : describeOn
@@ -1080,8 +1080,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const barAim = useBarAim();
   const clothingOver = clothingOfSpot(barAim);
   const reelReady = useBarPlace(videoSwapOn ? { id: "swap-reel", order: 0, accepts: reelAccepts(SWAP_VIDEO_REFUSAL), put: (p) => void vswap.receive(p), maxSeconds: SWAP_VIDEO_MAX_SECONDS, many: true, room: vswap.room, showsIncoming: true } : null);
-  // CB2: the Carousel's ONE place (her picture: a drop or a + replaces it)
-  const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => carousel.setPicture(p) } : null);
+  // CB2: the Carousel's place — CB7: up to 20 of her pictures, one carousel each (a drop ADDS, as Pose control's)
+  const carouselReady = useBarPlace(carouselOn ? { id: "carousel-picture", order: 0, accepts: pictureAccepts(), put: (p) => void carousel.receive(p), many: true, room: carousel.room, showsIncoming: true } : null);
   const incomingCarousel = useIncoming(carouselOn ? "carousel-picture" : null);
   const voiceReady = useBarPlace(voiceOn ? { id: VOICE_PLACE, order: 0, accepts: reelAccepts(`The ${VOICE_NAME} engine takes a video`), put: (p) => voice.addReel(p), many: true, room: voice.room, showsIncoming: true } : null);
   const incomingVoice = useIncoming(voiceOn ? VOICE_PLACE : null);

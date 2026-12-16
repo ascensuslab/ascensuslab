@@ -21,7 +21,7 @@ the last 24 Carousel runs was found by its generation row, and its folder named 
 **Where it asks.** `StudioPlay` `generate()`: every engine's press is now one path — a press that can't go still says why
 in the engine's own words; one that can asks first (`herCheckOk`), then brings Output back and presses the engine. The
 plain model asks after its own "Not sent" checks, before the missing-tag question (MT1). What each press hands over
-(`herCheckPics`): Carousel = Her picture; Pose control / Describe & generate / Krea 2 / Qwen 2.1 = the pictures to work
+(`herCheckPics`): Carousel = its pictures (CB7: several at once, one question for all); Pose control / Describe & generate / Krea 2 / Qwen 2.1 = the pictures to work
 on (Describe & generate + its References); Dubbing + Lip-sync and the video swap = the reels; Motion control and
 Seedance creative = their Inputs list (sounds left out); a plain model = the pictures it sends. The tools (Keyframe,
 Cut-out, Depth, Draw) make no try of hers: not asked. "Again" / "Use again" on a try re-runs what that try was sent:

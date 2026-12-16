@@ -125,7 +125,7 @@ function Row({ main, acts, lit = false, onEnter, onLeave }: { main: ReactNode; a
 }
 
 
-export default function EnginePicker({ kind, value, onPick, allowSwitch = false, modelsOnly = false, label = "Engine", task }: {
+export default function EnginePicker({ kind, value, onPick, allowSwitch = false, modelsOnly = false, label = "Engine", task, compact = false }: {
   kind: EngineKind;
   value: string;
   onPick: (id: string) => void;
@@ -137,6 +137,8 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
   label?: string;
   /** DG7c: only models of this catalog task are listed ("image-to-image": the ones that take her pictures) */
   task?: string;
+  /** CB7: a one-line trigger (a row's own label beside it names it: no small label, a small mark) — the Carousel's models */
+  compact?: boolean;
 }) {
   const canSwitch = allowSwitch && !modelsOnly;
   const activeKit = ENGINE_KITS[kind];
@@ -563,17 +565,17 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
       <button
         ref={btn}
         type="button"
-        className="bp-model vp-trigger"
+        className={`bp-model vp-trigger${compact ? " vp-compact" : ""}`}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Engine: ${curName}. Change engine`}
+        aria-label={compact ? `${label}: ${curName}. Change the model` : `Engine: ${curName}. Change engine`}
         onClick={toggle}
         onPointerEnter={() => setWantMenu(true)}
         onFocus={() => setWantMenu(true)}
       >
-        {custom ? <CustomMark size={30} /> : toolInUse ? <ExtraMark row={toolInUse} size={30} /> : <Mark family={cur?.family ?? null} size={30} icon={activeKit.icon} />}
+        {custom ? <CustomMark size={compact ? 20 : 30} /> : toolInUse ? <ExtraMark row={toolInUse} size={compact ? 20 : 30} /> : <Mark family={cur?.family ?? null} size={compact ? 20 : 30} icon={activeKit.icon} />}
         <span className="tx">
-          <span className="k">{canSwitch ? (kind === "video" ? "Video engine" : "Image engine") : label}</span>
+          {compact ? null : <span className="k">{canSwitch ? (kind === "video" ? "Video engine" : "Image engine") : label}</span>}
           <span className="n">
             <span className="v">{curName}</span>
             {cur && !custom ? <span className="nt">{cur.mode}</span> : null}

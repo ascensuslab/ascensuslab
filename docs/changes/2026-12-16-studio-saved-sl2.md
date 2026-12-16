@@ -38,3 +38,11 @@ saved-early 106, library:ui 196, save-guard 30, feed-early 118, feed-light 40, p
 scroll with no runaway, drag of an output and of a reel into the bar, Put 2 in the bar, the lightbox's Put, the phone's +,
 light + dark + 390, nothing written, no error); `saved-cards-walk` 19/19 (its tree now drawn by the app's `buildTree`).
 tsc 0, lint 0 errors, build clean. No logged-in walk of the live data (the walks answer every request themselves).
+
+**SL4 (the owner 12-16 09:24Z: "when we drag and drop it automatically turn on the selection mode"):** in the Studio a
+mouse drag on a Saved tile both lifted it into the bar AND started Saved's paint-select (a press moved 8 px = the hold's
+action, Select mode on with that tile picked). Now, as the Studio's Trending (ST1): embedded, the reels' and outputs'
+`onPaint` is given only while Select mode is on — a drag is only "into the bar"; in Select mode a drag paints and never
+lifts. The hold (450 ms still) and the hover box still enter Select mode; /saved itself is unchanged (SD1).
+`studio-saved-walk` 30/30 (a drag into the bar and one across four reels leave Select mode off; in Select mode a drag
+paints); saved 389/389 (SP1, (l) repinned).

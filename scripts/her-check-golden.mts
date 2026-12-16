@@ -145,8 +145,8 @@ ok("the plain model's press asks too, before the missing-tag question", () => {
   const at = gen.indexOf("if (!(await herCheckOk())) return;", gen.indexOf("buildStudioInputs("));
   assert.ok(at > 0 && at < gen.indexOf("missingTags("));
 });
-ok("each engine hands its own files over (the Carousel's picture, the engines' places / reels / Inputs)", () => {
-  for (const f of ["carouselPic ? [carouselPic] : []", "swap.places", "[...describe.places, ...describe.refs]", "krea2.places", "qwen21.places", "voice.reels", "vswap.reels", "hw.sentView?.refs", "sc.sentView?.refs", ": used;"]) assert.ok(page.includes(f), f);
+ok("each engine hands its own files over (the Carousel's pictures (CB7: several), the engines' places / reels / Inputs)", () => {
+  for (const f of ["? (carouselPics ?? [])", "swap.places", "[...describe.places, ...describe.refs]", "krea2.places", "qwen21.places", "voice.reels", "vswap.reels", "hw.sentView?.refs", "sc.sentView?.refs", ": used;"]) assert.ok(page.includes(f), f);
 });
 ok("the app's dialog, never a native one; Switch goes through the character picker's own path", () => {
   const fn = page.slice(page.indexOf("const herCheckOk = async"), page.indexOf("// a reference opened big"));
