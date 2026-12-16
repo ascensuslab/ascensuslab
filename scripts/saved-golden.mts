@@ -509,10 +509,19 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], []);
   const noop = async () => null;
   const pane = (trashOn: boolean, count: number) =>
-    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop, trash: { count }, trashOn, onTrash: () => {} }));
+    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }, trash: { count }, trashOn, onTrash: () => {} }));
   const p1 = pane(false, 3);
   const rows = [...p1.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]);
   check("(k) the pane: All saved, the folders, then Trash LAST", rows, ["", "a", "trash"]);
+  // SVS1: without `edit` (the Studio's Saved source) the same rows, nothing to change: no ⋯ menu, no New folder
+  const browse = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: "a", open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, className: "src-srail" }));
+  check("(k) SVS1 browse only: the same rows, no ⋯ menu, no New folder, the caller's class", [
+    [...browse.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]),
+    browse.includes("data-folder-menu"),
+    browse.includes("data-new-folder"),
+    browse.includes('class="svd-tree src-srail"'),
+    /* the editing pane keeps them */ p1.includes("data-folder-menu") && p1.includes("data-new-folder"),
+  ], [["", "a"], false, false, true, true]);
   const trow = p1.slice(p1.indexOf('data-folder="trash"') - 200);
   check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes(`<span class="k" title="${TM.TRASH_COPY.countTip(3)}">3</span>`) /* SV4: its hover says the unit */, trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
   const p2 = pane(true, 0);
@@ -1344,7 +1353,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("SV9 the Feed's set: the lip-sync too, not the unread shapes", of(feedItemsOf(jobs, new Map())).map((t) => t[0]), [lip.id, ids.photo, ids.video].sort());
   const { readFileSync } = await import("node:fs");
   const srcOf = (f: string) => readFileSync(f, "utf8");
-  check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/SavedPage.tsx", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
+  // SVS1: Saved's outputs through savedOutputs.ts (the Saved page and the Studio's Saved source share it)
+  check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/savedOutputs.ts", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
+  check("SVS1 the Saved page and the Studio's Saved source both take their outputs' tiles from savedOutputTiles", ["src/components/saved/SavedPage.tsx", "src/components/studio/play/source/SourcePane.tsx"].map((f) => [/\bsavedOutputTiles\(/.test(srcOf(f)), /\b(savedItemsOf|feedItemsOf)\(/.test(srcOf(f))]), [[true, false], [true, false]]);
 }
 
 // ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the
@@ -2100,7 +2111,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const SavedTree = (typeof TreeMod.default === "function" ? TreeMod.default : (TreeMod.default as unknown as { default: typeof TreeMod.default }).default);
     const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], [{ folder_id: "a", item_id: null, generation_id: "g-swap4", media_index: -1 }]);
     const noop = async () => null;
-    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }));
+    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop } }));
     const tip = M.SAVED_COPY.countTip(1);
     check("(w) B7 the tree: a swap ×4 saved once counts 1 (a save) in its folder and in All saved, each badge's tooltip says so", [
       nodes[0].total, (html.match(new RegExp(`<span class="k" title="${tip}">1</span>`, "g")) ?? []).length,

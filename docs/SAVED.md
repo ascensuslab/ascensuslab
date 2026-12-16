@@ -105,6 +105,11 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   the column: one line, exit 0. It pins the picture at that position TODAY — a post re-ordered before it runs cannot be
   recovered.
 
+**SVS1 (2026-12-16 — the owner: "the saved menu from the app is the same saved as in the studio"):** the Studio's Saved
+source shows what this page shows: the same folder pane (`SavedTree` without `edit` = browse only; the open folders
+`SAVED_OPEN_KEY` shared), a folder's reels then its outputs (`savedOutputTiles`), read page by page. Folders are made and
+changed here only. `docs/changes/2026-12-16-studio-saved-svs1.md`.
+
 ## Code
 - `src/lib/saved/model.ts` (pure, client-safe): the words (`SAVED_COPY`, `SAVED_ERR`), the tree (`buildTree` — own /
   total counts, a reel in a folder and its subfolder counted once), the rules (`createRule`, `renameRule`,
