@@ -169,16 +169,23 @@ export const SWAP_MATCHES = VIDEO_MATCHES.map((m) => ({ value: m, label: MATCH_W
  *  the three examples"; project files pose-control-bench/). PC4 (the owner, 12-14: "instead of skeleton we will use depthmap
  *  blurr + skeleton", "blurred depthmap just as before + skeleton"): Skeleton is now "Blurred depth map + skeleton" —
  *  the depth map with her DWPose skeleton drawn on it; PC5 ("It's supposed to be just a depth map and blurred … remove
- *  the black thing"): her body on the depth map blurred, not Room only's fill (near-black where the room is far). */
+ *  the black thing"): her body on the depth map blurred, not Room only's fill (near-black where the room is far).
+ *  PC7 (the owner, 12-16: "add back the old pose control which was just depth map blurred, like exactly how it was",
+ *  then "put it in the pose control like the other 3 … in the dropdown"): Room only is back as "Blurred depth map" —
+ *  its map exactly as it was (match `body`: SAM 3 takes her out, her place filled from the room, roomDepth.ts), run like
+ *  the other three (Pose control's opening, the outfit, the Note, the model pick). His "show only one image example not
+ *  3 … on a 9:16 image like we have for motion control": every preview is one 9:16 Trending picture beside its map
+ *  (560 × 498, Motion control's), the same picture for all four (project files pose-control-pc7/). */
 export type SwapControl = SwapMatch;
 export const SWAP_CONTROLS: readonly { value: SwapControl; label: string; preview: { image: string } }[] = [
   { value: "pose", label: "Depth map", preview: { image: "/previews/character-swap/depth.jpg" } },
+  { value: "body", label: "Blurred depth map", preview: { image: "/previews/character-swap/blurred.jpg" } },
   { value: "skeleton", label: "Blurred depth map + skeleton", preview: { image: "/previews/character-swap/skeleton.jpg" } },
   { value: "previs", label: "Previs", preview: { image: "/previews/character-swap/previs.jpg" } },
 ];
-/** a run's match by the Control's name ("Depth map", "Skeleton"; an old try's "Room only") — the try's tag, the strip's
- *  tile. Pure. */
-export const controlNameOf = (m: SwapMatch): string => SWAP_CONTROLS.find((c) => c.value === m)?.label ?? (m === "body" ? "Room only" : m);
+/** a run's match by the Control's name ("Depth map", "Blurred depth map" — an old Room only try's too) — the try's
+ *  tag, the strip's tile. Pure. */
+export const controlNameOf = (m: SwapMatch): string => SWAP_CONTROLS.find((c) => c.value === m)?.label ?? m;
 /** the Control the bar's match shows (one no longer offered = Depth map, the default). Pure. */
 export const swapControlOf = (matches: readonly SwapMatch[]): SwapControl =>
   matches.length === 1 && SWAP_CONTROLS.some((c) => c.value === matches[0]) ? matches[0] : MATCH_DEFAULT;
@@ -370,12 +377,12 @@ export function swapSettingRows(sent: Readonly<Record<string, unknown>>, fields?
 
 /** PC1: the Control's map by name — what Seedream's image 1 is ("The depth map", "The skeleton" …). Pure. */
 export const mapLabelOf = (m: SwapMatch): string =>
-  m === "body" ? "The room-only depth map" : m === "skeleton" ? "The skeleton" : m === "previs" ? "The previs" : "The depth map";
+  m === "body" ? "The blurred depth map" : m === "skeleton" ? "The skeleton" : m === "previs" ? "The previs" : "The depth map";
 /** what went to Seedream, by place: the map, her face, bust and body (the Inputs popup's img1–img4); PC1: then her outfit */
 export const swapSentLabels = (m: SwapMatch, outfit = false): string[] => [mapLabelOf(m), "Her face", "Her bust", "Her body", ...(outfit ? ["Her outfit"] : [])];
 /** PC1: how the Control's map is made, in the Inputs popup. Pure. */
 const MAP_SAYS: Readonly<Record<SwapMatch, string>> = {
-  body: "SAM 3 cuts the woman out and her place is filled from the room, so Seedream gets the room and her own body",
+  body: "Depth Anything V2 makes the depth map, SAM 3 finds the woman and her place on it is filled from the room around her (blurred out), so Seedream gets the room's shapes and her own body",
   pose: "Depth Anything V2 makes the picture's depth map: her pose and framing follow it exactly",
   skeleton: "Depth Anything V2 makes the depth map, SAM 3 finds the woman and her body on it is blurred, then her DWPose skeleton (body, face, hands) is drawn on it",
   previs: "Seedream 5.5 Edit turns the picture into grey clay, true to it, with no face identity: her pose, framing and the room follow it",

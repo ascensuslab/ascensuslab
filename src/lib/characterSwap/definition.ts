@@ -18,7 +18,8 @@
 //   The steps a Control does not use are skipped. `depth` given = the Control's map to reuse (Skeleton's, Previs's too).
 //   Every Control's prompt is Pose control's (templates.ts pcPromptFor); the writer is Gemini 3.8 Flash (POSE_WRITER),
 //   told the bar's Note (`note`); an outfit from her Library (`outfit`, its words `outfitWords`) is Seedream's last
-//   picture. The bar offers Depth map · Skeleton · Previs; Room only (`body`) stays for its old tries.
+//   picture. The bar offers Depth map · Blurred depth map (`body`: Room only's map, back since PC7 with Pose control's
+//   opening) · Blurred depth map + skeleton · Previs.
 // "Swap again" (a changed step on a try) is a NEW run of the same workflow with what it reuses as inputs — the depth map
 // (`depth`), the mask and the room-only map (`mask`, `room`), Neon's paragraph (`paragraph`) or the whole prompt
 // (`prompt`): the steps they replace are skipped, so nothing already paid runs twice.
@@ -56,7 +57,7 @@ export const definition: WorkflowDefinition = {
   name: "Pose control",
   slug: SWAP_SLUG,
   version: SWAP_VERSION,
-  description: "Pose control (was Character swap): one picture and her three pictures → her in that picture, by the Control picked: Depth map (Depth Anything V2), Blurred depth map + skeleton (the depth map with her body blurred and her DWPose skeleton drawn on it) or Previs (Seedream 5.5 Edit's grey clay render of the picture); Room only (template B) stays for its old tries. Gemini 3.8 Flash writes the prompt, told the Note; an outfit from her Library is Seedream's last picture. Swap again reuses the steps it is given.",
+  description: "Pose control (was Character swap): one picture and her three pictures → her in that picture, by the Control picked: Depth map (Depth Anything V2), Blurred depth map (Room only's map: SAM 3 takes her out and her place is filled from the room), Blurred depth map + skeleton (the depth map with her body blurred and her DWPose skeleton drawn on it) or Previs (Seedream 5.5 Edit's grey clay render of the picture). Gemini 3.8 Flash writes the prompt, told the Note; an outfit from her Library is Seedream's last picture. Swap again reuses the steps it is given.",
   inputs: [
     { key: "place", type: "image", widget: "upload", label: "The picture to reproduce", required: true },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
@@ -64,7 +65,7 @@ export const definition: WorkflowDefinition = {
     { key: "bodyRefs", type: "list", item: "image", widget: "refs-grid", maxItems: 2, label: "Bust and body", required: true, note: "NG1: her bust-up 06 and (KU1) her knee-up 07, else body front 08, by default; her grey pair only when picked" },
     { key: "circle", type: "boolean", widget: "checkbox", label: "Her body picture has the white circle", required: false, default: true, note: "NG1: false = the prompt says nothing of a circle (her knee-up or body front); true = her grey body picture" },
     { key: "samPrompt", type: "text", widget: "text", label: "What SAM 3 cuts out", required: false, maxLength: 200, note: "Body match's mask; none = woman" },
-    { key: "match", type: "select", widget: "select", options: ["body", "pose", "skeleton", "previs"], default: "pose", label: "Control", required: false, note: "pose = Depth map · skeleton = Blurred depth map + skeleton · previs = Previs (1K) · body = Room only (template B)" },
+    { key: "match", type: "select", widget: "select", options: ["body", "pose", "skeleton", "previs"], default: "pose", label: "Control", required: false, note: "pose = Depth map · skeleton = Blurred depth map + skeleton · previs = Previs (1K) · body = Blurred depth map" },
     { key: "look", type: "json", widget: "json", label: "Her look", required: false, note: "her words in the prompt (characterSwap/look.ts); none = no look words" },
     { key: "size", type: "text", widget: "text", label: "Size", required: true, note: "Seedream's W*H; PM1: another model's W*H or aspect ratio" },
     { key: "params", type: "json", widget: "json", label: "Seedream's other settings", required: false, note: "CS3: its Atlas schema's rows as the bar set them (output format, background …); PM1: the picked model's rows" },

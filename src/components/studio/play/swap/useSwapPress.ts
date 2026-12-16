@@ -86,7 +86,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   select: (key: string) => void;
 }) {
   const kept = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
-  // PC1: one of the bar's three Controls (a draft kept on Room only, no longer offered, presses Depth map)
+  // PC1: one of the bar's Controls (PC7: four, Room only back as Blurred depth map; an unknown one presses Depth map)
   const settings = { ...kept, matches: [swapControlOf(kept.matches)], stop: false };
   // PM1: the picked model (none = Seedream 5.5 Edit) and its fields as Describe & generate reads them
   const makerId = swapMakerOf(draft?.settings[CHARACTER_SWAP]?.maker) || SWAP_MODEL;

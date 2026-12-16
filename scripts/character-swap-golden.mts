@@ -42,7 +42,7 @@ import { definition, POSE_WRITER, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } 
 import { hasCircle, herKneeUp } from "@/lib/characterSwap/herBody";
 import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
-  BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
+  BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcFooter, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
   MATCH_DEFAULT,
 } from "@/lib/characterSwap/templates";
 import { ROOM, distanceSquared, roomDepth } from "@/lib/characterSwap/roomDepth";
@@ -227,7 +227,11 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
   ok(JSON.stringify(m.items) === "[1,2]", "R one swap per try");
   ok(JSON.stringify(m.fields?.reference_images) === JSON.stringify([S("room.png"), "F", "B1", "B2"]), "R Seedream gets [room-only map, face, bust, body]");
   ok(m.fields?.size === "1776*2368" && m.fields?.model === SWAP_MODEL && m.fields?.characterId === "c" && m.fields?.output_format === "png", "R the size, the model, her, png");
-  ok(m.fields?.prompt === swapPromptFor("body", NO_SWAP_LOOK, tutPara), "R the Body prompt with Neon's paragraph (no look: neutral)");
+  // PC7: Pose control's Blurred depth map (Room only's map) has Pose control's opening, not B's (B stays the video swap's)
+  ok(m.fields?.prompt === pcPromptFor("body", NO_SWAP_LOOK, tutPara) && String(m.fields?.prompt).startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out, filled from the room around her.") && String(m.fields?.prompt).endsWith(pcFooter(NO_SWAP_LOOK)), "R PC7 the Blurred depth map prompt: Pose control's opening, Neon's paragraph, the realism ending (no look: neutral)");
+  const withFit = pcPromptFor("body", NO_SWAP_LOOK, "Words.", { words: "a red dress", n: 5 }, false);
+  ok(withFit.includes("Image 5 is her outfit: she wears exactly this outfit (a red dress)") && withFit.includes("The photo: Words.") && !withFit.includes("white circle") && swapPromptFor("body", NO_SWAP_LOOK, "Words.").startsWith(bodyHeader(NO_SWAP_LOOK)),
+    "R PC7 Blurred depth map takes the outfit line like the other Controls, no circle on her plain body picture; B stays the video swap's");
   ok(Array.isArray(out.swaps) && (out.swaps as unknown[]).length === 2 && out.depth === S("d.png") && out.room === S("room.png") && out.mask === S("m.png"), "R the outputs");
 }
 {
@@ -542,11 +546,30 @@ ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pos
 // 12-13: "just do either not both option")
 // PC1 (12-14, the owner: "we will have these 3 modes"; "for image, you can show all of the three examples"): Depth map ·
 // Skeleton · Previs, each previewing his three benchmark pictures over their maps; Room only is no longer offered
-ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["skeleton", "Blurred depth map + skeleton", "/previews/character-swap/skeleton.jpg"], ["previs", "Previs", "/previews/character-swap/previs.jpg"]]) &&
-  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg") && !existsSync("public/previews/character-swap/room.jpg") && !existsSync("public/previews/character-swap/blurred.jpg"), "P PC1+PC4 Control: Depth map · Blurred depth map + skeleton · Previs (no Room only), each with its preview picture in public/");
-ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skeleton" && swapControlOf(["previs"]) === "previs" && swapControlOf(["body"]) === "pose" && swapControlOf(["body", "pose"]) === "pose" &&
-  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("skeleton")) === '["skeleton"]' && JSON.stringify(matchesOfControl("previs")) === '["previs"]' && JSON.stringify(matchesOfControl("body")) === '["pose"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
-  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Blurred depth map + skeleton" && controlNameOf("previs") === "Previs", "P CS2 the Control is the match underneath (round trip; Both, Room only (PC1: no longer offered; its old tries keep the name) or an unknown pick = Depth map, the default)");
+// PC7 (12-16, the owner: "add back the old pose control which was just depth map blurred", "put it in the pose control
+// like the other 3 … in the dropdown"; "show only one image example not 3 … on a 9:16 image like we have for motion
+// control"): four Controls, Room only back as Blurred depth map; every preview = one 9:16 picture beside its map, 560 × 498
+// as Motion control's, the same picture for all four
+ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["body", "Blurred depth map", "/previews/character-swap/blurred.jpg"], ["skeleton", "Blurred depth map + skeleton", "/previews/character-swap/skeleton.jpg"], ["previs", "Previs", "/previews/character-swap/previs.jpg"]]) &&
+  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg") && !existsSync("public/previews/character-swap/room.jpg"), "P PC7 Control: Depth map · Blurred depth map · Blurred depth map + skeleton · Previs, each with its preview picture in public/");
+{
+  // a JPEG's size from its SOF marker (no image library in the golden)
+  const jpegSize = (file: string): [number, number] | null => {
+    const b = readFileSync(file);
+    for (let i = 2; i + 9 < b.length; ) {
+      if (b[i] !== 0xff) return null;
+      const mk = b[i + 1], len = b.readUInt16BE(i + 2);
+      if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+      i += 2 + len;
+    }
+    return null;
+  };
+  const sizes = SWAP_CONTROLS.map((c) => jpegSize(`public${c.preview.image}`));
+  ok(sizes.every((z) => z?.[0] === 560 && z?.[1] === 498) && JSON.stringify(jpegSize("public/previews/motion-control/depth.jpg")) === "[560,498]", `P PC7 every Control preview is Motion control's 560 × 498 (one 9:16 picture beside its map): ${JSON.stringify(sizes)}`);
+}
+ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && swapControlOf(["skeleton"]) === "skeleton" && swapControlOf(["previs"]) === "previs" && swapControlOf(["body", "pose"]) === "pose" &&
+  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("body")) === '["body"]' && JSON.stringify(matchesOfControl("skeleton")) === '["skeleton"]' && JSON.stringify(matchesOfControl("previs")) === '["previs"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
+  controlNameOf("body") === "Blurred depth map" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Blurred depth map + skeleton" && controlNameOf("previs") === "Previs", "P PC7 the Control is the match underneath (round trip; Both or an unknown pick = Depth map, the default; Room only's old tries read as Blurred depth map)");
 {
   const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
   ok(/<Menu wide label="What the model follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
@@ -629,10 +652,10 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   ok(JSON.stringify(before.makerSettings) === JSON.stringify({ size: "1080*1920", background: "auto" }), `CS4 before the call: the settings the run was asked for: ${JSON.stringify(before.makerSettings)}`);
   ok(JSON.stringify(swapSettingRows(tc.makerSettings).map((r) => r.label)) === JSON.stringify(["Size", "Output format", "Background"]) && swapSettingRows({ prompt: "p", characterId: "c" }).length === 0, `CS4 the settings as rows: ${JSON.stringify(swapSettingRows(tc.makerSettings))}`);
   const d = swapModelDraftOf(tc, { ...newDraft(), model: CHARACTER_SWAP, template: { id: "t", name: "T" } });
-  ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The room-only depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
+  ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The blurred depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
     "CS4 Open in Seedream 5.5 Edit: the plain model, the full prompt, the four pictures in order, its settings, no template");
   ok(swapModelDraftOf({ ...tc, prompt: "" }, newDraft()) === null && swapModelDraftOf({ ...tc, sent: ["", "", "", ""] }, newDraft()) === null, "CS4 nothing to open before the prompt is written");
-  ok(tc.metaName === `For ${controlNameOf(tc.match)}` && tc.metaName === "For Room only" && tc.sentNames[0] === "The room-only depth map", `DS1 the Meta prompt step names the Control it was written for, the pictures keep their names: ${tc.metaName} / ${tc.sentNames[0]}`);
+  ok(tc.metaName === `For ${controlNameOf(tc.match)}` && tc.metaName === "For Blurred depth map" && tc.sentNames[0] === "The blurred depth map", `DS1 the Meta prompt step names the Control it was written for, the pictures keep their names: ${tc.metaName} / ${tc.sentNames[0]}`);
   ok(swapSentLabels("pose")[0] === "The depth map" && /export const sentLabels = swapSentLabels;/.test(readFileSync("src/components/studio/play/swap/MetaPromptStep.tsx", "utf8")), "CS4 one list of the picture names");
   const runS4 = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   ok(/text: swap\.state === "waiting" \? null : t\.prompt \|\| null,\s*textLabel: "Prompt",\s*rows: swap\.state === "waiting" \? undefined : swapSettingRows\(t\.makerSettings\)/.test(runS4) && /swap\.state === "waiting" \? \[\] : sentMedia/.test(runS4),
