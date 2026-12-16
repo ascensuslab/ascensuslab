@@ -156,6 +156,7 @@
     "saved:golden": "tsx scripts/saved-golden.mts",
     "saved-rank:golden": "tsx scripts/saved-rank-golden.mts",
     "save-guard:golden": "tsx scripts/save-guard-golden.mts",
+    "her-check:golden": "tsx scripts/her-check-golden.mts",
     "saved:pin-backfill": "tsx scripts/saved-pin-backfill.mts",
     "ct:golden": "tsx scripts/ct-export-golden.mts",
     "candid-ct:golden": "tsx scripts/candid-ct-golden.mts",
