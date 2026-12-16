@@ -16,6 +16,7 @@ import {
   qwen21MissingKey,
   qwen21PicsOf,
   qwen21PressUsd,
+  qwen21PriceLines,
   qwen21SettingsValue,
   readQwen21Settings,
   type Qwen21Pic,
@@ -122,6 +123,8 @@ export function useQwen21Press({
     outfits,
     setOutfits,
     price: Math.max(1, places.length) * qwen21PressUsd(tries, settings.steps),
+    // PB1: the price step by step (Generate's hover)
+    priceLines: qwen21PriceLines({ pictures: places.length, tries, steps: settings.steps }),
     tries: places.length * Math.max(1, tries),
     blocked,
     generate,

@@ -23,6 +23,8 @@ import TemplatePicker, { type TagCharacter } from "../TemplatePicker";
 import { useFold } from "../useFold";
 import type { PromptGrow } from "../usePromptGrow";
 import type { SentView } from "@/lib/studio/sentView";
+import type { PriceLine } from "@/lib/studio/priceLines";
+import PriceTip from "./PriceTip";
 import SentPop from "./SentPop";
 import TagPrompt, { type TagRef } from "./TagPrompt";
 
@@ -95,8 +97,9 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
   blocked?: string | null;
   /** left of Generate: Tries, or the engine's model */
   left: ReactNode;
-  /** CS3 `label`: Generate's words when a press makes several tries ("Generate 6"; default "Generate") */
-  gen: { disabled: boolean; title: string; price: string | null; label?: string };
+  /** CS3 `label`: Generate's words when a press makes several tries ("Generate 6"; default "Generate"). PB1 `lines`: the
+   *  price step by step, shown on hovering Generate (its `title` then only says why it can't go) */
+  gen: { disabled: boolean; title: string; price: string | null; label?: string; lines?: readonly PriceLine[] | null };
   /** EP2: what this Generate sends the model (the Inputs popup beside it); null = not read yet */
   sent: SentView | null;
 }) {
@@ -173,12 +176,15 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
         <span className="sp" />
         {/* EP2 · what goes to the model, on one popup (never in the way: Generate stays one press) */}
         <SentPop view={sent} price={gen.price} onOpen={onOpenRef} />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={gen.disabled} title={gen.title}>
-          {Icon.spark(14)}
-          {gen.label ?? "Generate"}
-          {gen.price !== null ? <span className="pr">{gen.price}</span> : null}
-          <span className="k">⌘↵</span>
-        </button>
+        {/* PB1 · the price step by step on hover (no native title over it while it can show) */}
+        <PriceTip lines={gen.disabled || phone ? null : gen.lines} price={gen.price}>
+          <button type="button" className="bp-gen" onClick={onGenerate} disabled={gen.disabled} title={gen.lines?.length && !gen.disabled && !phone ? undefined : gen.title}>
+            {Icon.spark(14)}
+            {gen.label ?? "Generate"}
+            {gen.price !== null ? <span className="pr">{gen.price}</span> : null}
+            <span className="k">⌘↵</span>
+          </button>
+        </PriceTip>
       </div>
     </div>
   );

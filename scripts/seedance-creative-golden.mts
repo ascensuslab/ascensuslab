@@ -423,7 +423,10 @@ await ok("E2 ET2 (the owner 12-13 10:19Z: \"theres just no need to see the promp
   const hook = readFileSync("src/components/studio/play/seedanceCreative/useSeedanceCreative.ts", "utf8");
   assert.ok(!/templateStampOf|getRunViews|runDefinition|scBoxPrompt/.test(hook), "no template stamp, no write poll, no plain Seedance try");
   assert.match(hook, /"\/api\/studio\/seedance-creative\/video"/, "Generate = the one-press run");
-  assert.match(hook, /const usd = videoUsd !== null \? videoUsd \+ writeUsd : null;/, "the price covers Neon and Seedance");
+  // PB1: the price = the total of its lines, Neon's write and Seedance's video
+  assert.match(hook, /\{ name: "Prompt", model: "Gemini 4 Neon watches the clip", usd: Math\.round\(writeUsd \* 10000\) \/ 10000,/, "the price covers Neon");
+  assert.match(hook, /\{ name: "Video", model: .*usd: videoUsd,/, "and Seedance");
+  assert.match(hook, /const usd = linesTotal\(priceLines\);/, "the price is their total");
   const foot2 = readFileSync("src/components/studio/play/composer/PromptFoot.tsx", "utf8");
   assert.match(foot2, /template\?: \{/);
   assert.match(foot2, /prompt\?: \{/);

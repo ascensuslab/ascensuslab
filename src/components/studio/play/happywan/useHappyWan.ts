@@ -24,9 +24,10 @@ import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type St
 import { appTagOf } from "@/lib/studio/tags";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { HW_EXTRAS_MAX, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwInRateOf, hwModelName, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_EXTRAS_MAX, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwInRateOf, hwModelName, hwNeedsSort, hwPriceLines, type HwRefKey } from "@/lib/happywan/model";
+import { linesTotal } from "@/lib/studio/priceLines";
 import {
-  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwIsPropPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwPropsOf, hwRunInputs, hwSetExtra, hwSetHer,
+  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwIsPropPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwPropsOf, hwRunInputs, hwSceneOn, hwSetExtra, hwSetHer,
   hwSetOutfit, hwSetProp, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf, readHwSettings, type HwSettings,
 } from "@/lib/studio/happywanEngine";
 import type { NewTry } from "../useStudioRuns";
@@ -198,7 +199,13 @@ export function useHappyWan(opts: {
   const outUsd = quote && quote.key === priceKey ? quote.usd : null;
   // HFD4: her videos' seconds billed at the input rate (not known yet = no price shown); MP1: HappyWan bills what it
   // watches at its output rate, HappyWan Prime at 60 % of it
-  const usd = seconds && outUsd !== null && (!videos.length || videoSeconds !== null) ? hwUsdOf(seconds, outUsd, settings.control, videoSeconds ?? 0, hwInRateOf(modelId)) : null;
+  // PB1: the press step by step (Generate's hover) — what drives her, Gemini's reads when the press makes them, HappyWan;
+  // the price is their total
+  const priceLines = useMemo(
+    () => (seconds ? hwPriceLines({ seconds, outUsd, control: settings.control, model: modelId, resolution: res, inRate: hwInRateOf(modelId), videos: videos.length, videoSeconds, scene: hwSceneOn(settings), sort: hwNeedsSort(refs, extras, outfits, props) }) : null),
+    [seconds, outUsd, settings, modelId, res, videos.length, videoSeconds, refs, extras, outfits, props],
+  );
+  const usd = priceLines ? linesTotal(priceLines) : null;
 
   // EP2: what HappyWan gets from this press (the Inputs popup beside Generate) — the driver made during the run says so
   const sentView = model
@@ -250,7 +257,7 @@ export function useHappyWan(opts: {
   return {
     settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, outfitPicks, setOutfit, outfitsFull, propPicks, setProp, propsFull, pickFor, setPickFor, put, tagOf, description,
     videos, dropVideo, vtagOf, videoSeconds, videoSecondsOf,
-    prompt, sentView, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
+    prompt, sentView, model, panel, formValues, sent, set, setParam, usd, priceLines, blocked, generate, lbExtra,
   };
 }
 export type HwApi = ReturnType<typeof useHappyWan>;

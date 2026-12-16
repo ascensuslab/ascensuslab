@@ -16,6 +16,7 @@ import type { ProviderId } from "@/lib/providers";
 import { QWEN21_DEFAULT_STEPS, QWEN21_MAX_TAKES, QWEN21_NAME, QWEN21_STEP_CHOICES, QWEN21_WRITER_NAME, QWEN21_WRITER_USD } from "@/lib/qwen21/constants";
 import { SWAP_STOP_AFTER, readSwapOutfits, swapOutfitsValue, type SwapOutfit, type SwapReuse, type SwapStampPart } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioStamp, StudioValue } from "@/lib/studio/play";
+import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
 
 export const QWEN21_ENGINE = "custom:qwen21";
 export const isQwen21Engine = (id: string | null | undefined): boolean => id === QWEN21_ENGINE;
@@ -80,6 +81,18 @@ export const qwen21RefAssetsOf = (pics: readonly Qwen21Pic[]): Partial<Record<Qw
 export function qwen21PressUsd(tries: number, steps: number = QWEN21_DEFAULT_STEPS, writes = true): number {
   const n = Math.max(1, Math.min(QWEN21_MAX_TAKES, tries));
   return (writes ? QWEN21_WRITER_USD : 0) + n * estSwapUsd(steps, 1);
+}
+
+/** PB1: a Qwen 2.1 press step by step (Generate's hover; the price = their total): per picture, the writer's prompt and
+ *  the head swap per try on the account's RunPod (≈: its seconds vary). Pure. */
+export function qwen21PriceLines(o: { pictures: number; tries: number; steps?: number }): PriceLine[] {
+  const n = Math.max(1, Math.min(QWEN21_MAX_TAKES, o.tries));
+  const k = Math.max(1, o.pictures);
+  const steps = o.steps ?? QWEN21_DEFAULT_STEPS;
+  return [
+    timesLine({ name: "Prompt", model: QWEN21_WRITER_NAME, usd: QWEN21_WRITER_USD, approx: true, payer: "openrouter" }, k),
+    { name: "Head swap", times: n * k, model: `${QWEN21_NAME} · ${steps} steps`, usd: Math.round(n * k * estSwapUsd(steps, 1) * 10000) / 10000, approx: true, payer: "runpod" },
+  ];
 }
 
 // ── what blocks Generate ──

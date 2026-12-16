@@ -188,6 +188,7 @@ import LiveSteps from "./steps/LiveSteps";
 import { useRunSteps } from "./steps/useRunSteps";
 import { hasLiveSteps, liveStepsOf, liveTotalOf, standaloneOf } from "@/lib/studio/runSteps";
 import { liveUsd } from "@/lib/studio/liveSteps";
+import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
 import { useHerFacts } from "./useHerFacts";
@@ -1912,6 +1913,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const total = perTry !== null ? perTry * draft.tries : null;
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = herText ? (herText.approx ? "≈ " : "") : Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
+  // PB1: the press step by step (Generate's hover): the model's call per try, her voice's lip-sync pass per try; the
+  // price on the button is their total
+  const lipLabel = (LIPSYNC_ENGINES.find((e) => e.id === hv.engine) ?? LIPSYNC_ENGINES[0]).label;
+  const smart = Number(formValues.duration) === SMART_DURATION;
+  const priceLines: PriceLine[] | null = model
+    ? [
+      timesLine({ name: model.kind === "video" ? "Video" : "Picture", model: [model.name, smart ? "Smart length, at its longest" : setsLine].filter(Boolean).join(" · "), usd: estimate, ...(smart && !herPrice ? { upTo: true } : {}), payer: "atlas" }, draft.tries),
+      ...(herPrice?.method === "lipsync" ? [timesLine({ name: "Her voice", model: `${lipLabel} · ${Math.round(herPrice.lineSeconds * 10) / 10} s`, usd: herPrice.lipUsd, approx: !herPrice.exact, payer: "atlas" }, draft.tries)] : []),
+    ]
+    : null;
   const twin = wanTwin(draft.model);
   // EP2: what this Generate sends the model, word for word (the Inputs popup beside Generate): the inputs the price is
   // read from — her voice's longer video with it — each file with its tile's tag
@@ -2184,6 +2195,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               disabled: !model,
               title: herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key",
               price: total !== null ? `${upTo}${money(total)}` : null,
+              lines: priceLines,
             }}
             sent={plainSent}
           />

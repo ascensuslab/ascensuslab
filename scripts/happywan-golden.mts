@@ -27,7 +27,7 @@ import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
-  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwPriceLines, HW_SCENE_USD, HW_SORT_USD, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   HW_NOTES_MAX, HW_PROPS_MAX, hwNotesOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   HW_ADD_MAX, hwAddTo, hwReadAsk, HW_OUTFIT_LINE_MAX,
@@ -643,11 +643,12 @@ await ok("W6 HFD7 the 3D previs: clip → Wan 3.0 480p on Atlas (the clip as @Vi
   assert.ok(!("error" in r) && r.control === "clay" && r.scene === true);
   assert.ok(hwHasScene("clay") && !hwIsDepth("clay"));
   // the price (the owner: "when that is selected it should reflect in the cost"): Wan 3.0 480p $0.04/s of the video made
+  // PB1 (Atlas's quotes 12-16): and of the clip it watches, at most 15 s of it
   assert.equal(HW_CLAY_USD_PER_S, 0.04);
-  assert.equal(clayUsdOf(8), 0.32);
-  assert.equal(clayUsdOf(15), 0.6);
-  assert.equal(controlUsdOf(8, "clay"), 0.32);
-  assert.equal(hwUsdOf(8, 0.36, "clay"), 1.04, "HappyWan 8 s (+ the driver's 8 s) $0.72 + the 3D previs $0.32");
+  assert.equal(clayUsdOf(8), 0.64);
+  assert.equal(clayUsdOf(15), 1.2);
+  assert.equal(controlUsdOf(8, "clay"), 0.64);
+  assert.equal(hwUsdOf(8, 0.36, "clay"), 1.36, "HappyWan 8 s (+ the driver's 8 s) $0.72 + the 3D previs $0.64 (8 s made + the 8 s it watches)");
   // nothing of WaveSpeed in it (the owner 12-13: "dont ever use wavespeed except for that dubbing model"): a model step on
   // the account's Atlas key
   const st = wf.definition.steps.find((x) => x.key === HW_STEP.clay)!;
@@ -958,7 +959,7 @@ await ok("$1 the price: the video and the driver at HappyWan's rate, + SAM 3 per
   const m = hwMenuPrice((u) => `$${u.toFixed(2)}`);
   assert.equal(m.full, 0.95);
   assert.equal(m.chip, "480p ≈ $0.10/s");
-  assert.match(m.tip, /^A 10 s reel at 480p with the depth map \+ face ≈ \$0\.95: .* \+ the depth map \$0\.05 .* Skeleton: \+ SAM 3 \$0\.10 instead; 3D previs: \+ \$0\.40; None: HappyWan alone\.$/);
+  assert.match(m.tip, /^A 10 s reel at 480p with the depth map \+ face ≈ \$0\.95: .* \+ the depth map \$0\.05 .* Skeleton: \+ SAM 3 \$0\.10 instead; 3D previs: \+ \$0\.80; None: HappyWan alone\.$/);
 });
 
 // ── V · HFD4: her 360° videos ──
@@ -1414,5 +1415,24 @@ await ok("MP1 the Model pick: HappyWan by default, HappyWan Prime when picked �
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
   assert.match(bar, /<span className="l">Model<\/span>\s*<Menu wide label="Which HappyWan makes the video" value=\{c\.settings\.model\} options=\{MODEL_OPTIONS\}/);
   assert.match(bar, /const MODEL_OPTIONS = HW_MODELS\.map\(\(m\) => \(\{ value: m\.id, label: m\.name, note: m\.tag, tip: hwModelTip\(m\.id, money\) \}\)\);/);
+});
+await ok("PB1 Generate's breakdown: the Control, Gemini's reads, the video, the reel it watches, her videos — their total = the price", async () => {
+  const { linesTotal } = await import("../src/lib/studio/priceLines");
+  const l = hwPriceLines({ seconds: 10, outUsd: 0.45, control: "depthFace", model: HW_MODEL, resolution: "480p", scene: true, sort: true });
+  assert.deepEqual(l.map((x) => x.name), ["Depth map + face", "Scene description", "Reads her pictures", "Video", "The reel it watches"]);
+  assert.deepEqual(l.map((x) => x.payer), ["app", "openrouter", "openrouter", "atlas", "atlas"]);
+  assert.equal(linesTotal(l), Math.round((hwUsdOf(10, 0.45, "depthFace") + HW_SCENE_USD + HW_SORT_USD) * 10000) / 10000);
+  // the 3D previs: what it makes and the clip it watches
+  const clay = hwPriceLines({ seconds: 10, outUsd: 0.45, control: "clay", model: HW_MODEL, resolution: "480p" });
+  assert.equal(clay[0].usd, 0.8);
+  assert.equal(clay[0].model, "Wan 3.0 · 480p · 10 s + the 10 s it watches");
+  assert.equal(linesTotal(clay), hwUsdOf(10, 0.45, "clay"));
+  // Prime: the reel it watches and her videos at 60 %; her videos' length not read yet = no total
+  const pri = hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, videos: 2, videoSeconds: 12 });
+  assert.equal(linesTotal(pri), hwUsdOf(10, 0.646, "none", 12, 0.6));
+  assert.equal(pri[1].model, "HappyWan Prime · 10 s at 60 %");
+  assert.equal(pri[2].times, 2);
+  assert.equal(linesTotal(hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, videos: 1, videoSeconds: null })), null);
+  assert.equal(linesTotal(hwPriceLines({ seconds: 10, outUsd: null, control: "skeleton", model: HW_MODEL, resolution: "480p" })), null, "the quote not read yet");
 });
 console.log(`happywan:golden ${n}/${n}`);

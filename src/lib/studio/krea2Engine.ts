@@ -9,6 +9,7 @@ import type { ProviderKeyStates } from "@/lib/providerKeys";
 import type { ProviderId } from "@/lib/providers";
 import { KREA2_MAX_TAKES } from "@/lib/krea2/definition";
 import { KREA2_DEFAULTS, KREA2_LIMITS, estKrea2Usd } from "@/lib/krea2/constants";
+import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
 import {
   KREA2_MAX_LORAS,
   checkKrea2Loras,
@@ -19,6 +20,7 @@ import {
 } from "@/lib/krea2/loras";
 import {
   KREA2_READER_DEFAULT,
+  KREA2_READER_NAME,
   KREA2_READER_USD,
   krea2MetapromptFor,
   type Krea2LookHint,
@@ -159,6 +161,18 @@ export function effectiveKrea2Loras(
 export function krea2PressUsd(tries: number, steps: number = KREA2_DEFAULTS.steps, autoPrompt = true, readerUsd = KREA2_READER_USD): number {
   const n = Math.max(1, Math.min(KREA2_MAX_TAKES, tries));
   return (autoPrompt ? readerUsd : 0) + n * estKrea2Usd(steps);
+}
+
+/** PB1: a Krea 2 press step by step (Generate's hover; the price = their total): per picture, the reader's prompt (none
+ *  with a manual prompt) and the GPU job per try on the account's RunPod (≈: its seconds vary). Pure. */
+export function krea2PriceLines(o: { pictures: number; tries: number; steps?: number; autoPrompt?: boolean; readerUsd?: number; readerName?: string }): PriceLine[] {
+  const n = Math.max(1, Math.min(KREA2_MAX_TAKES, o.tries));
+  const k = Math.max(1, o.pictures);
+  const steps = o.steps ?? KREA2_DEFAULTS.steps;
+  return [
+    ...(o.autoPrompt !== false ? [timesLine({ name: "Prompt", model: o.readerName ?? KREA2_READER_NAME, usd: o.readerUsd ?? KREA2_READER_USD, approx: true, payer: "openrouter" }, k)] : []),
+    { name: "Picture", times: n * k, model: `${KREA2_NAME} · ${steps} steps`, usd: Math.round(n * k * estKrea2Usd(steps) * 10000) / 10000, approx: true, payer: "runpod" },
+  ];
 }
 
 /** The RunPod worker a Krea 2 run uses (runpod.json; the definition's gpu step) */

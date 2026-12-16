@@ -25,6 +25,7 @@ import type { VoiceEngineApi } from "./useVoiceEngine";
 import { ElCreditsLine } from "@/components/voice/ElCreditsLine";
 import { dubCreditsText } from "@/lib/dubbing/price";
 import { elShortfallText } from "@/lib/dubbing/credits";
+import PriceTip from "../composer/PriceTip";
 
 /** the bar place of the reel */
 export const VOICE_PLACE = "voice-video";
@@ -133,12 +134,15 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
           {v.price.credits !== null ? <span className={`vc-need tnum${v.short ? " short" : ""}`}>≈ {dubCreditsText(v.price.credits)} credits</span> : null}
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!v.blocked || v.sending} title={v.blocked ?? (v.mode ? `${MODE_WORDS[v.mode].out}. ${v.price.tip}${v.short ? ` Not enough ElevenLabs credits: ${elShortfallText(v.short)} (a warning; the estimate runs ≈ 10 % high).` : ""}` : undefined)}>
-          {Icon.spark(14)}
-          {v.sending && n > 1 ? "Sending…" : generateWords(n)}
-          {v.price.usd !== null ? <span className="pr">≈ {money(v.price.usd)}</span> : null}
-          <span className="k">⌘↵</span>
-        </button>
+        {/* PB1 · the price step by step on hover (the credits warning stays on the button's title) */}
+        <PriceTip lines={v.blocked || v.short ? null : v.price.lines} price={v.price.usd !== null ? `≈ ${money(v.price.usd)}` : null}>
+          <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!v.blocked || v.sending} title={v.blocked ?? (v.short ? `Not enough ElevenLabs credits: ${elShortfallText(v.short)} (a warning; the estimate runs ≈ 10 % high).` : v.price.lines.length ? undefined : v.mode ? `${MODE_WORDS[v.mode].out}. ${v.price.tip}` : undefined)}>
+            {Icon.spark(14)}
+            {v.sending && n > 1 ? "Sending…" : generateWords(n)}
+            {v.price.usd !== null ? <span className="pr">≈ {money(v.price.usd)}</span> : null}
+            <span className="k">⌘↵</span>
+          </button>
+        </PriceTip>
       </div>
     </div>
   );

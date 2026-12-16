@@ -20,7 +20,8 @@ import { panelOf } from "@/components/playground/modelPageView";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { buildStudioInputs } from "@/lib/studio/studioInputs";
-import { picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { SMART_DURATION, picUsed, sentSettings, stampOf, studioDefaults, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
+import { linesTotal, type PriceLine } from "@/lib/studio/priceLines";
 import { sentOfInputs, type SentView } from "@/lib/studio/sentView";
 import { appTagOf } from "@/lib/studio/tags";
 import { SEEDANCE_MIN_DURATION_S } from "@/lib/seedance/creativeEngine/manifest";
@@ -227,8 +228,15 @@ export function useSeedanceCreative(opts: {
     return () => clearTimeout(t);
   }, [on, priceKey]);
   const videoUsd = quote && quote.key === priceKey ? quote.usd : null;
-  /** the press's price: Neon's write (≈) and Seedance's video */
-  const usd = videoUsd !== null ? videoUsd + writeUsd : null;
+  /** the press's price: Neon's write (≈) and Seedance's video. PB1: step by step for Generate's hover, the price their
+   *  total; a Smart length is quoted at Seedance's longest (the most it can cost) */
+  const smart = sent.settings.duration === SMART_DURATION;
+  const res = typeof sent.settings.resolution === "string" ? sent.settings.resolution : "";
+  const priceLines: PriceLine[] = [
+    { name: "Prompt", model: "Gemini 4 Neon watches the clip", usd: Math.round(writeUsd * 10000) / 10000, approx: true, payer: "openrouter" },
+    { name: "Video", model: ["Seedance 2.5", res, smart ? "Smart length, at its longest" : seconds ? `${seconds} s` : ""].filter(Boolean).join(" · "), usd: videoUsd, ...(smart ? { upTo: true } : { approx: true }), payer: "atlas" },
+  ];
+  const usd = linesTotal(priceLines);
 
   const generate = async () => {
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
@@ -273,7 +281,7 @@ export function useSeedanceCreative(opts: {
   return {
     settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, pickFor, setPickFor, put, sounds, videosTimed,
     manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
-    sentView, writeUsd, videoUsd, blocked, usd, generate, lbExtra,
+    sentView, writeUsd, videoUsd, blocked, usd, priceLines, smart, generate, lbExtra,
   };
 }
 export type ScApi = ReturnType<typeof useSeedanceCreative>;

@@ -39,6 +39,7 @@ import { nearestShape, ratioOf, shapeOf, usedPictures, type StudioDraft, type St
 import type { RunView, StepView, WorkflowDefinition } from "@/lib/workflows/types";
 import { fieldWords, settingValueOf, type SentView } from "@/lib/studio/sentView";
 import { normalizeTags } from "@/lib/studio/tags";
+import { joinLines, type PriceLine } from "@/lib/studio/priceLines";
 
 /** the engine's id in the Studio's draft and stamps (no model of the catalog has a "custom:" id) */
 export const CHARACTER_SWAP = "custom:character-swap";
@@ -68,8 +69,8 @@ export const SWAP_PRICES = { neon: PICTURE_READER_USD, writer: pictureReaderOf(P
 export const POSE_WRITER_NAME = pictureReaderOf(POSE_WRITER).name;
 /** PC1: what the Control's map costs once per run — Depth map: Depth Anything V2; Room only and (PC4) Blurred depth map +
  *  skeleton: + SAM 3; Previs: one Seedream call (PC4: at 1K). Pure. */
-export const mapUsd = (match: SwapMatch): number =>
-  match === "previs" ? SWAP_PRICES.previs : SWAP_PRICES.depth + (match === "body" || match === "skeleton" ? SWAP_PRICES.sam : 0);
+export const mapUsd = (match: SwapMatch, share = 1): number =>
+  match === "previs" ? SWAP_PRICES.previs * share : SWAP_PRICES.depth + (match === "body" || match === "skeleton" ? SWAP_PRICES.sam : 0);
 /** one run: the writer and the Control's map once, the swap per try. Pure. */
 export const swapPressUsd = (tries: number, match: SwapMatch = MATCH_DEFAULT): number =>
   SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * SWAP_PRICES.swap;
@@ -329,18 +330,20 @@ export const swapLikeFrom = <O extends { value: string | number }>(opts: readonl
 export const swapLikeFromOf = (size: SwapLikeSize) => <O extends { value: string | number }>(opts: readonly O[]): O[] => swapLikeFrom(opts, size);
 /** PL1: the folded Settings line with Like picture 1's size ("Picture 1" → "Picture 1 · 1.5K"); none = as it is. Pure. */
 export const swapLikeLine = (line: string, size: SwapLikeSize | null): string => (size ? line.replace(/(^|· )Picture 1(?= ·|$)/, `$1Picture 1 · ${size}`) : line);
-/** CS3: one Seedream picture at that size with that many pictures sent ("W*H"; unknown = the 2K tier). Pure. */
-export function seedreamEditUsd(size: string | null, refs = 4): number {
+/** CS3: one Seedream picture at that size with that many pictures sent ("W*H"; unknown = the 2K tier). PB1: the tiers are
+ *  Atlas's LIST prices; `share` = the part of the list the account pays (its quote's discount: 0.7 on the team key,
+ *  12-16 — every tier and picture quoted at list × 0.7). Pure. */
+export function seedreamEditUsd(size: string | null, refs = 4, share = 1): number {
   const sh = size ? shapeOf(size) : null;
   const px = sh ? sh.w * sh.h : SEEDREAM_EDIT_TIERS.mp2k;
   const t = SEEDREAM_EDIT_TIERS;
-  return (px <= t.mp15 ? t.low : px <= t.mp2k ? t.k2 : t.max) + refs * t.perRef;
+  return Math.round(((px <= t.mp15 ? t.low : px <= t.mp2k ? t.k2 : t.max) + refs * t.perRef) * share * 10000) / 10000;
 }
 /** PM1: one picture of the picked model at that size (Seedream 5.5 Edit or none: seedreamEditUsd); another model ≈ its
  *  price at the quality its size or resolution says (makerUsd: Describe & generate's table, else its catalog's lowest
  *  row). Pure. */
-export function swapTakeUsd(maker: Maker | null, size: string | null, refs = 4, params: Readonly<Record<string, unknown>> = {}): number {
-  if (!maker || maker.id === SWAP_MODEL) return seedreamEditUsd(size, refs);
+export function swapTakeUsd(maker: Maker | null, size: string | null, refs = 4, params: Readonly<Record<string, unknown>> = {}, share = 1): number {
+  if (!maker || maker.id === SWAP_MODEL) return seedreamEditUsd(size, refs, share);
   // a "W*H" size says its quality; an aspect ratio ("3:4") does not: the resolution row does
   const sh = size && /^\d+\s*[*x×]\s*\d+$/.test(size.trim()) ? shapeOf(size) : null;
   const res = [params.resolution, maker.resField ? params[maker.resField] : null].find((v) => typeof v === "string" && /^[124]k$/i.test(v)) as string | undefined;
@@ -350,6 +353,29 @@ export function swapTakeUsd(maker: Maker | null, size: string | null, refs = 4, 
  *  only), its tries at Seedream's price for that size; PM1: at the picked model's (`take`). Pure. */
 export function swapSizedUsd(sizes: readonly (string | null)[], tries: number, match: SwapMatch, refs = 4, take: (size: string | null) => number = (size) => seedreamEditUsd(size, refs)): number {
   return sizes.reduce((sum, size) => sum + SWAP_PRICES.writer + mapUsd(match) + Math.max(1, tries) * take(size), 0);
+}
+/** PB1: a Pose control press step by step (Generate's hover; the price = their total) — per picture: the Control's map
+ *  (Depth Anything V2; + SAM 3's mask for the blurred maps; or one Seedream call at 1K for the Previs, at the account's
+ *  `share`), the writer's prompt, then the picture per try at the picked model's price for that picture's size; a bulk
+ *  press joins each step into one line with its count. Pure. */
+export function swapPriceLines(o: {
+  places: readonly { size: string | null; refs: number }[]; tries: number; match: SwapMatch; makerName: string;
+  take: (size: string | null, refs: number) => number; sizeName?: (size: string | null) => string; share?: number;
+}): PriceLine[] {
+  const share = o.share ?? 1;
+  const n = Math.max(1, o.tries);
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  const one = (size: string | null, refs: number): PriceLine[] => [
+    ...(o.match === "previs"
+      ? [{ name: "Previs", model: "Seedream 5.5 Edit · 1K", usd: r4(SWAP_PRICES.previs * share), payer: "atlas" as const }]
+      : [
+        { name: "Depth map", model: "Depth Anything V2", usd: SWAP_PRICES.depth, payer: "atlas" as const },
+        ...(o.match === "body" || o.match === "skeleton" ? [{ name: "Her outline", model: "SAM 3", usd: SWAP_PRICES.sam, payer: "atlas" as const }] : []),
+      ]),
+    { name: "Prompt", model: POSE_WRITER_NAME, usd: SWAP_PRICES.writer, approx: true, payer: "openrouter" },
+    { name: "Picture", model: [o.makerName, o.sizeName?.(size) ?? ""].filter(Boolean).join(" · "), usd: r4(n * o.take(size, refs)), times: n, payer: "atlas" },
+  ];
+  return joinLines((o.places.length ? o.places : [{ size: null, refs: 4 }]).flatMap((p) => one(p.size, p.refs)));
 }
 /** CS3: the settings with one of Seedream's rows set by hand (empty = back to its start). Pure. */
 export function swapWithParam(s: SwapSettings, name: string, v: unknown): SwapSettings {

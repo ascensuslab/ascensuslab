@@ -19,6 +19,7 @@ import { outfitSlot, placeSlots, type SwapOutfitSlots } from "../swap/SwapPics";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 import { useFold } from "../useFold";
 import type { useQwen21Press } from "./useQwen21Press";
+import PriceTip from "../composer/PriceTip";
 
 export type Qwen21Api = ReturnType<typeof useQwen21Press>;
 
@@ -100,18 +101,21 @@ export function Qwen21Foot({ q, tries, onTries, onGenerate }: { q: Qwen21Api; tr
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button
-          type="button"
-          className="bp-gen"
-          onClick={onGenerate}
-          disabled={!!q.blocked}
-          title={q.blocked ?? `≈ ${usd(q.price)} on your RunPod & OpenRouter keys for ${countOf(q.tries, "try", "tries")}${s.stop ? " — stops after the prompt for a look" : ""}`}
-        >
-          {Icon.spark(14)}
-          {generateWords(q.tries)}
-          <span className="pr">≈ {usd(q.price)}</span>
-          <span className="k">⌘↵</span>
-        </button>
+        {/* PB1 · the price step by step on hover */}
+        <PriceTip lines={q.blocked ? null : q.priceLines} price={`≈ ${usd(q.price)}`}>
+          <button
+            type="button"
+            className="bp-gen"
+            onClick={onGenerate}
+            disabled={!!q.blocked}
+            title={q.blocked ?? undefined}
+          >
+            {Icon.spark(14)}
+            {generateWords(q.tries)}
+            <span className="pr">≈ {usd(q.price)}</span>
+            <span className="k">⌘↵</span>
+          </button>
+        </PriceTip>
       </div>
     </div>
   );

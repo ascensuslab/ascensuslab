@@ -5,6 +5,7 @@ import { DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, isLipModel, lipInfo, lipUs
 import { isDubLanguage } from "@/lib/dubbing/languages";
 import { DUB_CREDIT_USD, DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
 import { SWAP_BULK_MAX, bulkFull } from "@/lib/studio/characterSwap";
+import type { PriceLine } from "@/lib/studio/priceLines";
 import { picUsed, stampOf, usedPictures, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 
 /** the "-video" ending makes it a Video Studio engine (lib/studio/play.ts studioKindOf) */
@@ -87,9 +88,11 @@ export function voiceMenuPrice(fmt: (usd: number) => string = dubMoney): { chip:
  *  run will use (`credits`, shown next to the button). A line said in her voice (sayOn) has no credits rate in RealVoice:
  *  only the lip-sync is priced, as before. Unknown length: no number, the per-second rates in the tip. `fmt` = the
  *  Studio's money formatter (the button's). */
-export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds: number | null, fmt: (usd: number) => string = dubMoney): { usd: number | null; credits: number | null; tip: string } {
+export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds: number | null, fmt: (usd: number) => string = dubMoney, lineSeconds?: number | null): { usd: number | null; credits: number | null; tip: string } {
   if (!mode) return { usd: null, credits: null, tip: "" };
-  const lipUsd = lipUsdOf(lip, videoSeconds);
+  // PB1: a line said in her voice is lip-synced on ITS audio (LatentSync and VEED bill the audio's seconds — WaveSpeed's
+  // page, VEED's quote 12-16), not on the reel's; a press that knows her line's length (lineSecondsGuess) prices that
+  const lipUsd = lipUsdOf(lip, mode === "sayOn" && typeof lineSeconds === "number" && lineSeconds > 0 ? lineSeconds : videoSeconds);
   const info = lipInfo(lip);
   if (mode === "sayOn") {
     const voice = "Her line is on the agency's ElevenLabs plan";
@@ -125,10 +128,10 @@ export const withoutReel = (pictures: readonly StudioPic[], url: string): Studio
 
 /** what Generate shows for the reels in the bar: each run's price summed, the hover split; any length still unknown →
  *  no number (a part would read as the total), the per-second rates. One reel = voicePriceOf's own words. Pure. */
-export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: readonly (number | null)[], fmt: (usd: number) => string = dubMoney): { usd: number | null; credits: number | null; tip: string } {
-  if (seconds.length <= 1) return voicePriceOf(mode, lip, seconds[0] ?? null, fmt);
+export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: readonly (number | null)[], fmt: (usd: number) => string = dubMoney, lineSeconds?: number | null): { usd: number | null; credits: number | null; tip: string } {
+  if (seconds.length <= 1) return voicePriceOf(mode, lip, seconds[0] ?? null, fmt, lineSeconds);
   const n = seconds.length;
-  const each = seconds.map((s) => voicePriceOf(mode, lip, s, fmt));
+  const each = seconds.map((s) => voicePriceOf(mode, lip, s, fmt, lineSeconds));
   const unknown = each.filter((p) => p.usd === null).length;
   if (!mode || unknown) return { usd: null, credits: null, tip: mode ? `${voicePriceOf(mode, lip, null, fmt).tip} The length of ${unknown === n ? `the ${n} reels` : `${unknown} of the ${n} reels`} is not known yet, so no total.` : "" };
   const usd = Math.round(each.reduce((t, p) => t + (p.usd ?? 0), 0) * 10000) / 10000;
@@ -136,6 +139,29 @@ export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: r
   const credits = each.reduce((t, p) => t + (p.credits ?? 0), 0);
   const lipUsd = seconds.reduce<number>((t, s) => t + (lipUsdOf(lip, s) ?? 0), 0);
   return { usd, credits, tip: `${n} reels: dubs ≈ ${dubCreditsText(credits)} credits (${fmt(usd - lipUsd)}) + lip-syncs ${fmt(lipUsd)} (${lipInfo(lip).name}) = ≈ ${fmt(usd)}.` };
+}
+
+/** PB1: a press step by step (Generate's hover; its total = voiceBulkPrice's): the dub on the agency's ElevenLabs plan
+ *  (its credits at the plan's credit value) per reel, then the lip-sync per reel — LatentSync on the app's WaveSpeed key,
+ *  VEED on the account's Atlas key — on the reel's seconds, or on her line's when she says one (her line's speech is on
+ *  the agency's plan and has no price here). Pure. */
+export function voicePriceLines(mode: VoiceMode | null, lip: LipModel, seconds: readonly (number | null)[], lineSeconds?: number | null): PriceLine[] {
+  if (!mode || !seconds.length) return [];
+  const n = seconds.length;
+  const known = seconds.every((x) => typeof x === "number" && x > 0);
+  const total = seconds.reduce<number>((t, x) => t + (x ?? 0), 0);
+  const secs = (v: number) => `${Math.round(v * 10) / 10} s`;
+  const info = lipInfo(lip);
+  const say = mode === "sayOn" && typeof lineSeconds === "number" && lineSeconds > 0;
+  const lipSecs = say ? lineSeconds! * n : total;
+  const lipUsd = say || known ? Math.round(seconds.reduce<number>((t, x) => t + (lipUsdOf(lip, say ? lineSeconds! : x) ?? 0), 0) * 10000) / 10000 : null;
+  const lines: PriceLine[] = [];
+  if (mode === "dub") {
+    const dub = known ? seconds.reduce<{ credits: number; usd: number }>((t, x) => { const d = dubPriceOf(x!); return { credits: t.credits + d.credits, usd: t.usd + d.usd }; }, { credits: 0, usd: 0 }) : null;
+    lines.push({ name: "Dub", ...(n > 1 ? { times: n } : {}), model: `ElevenLabs Dubbing${dub ? ` · ${dubCreditsText(dub.credits)} credits` : ""}`, usd: dub ? Math.round(dub.usd * 10000) / 10000 : null, approx: true, payer: "agency" });
+  }
+  lines.push({ name: "Lip-sync", ...(n > 1 ? { times: n } : {}), model: `${info.name}${say || known ? ` · ${secs(lipSecs)}` : ""}`, usd: lipUsd, ...(say ? { approx: true } : {}), payer: info.atlas ? "atlas" : "app" });
+  return lines;
 }
 
 /** one press's runs: one per reel, each with its own id and a stamp that holds its own reel alone (a try reopened shows

@@ -223,7 +223,6 @@ function PresetsTip<K extends string>({ head, names, says }: { head: string; nam
 /** EP1: the foot — the plain model's (composer/PromptFoot). ET2: Seedance 2.5's own Settings and Generate (Neon writes
  *  the prompt in the run, then Seedance makes the video); no Template button, no prompt box, no Write */
 export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
-  const parts = c.writeUsd !== null && c.videoUsd !== null ? ` (Gemini 4 Neon writes the prompt ≈ ${money(c.writeUsd)} on your OpenRouter key, then Seedance 2.5 ≈ ${money(c.videoUsd)} on your Atlas key${c.videosTimed.length ? ", a reference video billed too" : ""})` : " (Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key)";
   return (
     <PromptFoot
       {...shared}
@@ -232,8 +231,10 @@ export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
       left={<span className="l">Seedance 2.5</span>}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}${parts} · the references only, never the clip`,
-        price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
+        // PB1: the price step by step on hover (useSeedanceCreative's priceLines; the price is their total, "≤" at Smart)
+        title: c.blocked ?? "Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key",
+        price: c.usd !== null ? `${c.smart ? "≤ " : "≈ "}${money(c.usd)}` : null,
+        lines: c.priceLines,
       }}
       sent={c.sentView}
     />
