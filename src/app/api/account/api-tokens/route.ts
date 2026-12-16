@@ -14,7 +14,7 @@ import {
 } from "@/lib/mcp/auth";
 import { countInFlight, spendTodayByToken } from "@/lib/mcp/guard";
 
-// The user's MCP API tokens — the Claude connector box on Settings (src/components/costs/ConnectPanel.tsx). The raw token
+// The user's MCP API tokens — the Claude connector card in Settings › Connections (costs/ConnectPanel.tsx). The raw token
 // comes OUT exactly once — in a POST answer — and is never stored (sha256 + a hint "rs_8f3k…q2Lw") or logged.
 //   GET                                                  → { tokens, inFlight }
 //   POST   { name?, daily_usd_cap?, max_in_flight? }     → { token: "rs_…" (once), id, tokens, inFlight }
@@ -56,7 +56,7 @@ export async function GET() {
     if (!user) return refused;
     return NextResponse.json(await state(createAdminClient(), user));
   } catch (err) {
-    // the read the connector box makes on every visit to Costs: the table missing is a state, not a failure — 200 with
+    // the read the connector card makes on every visit to Settings › Connections: the table missing is a state, not a failure — 200 with
     // the words (no console error on the page until the SQL is run); the writes answer 503
     if (err instanceof ApiTokensNotSetUp) return NextResponse.json({ tokens: [], inFlight: 0, notSetUp: err.message });
     return refusal(err);

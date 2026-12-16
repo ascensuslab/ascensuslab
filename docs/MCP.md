@@ -3,7 +3,7 @@
 **What it is.** `POST https://www.ascensuslab.com/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless,
 JSON answers). The owner adds it to the Claude they already use — claude.ai (Settings › Connectors › Add custom
 connector, the URL as is), Claude Code (`claude mcp add --transport http ascensuslab <url>`) — and talks to Claude there.
-The token is made, shown once and revoked in the app's **Settings › Connectors** box (`components/costs/ConnectPanel.tsx`,
+The token is made, shown once and revoked in the app's **Settings › Connections** (the Claude connector card, `components/costs/ConnectPanel.tsx` — SR1,
 `/api/account/api-tokens`, `lib/mcp/auth.ts`, table `api_tokens`); the token in the path is the credential.
 
 **MC1 (the owner, 2026-12-02: "strip it and start making the MCP from scratch").** The 84 tools of 2026-10 → 11-19 are

@@ -1,7 +1,7 @@
 // The app's OWN emails (docs/TEAM.md "Emails") — the ONE place in src that names the mail service. SERVER ONLY.
 // Supabase Auth sends the TOKEN emails (recovery, magic link, confirmation, email change — its templates over Resend's
-// SMTP); the app sends exactly three of its own through Resend's HTTP API from here: "your login + first password",
-// "you're on the team" and "you're invited" (mailTemplates.ts writes them; teamStore.makeLogin / addByEmail send them).
+// SMTP); the app sends exactly two of its own through Resend's HTTP API from here: "your login + first password" and the
+// invitation to a team (mailTemplates.ts writes them; teamStore.makeLogin and inviteStore — SR2's invites — send them).
 // No mail package — one fetch.
 //   mailReady()                 the sending key is set (RESEND_API_KEY — server env, a sending-only key; never NEXT_PUBLIC_)
 //   sendMail({ to, subject, html, text })   POST https://api.resend.com/emails → { id }; a non-2xx answer, a network error or
@@ -10,7 +10,8 @@
 //   mailFrom()                  MAIL_FROM when set, else <brand name> <noreply@<the app's apex>> (a dev server's apex is
 //                               "localhost" — set MAIL_FROM there)
 //   setMailDeps(fake | null)    the goldens: a fake key + fetch (null = the real ones)
-// The logs: "mail: <subject> → <to> (<id>)" on success; the status and the message on failure. Never a body, never a password.
+// The logs: "mail: <subject> (<id>)" on success; the status and the message on failure. Never a body, never a password,
+// never the address (SR2, 2026-12-15: an invite's line names no one — the routes log the ids).
 import { BRAND } from "@/lib/brand";
 
 const RESEND_URL = "https://api.resend.com/emails";
@@ -104,11 +105,11 @@ export async function sendMail(mail: Mail): Promise<{ id: string }> {
   try {
     if (!key) throw new MailError(0, "the sending key is not set");
     const out = await post(key, { from: mailFrom(), to, subject, html: mail.html, text: mail.text });
-    console.info(`mail: ${subject} → ${to} (${out.id || "no id"})`);
+    console.info(`mail: ${subject} (${out.id || "no id"})`);
     return out;
   } catch (e) {
     const err = e instanceof MailError ? e : new MailError(0, oneLine(e instanceof Error ? e.message : String(e)).slice(0, 300));
-    console.error(`mail: ${subject} → ${to} not sent: ${err.status || "no answer"} ${err.message}`);
+    console.error(`mail: ${subject} not sent: ${err.status || "no answer"} ${err.message}`);
     throw err;
   }
 }

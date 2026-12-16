@@ -14,8 +14,8 @@
 //      button's letter + its ring only while open, the view-tools slot (empty → nothing inside; a node → rendered)
 //   C  MenuView: the identity (TM1: in team mode "<person> · <account>" + the role), "This week" + the spend → /credits, the key row (label, ····last4, the balance; no key →
 //      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Settings → /settings (ST1, 2026-11-05),
-//      Connect → /settings#connect (R2 moved the box to Costs; ST1 to Settings),
-//      Sign out; no host name in any menu or strip string
+//      Connect → /settings#connect (R2 moved the box to Costs; ST1 to Settings — SR1, 2026-12-15: the row went, Connect
+//      lives in Settings only), Sign out; no host name in any menu or strip string
 //   D  Palette (A2 filled it, 2026-10-13 — CHANGES §2): the dialog label, the placeholder + the input's label, "esc", the
 //      footer; the groups in order with their labels, the first row selected, ids in mono, the 18 × 32 crop, a failed row
 //      (grey still + red sub-line), "Running" on the right, a note match's marked words, "Show more" past 8, the Ask row
@@ -286,8 +286,10 @@ const itemsOf = (html: string) =>
   check("menu: the theme seg, the pref checked", [...menu.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(\w+)<\/button>/g)].map((m) => [m[2], m[1]]), [["System", "false"], ["Light", "true"], ["Dark", "false"]]);
   // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the rows read Costs → /credits · Settings → /settings (new,
   // data-menu-settings) · Connect → /settings#connect (the Claude connector box moved with Settings; was /credits#connect) · Sign out
-  check("menu: the rows", [/<div class="rows"><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(menu), count(menu, "/credits#connect"), count(menu, "data-menu-settings")], [true, 0, 1]);
-  check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsSettingsConnectSign out");
+  // SR1 REPIN (2026-12-15 — Bartolic's pick: Connect lives in Settings only): the Connect row went — Costs · Settings · Sign out;
+  // /settings#connect still opens Settings › Connections (SettingsPage.sectionOf)
+  check("menu: the rows", [/<div class="rows"><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(menu), count(menu, "/credits#connect"), count(menu, "/settings#connect"), count(menu, "data-menu-settings")], [true, 0, 0, 1]);
+  check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsSettingsSign out");
   const nokey = render("menu no key", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: null, themePref: "system" });
   check("menu: no key → \"not saved\", no balance; no email line", [text(nokey).includes("Atlas keynot saved"), count(nokey, "data-acct-key-balance"), count(nokey, "daniel@")], [true, 0, 0]);
   const reading = render("menu reading", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: undefined, themePref: "dark" });
@@ -501,7 +503,7 @@ const GROUPS: Group[] = [
   check("phone menu: the scrim, the popover, the same contents + Library first in the rows (LB1)", [
     /^<button type="button" class="hl-popm-scrim" aria-label="Close the menu"><\/button><section class="hl-popm hl-pop" aria-label="Account"><div class="hl-menu phone"/.test(pm),
     text(pm),
-  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsSettingsConnectSign out"]); // ST1 REPIN: + Settings
+  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsSettingsSign out"]); // ST1 REPIN: + Settings; SR1 REPIN: no Connect
   // TM1e (2026-11-04 late): the same switch rows in the phone's popover (one markup — MenuBody); none for a solo person
   const pmP = render("phone menu personal + a team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }] });
   const pmT = render("phone menu in the team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Daniel · Ascensus Lab", role: "Owner" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
@@ -511,7 +513,7 @@ const GROUPS: Group[] = [
     count(pm, "data-switch-to"),
   ], [true, true, 0]);
   check("phone menu: Library → /library, before Costs; none in the desktop menu (LB1)", [
-    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a>/.test(pm), // ST1 REPIN
+    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(pm), // ST1 REPIN; SR1 REPIN: no Connect
     /href="\/library"/.test(render("menu desktop (LB1)", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light" })),
   ], [true, false]);
 

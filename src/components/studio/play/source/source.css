@@ -120,6 +120,8 @@ body.src-grabbing,body.src-grabbing *{cursor:grabbing!important}
 .src-lrail.lib-tree{position:sticky;top:0;z-index:3;width:196px;padding:8px 6px;font-size:13px;color:var(--m-ink)}
 .src-lrail button{font:inherit;color:inherit}
 .src-lmain{flex:1;min-width:0;display:flex;flex-direction:column}
+/* SVS1: the Saved page's folder pane (saved.css .svd-tree — fixed to the window there) in the pane, as the Library's rail */
+.src-srail.svd-tree{position:sticky;left:auto;top:0;bottom:auto;z-index:3;flex:none;width:196px;padding:8px 6px}
 .src-railbtn{appearance:none;flex:none;width:28px;height:28px;margin-left:-6px;padding:0;border:0;border-radius:var(--r-icon);background:transparent;color:var(--m-mute);
   display:flex;align-items:center;justify-content:center;cursor:pointer}
 .src-railbtn:hover{background:var(--m-glass-2);color:var(--m-ink)}

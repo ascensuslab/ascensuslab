@@ -262,3 +262,7 @@ export function remadeOf(t: { done: boolean; marksRead: boolean; usesRead: boole
   if (t.done || (typeof t.made === "number" && t.made > 0)) return true;
   return t.marksRead && t.usesRead && t.made === 0 ? false : undefined;
 }
+
+// ── SVS1 (2026-12-16): the folders shown open — one list for the Saved page's pane and the Studio's Saved source ──
+/** localStorage: the ids of the open folders (JSON) */
+export const SAVED_OPEN_KEY = "rs.saved.open";

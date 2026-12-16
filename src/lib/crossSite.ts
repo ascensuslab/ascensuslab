@@ -53,11 +53,12 @@ export function isBrowserNavigationApiPath(pathname: string): boolean {
 }
 
 /** the public /api paths — how a person WITHOUT a session gets one (docs/TEAM.md "The logins"): POST
- *  /api/auth/sign-in (a name or an email + the password) and POST /api/auth/forgot (the recovery email). Without a
- *  session they reach their route. NOT machine paths: the cross-site rule applies (a page on the storage host must not
- *  sign a browser in as someone else — login CSRF), and a legacy host still redirects them. */
+ *  /api/auth/sign-in (a name or an email + the password), POST /api/auth/forgot (the recovery email) and POST
+ *  /api/invites/accept (SR2 — joining a team through an invite's link: the token is the key). Without a session they
+ *  reach their route. NOT machine paths: the cross-site rule applies (a page on the storage host must not sign a browser
+ *  in as someone else — login CSRF), and a legacy host still redirects them. */
 export function isPublicApiPath(pathname: string): boolean {
-  return pathname === "/api/auth/sign-in" || pathname === "/api/auth/forgot";
+  return pathname === "/api/auth/sign-in" || pathname === "/api/auth/forgot" || pathname === "/api/invites/accept";
 }
 
 /** the origins a write may come from: the production two, APP_URL's, and — off production — the request's own */

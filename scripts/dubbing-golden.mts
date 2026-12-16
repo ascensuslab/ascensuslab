@@ -73,7 +73,8 @@ eq("no page, no component, no route left", ["src/app/(app)/dubbing", "src/compon
 const { MenuView } = await import("@/components/shell/AccountMenu");
 const menu = (phone: boolean) => renderToStaticMarkup(h(MenuView, { name: "adam", email: null, spend: "$—", keyLast4: null, themePref: "system", phone }));
 const rowsOf = (html: string) => [...(html.split('<div class="rows">')[1] ?? "").matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
-eq("account menu: no Dubbing row, the others as before (the phone leads with Library)", [rowsOf(menu(false)), rowsOf(menu(true))], [["/credits", "/settings", "/settings#connect"], ["/library", "/credits", "/settings", "/settings#connect"]]);
+// SR1 REPIN (2026-12-15 — the Settings frame): the menu's Connect row went (Settings › Connections holds the connector)
+eq("account menu: no Dubbing row, the others as before (the phone leads with Library)", [rowsOf(menu(false)), rowsOf(menu(true))], [["/credits", "/settings"], ["/library", "/credits", "/settings"]]);
 
 console.log(fail ? `\n${fail} FAILED` : "\nall passed");
 process.exit(fail ? 1 : 0);

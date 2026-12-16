@@ -37,7 +37,7 @@ anything ONLY TRENDING HUB is still there but any content no". Like Atlas Cloud'
   too (TM1c's browser half — the layout passes "member" for anyone acting for another account; an owner seat now reads Owner in
   the menu and gets Settings › Members — Costs › Members until ST1). Any failure → the individual seed, as before (in a team: still the personal row — the way
   out).
-- **Settings › Members only in a team** (`team.mode && team.role === "owner"`; on Costs until ST1, 2026-11-05 — `docs/SETTINGS.md`):
+- **Settings › Members only in a team** (Settings › **Team** since SR2, 2026-12-15; `team.mode && team.role === "owner"`; on Costs until ST1, 2026-11-05 — `docs/SETTINGS.md`):
   in a personal account the person is the owner of themself and the box would be empty.
 - **Accepted:** a person acting in a team whose team account is switched off (or whose seat is removed) is refused by
   `requireActiveUser` before the switch route runs — they cannot switch back to personal themselves; a REMOVED seat never gets
@@ -154,8 +154,9 @@ account sees exactly what it saw before. Where:
   - **Fire-and-forget:** the insert runs after the response (`next/server after()`); outside a request (a script, a golden) nothing
     is written; the table missing → ONE `console.warn` per process, any other failure → one too; a request never fails for it.
   - **Not recorded:** reads; the worker's own writes (a run's steps, the settles — the run's START is, from the run route /
-    `run_workflow`); the webhooks and crons; anything before phase-ce. **Read** by `GET /api/account/events` → **Settings ›
-    Activity** (WD1 part 7, `docs/SETTINGS.md` "Activity (WD1)") — every person of the account, owner or member.
+    `run_workflow`); the webhooks and crons; anything before phase-ce. **Read** by the owners' export, **Settings ›
+    Activity** (SR3, `GET /api/account/export/events` → events.csv; `docs/SETTINGS.md` "Activity export (SR3)") — the account's
+    rows, owners only (the WD1 list for every person was removed).
 
 The browser: RLS lets a member read the account's rows; the layout seeds the account (`AppShell` → `useUser.accountIdOf`,
 the Realtime filters `user_id=eq.<account>`) and the team (`useTeam()`: mode, role, account, person, people).
@@ -181,78 +182,64 @@ is checked only where a run is CREATED (a long batch started under it may pass i
 "Costs by person"); `/api/models/run` checks it with no estimate (only "used up" — the core prices the run after).
 
 ## The Members page
-Settings › **Members** (`/settings#members` — `/credits#members` until ST1, 2026-11-05; owners only — TM1e: and only in a team, never
-in a personal account): the list (name, login,
-role, today's spend, the cap, added on), **Add to the team** (EM1 → EM2 → EM3 → EM4 — since EM4, 2026-11-09, any email: a login that
-exists gets the seat, an address with none gets a login made for it), **Set cap** (a live member), **Remove** (EM2: every live seat, owner
-or member — not the account's own self row, not your own). Routes `GET / POST / PATCH / DELETE /api/account/members` (a member gets 403
-in words). A login with NO team is still made internally — "Making a login" below.
-- **Add to the team (EM4 — Daniel, 2026-11-09: "they need to have the option, THROUGH the app in the settings to add people to the team,
-  and even if they dont have an account they should be able to just add email and they will recieve an email invitation to the team and
-  in the email they will get a password and then they will be able to change the password").** EM4 reverses EM3's rule of 2026-11-05
-  (the box seated an existing login only and refused an unknown email with 404) and brings EM2's new-address path back into the box —
-  WITHOUT EM2's "unconfirmed login" branch. An owner inside a team opens the form **"Add someone by email"**: **Email · Name · Role
-  (Owner / Member) · Daily cap** (members; default $25 — an owner is never capped) — the hint "They get an email. No login yet? We make
-  one and send a first password." → **Add** → `POST /api/account/members { email, display_name, role, daily_cap_usd? }` →
-  `teamStore.addByEmail` (the service role; the app sends the email itself — "Emails (EM1 … EM4)" below; the route hands on the
-  inviter's name, `user.actorName`, for the invitation's sentence):
-  - **first:** no sending key on the server (`mailReady()` false) → **503 "Email is not set up on this server."** before anything is
-    read or written (the server log names the env: `mail: RESEND_API_KEY missing`).
-  - **no login with that email (EM4)** → a **first password** (`lib/firstPassword.ts`, below) → `auth.admin.createUser({ email,
-    password, email_confirm: true, user_metadata: { display_name, first_password: true } })` → the **seat** (as below) → the
-    **profile** (`profiles.account_id` = **THE TEAM** — their first sign-in lands in it; the first free username, as "Making a login";
-    credits 0) → ONE email, the invitation **"You're invited to Ascensus Lab"** ("Hi Nina, Daniel added you to **Ascensus Lab**. Sign in
-    with:" — the inviter's name, or "you were added to …" when there is none; " on Ascensus Lab" is dropped when the team's name is the
-    brand's; the login + the first password, Sign in → `<APP_URL>/login`, "After your first sign-in we email you a link to choose your
-    own password.") → answer `{ added: "new", members, defaultCapUsd }`; the toast "Nina invited — the email is on its way".
-    - the auth service says the address has a login after the listing said none (a race) → listed again → the existing path below.
-    - **anything after the `createUser` fails** → undone, best effort, each failure logged and never thrown, in this order: the seat
-      deleted, the profile row deleted, the login deleted (`deleteUser`) → a failed send answers **502 "The email was not sent — nothing
-      was changed. Try again."**; anything else is answered as the error it is (500). An address the auth service refuses → 400 "Enter a
-      valid email address.".
-    - **The first password lives in `addByEmail` and the email only** — never in the answer, a log line or an error (the route's log
-      line keeps its shape: `members: <actor> added <id> to <team> (new)`).
-  - **a login that exists** — confirmed or not (an unconfirmed one — an EM1 invite never finished — can still use Forgot, whose link
-    confirms it); any account (a gmail login, a `name@ascensuslab.com` one) → a live seat on this team (yourself included — an owner seat
-    is never turned into a member here) → **409 "That person is already on the team."**, nothing written or sent; else the **seat**
-    (`account_members`: the team, the person, the role, the name, the cap, `added_by` = the one adding — an upsert on `(account_id,
-    member_user_id)`, so a removed seat comes back) → the email **"You're on Ascensus Lab"** (the team's name from its self row; their
-    login, "your password", Sign in → `<APP_URL>/login`, the Forgot link `<APP_URL>/login?view=forgot`). Their password, metadata and
-    profile are **never touched** — they find "Ascensus Lab · team" in their account menu. Answer `{ added: "existing", members,
-    defaultCapUsd }`; the toast "Else added — the email is on its way". The email not sent (Resend refuses, the network, the 10 s
-    timeout) → **502** in the same words and the seat put back as it was, best effort (deleted when there was none; a removed one
-    restored to its removed row).
-  - **refusals, nothing written:** a personal account (the person acting for themself) → 403 "Add members from inside a team."; a member
-    → 403; a bad email / name / role / cap → 400 in words.
-  - No password field and no password value anywhere in the box, the answer (`MemberAddedAnswer` — `added: "new" | "existing"`) or a log
-    line (the hardening golden reads every `console.*` in the route, the store and `lib/mail.ts`, and where the store's first password
-    may go).
-  - **Parked:** an accept step (pending invites + a page — "or it will only add if they accepts", `docs/TO_IMPLEMENT.md`).
-- **Making a login (EM3 — the internal path; EM4: kept for a login with NO team seat).** The box makes a team's logins itself (above);
-  the script stays for a login that belongs to no team (a personal account). `teamStore.makeLogin` and the box's new path share the
-  login itself (`createFirstLogin` — the first password and the `createUser`); `makeLogin`'s answers and the script's output are
-  unchanged. Fable runs, on Daniel's word:
+Settings › **Team** (`/settings#members` — the section's id stays `members`, `#team` too; owners only, and only in a team —
+`SettingsPage.sectionsFor`; `docs/SETTINGS.md`). **SR2 (2026-12-15 — the mock-up Bartolic approved):** `components/settings/team/
+TeamSection.tsx` + `team.css` (EM1 → EM4's Members box, `costs/MembersBox.tsx`, is deleted): the head "Team · 6 people · 2 waiting
+to join" + the one black **Invite**; **Members** (Find someone; Person · Role · Today · Daily cap · Last active · ⋯); **Waiting to
+join** (the invites — "Invites (SR2, 2026-12-15)" below); **Removed** (closed by default); the foot "Daily caps reset at midnight
+UTC. Owners are never capped.". On the phone (< 700 px) 64 px rows, each opening a bottom sheet. Every write needs an **owner seat
+INSIDE a team** (`lib/teamGate.requireTeamOwner({ inTeam: true })` — it opens with `requireActiveUser`: a manager → 403 "Only the
+account's owner manages its members.", a personal account → 403 "Add members from inside a team."); the GETs answer in a personal
+account too. A login with NO team is still made internally — "Making a login" below.
+- **The routes** — each write its own path, so Settings › Activity names it (the event log keeps the method and the path, never the
+  body): `GET /api/account/members` → `{ members, defaultCapUsd }` (each person: role, cap, today's spend — owners' too, uncapped —,
+  `removedBy`, `lastActiveAt`); `PATCH { id, daily_cap_usd }` (the cap); `DELETE { id }` (Remove); `PATCH /api/account/members/role
+  { id, role }`; `POST /api/account/members/restore { id }` (Add back); `POST /api/account/members/reset { id }` (Send password
+  reset). EM4's `POST` (add by email — a login made, a first password emailed, the seat at once) is **gone** (SR2): people join
+  through an invite.
+- **Role** (the row's Role menu, or ⋯ › Change role › Owner / Manager — `teamStore.setMemberRole`): **Owner** = keys, the team, no
+  cap; **Manager** = makes content, with a daily cap. To owner the cap goes (the column's default is written — owners are never
+  capped); to manager the default $25. Nobody changes their own role (400 "You cannot change your own role." — your row shows the
+  role as text); the team's own self row never changes (400 "The team's own row cannot be changed."); not a live seat → 404. **The
+  team always keeps an owner:** a demotion that would leave no live owner PERSON (the self row is the team, not a person) → 400 "The
+  team needs at least one owner." before the write; two owners demoting each other at once → the count read after the write finds
+  none → the change put back, the same 400.
+- **Daily cap** (the cell's popover "$ [25] a day", or ⋯ › Set daily cap): a manager's, 0–1000 USD (an owner seat → 400); reset at
+  midnight UTC ("The cap" above). **Today**: the person's spend of the cap, a 2 px bar (green < 80 %, amber, red + "Cap reached" at
+  100 %); an owner's spend alone.
+- **Last active**: the person's newest event on the account (`account_events`, one read of the newest 1000 — `teamStore.lastActiveOf`):
+  "Now" (< 5 min), the time today, "Yesterday", "N days ago", "—".
+- **Send password reset** (⋯): the auth service's recovery email to the person's OWN login (`resetPasswordForEmail`, as Forgot — the
+  link lands on `<APP_URL>/auth/callback?next=/reset`); the owner never sees or sets a password; 429 / 502 in words.
+- **Export their activity** (⋯): a link to Settings › Activity for that person (`/settings?person=<id>#activity` — the Activity
+  section's own filter, SR3).
+- **Activity words** (`lib/activityWords.ts`): Changed a member's role · Changed a member's cap · Removed a member · Added a member
+  back · Sent a member a password reset (and the invites' — below).
+- **Making a login (EM3 — the internal path; kept for a login with NO team seat).** A team's people join through an invite (SR2 —
+  they pick their own password on the join page); the script stays for a login that belongs to no team (a personal account).
+  `teamStore.makeLogin` makes the login itself (`createFirstLogin` — the first password and the `createUser`); its answers and the
+  script's output are unchanged. Fable runs, on Daniel's word:
   `npm run login:make -- --email <email> --name "<name>"` (`scripts/make-login.mts`; it reads `.env.local` itself — the first token of
   each value, a name already in the environment wins — and needs `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`,
   `NEXT_PUBLIC_APP_URL`, `RESEND_API_KEY`; `MAIL_FROM` optional, set it when `NEXT_PUBLIC_APP_URL` points at a dev server) →
   `teamStore.makeLogin(admin, { email, displayName }, appUrl)`:
   - no sending key → 503 "Email is not set up on this server." first; a bad email / name → 400 in words; **a login with that email
-    already → 409 "A login with that email exists."** (nothing made or sent — the box seats it);
+    already → 409 "A login with that email exists."** (nothing made or sent — a team invites it);
   - else a **first password** (`lib/firstPassword.ts`: 12 characters from `abcdefghjkmnpqrstuvwxyz23456789` — no i l o 0 1, it is read
     from an email and typed — by `crypto.randomInt`, written `xxxx-xxxx-xxxx`) → `auth.admin.createUser({ email, password,
     email_confirm: true, user_metadata: { display_name, first_password: true } })` → the **profile** finished (`profiles.username` = the
     first free of the name's slug, `<slug>2` … — an address on the client domain takes its local part, so `zoe@ascensuslab.com` signs in
     as `zoe`; `account_id` = **their own id — a personal account**; credits 0) → the email **"Your Ascensus Lab login"** (their login +
-    the first password + Sign in → `<NEXT_PUBLIC_APP_URL>/login`). No team seat: a team adds it later in the box ("Add to the team" — the
-    existing path, "You're on <team>").
+    the first password + Sign in → `<NEXT_PUBLIC_APP_URL>/login`). No team seat: a team invites it later (the invite's existing-login
+    path — the person signs in on the join page).
   - the email not sent (or anything else after the `createUser`) → undone, best effort, in this order: the profile row deleted, the login
     deleted (`deleteUser`) → 502 "The email was not sent — nothing was changed. Try again." (any other failure: its own words).
   - the script prints ONE line — `login made: <email> → <username> (<id>) — the email is on its way` — and exits 0; a refusal → its words
-    on stderr, exit 1; bad arguments → the usage, exit 2; `--help` → the usage. The libraries' log lines (`mail: <subject> → <to> (<id>)`
-    — Resend's id, for the walk's read-back) go to stderr. **The first password lives in `makeLogin` and the email only** — `makeLogin`
+    on stderr, exit 1; bad arguments → the usage, exit 2; `--help` → the usage. The libraries' log lines (`mail: <subject> (<id>)`
+    — Resend's id, for the walk's read-back; SR2: no address) go to stderr. **The first password lives in `makeLogin` and the email only** — `makeLogin`
     answers `{ id, username }`; no output line of the script and no log line names it (the hardening golden checks both).
-  - **What the person receives:** "Your Ascensus Lab login" (the login and the first password, Sign in); then — once added — "You're on
-    Ascensus Lab".
+  - **What the person receives:** "Your Ascensus Lab login" (the login and the first password, Sign in); then — once invited — the
+    invitation with its join link.
 - **The first sign-in** (`AuthPage`, EM2 — unchanged in behaviour; LG1: the sign-in itself is the server's, `POST /api/auth/sign-in`,
   which answers `first` = `authCopy.firstSignInNext(user)` on the server) — `user_metadata.first_password === true` →
   `/welcome?sent=1`, else the Feed. On the first, from the browser: `resetPasswordForEmail(<the address the route answered>, {
@@ -260,17 +247,21 @@ in words). A login with NO team is still made internally — "Making a login" be
   `updateUser({ data: { first_password: false } })` so it fires once — both best effort (a failure never blocks the sign-in;
   `console.warn`). `/welcome?sent=1` says "We emailed <email> a link to choose your own password. You can also set it right here." (the
   name prefilled, Password + Repeat, or Later → the Feed); `/welcome` without `sent` is as before. A login made by the script lands in
-  their personal account; the team appears in the menu once the box has seated them. A login made by the box (EM4) lands IN THE TEAM
-  (its profile's `account_id` is the team); their personal account is in the menu.
-- **Remove (EM2: owner seats too — Daniel removes his `daniel` owner seat to add the gmail again).** Soft: `removed_at`; they fall back to
-  their personal account; what they made in the team stays, signed. `removeMember` takes ANY live seat (no role filter); the route's
-  DELETE refuses the account's own self row (400 "The owner is not capped and cannot be removed.") and the signed-in person's own seat
-  (400 "You cannot remove yourself." — another owner removes you); the box shows Remove on every live seat but those two. EM1 follow-up
-  (2026-11-05): since TM1f a person has a personal account beside the team, so a removal NEVER switches off the login
-  (`profiles.is_active` is not touched); a person acting for the team gets `profiles.account_id` = their own id and the route drops their
-  remembered identity, `forgetSession`, as the switch does — another server instance may answer the team for up to 10 s, where
-  `requireActiveUser` refuses the removed seat anyway; the confirm says "They fall back to their personal account. What they made in the
-  team stays, signed with their name.". **Set cap** stays a member's (an owner seat → 400 `ownerFixed`).
+  their personal account; the team appears in the menu once they join through an invite. A login made on an invite's join page (SR2)
+  chose its own password there — no first password, no `/welcome` — and lands IN THE TEAM (its profile's `account_id` is the team).
+- **Remove** (⋯ › Remove from team, red; the confirm "Remove Mia from the team?" — "Mia loses access right away and goes back to their
+  personal account. What Mia made stays in the team, signed with their name. You can add them back from Removed at any time."). Soft:
+  `removed_at` + **`removed_by`** (SR2's column — the owner who removed it; written without it until the migration is applied); any
+  live seat, owner or manager (EM2) — never the account's own self row (400 "The team's own row cannot be changed."), never your own
+  (400 "You cannot remove yourself." — another owner removes you), never the last owner (as Role: before the write, and after it when
+  two owners remove each other at once — the seat put back). A removal NEVER switches off the login (EM1 follow-up, 2026-11-05 — since
+  TM1f a person has a personal account beside the team; `profiles.is_active` is not touched): a person acting for the team gets
+  `profiles.account_id` = their own id and the route drops their remembered identity (`forgetSession`) — their next request lands in
+  their personal account; another server instance may answer the team for up to 10 s, where `requireActiveUser` refuses the removed
+  seat anyway. What they made stays, signed.
+- **Removed** (a disclosure, closed by default): "Was a manager · $100 a day · removed 12 Nov by Daniel" (by "you" when it was you;
+  no "by" for a seat removed before `removed_by`) + **Add back** → the SAME seat live again with the role, the name and the cap it had
+  (removal only stamped it) — no new invite (`teamStore.restoreMember`); a live seat → 409 "That person was not removed.".
 - **The internal path stays:** `create_member(owner, login, password, name, cap, 'ascensuslab.com')` by SQL on Daniel's word (TM1d — the
   password generated inside Postgres, handed over in a 600 file, never in chat or the product); `teamStore.addMember` unchanged, no
   route calls it.
@@ -306,38 +297,104 @@ in words). A login with NO team is still made internally — "Making a login" be
   another."; another LOGIN's local part on the client domain (`admin@ascensuslab.com` …: a name never shadows a synthetic login) → the
   same 409; one's own login's local part is theirs. Always the PERSON's row (`user.actorId` — a member seat changes their own, never
   the team's); the identity cache dropped (`forgetSession`) and the menu's name follows (`router.refresh()`). It takes effect at the
-  next sign-in; the current session is untouched. EM3's `makeLogin` (and, EM4, the Members box for a login it makes) sets the first one
-  (the display name's slug). A team seat's name
-  (`account_members.display_name`) stays the owner's to set in Members; profiles has no display-name column, so the box has none.
+  next sign-in; the current session is untouched. EM3's `makeLogin` sets the first one
+  (the display name's slug); SR2: a login made on an invite's join page picks it there (a free one suggested). A team seat's name
+  (`account_members.display_name`) is the invite's Name (the owner's to set); profiles has no display-name column.
 
-## Emails (EM1 … EM4 — 2026-11-05 … 2026-11-09)
+## Invites (SR2, 2026-12-15)
+Bartolic, approving the mock-up: "managing the members, adding new, sending invites and so on — that part needs to be good and
+sound logic". An owner (inside a team — `requireTeamOwner({ inTeam: true })`) invites by **email + name + role** (+ a manager's daily
+cap, default $25); the person shows under **Waiting to join** until they open the link and sign in. The table:
+`public.account_invites` (`supabase/team-2026-12/01-account-invites.sql`); the store `lib/inviteStore.ts` (server), the words and
+shapes `lib/invites.ts` (pure).
+- **The invite** (`POST /api/account/invites { email, display_name, role, daily_cap_usd? }` — the dialog "Invite to the team":
+  Email, Name, Role as two cards — Owner "Manages keys and the team. No cap." / Manager "Makes content. Has a daily cap." —, the
+  cap for a manager, the hint "Mia gets an email with a link to join. The link works once, for 7 days."). In this order: no sending
+  key → 503 "Email is not set up on this server." (nothing read or written); a bad email / name / role / cap → 400 in words; the
+  address belongs to a login with a LIVE seat on the team → **409 `{ code: "member" }` "Mia is already on the team."**; a waiting
+  invite to it (expired or not) → **409 `{ code: "invited", id }` "Mia is already invited (sent 12 Dec)."** — the dialog offers
+  **Resend the invite instead**; else the row (a race on the open index → the same 409) → the email; the email not sent → the row
+  deleted → 502 "The email was not sent — nothing was changed. Try again.". A removed person is not "on the team": they are added back
+  from Removed, or invited again.
+- **The link** = `<APP_URL>/join/<token>`: 32 random bytes, base64url (43 characters). **Only its sha256 is stored**
+  (`token_hash`, 64 hex — a CHECK); the token itself is in the email and in Copy invite link's one answer, never in a table, a log or
+  an event. It works **once** (the accept stamps `accepted_at` — compare-and-swap), for **7 days** from the last link made.
+- **The email** (`mailTemplates.joinEmail`, from `mail.ts`): subject "Daniel invited you to <team>", the title "You're invited to
+  <team>", "Hi Mia, Daniel added you to the team as a manager.", the **Join the team** button, "The link works once, until 22 Dec. Not
+  expecting this? Ignore the email.". **No password, no login** — the person picks theirs on the join page (the goldens check every
+  email's html and text).
+- **Waiting to join** (`GET /api/account/invites` → `{ invites }`: open and expired, never an accepted or a cancelled one): "Mia ·
+  mia@… · Manager · Sent by you · 15 Dec · 7 days left", an expired one tagged **Expired** + "Sent by Adam · 2 Dec". Its ⋯:
+  **Resend invite** (`POST /api/account/invites/resend { id }` — a NEW link, 7 days from now, sent again; the old link stops; the
+  email not sent → the old link, expiry and count put back, 502), **Copy invite link** (`POST /api/account/invites/link { id }` → `{
+  url }`, no email — a new link too: "Link copied. The old link stops working."), **Change role or cap** (`PATCH { id, role?,
+  daily_cap_usd?, display_name? }` — an owner's cap goes), **Cancel invite** (`DELETE { id }`, the confirm "Cancel the invite to
+  Mia?" — "The link stops working. You can invite them again at any time."; `cancelled_at` + `cancelled_by`, the row stays). Two at
+  once → one wins, the other 409 "That invite is no longer waiting." (as for an accepted / cancelled / another team's invite).
+- **The join page** (`/join/<token>` — PUBLIC: the middleware's `isPublic`, hubAuto skips it; `noindex`, `no-referrer`; read on the
+  server by the token's hash — `inviteStore.joinStateOf`, nothing written; `components/auth/JoinPage.tsx` + `JoinView.tsx`, the
+  login page's frame): **invalid** "This invite is no longer valid." (no such token, a replaced link, a cancelled invite — alike) ·
+  **used** "This invite was already used." · **expired** "This invite has expired" + "Ask Daniel to send you a new one." · **new**
+  (no login with that address): "Join <team>" — "Daniel invited you as a manager.", the email (read only), **Username** (a free one
+  suggested), **Password** + **Repeat password** → **Join the team** · **existing** (a login has that address): "Daniel invited
+  mia@… as a manager.", **Your password** → **Sign in and join** (+ Forgot password). The read failing → "Could not reach the server".
+- **The accept** (`POST /api/invites/accept { token, password, username?, repeat? }` — PUBLIC: `crossSite.isPublicApiPath`; a
+  browser write, so the cross-site rule applies; `inviteStore.acceptInvite`): the invite open? invalid 404 · used 409 · expired 410.
+  - **An existing login:** the password checked FIRST by signing in on the cookie client (wrong → 401 "Wrong password."; 429 / 503 in
+    words) → the invite claimed → the seat (live already → left as it is; removed → back with the invite's role, name and cap; none
+    → written) → `profiles.account_id` = the team. A username sent here → 409 "That email has a login now. Reload the page to sign in
+    and join.". The team's own login → 404.
+  - **A new login:** the username (the rule; free — no profile holds it, it shadows no synthetic login → else 409 taken) and the
+    password (≥ 6, the two alike; the auth service's weak-password rule → 400 "That password is too easy to guess. Pick another.") → the
+    invite claimed → `auth.admin.createUser` (the address confirmed — the link came to it; a login made meanwhile → 409 loginNow) →
+    the profile (the username, `account_id` = the team, credits 0) → the seat → signed in on the cookie client.
+  - **A step failing** → the ones before undone, in reverse (the seat, the profile, the login; the invite released) — the link works
+    again. Two tabs at once → one claims, the other is refused in the row's words. The cookies land on the answer → `{ ok: true, next
+    }` — the app's home; `/login` when the new login's sign-in did not go through (they stay joined).
+  - The route drops the person's remembered identity (`forgetSession`) and writes the team's Activity row itself ("Joined the team" —
+    the gate never sees a public route).
+- **Activity** (the gate's "<METHOD> <path>"; the body is never kept): Invited someone to the team · Changed an invite · Cancelled an
+  invite · Resent an invite · Made a new invite link · Joined the team — beside the members' words (above).
+- **Privacy:** nothing logs the token, the password or the address — the store's lines carry ids and the mail service's status;
+  `mail.ts` logs the subject and Resend's id only (SR2 dropped the address); the answers carry no token (but Copy invite link's
+  `{ url }`) and no hash. RLS on `account_invites` with no policy, `anon` / `authenticated` revoked: only the service role reads it.
+- **Not set up** (the table missing — PostgREST's PGRST205): the GET answers `{ invites: [], notSetUp: true }` and the section says
+  "Invites are not set up yet." (the Invite button off); every invite write → 503 in those words; the join page → invalid. The members'
+  `removed_by` column missing → the remove is written without it (and the Removed line has no "by").
+- **The migration was APPLIED 2026-12-16 03:42Z** on Bartolic's "Apply it" (on the Pro project, after the 12-16 01:22Z backup). It is
+  idempotent: the table, the open index (`account_id, email` where neither accepted nor cancelled), RLS, and `account_members.removed_by`.
+- **The golden:** `npm run invites:golden` (`scripts/invites-golden.mts` — an in-memory database and auth service: the token, the
+  states, the 409s, the role / last-owner / self rules, the accept new and existing with its undo, no password in any email, the table
+  missing, the wiring and the words).
+
+## Emails (EM1 … EM4 — 2026-11-05 … 2026-11-09; SR2 — 2026-12-15)
 Daniel, 2026-11-04 late: "would be nice if we can do it with supaabse completely to simplify evertyhing" → "ok so lets do resend then?
 i wanna try resend" → "yes it works, please make the emails look nicer in theme" (EM1); 2026-11-05 ~01:50Z: the first-password flow
 (EM2); ~07:50Z: logins made internally, the box seats existing logins only (EM3); 2026-11-09: the box invites any email again — a login
-made for an address with none (EM4, above). **THE RULE (Fable's decision, EM2):**
+made for an address with none (EM4); 2026-12-15: the box and its two emails gone — an invite carries a join link (SR2, "Invites"
+above). **THE RULE (Fable's decision, EM2):**
 - **Supabase Auth sends the TOKEN emails** — recovery, magic link, confirmation, email change — its templates, over Resend's SMTP
   (Fable's config, below).
-- **The app sends exactly THREE emails of its own** (EM4), through Resend's HTTP API (`POST https://api.resend.com/emails`, one `fetch`,
-  no mail package), from ONE module, **`src/lib/mail.ts`** — the only file in src that names Resend (the team golden checks): **"Your
+- **The app sends exactly TWO emails of its own** (SR2), through Resend's HTTP API (`POST https://api.resend.com/emails`, one `fetch`,
+  no mail package), from ONE module, **`src/lib/mail.ts`** — the only file in src that names Resend's service (the team golden checks): **"Your
   Ascensus Lab login"** (a new login with NO team + its first password — `mailTemplates.accessEmail`; sent by `teamStore.makeLogin`,
-  triggered ONLY by `npm run login:make` — Fable, on Daniel's word), **"You're on <team>"** (a login that exists got a seat —
-  `mailTemplates.teamEmail`; sent by `teamStore.addByEmail`, triggered by an owner's **Add to the team** in the Members box) and
-  **"You're invited to <team>"** (EM4: a login made for a seat + its first password — `mailTemplates.inviteEmail`; sent by
-  `teamStore.addByEmail` for an address with no login, the same **Add to the team**). The key: **`RESEND_API_KEY`**, a
+  triggered ONLY by `npm run login:make` — Fable, on Daniel's word) and **"Daniel invited you to <team>"** (an invite's join link, NO
+  password — `mailTemplates.joinEmail`; sent by `inviteStore.createInvite` / `resendInvite`, an owner's **Invite** / **Resend invite**).
+  EM4's "You're on <team>" (`teamEmail`) and "You're invited to <team>" with a first password (`inviteEmail`) are gone with the box. The key: **`RESEND_API_KEY`**, a
   sending-only Resend key, **server env only** (never
   `NEXT_PUBLIC_`; Fable sets it on Vercel + `.env.local`); the sender: **`MAIL_FROM`** when set, else `<brand name>
-  <noreply@<the app's apex>>` (a dev server's apex is `localhost` — set `MAIL_FROM` there) = "Ascensus Lab" <noreply@ascensuslab.com> (the same as Supabase's). No key → Add to the team (and the script) answers 503
+  <noreply@<the app's apex>>` (a dev server's apex is `localhost` — set `MAIL_FROM` there) = "Ascensus Lab" <noreply@ascensuslab.com> (the same as Supabase's). No key → Invite / Resend invite (and the script) answer 503
   "Email is not set up on this server." (the staging copy — `SETUP.md` §6). `sendMail` → Resend's id; a non-2xx / the network / the
-  10 s timeout → `MailError` (the status and Resend's own words — never the key, never the body). The logs: `mail: <subject> → <to>
-  (<id>)`, or `… not sent: <status> <words>`.
+  10 s timeout → `MailError` (the status and Resend's own words — never the key, never the body). The logs: `mail: <subject> (<id>)`, or
+  `… not sent: <status> <words>` — SR2: never the address.
 - **The look** (`src/lib/mailTemplates.ts`, pure — the golden renders it): the Supabase templates' — the app icon, the letterspaced
   wordmark, a title, one or two sentences, a near-black button, the footer (`Ascensus Lab · www.ascensuslab.com`); inline styles; a
-  480 px card on the warm ground `#f3efeb`; text `#1b1917` / `#4a4540` / `#7a746e`. The access email and the invitation add a two-row
+  480 px card on the warm ground `#f3efeb`; text `#1b1917` / `#4a4540` / `#7a746e`. The access email adds a two-row
   block — **Login** and **First password** in monospace, 15 px, letter-spaced, selectable. Every value HTML-escaped; a `text` part beside
-  the html (the login and the password on their own lines); a subject is one line. EM4: the invitation's sentence is "Hi <name>, <the
-  inviter> added you to **<team>** on <brand>. Sign in with:" ("you were added to …" with no inviter's name); in it and in "You're on
-  <team>", " on <brand>" is dropped when the team's name is the brand's (trimmed, case-blind — no "Ascensus Lab on Ascensus Lab").
-- **The walk's way to see one** (no inbox needed): the `mail:` log line (the server's for the box, the script's stderr for a login made)
+  the html (the login and the password on their own lines); a subject is one line. SR2: the invitation has NO credentials block — "Hi
+  <name>, <the inviter> added you to the team as a manager." ("you were added …" with no inviter's name), the **Join the team** button,
+  the link's last day.
+- **The walk's way to see one** (no inbox needed): the `mail:` log line (the server's for an invite, the script's stderr for a login made)
   carries Resend's id → `GET https://api.resend.com/emails/{id}`
   with the full-access key (Fable's `.env.fable`) shows the html, the text, the status ("delivered"). Fable walks with Resend's test
   address `delivered@resend.dev`.
@@ -352,10 +409,11 @@ made for an address with none (EM4, above). **THE RULE (Fable's decision, EM2):*
      the login + the first password → the first sign-in → Supabase's recovery email + **`/welcome?sent=1`** (set it there, or Later) →
      the recovery link → `/auth/callback` → **`/reset`**: New password + Repeat → `updateUser({ password })` → the Feed (their personal
      account).
-  2. **Add to the team, an address with no login** (EM4) → the app's "You're invited to <team>" → `/login` with the login + the first
-     password → the same first sign-in as flow 1 (the recovery email + `/welcome?sent=1` → `/reset`) → the Feed IN THE TEAM (the
-     profile's `account_id` is the team; their personal account is in the menu).
-  3. **Add to the team, a login that exists** → the app's "You're on <team>" → `/login` as always (the team is in the menu).
+  2. **An invite, an address with no login** (SR2) → the app's "Daniel invited you to <team>" → **Join the team** → `/join/<token>`:
+     a username + a password of their own → the Feed IN THE TEAM (the profile's `account_id` is the team; their personal account is in
+     the menu). No first password, no `/welcome`.
+  3. **An invite, a login that exists** → the same email → `/join/<token>`: their password → **Sign in and join** → the Feed in the
+     team.
   4. **Forgot your password?** (`/login`, under the password field → `/login?view=forgot`) → LG1: `POST /api/auth/forgot { login }` →
      the server resolves the login as sign in does and asks `resetPasswordForEmail(<address>, { redirectTo: <APP_URL>/auth/callback?next=/reset })`
      → the neutral line "If that login has a mailbox, the email is on its way." (a `name@ascensuslab.com` login has no mailbox — the line
@@ -381,10 +439,10 @@ made for an address with none (EM4, above). **THE RULE (Fable's decision, EM2):*
 `Saved by | Daniel · 4 Nov`. A "Saved by" filter is TM2.
 
 ## The walk's two seats (Fable — the RLS cannot be tested offline)
-1. As the **owner**: Settings › Members shows "Owner" and (in a team) Add to the team (EM4); Settings › Keys has "+ Add key"; a test member made internally (cap $1); the account
+1. As the **owner**: Settings › Team shows "Owner" and (in a team) the black Invite (SR2: Waiting to join, the join link — "Invites (SR2)"); Settings › API keys has Add key; a test member invited (cap $1); the account
    menu then reads the team line; Saved / Characters / History / Feed look as before.
 2. As the **member** (a fresh window): `/login` with the username; the account menu "<member> · <owner>" + Member; Characters
    lists the owner's characters; Saved shows the owner's folders, the opened item "Saved by <owner> · <day>"; save one →
-   the owner sees "Saved by <member>"; Settings has no Members box and its Keys box reads only (no Add / switch / rename / delete, "Only
+   the owner sees "Saved by <member>"; Settings has no Team section and its API keys read only (no Add / switch / rename / delete, "Only
    the owner manages the account's keys."); `GET /api/account/members` → 403; a paid run over the cap
    → 402 in words (the dry run still answers). Then the owner removes the member (their next request lands in their personal account; the team is gone from their menu).
