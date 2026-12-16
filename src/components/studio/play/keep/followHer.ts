@@ -4,6 +4,7 @@
 // plain model's bar; Character swap's picture to reproduce too, when it is one of hers), in Cut-out's and Depth map's
 // picture, in Neon's pictures and in Describe & generate's References (RS1). One toast, about the bar on show. Character
 // swap's her three and Carousel's face already follow the character (they are read from her) and are left alone.
+// Answers whether it said so in a toast (HC1's Switch to her adds its own words only when it did not).
 // HFD8: Motion control's and Seedance creative's picks made for the character before go (hwForHer, scForHer).
 
 import { isVoiceEngine } from "@/lib/studio/voiceEngine";
@@ -23,7 +24,7 @@ export function followHer(o: {
   characters: readonly CharacterWithAssets[] | null;
   /** the character picked (null = Nobody) */
   id: string | null;
-}) {
+}): boolean {
   const { draft, tools } = o;
   const prev = o.characters?.find((c) => c.id === draft.characterId) ?? null;
   const next = o.characters?.find((c) => c.id === o.id) ?? null;
@@ -44,7 +45,7 @@ export function followHer(o: {
     if (sc && scForHer(sc, o.id) !== sc) settings[SC_ENGINE] = scSettingsValue(scForHer(sc, o.id));
     return { ...d, characterId: o.id, pictures: bar.pics, settings };
   });
-  if (!prev || !next) return;
+  if (!prev || !next) return false;
   // the toast speaks of the bar on show: a plain model's or Character swap's pictures, Describe & generate's References,
   // else the tool's (Keyframe: none)
   // VE1: the Voice engine's bar shows no pictures (a reel at most): the kept ones follow her silently, no toast
@@ -64,4 +65,5 @@ export function followHer(o: {
   if (tools.key === "neon") shown = neon;
   const words = shown && herSwitchWords(shown, prev.name, next.name);
   if (words) toast({ kind: "ok", ...words });
+  return !!words;
 }

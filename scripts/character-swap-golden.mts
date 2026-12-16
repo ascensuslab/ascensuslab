@@ -1092,7 +1092,8 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(/eng === "carousel" \? CAROUSEL_ENGINE : eng === "describe" \? DESCRIBE_ENGINE : (?:eng === "[a-z0-9-]+" \? [A-Z0-9_]+_ENGINE : )*null;/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
     /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
     "CB the unified Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
-  ok(/if \(carouselOn\) return void \(!carousel\.blocked && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
+  // HC1 REPIN (2026-12-16): the engines' presses are one path (the character check first) — the Carousel still presses its own
+  ok(/: carouselOn \? carousel : /.test(pageC) && /if \(!engine\.blocked\) \{\s*if \(!\(await herCheckOk\(\)\)\) return;\s*side\.showOutput\(\);\s*\}\s*return void engine\.generate\(\);/.test(pageC) &&
     !/onUseInCarousel|toCarousel\(|Make a video with Wan 3\.0 Prime/.test(pageC) &&
     /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),
     "CB the page: Generate runs the Carousel's press; no Next row on a picture try (the owner 12-02: \"nobody will use this\"); ?open= of a carousel run");
