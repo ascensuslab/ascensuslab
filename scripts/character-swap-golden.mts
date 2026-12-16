@@ -575,7 +575,13 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && s
   ok(/<Menu wide label="What the model follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
     !/toggleMatch|matchInfo\(true\)|SWAP_MATCHES/.test(bar.slice(bar.indexOf("export function SwapFoot"))), "P CS2 the foot's first row: Control, the Studio's dropdown with previews (no Body · Pose buttons, no ⓘ, no hint line)");
   const bits = readFileSync("src/components/blueprints/bits.tsx", "utf8");
-  ok(/"image" in shown \?/.test(bits) && /<img key=\{shown\.image\} src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
+  ok(/"image" in shown \?/.test(bits) && /<img src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
+  // MJ1 (12-16, "a lot of stuttering here"): the list never waits on a picture — one <img> kept (its src changes), the
+  // options' pictures fetched as it opens, a picture as tall as a clip before it is in (the list stays on its side)
+  const css = readFileSync("src/components/blueprints/blueprints.css", "utf8");
+  ok(!/<img key=\{shown\.image\}/.test(bits) && /useEffect\(\(\) => \{\n\s+if \(!open \|\| !pictures\) return;\n\s+for \(const src of pictures\.split\("\\n"\)\) new Image\(\)\.src = src;/.test(bits) &&
+    css.includes(".bp-mprev video,.bp-mprev img{display:block;height:249px;width:auto;max-width:100%;object-fit:contain;") && !/\.bp-mprev img\{height:auto/.test(css),
+    "P MJ1 the Control list's preview: one picture element, its pictures fetched on open, a fixed height (no jump under / over its button)");
 }
 // CS3 (12-13, the owner's card pick "Motion control's foot + one refs list", and "you can see them, you can copy them …
 // but you shouldn't be able to edit a specific step"): Seedream's own Settings from its Atlas schema, sent with each run;
