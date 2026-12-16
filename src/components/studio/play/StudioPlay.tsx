@@ -68,7 +68,7 @@ import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { InputsPickerProvider } from "./swap/InputsRow";
 import { toast } from "@/components/ui/feedback";
 import { lowResOk } from "@/components/ui/lowResConfirm";
-import { confirm } from "@/components/ui/Dialog";
+import { ask, confirm } from "@/components/ui/Dialog";
 import HoverTips, { tipAttrs } from "@/components/ui/HoverTips"; // RV1c: Her voice's settings explain themselves on hover (Video Studio)
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DownloadButton, Icon, Menu, Seg } from "@/components/blueprints/bits";
@@ -190,6 +190,8 @@ import { hasLiveSteps, liveStepsOf, liveTotalOf, standaloneOf } from "@/lib/stud
 import { liveUsd } from "@/lib/studio/liveSteps";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
+import { useHerFacts } from "./useHerFacts";
+import { HER_CHECK_COPY, herCheckOf, herFactUrls, type HerCheckPic } from "@/lib/studio/herCheck";
 import { readKept, useKeeper, useKeptView, writeKept } from "./keep/useKept";
 // SS1: sessions — a clean strip of tries per session
 import { useSessions } from "./session/useSessions";
@@ -764,6 +766,58 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselOn ? (carouselPic ? [carouselPic] : []) : pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselOn, carouselPic, pics, character]);
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
+  // HC1: the files this press sends that may be another character's (lib/studio/herCheck.ts) — a plain model's pictures,
+  // each engine's pictures / reels / references (its Inputs list where it has one); the tools make no try of hers
+  const herCheckPics: readonly HerCheckPic[] = toolOn
+    ? []
+    : carouselOn
+      ? (carouselPic ? [carouselPic] : [])
+      : swapOn
+        ? swap.places
+        : describeOn
+          ? [...describe.places, ...describe.refs]
+          : krea2On
+            ? krea2.places
+            : qwen21On
+              ? qwen21.places
+              : voiceOn
+                ? voice.reels
+                : videoSwapOn
+                  ? vswap.reels
+                  : hwOn
+                    ? (hw.sentView?.refs ?? []).filter((r) => r.kind !== "audio")
+                    : scOn
+                      ? (sc.sentView?.refs ?? []).filter((r) => r.kind !== "audio")
+                      : used;
+  // (her own files are left out of the read: keyed on the files and her, not on each render's lists)
+  const herPicsKey = herCheckPics.map((p) => `${p.url}#${p.her?.id ?? ""}`).join(" ");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const herAsk = useMemo(() => herFactUrls(herCheckPics, character), [herPicsKey, character]);
+  const herFacts = useHerFacts(herAsk);
+  /** the sets already answered "Generate with <her>" (asked once per set of files and character) */
+  const herPassed = useRef(new Set<string>());
+  /** HC1: before a press — a file of another character asks first; false = the press stops (Cancel, or Switch to her) */
+  const herCheckOk = async (): Promise<boolean> => {
+    if (!draft || !character || !characters?.length) return true;
+    const pics = herCheckPics;
+    const facts = await herFacts(herFactUrls(pics, character));
+    if (!facts) return true;
+    const g = herCheckOf({ selected: character, pics, facts, names: new Map(characters.map((c) => [c.id, c.name?.trim() || "her"])) });
+    if (!g || herPassed.current.has(g.key)) return true;
+    const words = { title: HER_CHECK_COPY.title(g), body: HER_CHECK_COPY.body(g), cancelLabel: HER_CHECK_COPY.cancel, danger: false };
+    const answer = g.instead
+      ? await ask({ ...words, confirmLabel: HER_CHECK_COPY.switchTo(g), altLabel: HER_CHECK_COPY.anyway(g) })
+      : (await confirm({ ...words, confirmLabel: HER_CHECK_COPY.anyway(g) }))
+        ? "alt"
+        : null;
+    if (answer === "alt") {
+      herPassed.current.add(g.key);
+      return true;
+    }
+    const to = answer === "confirm" && g.instead ? characters.find((c) => c.id.toLowerCase() === g.instead!.id) : undefined;
+    if (to && !followHer({ draft, setDraft, tools, characters, id: to.id })) toast({ kind: "ok", ...HER_CHECK_COPY.switched(to.name) });
+    return false;
+  };
   // a reference opened big (Bartolic: "when we click on reference it should display bigger") — THE lightbox, ← → through
   // the references in their order
   const [lb, setLb] = useState<string | null>(null);
@@ -1168,23 +1222,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const generate = async () => {
     // CSW3: a tool in the bar presses its own button; CSW2: a press that goes brings Output back
     if (toolOn) return void (!tools.blocked && side.showOutput(), tools.press());
-    // CSW2: a press that goes brings Output back (the source keeps its place for later)
-    if (swapOn) return void (!swap.blocked && side.showOutput(), swap.generate());
-    if (describeOn) return void (!describe.blocked && side.showOutput(), describe.generate());
-    if (krea2On) return void (!krea2.blocked && side.showOutput(), krea2.generate());
-    if (qwen21On) return void (!qwen21.blocked && side.showOutput(), qwen21.generate());
-    if (voiceOn) return void (!voice.blocked && side.showOutput(), voice.generate());
-    if (scOn) return void (!sc.blocked && side.showOutput(), sc.generate());
-    if (hwOn) return void (!hw.blocked && side.showOutput(), hw.generate());
-    // CB2: the Carousel's one run
-    if (carouselOn) return void (!carousel.blocked && side.showOutput(), carousel.generate());
-    if (videoSwapOn) return void (!vswap.blocked && side.showOutput(), vswap.generate());
+    // the engine on the bar (CB2: the Carousel's one run): a press that can't go says why in its own words; one that can
+    // asks HC1's question first, then brings Output back (the source keeps its place for later)
+    const engine: { blocked: unknown; generate: () => unknown } | null = swapOn ? swap : describeOn ? describe : krea2On ? krea2 : qwen21On ? qwen21 : voiceOn ? voice : scOn ? sc : hwOn ? hw : carouselOn ? carousel : videoSwapOn ? vswap : null;
+    if (engine) {
+      if (!engine.blocked) {
+        if (!(await herCheckOk())) return;
+        side.showOutput();
+      }
+      return void engine.generate();
+    }
     if (!draft) return;
     if (!model) return toast({ kind: "err", title: infoErr ?? "The model is still loading." });
     if (sent.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading picture 1's size. Try again in a moment." });
     if (dur.waiting) return toast({ kind: "err", title: "Not sent", detail: "Reading the video's length. Try again in a moment." });
     const b = buildStudioInputs(model.fields, sentPrompt, sent.settings, media, sounds.sent);
     if (!b.ok) return toast({ kind: "err", title: "Not sent", detail: b.error });
+    // HC1: a picture of another character than the one selected asks first
+    if (!(await herCheckOk())) return;
     // MT1 (2026-12-03): a tag the prompt names with no picture in that place (the red chip) asks before anything is sent
     const missing = missingTags(draft.prompt, [...tagsOf(pics), ...(sounds.takes ? sounds.tags : [])]);
     if (missing.length && !(await confirm({
