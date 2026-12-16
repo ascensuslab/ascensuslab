@@ -174,8 +174,9 @@ changed here only. `docs/changes/2026-12-16-studio-saved-svs1.md`.
 - The strip (NV1, 2026-11-05): **Saved** is an item of the Media tab (Characters · Saved · Library · History) — the tab
   reads "Media · Saved" while it is open. The phone: a row of the bar's Media sheet; the bar lights Media, the root strip's
   title reads "Saved" (SV1 had it in the strip after Trending and in the phone's Feed · Trending · Saved switch, retired).
-- Desktop: header row 1 `Saved / Anna / walking reels` · `{n} reels in {m} folders` (the set bar at the right); row 2 Type
-  (All ∣ Reels ∣ Carousels) · Character · Sort · search · Include subfolders (a folder open; remembered per browser) · the
+- Desktop: header row 1 `Saved / Anna / walking reels` · `{n} reels in {m} folders` (the set bar at the right); row 2 ~~Type
+  (All ∣ Reels ∣ Carousels) · Character · Sort · search · Include subfolders (a folder open; remembered per browser)~~ —
+  **SL1 (2026-12-16): Kind · From · Sort · search · Filters, folder cards first; see "Folders open like Finder" below** · the
   count (VT2, 2026-10-25: Sound and Select left the row — the app's one volume in the floating control; the hover box). Left the 260 px pane (the Library window's tree look): All saved, the folders (chevrons,
   counts, the ⋯ menu Rename · New subfolder · Move to… · Delete — Delete asks first, in words), `+ New folder` at the foot.
   Right Trending's reels grid (hover sound, Done per character, the bookmark left off here). Drag a tile onto a folder row =
@@ -312,6 +313,25 @@ panel") with Saved's own verbs; no designer drawing of Saved (§9) — the same 
   saved-for character when they share one, else the page's Character, else the last used). Open ends Select mode.
 - The set's Copy sheet, its Queue, the `Queued` toast and the bar's price are retired on Saved (BRIEF decision 8); the
   lightbox's one-reel Copy sheet (`Copy this reel… ≈ $x`) is unchanged.
+
+## Folders open like Finder (SL1, 2026-12-16 — `docs/changes/2026-12-16-saved-logic-sl1.md`)
+The owner: "we dont know whats where really … click on the model folder it doesnt actually shwo subfolders it just shows
+outputs … the filtering doesnt really work well"; his word on the proposal: "ok thats good ig lets do it like this".
+- **An open folder** = its subfolders as cards first (`FolderCards`: four previews, name, count — `cardWords`; her
+  Generations tagged `studioLands`), then the saves in the folder itself under "In {name} itself". A card opens the
+  folder; a desktop drag onto a card moves there (the tree's drop). "Include subfolders" (`rs.saved.subfolders`) is gone.
+- **Row 2**: Kind (All · Videos · Photos — both kinds, by the item's own media: `entryKindOf`) · From (All · Trending ·
+  Our generations; URL `from=trending|ours`) · Sort · search · Filters (Saved by, Content Tracker, Remade, When;
+  `popoverCount`). Remade → From Trending; Content Tracker or a "Made" person → From Our generations (`withFromOf`);
+  turned off again (or the popover's Clear) → From back to All.
+  Old `type=` links read as Kind + From (`pageUrlOf`). `character=` is ignored: the girl is the folder (`herOfFolder`).
+- **Narrowing** (a search, or any filter, inside a folder) = everything inside it, one flat grid, each tile's tag naming
+  its folder (`wheresOf` / `whereTagOf`), the line "Everything inside {name}" + Clear; no cards while narrowing.
+- **Studio › Saved**: the same cards (compact) then the folder's own reels and outputs; the count = the folder's total.
+- Walk: `scripts/saved-cards-walk.mts` (fake data, Playwright; `PLAYWRIGHT_CORE=…`).
+- **Her Generations folder** is made with her folder (`store.ensureGenerations`, from `characterFolder`); the six missing
+  ones + the move of the 148 loose outputs (to the Generations of the girl each was made for):
+  `supabase/saved-folders-2026-12/02-generations-folders.sql`.
 
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
