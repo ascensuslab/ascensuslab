@@ -5,7 +5,10 @@
 // A tile drags into the bar, or + (hover / keyboard focus; always on the phone, where a tap on the tile is + too) puts
 // it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
 //   Trending  — ST1: the Trending Hub itself, every view and filter, a carousel's slides a tile each (./trending/)
-//   Saved     — the Saved folders' reels, carousels and slides (the Add sheet's reader, readSavedList), a folder menu
+//   Saved     — SVS1 (12-16): the Saved page's own folders and contents — its folder pane at the left (SavedTree, browse
+//               only: the same rows, counts and open folders; on the phone the folders are a Menu), a folder's reels,
+//               carousels and slides, then its outputs (the saved generations, as the Saved page lists them), read page
+//               by page as the feed scrolls
 //   Library   — SL1 (12-02): the Library by kind and by whose (components/library/useLibraryPicks.ts, as the Add sheet's);
 //               SL3 (12-03): clean pictures only; SL4 (12-06): a folder rail at its left — the Library page's tree
 //               (libraryModel.libraryTree): "All clean" (the SL3 view, the default), each character's folders (Raw, Clean,
@@ -16,7 +19,7 @@
 //               Candid photos
 // A click on one of her three in Character swap's bar opens Her photos to pick the one that replaces it (`herFor`).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
@@ -28,9 +31,13 @@ import LibrarySearch from "@/components/library/LibrarySearch";
 import { LIB_COPY, folderPicks, railFolders, railPick } from "@/components/library/libraryModel";
 import { TreeRow } from "@/components/library/LibraryBody";
 import "@/components/library/library.css";
-import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
-import { folderChoicesOf } from "@/components/saved/savedView";
-import { entryMedia } from "@/lib/saved/model";
+import { readSavedList, useSavedTree, type ListAnswer } from "@/components/saved/useSaved";
+import { SAVED_OPEN_KEY, ancestorsOf, folderChoicesOf } from "@/components/saved/savedView";
+import SavedTree from "@/components/saved/SavedTree";
+import { savedOutputTiles } from "@/components/saved/savedOutputs";
+import { rowIdOf } from "@/components/feed/feedItems";
+import { SAVED_COPY, appendSavedPage, entryMedia } from "@/lib/saved/model";
+import { tileStillOf } from "@/lib/tileStill";
 import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { toast } from "@/components/ui/feedback";
@@ -148,19 +155,23 @@ function Tile({ k, item, still, video, loop, top, tag, label, contain, onPlus, p
 const ownStill = (url: string) => (kindOfUrl(url) === "video" ? null : thumbUrl(url, 400));
 
 function Grid({ children, more, onMore }: { children: React.ReactNode; more?: boolean; onMore?: () => void }) {
-  const end = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!more || !onMore || !end.current) return;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "600px" });
-    io.observe(end.current);
-    return () => io.disconnect();
-  }, [more, onMore]);
   return (
     <>
       <div className="src-grid">{children}</div>
-      {more ? <div ref={end} className="src-more" aria-hidden /> : null}
+      {more && onMore ? <More onMore={onMore} /> : null}
     </>
   );
+}
+/** the next page's sentinel: `onMore` when it comes near the screen */
+function More({ onMore }: { onMore: () => void }) {
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!end.current) return;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "600px" });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [onMore]);
+  return <div ref={end} className="src-more" aria-hidden />;
 }
 const Skels = ({ n = 12 }: { n?: number }) => (
   <div className="src-grid">
@@ -178,58 +189,155 @@ const Hint = () => {
   return <span className="src-hint">{bar.phone ? "Press + to put one in the bar" : HINT}</span>;
 };
 
+// ── the folder rail (SL4 the Library's, SVS1 Saved's): at the feed's left on the desktop, as tall as the pane ──
+const RAIL_COPY = { hide: "Hide the folders", show: "Show the folders" } as const;
+const railIcon = (open: boolean) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <path d={open ? "M9.5 4.5v15" : "M9.5 4.5v15 M5.5 8h2 M5.5 11h2"} />
+  </svg>
+);
+function RailButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const words = open ? RAIL_COPY.hide : RAIL_COPY.show;
+  return (
+    <button type="button" className={`src-railbtn${open ? " on" : ""}`} aria-pressed={open} aria-label={words} title={words} onClick={onToggle}>
+      {railIcon(open)}
+    </button>
+  );
+}
+/** the rail's element, kept as tall as the source pane (sticky at its top; its own list scrolls) */
+function useRailFit(shown: boolean) {
+  const ref = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const rail = ref.current;
+    const pane = rail?.closest<HTMLElement>(".src-pane");
+    if (!rail || !pane) return;
+    const fit = () => {
+      rail.style.height = `${pane.clientHeight}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(pane);
+    return () => ro.disconnect();
+  }, [shown]);
+  return ref;
+}
+
 // ── Saved ──
+/** a page of a folder's saves (the Saved page reads 60; the feed's tiles are smaller) */
+const SAVED_PAGE = 120;
+/** where a saved output says it came from, in the bar */
+const SAVED_FROM = "Saved";
+const readOpen = (): ReadonlySet<string> => {
+  try {
+    const o = JSON.parse(window.localStorage.getItem(SAVED_OPEN_KEY) ?? "[]") as unknown;
+    return new Set(Array.isArray(o) ? o.filter((x): x is string => typeof x === "string") : []);
+  } catch {
+    return new Set();
+  }
+};
+type SavedReel = { key: string; t: TrendingDrop; still: string | null; video: string | null; item: TrendingItem; n: number | null };
+/** a folder's reels, carousels and slides as tiles — a slide saved alone is one picture of its post (dropOfEntry);
+ *  SV2b: its own stored file first (entryMedia) */
+const savedReelsOf = (a: ListAnswer): SavedReel[] =>
+  a.entries.flatMap((e) => {
+    const one = dropOfEntry(e);
+    const m = entryMedia(e);
+    if (!one || !m) return [];
+    const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
+    return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? (m.poster_url ? thumbUrl(m.poster_url, 400) : null) : thumbUrl(m.url, 400), video: m.kind === "video" ? m.url : null, item: e.item, n }];
+  });
+
 function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: string } | null }) {
+  const bar = useBar();
   const tree = useSavedTree();
-  const choices = useMemo(() => folderChoicesOf(tree.folders ?? []), [tree.folders]);
+  const folders = tree.folders;
+  const choices = useMemo(() => folderChoicesOf(folders ?? []), [folders]);
   const [picked, setPicked] = useState(keep?.start.folder ?? "");
   const setFolder = (f: string) => (setPicked(f), keep?.set({ folder: f }));
-  // CSW7: a kept folder that is gone since → every folder
-  const folder = picked && tree.folders && !choices.some((c) => c.id === picked) ? "" : picked;
-  const [got, setGot] = useState<{ folder: string; tiles: { key: string; t: TrendingDrop; still: string | null; video: string | null; item: TrendingItem; n: number | null }[] } | null>(null);
-  // OG1: every save is a Trending item — its use badge where + was (a whole post counts any of its pictures)
-  const uses = useOriginalUses();
-  const ogBox = useOriginalBox();
+  // CSW7: a kept folder that is gone since → all saved
+  const folder = picked && folders && !choices.some((c) => c.id === picked) ? "" : picked;
+  // the open folders: the Saved page's own (one list for both), and the way down to the folder shown
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => (typeof window === "undefined" ? new Set() : readOpen()));
+  const openSet = useMemo(() => new Set([...open, ...ancestorsOf(folders ?? [], folder || null)]), [open, folders, folder]);
+  const toggle = (id: string) => {
+    const n = new Set(openSet);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    setOpen(n);
+    try {
+      window.localStorage.setItem(SAVED_OPEN_KEY, JSON.stringify([...n]));
+    } catch {
+      // a private window: this visit only
+    }
+  };
+  const [railOpen, setRailOpen] = useState(true);
+  const showRail = !bar.phone && railOpen;
+  const railRef = useRailFit(showRail);
+
+  // the folder's list, its subfolders' too (the rail's counts), page by page
+  const [got, setGot] = useState<{ folder: string; data: ListAnswer } | null>(null);
+  const reading = useRef(false);
   useEffect(() => {
     let live = true;
-    readSavedList(folder || null, true, { limit: 200 })
-      .then((a) => {
-        if (!live) return;
-        const tiles = a.entries.flatMap((e) => {
-          // a slide saved alone is one picture of its post (dropOfEntry); SV2b: its own stored file first (entryMedia)
-          const one = dropOfEntry(e);
-          const m = entryMedia(e);
-          if (!one || !m) return [];
-          const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? (m.poster_url ? thumbUrl(m.poster_url, 400) : null) : thumbUrl(m.url, 400), video: m.kind === "video" ? m.url : null, item: e.item, n }];
-        });
-        setGot({ folder, tiles });
-      })
+    readSavedList(folder || null, true, { limit: SAVED_PAGE })
+      .then((data) => live && setGot({ folder, data }))
       .catch((e: unknown) => {
         if (!live) return;
-        setGot({ folder, tiles: [] });
+        setGot(null);
         toast({ kind: "err", title: "Saved could not be read", detail: e instanceof Error ? e.message : String(e) });
       });
     return () => {
       live = false;
     };
   }, [folder]);
-  const tiles = got && got.folder === folder ? got.tiles : null;
-  return (
-    <>
-      <div className="src-fbar">
-        <Menu label="Saved folder" value={folder} options={[{ value: "", label: "Every folder" }, ...choices.map((c) => ({ value: c.id, label: c.label, indent: c.level - 1 }))]} onPick={setFolder} />
-        {tiles ? <span className="src-count">{tiles.length.toLocaleString("en-US")}</span> : null}
-        <span className="sp" />
-        <Hint />
-      </div>
-      {!tiles ? (
-        <Skels />
-      ) : !tiles.length ? (
-        <div className="src-note">Nothing saved in this folder yet.</div>
+  const data = got && got.folder === folder ? got.data : null;
+  const more = useCallback(() => {
+    if (!data?.has_more || reading.current) return;
+    reading.current = true;
+    readSavedList(folder || null, true, { offset: data.offset + data.limit, limit: SAVED_PAGE })
+      .then((page) =>
+        setGot((g) => {
+          const joined = g && g.folder === folder ? appendSavedPage(g.data, page) : null;
+          return joined ? { folder, data: joined } : g;
+        }),
+      )
+      .catch((e: unknown) => toast({ kind: "err", title: "Saved could not be read", detail: e instanceof Error ? e.message : String(e) }))
+      .finally(() => {
+        reading.current = false;
+      });
+  }, [data, folder]);
+  const reels = useMemo(() => (data ? savedReelsOf(data) : []), [data]);
+  // the folder's outputs, as the Saved page shows them (the Feed's tiles over the saved rows); a finished one only
+  const outs = useMemo(() => (data ? savedOutputTiles(data.outputs ?? []).filter((it) => !!it.url) : []), [data]);
+  // the reels' list goes on: the next page is read under them (the Saved page's rule), else under the outputs
+  const reelsMore = !!data && data.offset + data.limit < data.entry_total && reels.length > 0;
+
+  // OG1: every save of a reel is a Trending item — its use badge where + was (a whole post counts any of its pictures)
+  const uses = useOriginalUses();
+  const ogBox = useOriginalBox();
+
+  const fbar = (
+    <div className="src-fbar">
+      {bar.phone ? (
+        <Menu label="Saved folder" value={folder} options={[{ value: "", label: SAVED_COPY.allSaved }, ...choices.map((c) => ({ value: c.id, label: c.label, indent: c.level - 1 }))]} onPick={setFolder} />
       ) : (
-        <Grid>
-          {tiles.map((x) => {
+        <RailButton open={railOpen} onToggle={() => setRailOpen((o) => !o)} />
+      )}
+      {data ? <span className="src-count" title={SAVED_COPY.countTip(data.total)}>{data.total.toLocaleString("en-US")}</span> : null}
+      <span className="sp" />
+      <Hint />
+    </div>
+  );
+  const body = !data ? (
+    <Skels />
+  ) : !reels.length && !outs.length && !data.has_more ? (
+    <div className="src-note">{folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</div>
+  ) : (
+    <>
+      {reels.length ? (
+        <Grid more={reelsMore} onMore={more}>
+          {reels.map((x) => {
             const len = x.t.kind === "video" ? reelLength(x.t.seconds) : null;
             const top = len ?? (x.t.slides && x.t.slides > 1 ? (x.key.endsWith(":") ? `${x.t.slides} slides` : `${x.t.slide + 1} of ${x.t.slides}`) : null);
             const runs = runsOf(uses, x.item.id, x.n);
@@ -243,7 +351,43 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
             return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} badge={badge} />;
           })}
         </Grid>
-      )}
+      ) : null}
+      {outs.length ? (
+        <Grid>
+          <div className="src-sec" role="heading" aria-level={3}>
+            {SAVED_COPY.outputsHead}
+            <span className="n">{SAVED_COPY.outputsHeadN(new Set(outs.map(rowIdOf)).size, outs.length)}</span>
+          </div>
+          {outs.map((it) => {
+            const url = it.url as string;
+            const kind = it.video ? "video" : "image";
+            const pic: StudioPic = { url, kind, label: it.name || (it.video ? "Video" : "Picture"), from: SAVED_FROM };
+            const len = it.video ? reelLength(it.seconds) : null;
+            return <Tile key={it.key} k={`svo:${it.key}`} item={{ from: "pic", pic }} still={tileStillOf({ kind, url })} video={it.video ? url : null} top={len} label={`A saved output, ${it.id}`} />;
+          })}
+        </Grid>
+      ) : null}
+      {data.has_more && !reelsMore ? <More onMore={more} /> : null}
+    </>
+  );
+  const node = !showRail ? (
+    <>
+      {fbar}
+      {body}
+    </>
+  ) : (
+    <div className="src-lib">
+      {/* the Saved page's folder pane, browse only (no ⋯ menu, no New folder: folders are made and changed in Saved) */}
+      <SavedTree navRef={railRef} className="src-srail" tree={folders ?? []} reels={tree.reels + tree.outputs} selected={folder || null} open={openSet} onToggle={toggle} onSelect={(id) => setFolder(id ?? "")} />
+      <div className="src-lmain">
+        {fbar}
+        {body}
+      </div>
+    </div>
+  );
+  return (
+    <>
+      {node}
       {ogBox.node}
     </>
   );
@@ -254,13 +398,6 @@ const EVERYONE = "";
 /** SL4: the rail's first entry — today's clean view (the Kind and Whose menus); the Menu's value for it on the phone */
 const ALL_CLEAN = "*clean";
 const ALL_CLEAN_LABEL = "All clean";
-const RAIL_COPY = { hide: "Hide the folders", show: "Show the folders", menu: "Library folder" } as const;
-const railIcon = (open: boolean) => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-    <path d={open ? "M9.5 4.5v15" : "M9.5 4.5v15 M5.5 8h2 M5.5 11h2"} />
-  </svg>
-);
 
 function LibraryFeed({ characters, character }: { characters: CharacterWithAssets[] | null; character: CharacterWithAssets | null }) {
   const bar = useBar();
@@ -278,41 +415,19 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
   const loaded = inFolder ? !!folderList : lib.loaded;
   const list = inFolder ? (folderList ?? []) : lib.list;
   const rows = useMemo(() => (lf.tree ? railFolders(lf.tree) : []), [lf.tree]);
-  // the rail is as tall as the pane (sticky at its top; its own list scrolls)
-  const railRef = useRef<HTMLElement | null>(null);
   const showRail = !bar.phone && railOpen;
-  useLayoutEffect(() => {
-    const rail = railRef.current;
-    const pane = rail?.closest<HTMLElement>(".src-pane");
-    if (!rail || !pane) return;
-    const fit = () => {
-      rail.style.height = `${pane.clientHeight}px`;
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(pane);
-    return () => ro.disconnect();
-  }, [showRail]);
+  const railRef = useRailFit(showRail);
   const fbar = (
     <div className="src-fbar">
       {bar.phone ? (
         <Menu
-          label={RAIL_COPY.menu}
+          label="Library folder"
           value={pick ?? ALL_CLEAN}
           options={[{ value: ALL_CLEAN, label: ALL_CLEAN_LABEL }, ...rows.map((f) => ({ value: f.path, label: f.label, indent: f.depth }))]}
           onPick={(v) => setPicked(v === ALL_CLEAN ? null : v)}
         />
       ) : (
-        <button
-          type="button"
-          className={`src-railbtn${railOpen ? " on" : ""}`}
-          aria-pressed={railOpen}
-          aria-label={railOpen ? RAIL_COPY.hide : RAIL_COPY.show}
-          title={railOpen ? RAIL_COPY.hide : RAIL_COPY.show}
-          onClick={() => setRailOpen((o) => !o)}
-        >
-          {railIcon(railOpen)}
-        </button>
+        <RailButton open={railOpen} onToggle={() => setRailOpen((o) => !o)} />
       )}
       <Menu label="Library kind" value={lib.kind} options={WARDROBE_KINDS.map((k) => ({ value: k, label: LIBRARY_KIND_LABEL[k] }))} onPick={(v) => lib.setKind(v as WardrobeKind)} />
       {!inFolder && lib.people.length ? (

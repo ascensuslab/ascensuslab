@@ -54,12 +54,13 @@ import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, r
 import { selectModeOn } from "@/lib/ui/useHold";
 import { LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type SavedEntry, type SavedEntryFile, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
-import { SAVED_DROP_COPY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
+import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, moveDetailOf, moveGroupsOf, outSavesOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, type DragItems, type OutTile } from "@/components/saved/savedView";
 import { unionOf } from "@/components/saved/savedRank";
 import { useSavedRank } from "@/components/saved/useSavedRank";
 import SavedWait from "@/components/saved/SavedWait";
 import { SAVED_SORT_TIP, SAVED_SORT_WORD } from "@/components/saved/savedSort";
 import SavedTree, { DRAG_TYPE } from "@/components/saved/SavedTree";
+import { savedOutputTiles } from "@/components/saved/savedOutputs";
 import SavePicker, { Glyph, type PickerMode } from "@/components/saved/SavePicker";
 import SaveGuardDialog from "@/components/saved/SaveGuardDialog";
 import { readGuardFacts } from "@/components/saved/useSaveGuard";
@@ -76,9 +77,8 @@ import { runsFor } from "@/lib/originals";
 import { ChipFilter, DateFilter, FiltersButton, InlinePick, NothingMatches, PersonFilter, FILTERS_COPY } from "@/components/ui/filters/Filters";
 import { useDayStart } from "@/components/ui/filters/useDayStart";
 import { peopleRowsOf } from "@/lib/filters/people";
-import { lightboxItemsOf, makerOf, rowIdOf, savedItemsOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
+import { lightboxItemsOf, makerOf, rowIdOf, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
 import { runUnread, useFeedRuns } from "@/components/feed/useFeedRuns";
-import { mergeRows } from "@/lib/jobs";
 import { saverName, saverRowOf, savedMetaOf } from "@/lib/team";
 import { useTeam } from "@/lib/useTeam";
 import { filterOutputs, rowCharacterOf, sortOutputs, type SavedOutput } from "@/lib/saved/model";
@@ -119,7 +119,6 @@ import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 const SHAPE_KEY = "rs.trending.shape";
 const COLS_KEY = "rs.trending.cols";
 const SUB_KEY = "rs.saved.subfolders";
-const OPEN_KEY = "rs.saved.open";
 const keep = (k: string, v: string) => {
   try {
     localStorage.setItem(k, v);
@@ -167,13 +166,6 @@ const stillOfOut = (it: FeedItem | undefined): string | null => (it?.url ? tileS
 /** SV4: an output tile as the set counts it (savedView.outSavesOf) */
 const outTile = (it: FeedItem): OutTile => ({ key: it.key, row: rowIdOf(it), can: selectableItem(it) });
 
-/** the outputs' tiles in the order of `list` (a row's outputs together, by their index) — the Feed's model over the
- *  saved rows (as Saved › Trash) */
-function tilesOf(list: readonly SavedOutput[]): FeedItem[] {
-  const order = new Map(list.map((o, i) => [o.row.id, i]));
-  return [...savedItemsOf(mergeRows([], list.map((o) => o.row)))].sort((a, b) => (order.get(rowIdOf(a)) ?? 0) - (order.get(rowIdOf(b)) ?? 0) || a.k - b.k);
-}
-
 export default function SavedPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -196,7 +188,7 @@ export default function SavedPage() {
           zoom: Number.isInteger(z) && z >= 0 && z < TR_COLS.length ? z : TR_COLS_DEFAULT,
           sub: localStorage.getItem(SUB_KEY) === "on",
         });
-        const o = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
+        const o = JSON.parse(localStorage.getItem(SAVED_OPEN_KEY) ?? "[]") as unknown;
         if (Array.isArray(o)) setOpen(new Set(o.filter((x): x is string => typeof x === "string")));
       } catch {
         // the defaults
@@ -307,7 +299,7 @@ export default function SavedPage() {
     if (n.has(id)) n.delete(id);
     else n.add(id);
     setOpen(n);
-    keep(OPEN_KEY, JSON.stringify([...n]));
+    keep(SAVED_OPEN_KEY, JSON.stringify([...n]));
   };
 
   const chars = useOurCharacters();
@@ -352,7 +344,7 @@ export default function SavedPage() {
   // ── the outputs (the Feed's tiles, in the view's sort) ──
   const charNames = useMemo(() => new Map(chars.map((c) => [c.id, c.name])), [chars]);
   const outByRow = useMemo(() => new Map(known.outputs.map((o) => [o.row.id, o])), [known]);
-  const outAll = useMemo(() => tilesOf(known.outputs), [known]);
+  const outAll = useMemo(() => savedOutputTiles(known.outputs), [known]);
   // SB2: the outputs' runs (the Feed's read, shared) — what each was made from, for the lightbox's Side by side
   const outJobs = useMemo(() => outAll.map((it) => it.job), [outAll]);
   const outRuns = useFeedRuns(outJobs);
@@ -420,7 +412,7 @@ export default function SavedPage() {
   const keptOutputs = useMemo(() => {
     const list = !outputs ? [] : fromList ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : outputs;
     const k = moreOn ? keepPassing(list, (o) => outputPasses(o, moreCtx)) : { kept: list, unread: 0 };
-    return { tiles: tilesOf(k.kept), unread: k.unread };
+    return { tiles: savedOutputTiles(k.kept), unread: k.unread };
   }, [outputs, url, fromList, charNames, moreOn, moreCtx]);
   const ctStateOf = ct.stateOfTile;
   const keptTiles = useMemo(() => (flt.ct ? keepPassing(keptOutputs.tiles, (it) => ctPasses(flt.ct, ctStateOf(it.key))) : { kept: keptOutputs.tiles, unread: 0 }), [keptOutputs, flt.ct, ctStateOf]);
@@ -1294,10 +1286,7 @@ export default function SavedPage() {
       open={openSet}
       onToggle={toggleOpen}
       onSelect={goFolder}
-      onCreate={onCreate}
-      onRename={onRename}
-      onMoveFolder={(id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor })}
-      onDelete={onDelete}
+      edit={{ onCreate, onRename, onMoveFolder: (id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor }), onDelete }}
       onDrop={onDrop}
       trash={tree.folders ? tree.trash : null}
       trashOn={trashView}
