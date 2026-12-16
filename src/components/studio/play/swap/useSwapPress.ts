@@ -31,7 +31,7 @@ import type { CatalogModel } from "@/lib/models/types";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
-  CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, swapLikeFrom, swapSizedUsd, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
+  CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, seedreamSizeName, swapLikeFrom, swapPriceLines, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
   swapControlOf, swapLikeSizeOf, swapMakerOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, swapTakeUsd, type HerThree, type SwapMaker, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
@@ -46,6 +46,8 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "./useSwapViews";
 import { useMakerPick } from "../useMakerPick";
+import { DOT_PNG, useAtlasShare } from "../useAtlasShare";
+import { linesTotal } from "@/lib/studio/priceLines";
 import { makerRefused, makerSpecOf } from "@/lib/describeGenerate/generators";
 
 type Opt = { value: string | number; label: string };
@@ -257,6 +259,16 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     );
   };
 
+  // PB1: Seedream's list tiers × the part the account pays (one free quote); another model's table price as it is
+  const share = useAtlasShare(on, SWAP_MODEL, { prompt: "-", reference_images: [DOT_PNG], size: "2048*2048" }) ?? 1;
+  const sizeParams = new Map(sized.map((x) => [x.size, x.params]));
+  const priceLines = swapPriceLines({
+    places: places.length ? sized.map((x) => ({ size: x.size, refs: 1 + herCount + (outfits[x.place.url] ? 1 : 0) })) : [{ size: null, refs: 1 + herCount }],
+    tries, match: settings.matches[0], makerName, share,
+    take: (size, refs) => swapTakeUsd(seedream ? null : pick.maker, size, refs, sizeParams.get(size) ?? {}, share),
+    sizeName: (size) => (seedream ? seedreamSizeName(size) : ""),
+  });
+
   return {
     settings, qualities, places, her, model, panel, formValues, set, sentView, firstSent,
     /** PM1: the picked model's id ("" = Seedream 5.5 Edit) and name */
@@ -268,13 +280,10 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     /** picture 1's size for Shape's Like picture 1 (undefined = still reading, null = none) */
     first: places[0] ? sizeOf(places[0].url) : null,
     // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC2: + its outfit)
-    // PM1: at the picked model's price
-    price: places.length
-      ? sized.reduce((sum, x) => {
-        const refs = 1 + herCount + (outfits[x.place.url] ? 1 : 0);
-        return sum + swapSizedUsd([x.size], tries, settings.matches[0], refs, (size) => swapTakeUsd(seedream ? null : pick.maker, size, refs, x.params));
-      }, 0)
-      : swapSizedUsd([null], tries, settings.matches[0], 1 + herCount, (size) => swapTakeUsd(seedream ? null : pick.maker, size, 1 + herCount)),
+    // PM1: at the picked model's price. PB1: step by step (Generate's hover), Seedream at the account's share of its list
+    // price (its quote's discount); the price is their total
+    price: linesTotal(priceLines) ?? 0,
+    priceLines,
     outfits,
     tries: places.length * settings.matches.length * Math.max(1, tries),
     blocked, generate, swapAgain, receive, room,

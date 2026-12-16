@@ -298,7 +298,7 @@ export function CarouselFoot({ c, shared }: { c: CarouselApi; shared: FootShared
           {CAROUSEL_WORDS.bulkCount(c.count, c.n)}
         </span>
       }
-      gen={{ disabled: !!c.blocked, title: c.blocked ?? c.price.tip, price: c.n > 0 ? `≈ ${usd(c.price.usd)}` : null, label: generateWords(c.count) }}
+      gen={{ disabled: !!c.blocked, title: c.blocked ?? c.price.tip, price: c.n > 0 ? `≈ ${usd(c.price.usd)}` : null, label: generateWords(c.count), lines: c.n > 0 ? c.price.lines : null }}
       sent={c.sent}
     />
   );

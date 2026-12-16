@@ -42,10 +42,11 @@ import { useCarouselTemplates } from "./useCarouselTemplates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import {
   CAROUSEL_MAX, CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, GRID_QUALITY, NO_STYLES, SLIDE_QUALITY, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
-  callRateOf, carouselPressBodies, carouselPriceOf, carouselRateKey, carouselSentView, withPicture, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
+  callRateOf, carouselPressBodies, carouselPriceLines, carouselPriceOf, carouselRateKey, carouselSentView, withPicture, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
   qualityIn, slideRateFromEstimate, stepPlan, togglePlan, withPicks, type CarouselCallPick, type CarouselModelNames, type CarouselPicks, type CarouselPosition, type CarouselState, type FaceAsset,
 } from "@/lib/studio/carouselEngine";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
+import { linesTotal } from "@/lib/studio/priceLines";
 import { WorkflowsApiError, runWorkflow } from "@/lib/workflows/client";
 import { openProviderKeyDialog } from "@/components/shell/KeyMeta";
 import { toast } from "@/components/ui/feedback";
@@ -192,8 +193,12 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
       names: { reader: readerName, slides: slide.isDefault ? null : modelAt(slide.name, slide.quality), grid: grid.isDefault ? null : grid.name, gridQuality: grid.quality ?? "its own size" },
     }),
   });
-  /** CB7: the whole press — one carousel per picture */
-  const price = { ...one, usd: one.usd * Math.max(1, count), tip: CAROUSEL_WORDS.bulkTip(count, one.tip) };
+  /** CB7: the whole press — one carousel per picture. PB1: step by step (Generate's hover), the price their total */
+  const lines = carouselPriceLines({
+    n: styleSlides, rate: slideRate, grids, gridRate, readUsd, pictures: Math.max(1, count),
+    names: { reader: readerName, slides: slide.name, slideQuality: slide.quality ?? undefined, grid: grid.name, gridQuality: grid.quality ?? undefined },
+  });
+  const price = { ...one, usd: linesTotal(lines) ?? one.usd * Math.max(1, count), tip: CAROUSEL_WORDS.bulkTip(count, one.tip), lines };
   const blocked = carouselBlocked({ characterId: cid, picture: state.pictures[0] ?? null, face, slides: n, grids, bust: bust?.id ?? null })
     ?? (!tpl.loaded ? "Reading your positions' templates" : templatesWhy)
     ?? (styleSlides > 0 ? slide.why : null) ?? (grids > 0 ? grid.why : null) ?? readerWhy;

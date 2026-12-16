@@ -193,6 +193,8 @@ export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
         title: s.blocked ?? `≈ ${usd(s.price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}`,
         price: `≈ ${usd(s.price)}`,
         label: generateWords(runs),
+        // PB1: the price step by step on hover
+        lines: s.priceLines,
       }}
       sent={s.sentView}
     />

@@ -20,11 +20,13 @@ import {
   krea2MissingKey,
   krea2CharRefOf,
   krea2PressUsd,
+  krea2PriceLines,
   krea2SettingsValue,
   readKrea2Settings,
   type Krea2Settings,
 } from "@/lib/studio/krea2Engine";
 import { readerUsdOf } from "@/lib/studio/describeEngine";
+import { readerNameOf } from "@/lib/llm-models";
 import { readStudioStamp, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import type { RunView } from "@/lib/workflows/types";
 import { toast } from "@/components/ui/feedback";
@@ -164,6 +166,8 @@ export function useKrea2Press({
     charRef,
     loras,
     price: Math.max(1, places.length) * krea2PressUsd(tries, settings.steps, !settings.useManualPrompt, readerUsd),
+    // PB1: the price step by step (Generate's hover)
+    priceLines: krea2PriceLines({ pictures: places.length, tries, steps: settings.steps, autoPrompt: !settings.useManualPrompt, readerUsd, readerName: settings.reader ? readerNameOf(settings.reader) : undefined }),
     tries: places.length * Math.max(1, tries),
     blocked,
     generate,

@@ -36,6 +36,7 @@
 // keeps the first picture in today's keys and the rest in `morePictures` (one picture = today's keys only). The bar: her
 // pictures on top, her face and bust-up below as before (the owner 10:03Z: "references below, just like before").
 
+import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
 import {
   CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan, withCount,
   type CarouselPlan, type CarouselStyle,
@@ -538,6 +539,35 @@ export function carouselPriceOf(o: {
     g > 0 ? CAROUSEL_WORDS.gridBreakdown(g, money(gridRate), nm || picked ? { read: picked ? money(gridRead) : undefined, quality: nm?.gridQuality, grid: nm?.grid } : undefined) : "",
   ].filter(Boolean).join("; ");
   return { usd, rate, gridRate, tip };
+}
+/** PB1: a Carousel press step by step (Generate's hover; the price = their total): per picture, the read that writes the
+ *  slides' prompts and the slides, then the Grid's read and its grids (the rates as carouselPriceOf takes them); several
+ *  pictures = each line × their count. Pure. */
+export function carouselPriceLines(o: {
+  n: number; rate?: number | null; grids?: number; gridRate?: number | null; readUsd?: number | null; pictures?: number;
+  names: { reader: string; slides: string; slideQuality?: string; grid: string; gridQuality?: string };
+}): PriceLine[] {
+  const p = carouselPriceOf(o);
+  const n = Math.max(0, o.n);
+  const g = Math.max(0, o.grids ?? 0);
+  const picked = !!o.readUsd && o.readUsd > 0;
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  const at = (name: string, q?: string) => [name, q].filter(Boolean).join(" · ");
+  const lines: PriceLine[] = [
+    ...(n > 0 || g === 0
+      ? [
+        { name: "Slide prompts", model: o.names.reader, usd: picked ? o.readUsd! : CAROUSEL_READ_USD, approx: true, payer: "openrouter" as const },
+        ...(n > 0 ? [{ name: n === 1 ? "Slide" : "Slides", times: n, model: at(o.names.slides, o.names.slideQuality), usd: r4(n * p.rate), payer: "atlas" as const }] : []),
+      ]
+      : []),
+    ...(g > 0
+      ? [
+        { name: "Grid prompts", model: o.names.reader, usd: picked ? o.readUsd! : GRID_READ_USD, approx: true, payer: "openrouter" as const },
+        { name: g === 1 ? "Grid" : "Grids", times: g, model: at(o.names.grid, o.names.gridQuality ?? "4K"), usd: r4(g * p.gridRate), payer: "atlas" as const },
+      ]
+      : []),
+  ];
+  return lines.map((l) => timesLine(l, o.pictures ?? 1));
 }
 /** CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters"): the dry run's cache
  *  key — her, the models as the press sends them (carouselModelInputs: a model, a quality, the reader), which calls the

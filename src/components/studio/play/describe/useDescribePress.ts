@@ -6,9 +6,13 @@
 // again = a new run of one take that reuses what the try it came from already paid for (Neon's words or the prompt).
 
 import { useEffect, useMemo, useState } from "react";
-import { swapPlaces, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
+import { seedreamEditUsd, seedreamSizeName, swapPlaces, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
+import { SWAP_MODEL } from "@/lib/characterSwap/definition";
+import { readerNameOf } from "@/lib/llm-models";
+import { joinLines, linesTotal, type PriceLine } from "@/lib/studio/priceLines";
+import { DOT_PNG, useAtlasShare } from "../useAtlasShare";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeRefsOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeRefsOf, describeBlocked, describeBody, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
@@ -19,7 +23,7 @@ import { toast } from "@/components/ui/feedback";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useLlms, useMakerPick } from "../useMakerPick";
-import { DESCRIBE_MAX_REFS, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
+import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 
 /** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
 export type OwnMeta = { id: string; name: string; text: string };
@@ -215,10 +219,26 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     return { id };
   };
 
+  const share = useAtlasShare(on, SWAP_MODEL, { prompt: "-", reference_images: [DOT_PNG], size: "2048*2048" }) ?? 1;
+  const takes = Math.max(1, Math.min(DESCRIBE_MAX_TAKES, tries));
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  const priceLines = joinLines((sized.length ? sized : [{ place: null, size: null }]).flatMap((x): PriceLine[] => {
+    const sent = refs.length + (x.place && clothing[x.place.url] ? 1 : 0);
+    const seedream = maker.id === SWAP_MODEL;
+    const one = seedream ? seedreamEditUsd(x.size, sent, share) : makerUsd(maker, settings.quality);
+    return [
+      { name: "Description", model: readerNameOf(readerId), usd: readerUsd, approx: true, payer: "openrouter" },
+      { name: "Picture", model: [maker.name, seedream ? seedreamSizeName(x.size) : settings.quality].filter(Boolean).join(" · "), usd: r4(takes * one), times: takes, payer: "atlas" },
+    ];
+  }));
+
   return {
     templateText, refCap, saveTemplate, hidden, setHidden,
     settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
-    price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
+    // PB1: step by step (Generate's hover), the price their total — Seedream at each picture's size and pictures sent, at
+    // the account's share of its list price (it was one flat $0.054 at every size); another model at its table's price
+    price: linesTotal(priceLines) ?? 0,
+    priceLines,
     tries: places.length * Math.max(1, tries),
     blocked, generate, again,
   };

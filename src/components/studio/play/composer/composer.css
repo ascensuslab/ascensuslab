@@ -273,3 +273,17 @@
 .cp-enhbtn .pr{color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
 .cp-enhbtn[aria-busy="true"]{opacity:1}
 @media (max-width:700px){.cp-enhl>.l{display:none}}
+/* ── PB1 · Generate's price, step by step, on hover: the popup glass above the button (HoverTips' place and timing), a
+   row per step — its name and count, its price at the right, the model and who bills it under it — then the total ── */
+.pt-wrap{display:contents}
+.pt-pop{position:fixed;z-index:90;pointer-events:none;width:max-content;min-width:220px;max-width:min(340px,calc(100vw - 16px));box-sizing:border-box;
+  padding:8px 10px;border-radius:var(--r-pop);display:flex;flex-direction:column;gap:6px;color:var(--m-ink);font-family:var(--font-ui);font-size:12px;line-height:1.35}
+.pt-rows{display:flex;flex-direction:column;gap:5px}
+.pt-r{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px}
+.pt-r .n{font-weight:500}
+.pt-r .x{margin-left:5px;color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
+.pt-r .u{text-align:right;font-variant-numeric:tabular-nums}
+.pt-r .m{grid-column:1 / -1;color:var(--m-mute);font-size:11px}
+.pt-tot{display:flex;justify-content:space-between;gap:14px;padding-top:6px;border-top:1px solid var(--m-edge-2);font-variant-numeric:tabular-nums}
+.pt-tot span{color:var(--m-mute)}
+.pt-tot b{font-weight:600}

@@ -29,6 +29,7 @@ import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel"
 import { placeSlots } from "../swap/SwapPics";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 import type { useDescribePress } from "./useDescribePress";
+import PriceTip from "../composer/PriceTip";
 
 export type DescribeApi = ReturnType<typeof useDescribePress>;
 
@@ -155,12 +156,15 @@ export function DescribeFoot({ d, tries, onTries, onGenerate }: {
           <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
         </span>
         <span className="sp" />
-        <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked} title={d.blocked ?? `≈ ${usd(d.price)} on your Atlas and OpenRouter keys for ${countOf(d.tries, "try", "tries")}`}>
-          {Icon.spark(14)}
-          {generateWords(d.tries)}
-          <span className="pr">≈ {usd(d.price)}</span>
-          <span className="k">⌘↵</span>
-        </button>
+        {/* PB1 · the price step by step on hover */}
+        <PriceTip lines={d.blocked ? null : d.priceLines} price={`≈ ${usd(d.price)}`}>
+          <button type="button" className="bp-gen" onClick={onGenerate} disabled={!!d.blocked} title={d.blocked ?? undefined}>
+            {Icon.spark(14)}
+            {generateWords(d.tries)}
+            <span className="pr">≈ {usd(d.price)}</span>
+            <span className="k">⌘↵</span>
+          </button>
+        </PriceTip>
       </div>
     </div>
   );

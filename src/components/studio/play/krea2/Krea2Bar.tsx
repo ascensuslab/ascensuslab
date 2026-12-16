@@ -30,6 +30,7 @@ import { SlotsPanel, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
 import { TickBox } from "../swapVideo/SwapVideoBar";
 import type { useKrea2Press } from "./useKrea2Press";
+import PriceTip from "../composer/PriceTip";
 
 export type Krea2Api = ReturnType<typeof useKrea2Press>;
 
@@ -415,21 +416,21 @@ export function Krea2Foot({
           />
         </span>
         <span className="sp" />
-        <button
-          type="button"
-          className="bp-gen"
-          onClick={onGenerate}
-          disabled={!!k.blocked}
-          title={
-            k.blocked ??
-            `≈ ${usd(k.price)} on your RunPod & OpenRouter keys for ${countOf(k.tries, "try", "tries")}${s.stop && !s.useManualPrompt ? " — stops after prompt for a look" : ""}`
-          }
-        >
-          {Icon.spark(14)}
-          {generateWords(k.tries)}
-          <span className="pr">≈ {usd(k.price)}</span>
-          <span className="k">⌘↵</span>
-        </button>
+        {/* PB1 · the price step by step on hover */}
+        <PriceTip lines={k.blocked ? null : k.priceLines} price={`≈ ${usd(k.price)}`}>
+          <button
+            type="button"
+            className="bp-gen"
+            onClick={onGenerate}
+            disabled={!!k.blocked}
+            title={k.blocked ?? undefined}
+          >
+            {Icon.spark(14)}
+            {generateWords(k.tries)}
+            <span className="pr">≈ {usd(k.price)}</span>
+            <span className="k">⌘↵</span>
+          </button>
+        </PriceTip>
       </div>
     </div>
   );
