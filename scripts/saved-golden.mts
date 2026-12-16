@@ -559,7 +559,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet is retired (BRIEF decision 8) — the way in starts the Studio
   // panel shut instead (setPanel(null))
   check("SP1 Saved: a paint sets entries (setPickOf; PI1: savedPick — a reel, a post, a picture); the grid gets it; the way in (hold, box, a paint's first reel) starts the Studio panel shut", [
-    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !savedPick\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
+    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !savedPick\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}[\s\S]{0,300}?onPaint=\{embed && !selOn \? undefined : paintPick\}/.test(page) /* SL4 REPIN: in the Studio only once Select mode is on */,
     /const holdSelect = \(id: string\) => \{[\s\S]{0,260}setPanel\(null\);\s*setPicks\(new Map\(\[\[id, r\]\]\)\);/.test(page),
   ], [true, true, true]);
   // the rule on Saved's state (a Map of picks): Remove / Move to… leave `new Map()` behind → out of the mode
@@ -791,7 +791,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true]);
   const page = src("src/components/saved/SavedPage.tsx");
   check("(l) the Saved page: the Outputs block (the heading, FeedGrid with a finished output pickable and the paint), its own lightbox (the feed variant, target output), one Select mode, Download in two runs (reels first)", [
-    /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{onOutPaint\}/.test(page),
+    /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{embed && !selOn \? undefined : onOutPaint\}/.test(page) /* SL4 REPIN */,
     /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? \/>/.test(page), /target: "output",/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows", "Saved"\)/.test(page),
     // REPIN (SL1 2026-12-16): the retired Type's Outputs choice = From's "Our generations" (SAVED_COPY.fromOpts)

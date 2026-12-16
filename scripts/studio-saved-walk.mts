@@ -248,10 +248,26 @@ check("2 the Generations card opens it here: its six outputs, no cards; kept as 
 // 3 · a picture output dragged into the bar lands at once; a reel is brought over (the Studio's clip) and lands
 await dragTo(".sts .fd-tile:not(:has(video)) .sts-drag > *, .sts .fd-tile .sts-drag > *");
 check("3 an output dragged into the bar lands there (its own file)", (await puts()).map((u) => u.replace("https://lab.test", "")), ["/o/1.png"]);
+// SL4 (the owner 12-16: "when we drag and drop it automatically turn on the selection mode"): a drag into the bar is
+// only that — no paint, Select mode stays off (the Studio's Trending: ST1)
+const selMode = (p = page) => p.locator('.sts [data-select="on"]').count();
+check("3 SL4 the drag left Select mode off (nothing picked)", [await selMode(), await page.locator(".sts .fd-tile.on, .sts .tr-tile.on").count()], [0, 0]);
 await open({ svq: `folder=${BIKER}`, folder: "" });
 // (a reel's wrapper holds its whole tile — the tile is its media's button)
 await dragTo(".sts .sts-drag:has(> .tr-tile)");
 check("3 a reel dragged into the bar: brought over once, then lands", [clips, (await puts()).length], [["-100:1"], 1]);
+check("3 SL4 … and Select mode stays off", [await selMode(), await page.locator(".sts .tr-tile.on").count()], [0, 0]);
+// SL4: across several tiles too (a paint would pick each one it crosses)
+{
+  const a = await page.locator(".sts .tr-tile").nth(0).boundingBox();
+  const c = await page.locator(".sts .tr-tile").nth(3).boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height * 0.6, { steps: 14 });
+  await page.mouse.up();
+  await wait(600);
+}
+check("3 SL4 a press dragged across four reels and let go off the bar: nothing picked, nothing put", [await selMode(), await page.locator(".sts .tr-tile.on").count(), (await puts()).length], [0, 0, 1]);
 check("3 the kept query opens on its folder (Biker girl: its five reels)", await page.locator(".sts .tr-tile").count(), 5);
 
 // 4 · Kind narrows inside the open folder, as on the page — and is kept
@@ -279,6 +295,22 @@ for (const i of [0, 2]) {
   const b = await page.locator(".sts .tr-tile").nth(i).boundingBox();
   await page.mouse.move(b.x + 17, b.y + 17);
   await wait(200);
+  await page.mouse.click(b.x + 17, b.y + 17);
+  await wait(200);
+}
+// in Select mode a drag still paints (ST1's rule)
+{
+  const a = await page.locator(".sts .tr-tile").nth(3).boundingBox();
+  const c = await page.locator(".sts .tr-tile").nth(4).boundingBox();
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(c.x + c.width / 2, c.y + c.height * 0.6, { steps: 10 });
+  await page.mouse.up();
+  await wait(400);
+}
+check("6 SL4 in Select mode a drag paints (picks 4 and 5), never lifts into the bar", [await page.locator(".sts .tr-tile.on").count(), (await puts()).length], [4, 0]);
+for (const i of [3, 4]) {
+  const b = await page.locator(".sts .tr-tile").nth(i).boundingBox();
   await page.mouse.click(b.x + 17, b.y + 17);
   await wait(200);
 }
