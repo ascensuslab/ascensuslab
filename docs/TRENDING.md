@@ -918,7 +918,7 @@ page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the pa
   `trending_now` | `trending` | `newest` | `views` | `likes` | `oldest`; posts: `newest` | `likes` | `oldest`; default
   newest) `&period` (`30` | `90` | `365` | `all` — posted within, default all) `&cursor` `&limit` (1–100, default 48; out
   of range clamped). A value that is present but not offered → 400; no agency configured → 503; the CRM's failures as the
-  agency source's (401 / 403 → 502 "refused our key", 503 / other → 502 with its words, > 15 s → 504); `maxDuration` 30 s.
+  agency source's (401 / 403 → 502 "refused our key", a 503 is asked once more after ≤ 3 s (RT1, every agency read), then it and the others → 502 with its words, > 15 s → 504); `maxDuration` 30 s.
 - **The CRM call** (`crmFeedSearch`): `team` = the country (`all` = every market), `platform` = the network, `kind`, `sort`
   (Newest = the CRM's `latest`, the others the same name), `period`, `offset` (our cursor's), `limit`. Its items are read
   by the libraries' reader (`readItems` "library", the kind's type) + `profile_handle` / `profile_network` from its
