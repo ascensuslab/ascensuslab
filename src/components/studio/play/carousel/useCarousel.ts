@@ -22,8 +22,12 @@
 // every call's rate is the run's own estimate, quoted on her key; it is asked again a moment after a model, a quality or
 // the reader changes (carouselRateKey), a count multiplies at once; until it answers, the picked model's ≈ from the table.
 // CB6 (2026-12-14): `sent` = what Generate sends, for the foot's Inputs popup; the remakes' `calls` are gone with them.
+// CB7 (2026-12-16 — the owner: "it should just be able to do more at once, and then each one is a separate generation"):
+// the place takes up to 20 of her pictures (Pose control's BK1 drop contract: a drop ADDS, one already there stays, a full
+// place says so); Generate = one run per picture, each its own try, sent one after the other as Pose control's (a refused
+// one stops the rest); the price and the count are the whole press's. "Use in Carousel" still puts that one picture alone.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, CAROUSEL_GRID_SIZE, GRID_PICTURES, SLIDE_PICTURES, makerRefusedFor } from "@/lib/carousel/makers";
 import { makerSpecOf, makerUsd } from "@/lib/describeGenerate/generators";
 import { readerUsdOf } from "@/lib/studio/describeEngine";
@@ -37,8 +41,8 @@ import { templatesInputOf } from "@/lib/studio/carouselTemplates";
 import { useCarouselTemplates } from "./useCarouselTemplates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import {
-  CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, GRID_QUALITY, NO_STYLES, SLIDE_QUALITY, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
-  callRateOf, carouselPriceOf, carouselRateKey, carouselRunBody, carouselSentView, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
+  CAROUSEL_MAX, CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, GRID_QUALITY, NO_STYLES, SLIDE_QUALITY, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
+  callRateOf, carouselPressBodies, carouselPriceOf, carouselRateKey, carouselSentView, withPicture, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
   qualityIn, slideRateFromEstimate, stepPlan, togglePlan, withPicks, type CarouselCallPick, type CarouselModelNames, type CarouselPicks, type CarouselPosition, type CarouselState, type FaceAsset,
 } from "@/lib/studio/carouselEngine";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
@@ -154,7 +158,9 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
 
   // CM1b: the dry run's rates (free: nothing is run), per her + the models as sent + which calls; the press's inputs as
   // Generate sends them (its models too), so the server prices the picked ones (a failed ask is asked again next time)
-  const photo = state.picture?.url ?? null;
+  // CB7: every picture's run asks the same models at the same rates: the first one's dry run prices them all
+  const photo = state.pictures[0]?.url ?? null;
+  const count = state.pictures.length;
   const rateKey = on && photo && (plan || grids) ? carouselRateKey({ characterId: cid, models, slides: styleSlides, grids }) : "";
   const [, bump] = useState(0);
   useEffect(() => {
@@ -180,18 +186,41 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   // CM1b: each call's rate (the dry run's when it priced that call, else the picked model's ≈, else the list's) × its count
   const slideRate = callRateOf(slide, known?.slide);
   const gridRate = callRateOf(grid, known?.grid);
-  const price = carouselPriceOf({
+  const one = carouselPriceOf({
     n: styleSlides, rate: slideRate, grids, gridRate, readUsd,
     ...(slide.isDefault && grid.isDefault && readerDefault ? {} : {
       names: { reader: readerName, slides: slide.isDefault ? null : modelAt(slide.name, slide.quality), grid: grid.isDefault ? null : grid.name, gridQuality: grid.quality ?? "its own size" },
     }),
   });
-  const blocked = carouselBlocked({ characterId: cid, picture: state.picture, face, slides: n, grids, bust: bust?.id ?? null })
+  /** CB7: the whole press — one carousel per picture */
+  const price = { ...one, usd: one.usd * Math.max(1, count), tip: CAROUSEL_WORDS.bulkTip(count, one.tip) };
+  const blocked = carouselBlocked({ characterId: cid, picture: state.pictures[0] ?? null, face, slides: n, grids, bust: bust?.id ?? null })
     ?? (!tpl.loaded ? "Reading your positions' templates" : templatesWhy)
     ?? (styleSlides > 0 ? slide.why : null) ?? (grids > 0 ? grid.why : null) ?? readerWhy;
 
-  /** her picture in the place (a drop replaces it) */
-  const setPicture = useCallback((pic: StudioPic | null) => set((s) => ({ ...s, picture: pic ? { url: pic.url, kind: "image", label: pic.label, from: pic.from } : null })), [set]);
+  // CB7: the place's count, read by a drop before the page draws again (several land one after the other)
+  const inPlace = useRef<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    inPlace.current = new Set(state.pictures.map((p) => p.url));
+  }, [state.pictures]);
+  /** CB7 (BK1's drop contract): a picture ADDS (after the others); one already there stays where it is; a full place says
+   *  so. `room` = how many more it takes (Put N in the bar lands that many). */
+  const receive = useCallback((pic: StudioPic): boolean => {
+    const have = inPlace.current;
+    if (!have.has(pic.url) && have.size >= CAROUSEL_MAX) {
+      toast({ kind: "err", title: "Not put in the bar", detail: CAROUSEL_WORDS.full });
+      return false;
+    }
+    have.add(pic.url);
+    set((s) => {
+      const next = withPicture(s.pictures, pic);
+      return next ? { ...s, pictures: next } : s;
+    });
+    return true;
+  }, [set]);
+  const room = useCallback(() => ({ left: CAROUSEL_MAX - inPlace.current.size, why: CAROUSEL_WORDS.full }), []);
+  /** a picture out of the place */
+  const removePicture = (url: string) => set((s) => ({ ...s, pictures: s.pictures.filter((p) => p.url !== url) }));
   const chooseFace = (id: string) => set((s) => ({ ...s, face: id }));
   const toggle = (s: CarouselPosition) => set((x) => ({ ...x, plan: togglePlan(x.plan, s) }));
   const step = (s: CarouselPosition, by: 1 | -1) => set((x) => ({ ...x, plan: stepPlan(x.plan, s, by) }));
@@ -201,42 +230,48 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   /** CM1: a position (or the Grid) on from the template manager's "Use this one" */
   const turnOn = (s: CarouselPosition) => set((x) => (positionOn(x, s) ? x : { ...x, plan: togglePlan(x.plan, s) }));
 
-  /** Generate: ONE run of builtin:carousel, a try of the strip (refused = its try goes) */
-  const generate = async () => {
-    if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    if (!state.picture || !cid || !face || (!plan && !grids)) return;
-    const id = crypto.randomUUID();
-    const { ref, body } = carouselRunBody({ picture: state.picture, characterId: cid, faceAssetId: face, plan, grids, bust: bust?.id ?? null, templates, models }, id);
-    add({ id, at: Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
-    select(id);
-    // GN1: never a lock — the run is sent in the background (its try shows at once); another press can follow
+  /** one run on its way, a try of the strip: false = refused (its try goes, and the rest of the press stops there) */
+  const send = async ({ ref, body }: ReturnType<typeof carouselPressBodies>[number]): Promise<boolean> => {
+    add({ id: body.id, at: Date.now(), model: CAROUSEL_ENGINE, template: null, original: null });
+    select(body.id);
     try {
       await runWorkflow(ref, body);
+      return true;
     } catch (e) {
       const status = e instanceof WorkflowsApiError ? e.status : 0;
       if (status === 428) openProviderKeyDialog(((e as WorkflowsApiError).missing?.[0] ?? "atlas") as ProviderId);
-      if (status >= 400 && status < 500) drop(id);
+      const refused = status >= 400 && status < 500;
+      if (refused) drop(body.id);
       toast({ kind: "err", title: "Not sent", detail: e instanceof Error ? e.message : String(e) });
+      return !refused;
     }
   };
+  /** Generate: ONE run of builtin:carousel per picture (CB7), each a try of the strip (refused = its try goes) */
+  const generate = async () => {
+    if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
+    if (!state.pictures.length || !cid || !face || (!plan && !grids)) return;
+    const bodies = carouselPressBodies(state.pictures, { characterId: cid, faceAssetId: face, plan, grids, bust: bust?.id ?? null, templates, models }, () => crypto.randomUUID());
+    // GN1: never a lock — each run is sent in the background (its try shows at once); another press can follow
+    for (const b of bodies) if (!(await send(b))) break;
+  };
 
-  /** "Use in Carousel": the engine switched to the Carousel with this picture in its place (her and the positions stay) */
+  /** "Use in Carousel": the engine switched to the Carousel with this picture alone in its place (her and the positions stay) */
   const take = (pic: StudioPic) => {
-    setDraft((d) => ({ ...withCarousel(d, (s) => ({ ...s, picture: { url: pic.url, kind: "image", label: pic.label, from: pic.from } })), model: CAROUSEL_ENGINE }));
+    setDraft((d) => ({ ...withCarousel(d, (s) => ({ ...s, pictures: [{ url: pic.url, kind: "image", label: pic.label, from: pic.from }] })), model: CAROUSEL_ENGINE }));
     toast({ kind: "ok", title: `In the ${CAROUSEL_NAME}: her picture`, detail: "Choose the positions, then Generate. Nothing is spent until you press it." });
   };
 
   /** CB6: what Generate sends, for the foot's Inputs popup */
   const faceUrl = faces.find((f) => f.id === face)?.url ?? null;
   const sent = useMemo(
-    () => carouselSentView({ photo, face: faceUrl, bust: bust?.url ?? null, slides: styleSlides, grids, names }),
+    () => carouselSentView({ photo, face: faceUrl, bust: bust?.url ?? null, slides: styleSlides, grids, names, pictures: count }),
     // names is rebuilt each render: its words are what it holds
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [photo, faceUrl, bust?.url, styleSlides, grids, names.reader, names.slides, names.grid, names.slideQuality, names.gridQuality],
+    [photo, count, faceUrl, bust?.url, styleSlides, grids, names.reader, names.slides, names.grid, names.slideQuality, names.gridQuality],
   );
 
   return {
-    state, faces, face, plan, n, slides: styleSlides, grids, bust, price, blocked, setPicture, chooseFace, toggle, step, reset, turnOn, generate, take, tpl,
+    state, faces, face, plan, n, count, slides: styleSlides, grids, bust, price, blocked, receive, room, removePicture, chooseFace, toggle, step, reset, turnOn, generate, take, tpl,
     llms, readerId, readerName, readUsd, slide, grid, names, setPick, sent,
   };
 }
