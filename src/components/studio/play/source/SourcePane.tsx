@@ -34,9 +34,10 @@ import "@/components/library/library.css";
 import { readSavedList, useSavedTree, type ListAnswer } from "@/components/saved/useSaved";
 import { SAVED_OPEN_KEY, ancestorsOf, folderChoicesOf } from "@/components/saved/savedView";
 import SavedTree from "@/components/saved/SavedTree";
+import FolderCards from "@/components/saved/FolderCards";
 import { savedOutputTiles } from "@/components/saved/savedOutputs";
 import { rowIdOf } from "@/components/feed/feedItems";
-import { SAVED_COPY, appendSavedPage, entryMedia } from "@/lib/saved/model";
+import { SAVED_COPY, appendSavedPage, entryMedia, findNode } from "@/lib/saved/model";
 import { tileStillOf } from "@/lib/tileStill";
 import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
@@ -275,12 +276,15 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
   const showRail = !bar.phone && railOpen;
   const railRef = useRailFit(showRail);
 
-  // the folder's list, its subfolders' too (the rail's counts), page by page
+  // SL1 (the Saved page's rule): a folder shows its folders as cards, then what sits in it itself, page by page; All
+  // saved every save
+  const fnode = folder ? findNode(folders ?? [], folder) : null;
+  const kids = fnode?.children ?? [];
   const [got, setGot] = useState<{ folder: string; data: ListAnswer } | null>(null);
   const reading = useRef(false);
   useEffect(() => {
     let live = true;
-    readSavedList(folder || null, true, { limit: SAVED_PAGE })
+    readSavedList(folder || null, false, { limit: SAVED_PAGE })
       .then((data) => live && setGot({ folder, data }))
       .catch((e: unknown) => {
         if (!live) return;
@@ -295,7 +299,7 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
   const more = useCallback(() => {
     if (!data?.has_more || reading.current) return;
     reading.current = true;
-    readSavedList(folder || null, true, { offset: data.offset + data.limit, limit: SAVED_PAGE })
+    readSavedList(folder || null, false, { offset: data.offset + data.limit, limit: SAVED_PAGE })
       .then((page) =>
         setGot((g) => {
           const joined = g && g.folder === folder ? appendSavedPage(g.data, page) : null;
@@ -324,17 +328,35 @@ function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: st
       ) : (
         <RailButton open={railOpen} onToggle={() => setRailOpen((o) => !o)} />
       )}
-      {data ? <span className="src-count" title={SAVED_COPY.countTip(data.total)}>{data.total.toLocaleString("en-US")}</span> : null}
+      {fnode ? (
+        <span className="src-count" title={SAVED_COPY.cardTip(fnode.total, fnode.outputs)}>
+          {fnode.total.toLocaleString("en-US")}
+        </span>
+      ) : data ? (
+        <span className="src-count" title={SAVED_COPY.countTip(data.total)}>
+          {data.total.toLocaleString("en-US")}
+        </span>
+      ) : null}
       <span className="sp" />
       <Hint />
     </div>
   );
+  const cards = kids.length ? <FolderCards compact nodes={kids} tick={0} her={!!fnode?.character_id} onOpen={setFolder} /> : null;
   const body = !data ? (
-    <Skels />
+    <>
+      {cards}
+      <Skels />
+    </>
   ) : !reels.length && !outs.length && !data.has_more ? (
-    <div className="src-note">{folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</div>
+    (cards ?? <div className="src-note">{folder ? SAVED_COPY.emptyFolder : SAVED_COPY.emptyAll}</div>)
   ) : (
     <>
+      {cards}
+      {cards && fnode ? (
+        <div className="svd-hereh">
+          <span className="t">{SAVED_COPY.hereHead(fnode.name)}</span>
+        </div>
+      ) : null}
       {reels.length ? (
         <Grid more={reelsMore} onMore={more}>
           {reels.map((x) => {

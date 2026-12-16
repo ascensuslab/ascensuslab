@@ -9,8 +9,9 @@
 //   the list      groupSaves → one entry per reel (its saves in scope, newest first); filterEntries / sortEntries;
 //                 the pages (windowedList, savedOrder / savedOutputOrder, leanMedia, appendSavedPage)
 //   the filters   FL1: the Filters popover's five (SavedMore: person, output kind, Content Tracker, remade, save date) —
-//                 read against what the page knows (SavedFacts), ANDed with Type / Character / search
-//   the URL       /saved?folder=<id>&type=&character=&sort=&q= + FL1's by, who, kind, ct, remade, with, when
+//                 read against what the page knows (SavedFacts), ANDed with Type / Character / search. SL1
+//                 (2026-12-16): Kind (Videos / Photos) asks reels and outputs alike, From (Trending / ours) picks one kind
+//   the URL       /saved?folder=<id>&type=&character=&sort=&q= + FL1's by, who, kind, ct, remade, with, when + SL1's from
 //                 (readSavedUrl / savedSearch)
 //   the bodies    the routes' validation (read*Body) — the words a refusal says
 // A save may also point at one of the user's OWN outputs (saved_items.generation_id; item_id null). The tree counts
@@ -103,6 +104,33 @@ export const SAVED_COPY = {
   filterWith: "With",
   filterAnyCharacter: "Any character",
   filterDate: "Saved",
+  // SL1 (2026-12-16 — the owner: "we dont know whats where … the filtering doesnt really work well"): the row's Kind and
+  // From, a folder's folders as cards, and where an item sits when a view shows more than one folder
+  kind: "Kind",
+  kindOpts: [["all", "All"], ["video", "Videos"], ["photo", "Photos"]] as const,
+  kindTip: "Videos = reels and our video outputs; Photos = posts, pictures and our picture outputs",
+  from: "From",
+  fromOpts: [["all", "All"], ["trending", "Trending"], ["ours", "Our generations"]] as const,
+  fromTip: "Trending = reels, posts and pictures saved from the Trending Hub; Our generations = outputs made in the app",
+  /** a popover filter that keeps one kind: its section's note (picking it switches From) */
+  onlyTrending: "Trending saves only",
+  onlyOurs: "Our outputs only",
+  foldersHead: "Folders",
+  /** the items saved in the open folder itself, under its folders' cards */
+  hereHead: (name: string) => `In ${name} itself`,
+  /** a folder card's count: what is inside it, its subfolders too */
+  cardWords: (total: number, outputs: number) =>
+    outputs === 0 ? `${total.toLocaleString("en-US")} from Trending` : outputs === total ? outputsWords(outputs) : `${(total - outputs).toLocaleString("en-US")} from Trending · ${outputsWords(outputs)}`,
+  cardTip: (total: number, outputs: number) => `${total.toLocaleString("en-US")} saved inside — ${(total - outputs).toLocaleString("en-US")} from Trending, ${outputsWords(outputs)}`,
+  /** the Generations card's tag (her folder's, where the Studio's Save lands) */
+  studioLands: "Studio saves land here",
+  /** the header's line in a folder: everything inside it, its folders */
+  insideMeta: (n: number, folders: number) => `${n.toLocaleString("en-US")} saved inside${folders ? ` · ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}` : ""}`,
+  searchInside: "Search inside this folder",
+  /** a filter or a search in a folder looks through everything inside it */
+  everyInside: (name: string) => `Everything inside ${name} and its folders that matches. Each tile says which folder it is in.`,
+  /** the tile's folder tag hover */
+  inTip: (path: string) => `In ${path}`,
   /** items a filter cannot answer yet (their runs, their Content Tracker state, what was made from them) */
   notChecked: (n: number) => `${n.toLocaleString("en-US")} not checked yet`,
   emptyFilter: "Nothing matches",
@@ -233,10 +261,14 @@ export const SAVED_DEFAULTS: SavedFilters = { type: null, character: null, sort:
 export type OutputKind = "photo" | "video";
 /** the popover's filters; each combines (AND) with the others and with SavedFilters. `by` + `who`: whose saves, or whose
  *  generations (none = no filter; one person at most once usableMore has read it, an old address may name several). `with` = the character Remade is asked for (null = any) */
-export type SavedMore = { by: "saved" | "made"; who: readonly string[]; kind: OutputKind | null; ct: "sent" | "unsent" | null; remade: "yes" | "no" | null; with: string | null; when: DateWindow | null };
-export const MORE_NONE: SavedMore = { by: "saved", who: [], kind: null, ct: null, remade: null, with: null, when: null };
+export type SavedMore = { by: "saved" | "made"; who: readonly string[]; kind: OutputKind | null; from: SavedFrom | null; ct: "sent" | "unsent" | null; remade: "yes" | "no" | null; with: string | null; when: DateWindow | null };
+/** SL1 (2026-12-16): where a save came from — a reel / post / picture of the Trending Hub, or one of our own outputs */
+export type SavedFrom = "trending" | "ours";
+export const MORE_NONE: SavedMore = { by: "saved", who: [], kind: null, from: null, ct: null, remade: null, with: null, when: null };
 /** how many of the popover's filters are on (the button's count) */
-export const moreCount = (m: SavedMore | null | undefined): number => (m ? [m.who.length > 0, m.kind, m.ct, m.remade, m.when].filter(Boolean).length : 0);
+export const moreCount = (m: SavedMore | null | undefined): number => (m ? [m.who.length > 0, m.kind, m.from, m.ct, m.remade, m.when].filter(Boolean).length : 0);
+/** SL1: the popover's own filters (Person, Content Tracker, Remade, Saved) — Kind and From sit in the row */
+export const popoverCount = (m: SavedMore | null | undefined): number => (m ? [m.who.length > 0, m.ct, m.remade, m.when].filter(Boolean).length : 0);
 /** the filters this account can use: one person, with a row in the list (`people`, empty outside team mode), no Content
  *  Tracker one when it isn't connected — the rest of a URL filters nothing (nothing on screen would undo it) */
 export function usableMore(m: SavedMore, on: { people: readonly PersonRow[]; ct: boolean }): SavedMore {
@@ -258,10 +290,15 @@ const saveMatches = (s: SaveWho, { more, facts }: SavedMoreCtx): boolean =>
   (more.by !== "saved" || !more.who.length || (!!s.saved_by && more.who.includes(s.saved_by))) && inWindow(s.saved_at, more.when, facts.now);
 /** the save a tile and its opened item sign ("Saved by X · 4 Nov"): the newest one the filters keep, else the newest */
 export const signedSaveOf = <S extends SaveWho>(saves: readonly S[], ctx: SavedMoreCtx | null): S | undefined => (ctx && saves.find((s) => saveMatches(s, ctx))) ?? saves[0];
-/** does a reel / post / picture pass? Made by, Outputs and Content Tracker keep outputs only */
+/** SL1: what an entry shows — a reel (or a video slide) is a video, a post or a picture a photo (its own file first,
+ *  then the slide, then the post's first) */
+export const entryKindOf = (e: Pick<SavedEntry, "item" | "slide" | "file">): OutputKind => (entryMedia(e)?.kind === "video" ? "video" : "photo");
+/** does a reel / post / picture pass? SL1: Kind (Videos / Photos) asks both kinds; From "ours", Made by and Content
+ *  Tracker keep outputs only (the page switches From with them, so nothing leaves unsaid) */
 export function entryPasses(e: SavedEntry, ctx: SavedMoreCtx): boolean | undefined {
   const m = ctx.more;
-  if (m.kind || m.ct || (m.by === "made" && m.who.length)) return false;
+  if (m.from === "ours" || m.ct || (m.by === "made" && m.who.length)) return false;
+  if (m.kind && entryKindOf(e) !== m.kind) return false;
   if (!e.saves.some((s) => saveMatches(s, ctx))) return false;
   if (!m.remade) return true;
   const made = ctx.facts.remadeOf(entryIdOf(e));
@@ -271,7 +308,7 @@ export function entryPasses(e: SavedEntry, ctx: SavedMoreCtx): boolean | undefin
  *  each picture of a swap ×4 has its own mark) */
 export function outputPasses(o: SavedOutput, ctx: SavedMoreCtx): boolean | undefined {
   const m = ctx.more;
-  if (m.remade) return false;
+  if (m.from === "trending" || m.remade) return false;
   if (m.kind && isVideoJob(rowToJob(o.row)) !== (m.kind === "video")) return false;
   if (!o.saves.some((s) => saveMatches(s, ctx))) return false;
   if (m.by !== "made" || !m.who.length) return true;
@@ -868,6 +905,7 @@ function readMore(sp: URLSearchParams): SavedMore | null {
     by: oneOf(sp.get("by"), "made") ?? "saved",
     who: readPeopleIds(sp.get("who")),
     kind: oneOf(sp.get("kind"), "photo", "video"),
+    from: oneOf(sp.get("from"), "trending", "ours"),
     ct: oneOf(sp.get("ct"), "sent", "unsent"),
     remade,
     with: remade && isUuid(c) ? c.toLowerCase() : null,
@@ -905,6 +943,7 @@ export function savedSearch(u: SavedUrl): string {
     if (m.who.length && m.by === "made") sp.set("by", "made");
     if (m.who.length) sp.set("who", m.who.join(","));
     if (m.kind) sp.set("kind", m.kind);
+    if (m.from) sp.set("from", m.from);
     if (m.ct) sp.set("ct", m.ct);
     if (m.remade) sp.set("remade", m.remade);
     if (m.remade && m.with) sp.set("with", m.with);

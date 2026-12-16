@@ -69,6 +69,7 @@ import {
   rowCharacterOf,
   characterFolderPlan,
   generationsPathOf,
+  GENERATIONS_FOLDER,
   renamedFolderOf,
   savedOrder,
   savedOutputOrder,
@@ -834,14 +835,30 @@ export async function characterFolder(db: SavedDb, userId: string, her: { id: st
     try {
       if ("link" in plan) {
         await db.updateFolder(userId, plan.link, { character_id: her.id });
+        await ensureGenerations(db, userId, plan.link);
         return { id: plan.link, name: rows.find((r) => r.id === plan.link)!.name };
       }
       const row = await db.insertFolder(userId, { parent_id: null, name: plan.make, character_id: her.id });
+      await ensureGenerations(db, userId, row.id);
       return { id: row.id, name: row.name };
     } catch (e) {
       // a clash (her link or the name taken in between): read again, once
       if (attempt > 0 || !(e instanceof SavedRefusal)) throw e;
     }
+  }
+}
+/** SL1 (2026-12-16 — the owner: "when u save something for elena it goes in generations right"): her folder holds a
+ *  "Generations" folder, where the Studio's Save and the Feed's quick Save start (model.generationsPathOf). Made with
+ *  her folder; one already there (case aside) is kept. Never fails her folder: a refusal (made at the same time) or an
+ *  error is logged and left — the Save then starts in her folder, as before. */
+export async function ensureGenerations(db: SavedDb, userId: string, herFolderId: string): Promise<void> {
+  try {
+    const rows = await db.folders(userId);
+    const want = GENERATIONS_FOLDER.toLowerCase();
+    if (rows.some((r) => r.parent_id === herFolderId && r.name.trim().toLowerCase() === want)) return;
+    await db.insertFolder(userId, { parent_id: herFolderId, name: GENERATIONS_FOLDER });
+  } catch (e) {
+    if (!(e instanceof SavedRefusal)) console.warn(`saved: her Generations folder was not made: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 /** CF1: a character renamed → her folder takes her new name (kept as it is when another top-level folder holds that

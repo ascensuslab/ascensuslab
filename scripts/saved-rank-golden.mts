@@ -287,8 +287,9 @@ const SORTS: Sort[] = ["trending_now", "trending", "views", "likes"];
   check("(c) the wait: the site's sheen in the grid's own columns, said to a screen reader, no reel tile", [(html.match(/class="rs-skel"/g) ?? []).length, /repeat\(6, minmax\(0, 1fr\)\)/.test(html), /role="status" aria-busy="true" aria-label="Loading"/.test(html), /tr-tile/.test(html)], [18, true, true, false]);
   const page = src("src/components/saved/SavedPage.tsx");
   const hook = src("src/components/saved/useSavedRank.ts");
+  // REPIN (SL1 2026-12-16): the open folder's cards may stand above the wait
   check("(c) the page: the wait whenever a sort has nothing to show, before any other body; the count says it; the server's order never ordered again; no fallback to Saved newest", [
-    page.includes("const waiting = !trashView && !data && !listError && (ranked || rank.seen.length > 0);"), /\) : waiting \? \(\n\s*<SavedWait /.test(page), page.includes("const countText = waiting ? SAVED_COPY.loading"),
+    page.includes("const waiting = !trashView && !data && !listError && (ranked || rank.seen.length > 0);"), /\) : waiting \? \(\n\s*(?:<>\s*\{cards\}\s*)?<SavedWait /.test(page), page.includes("const countText = waiting ? SAVED_COPY.loading"),
     page.includes("const list = !entries ? [] : fromList ? sortEntries(filterEntries(entries, url), url.sort, now) : entries;"), /gridSort|pageFailed/.test(page),
   ], [true, true, true, true, false]);
   check("(c) the hook: the next pages by ids; a page joins only the order it was asked for", [/readSavedPage\(folder, recursive, ids\)/.test(hook), hook.includes("v.key === key && v.data?.order === d.order")], [true, true]);
