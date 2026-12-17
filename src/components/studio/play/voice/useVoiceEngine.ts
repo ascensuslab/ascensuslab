@@ -79,11 +79,12 @@ export function useVoiceEngine(opts: {
   const voice: AgencyVoice | null = (settings.voiceId ? (listing ?? []).find((v) => v.voice_id === settings.voiceId) : null) ?? hers[0] ?? null;
   const families = useMemo(() => (listing ? orbFamiliesOf(listing.map((v) => v.voice_id)) : {}), [listing]);
   const mode = voiceModeOf(reels[0]?.url ?? null, settings);
-  const blocked = !allowed ? `The ${VOICE_NAME} engine is for the agency's owners.` : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice, reels: reels.length });
+  const blocked = !allowed ? `The ${VOICE_NAME} engine is for the agency's owners.` : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice, reels: reels.length, s: settings });
   // PB1: her line's lip-sync on her line's length (≈ from its words), the press step by step for Generate's hover
   const lineSeconds = mode === "sayOn" ? lineSecondsGuess(settings.text, settings.spoken) : null;
   const reelSeconds = reels.map((r) => opts.seconds(r.url));
-  const price = { ...voiceBulkPrice(mode, settings.lip, reelSeconds, money, lineSeconds), lines: voicePriceLines(mode, settings.lip, reelSeconds, lineSeconds) };
+  // VX3: the dub model prices the dub (WaveSpeed's translator: dollars a started minute, no ElevenLabs credits)
+  const price = { ...voiceBulkPrice(mode, settings.lip, reelSeconds, money, lineSeconds, settings.dubModel), lines: voicePriceLines(mode, settings.lip, reelSeconds, lineSeconds, settings.dubModel) };
   // VE4 · the agency's ElevenLabs credits (read when the bar opens and after a run), and a press that needs more than is left
   const credits = useElevenCredits(live, opts.settled ?? 0);
   const short = elShortfallOf(price.credits, credits);

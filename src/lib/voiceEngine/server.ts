@@ -16,10 +16,10 @@ import { sayForCharacter } from "@/lib/voice/sayServer";
 import { voiceFileKey } from "@/lib/voice/keys";
 import { voicePublicUrl } from "@/lib/voice/herVoice";
 import { voiceStoreMode } from "@/lib/voice/store";
-import { readLatentSync, readWaveSpeed, startDepth, startLatentSync } from "@/lib/voiceEngine/wavespeed";
+import { WaveSpeedError, readLatentSync, readWaveSpeed, startDepth, startLatentSync, startVideoTranslator } from "@/lib/voiceEngine/wavespeed";
 import { hwDepthKey } from "@/lib/happywan/model";
 import { lookDubV2, startDubV2 } from "@/lib/voiceEngine/dubV2";
-import { dubAudioKey, lipFileKey } from "@/lib/voiceEngine/model";
+import { WS_DUB_JOB, dubAudioKey, isWsDub, lipFileKey, wsTargetOf } from "@/lib/voiceEngine/model";
 import type { StepOp } from "@/lib/voiceEngine/stepCall";
 
 type Deps = { store: FileStore; admin: SupabaseClient };
@@ -43,14 +43,29 @@ export async function sayStep(d: Deps, o: Op<"say">): Promise<{ audioUrl: string
 }
 
 /** the reel's speech dubbed by ElevenLabs Dubbing v2 or v2.5 (VX2: the op's `model`, none = v2; the speaker's own
- *  voice, at the bar's speaker similarity) */
+ *  voice, at the bar's speaker similarity), or VX3 by WaveSpeed's Video Translator */
 export async function dubStartStep(o: Op<"dubStart">): Promise<{ projectId: string; languageId: string }> {
+  // VX3: WaveSpeed's translator — one prediction (its id = the job's projectId); one already started is not started again
+  if (isWsDub(o.model)) {
+    if (o.projectId) return { projectId: o.projectId, languageId: WS_DUB_JOB };
+    const target = wsTargetOf(o.target);
+    if (!target) throw new WaveSpeedError("it can't dub into that language: pick another language or Dub model.", 400);
+    return { projectId: await startVideoTranslator(o.video, target), languageId: WS_DUB_JOB };
+  }
   return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity, model: o.model ?? null, projectId: o.projectId ?? null });
 }
 
 /** the dub looked at; done = its audio (ElevenLabs' FLAC) as an MP3 on our storage. DF1: a failure says whether
  *  ElevenLabs thinks the same reel could work when sent again (the node then sends it once more) */
 export async function dubStatusStep(o: Op<"dubStatus">): Promise<StepState & { audioUrl?: string; retryable?: boolean }> {
+  // VX3: WaveSpeed's translator: done = its dubbed video's sound as an MP3 on our storage (the lip-sync puts it on the
+  // reel itself); a failure is never sent again by itself (it may have been paid)
+  if (o.languageId === WS_DUB_JOB || isWsDub(o.model)) {
+    const j = await readWaveSpeed(o.projectId);
+    if (j.state === "failed") return { state: "failed", error: j.error, retryable: false };
+    if (j.state !== "done" || !j.url) return { state: "working" };
+    return { state: "done", audioUrl: await audioOf(j.url, dubAudioKey(o.userId, o.runId, o.projectId), "mp4") };
+  }
   const look = await lookDubV2(o.projectId, o.languageId);
   if (look.state === "failed") return { state: "failed", error: look.error, retryable: look.retryable === true };
   if (look.state !== "done" || !look.audioUrl) return { state: "working" };

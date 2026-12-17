@@ -15,7 +15,7 @@
 // VX2 (2026-12-17): Dubbing v2.5 is the same API with model_id "dubbing_v2.5" (the start's `model`; none = v2).
 // SERVER ONLY (the pure parts are exported for the golden).
 import { elProjectOf, elRefusalText } from "@/lib/dubbing/eleven";
-import { dubInfo, similarityOf, type DubModel } from "@/lib/voiceEngine/model";
+import { DUB_V2_MODEL, dubInfo, similarityOf, type DubModel } from "@/lib/voiceEngine/model";
 import { BusyError, isBusyRefusal } from "@/lib/voiceEngine/turn";
 
 /** the project's multipart fields, in a fixed order (no target: the language is added with its voice settings).
@@ -23,7 +23,8 @@ import { BusyError, isBusyRefusal } from "@/lib/voiceEngine/turn";
 export function projectFormOf(o: { sourceUrl: string; reference: string; model?: DubModel | null }): [string, string][] {
   return [
     ["source_url", o.sourceUrl],
-    ["model_id", dubInfo(o.model).model],
+    // VX3: only ElevenLabs' own models come here (WaveSpeed's translator is wsDub.ts); anything else = v2
+    ["model_id", dubInfo(o.model).via === "elevenlabs" ? dubInfo(o.model).model : DUB_V2_MODEL],
     ["reference", o.reference.slice(0, 500)],
   ];
 }

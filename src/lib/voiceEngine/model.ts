@@ -67,16 +67,45 @@ export const DUB_V2_NAME = "ElevenLabs Dubbing v2";
 // model_id "dubbing_v2.5" (https://elevenlabs.io/docs/overview/capabilities/dubbing: priced the same as v2, cloning
 // strength 0–10 on both). v2 stays the default (what every run so far used); a run without `dubModel` = v2, so an
 // app and a worker of different deploys always agree.
-export type DubModel = "v2" | "v2.5";
-export type DubModelInfo = { id: DubModel; model: string; name: string; short: string; tag?: string };
+// VX3 (2026-12-17, Bartolic: "can we add the wavespeed dubber on the website too"): WaveSpeed's AI Video Translator
+// (the backup he tested today, Method 1: clones each speaker's voice, keeps the music, finds the spoken language
+// itself) on the app's WaveSpeed key — the server half is wavespeed.ts + server.ts. It answers a dubbed VIDEO; its sound is taken out
+// as the MP3 the lip-sync reads, the same as ElevenLabs' FLAC. $0.25 per started minute of video (its page: "charged
+// per minute of source video, rounded up"; 12-17 test: $0.25 for 17 s). 28 target languages, no similarity setting.
+export type DubModel = "v2" | "v2.5" | "wavespeed";
+export type DubModelInfo = { id: DubModel; model: string; name: string; short: string; via: "elevenlabs" | "wavespeed"; tag?: string; say: string };
+export const WS_DUB_MODEL = "wavespeed-ai/ai-video-editor/video-translator";
 export const DUB_MODELS: readonly DubModelInfo[] = [
-  { id: "v2", model: DUB_V2_MODEL, name: DUB_V2_NAME, short: "Dubbing v2" },
-  { id: "v2.5", model: "dubbing_v2.5", name: "ElevenLabs Dubbing v2.5", short: "Dubbing v2.5", tag: "New" },
+  { id: "v2", model: DUB_V2_MODEL, name: DUB_V2_NAME, short: "Dubbing v2", via: "elevenlabs", say: "ElevenLabs' model dubbing_v2, on the agency's ElevenLabs plan." },
+  { id: "v2.5", model: "dubbing_v2.5", name: "ElevenLabs Dubbing v2.5", short: "Dubbing v2.5", via: "elevenlabs", tag: "New", say: "ElevenLabs' model dubbing_v2.5, on the agency's ElevenLabs plan. The same price and languages as v2." },
+  { id: "wavespeed", model: WS_DUB_MODEL, name: "WaveSpeed Video Translator", short: "WaveSpeed Translator", via: "wavespeed", say: "WaveSpeed's AI Video Translator, on the app's WaveSpeed key: each speaker keeps a voice like their own, the music stays, the spoken language is found by itself. $0.25 per started minute of video. 28 languages; no speaker similarity." },
 ];
 export const DEFAULT_DUB: DubModel = "v2";
 export const isDubModel = (v: unknown): v is DubModel => DUB_MODELS.some((m) => m.id === v);
 export const dubModelOf = (v: unknown): DubModel => (isDubModel(v) ? v : DEFAULT_DUB);
 export const dubInfo = (v: unknown): DubModelInfo => DUB_MODELS.find((m) => m.id === dubModelOf(v)) ?? DUB_MODELS[0];
+/** VX3: a dub on WaveSpeed's translator (no ElevenLabs credits, no similarity) */
+export const isWsDub = (v: unknown): boolean => dubModelOf(v) === "wavespeed";
+/** VX3: WaveSpeed's translator's price for a reel of `seconds`: $0.25 a started minute (null: the length is not known) */
+export const WS_DUB_USD_PER_MIN = 0.25;
+export const wsDubUsdOf = (seconds: number | null): number | null => (seconds !== null && seconds > 0 ? WS_DUB_USD_PER_MIN * Math.max(1, Math.ceil(seconds / 60 - 1e-9)) : null);
+/** VX3: its 28 target languages (its schema's target_language) */
+const WS_TARGETS = new Set(["en", "es", "fr", "de", "it", "pt", "nl", "sv", "da", "no", "fi", "el", "ru", "pl", "tr", "he", "id", "ms", "vi", "th", "tl", "sw", "zh-CN", "zh-TW", "ja", "ko", "ar", "hi"]);
+/** VX3: the dub job's languageId of a WaveSpeed dub (its prediction id is the job's projectId) — a status look knows it
+ *  by this even without the run's inputs */
+export const WS_DUB_JOB = "wavespeed";
+/** our Dub into tag ("en-US", "pt-BR", "zh", "fil") → WaveSpeed's target_language ("en", "pt", "zh-CN", "tl"); null = it
+ *  has none for it. An accent tag dubs in the language (WaveSpeed has no accents). */
+export function wsTargetOf(code: unknown): string | null {
+  if (typeof code !== "string" || !code.trim()) return null;
+  const c = code.trim();
+  if (c === "zh-TW") return "zh-TW";
+  const base = c.split("-")[0].toLowerCase();
+  if (base === "zh" || base === "cmn") return "zh-CN";
+  if (base === "fil") return "tl";
+  return WS_TARGETS.has(base) ? base : null;
+}
+
 /** Speaker similarity = Dubbing v2's cloning_strength: 0–10 (ElevenLabs' default 7; his 10) */
 export const SIMILARITY_MIN = 0;
 export const SIMILARITY_MAX = 10;
@@ -95,14 +124,14 @@ export const voiceDefinition: WorkflowDefinition = {
   name: "Dubbing + Lip-sync", // VE5: display only — runs and recipes find it by slug ("voice-engine")
   slug: VOICE_SLUG,
   version: 1,
-  description: "A reel → its voice (dubbed by ElevenLabs Dubbing v2 or v2.5 into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed).",
+  description: "A reel → its voice (dubbed by ElevenLabs Dubbing v2 / v2.5 or WaveSpeed's Video Translator into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed).",
   inputs: [
     { key: "video", type: "video", widget: "upload", label: "The reel", required: true },
     { key: "text", type: "text", widget: "text", label: "What she says", required: false, maxLength: VOICE_TEXT_MAX, note: "none = the reel's own speech is dubbed" },
     { key: "characterId", type: "character", widget: "character", label: "Character", required: false },
     { key: "target", type: "text", widget: "text", label: "Dub into", required: false, maxLength: 12 },
     { key: "similarity", type: "number", widget: "slider", label: "Speaker similarity", required: false, min: SIMILARITY_MIN, max: SIMILARITY_MAX, step: 1, note: "ElevenLabs Dubbing's cloning strength; 10 = closest" },
-    { key: "dubModel", type: "text", widget: "text", label: "Dub model", required: false, maxLength: 8, note: "v2 (none) or v2.5" },
+    { key: "dubModel", type: "text", widget: "text", label: "Dub model", required: false, maxLength: 12, note: "v2 (none), v2.5 or wavespeed" },
     { key: "voiceId", type: "text", widget: "text", label: "Her voice", required: false, maxLength: 80 },
     { key: "spoken", type: "boolean", widget: "checkbox", label: "Rewrite out loud", required: false },
     { key: "place", type: "text", widget: "text", label: "Place", required: false, maxLength: 80 },
@@ -155,7 +184,7 @@ export type VoiceAsk = {
   target: string;
   /** Speaker similarity (ElevenLabs Dubbing's cloning_strength, 0–10) */
   similarity: number;
-  /** VX2: which ElevenLabs Dubbing model dubs (none = v2) */
+  /** VX2: which model dubs (none = ElevenLabs v2; VX3 "wavespeed" = WaveSpeed's translator) */
   dubModel: DubModel;
   voiceId: string | null;
   spoken: boolean;
@@ -170,6 +199,7 @@ export function readVoiceAsk(raw: Record<string, unknown>, isOwnUrl: (u: unknown
   const characterId = s(raw.characterId) || null;
   const target = s(raw.target) || "en";
   if (!text && !isDubLanguage(target)) return { error: "Pick the language to dub into." };
+  if (!text && isWsDub(raw.dubModel) && !wsTargetOf(target)) return { error: "WaveSpeed's dubber can't dub into that language: pick another language or Dub model." };
   if (text && !characterId) return { error: "Pick the character who says it." };
   const preset = text ? "video" : (PRESETS as readonly string[]).includes(s(raw.preset)) ? (s(raw.preset) as VoiceAsk["preset"]) : "video";
   return { mode: text ? "sayOn" : "dub", video, text, characterId, target, similarity: similarityOf(raw.similarity), dubModel: dubModelOf(raw.dubModel), voiceId: s(raw.voiceId) || null, spoken: raw.spoken !== false, place: s(raw.place) || "auto", preset };
