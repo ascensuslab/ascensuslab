@@ -21,7 +21,8 @@
 //     the card's first paint finds it; a null never holds the flip.
 //   - model run (readWholeRun): the model's own result path; EVERY output mirrored to <r2_prefix>/output_<i>.<ext>, then
 //     ONE terminal write (image_urls + params.run.outputs); any output that cannot be saved holds the row (past 2 h it
-//     fails); the words never name the provider (runWords).
+//     fails); the words never name the provider (runWords). SP1 (2026-12-17): N > 1 outputs → right after that write,
+//     a row per picture (splitSettled, lib/models/splitRun.ts); the lead keeps output_0 and run.outputs = all N.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getPrediction, type AtlasPrediction } from "@/lib/atlas";
@@ -33,6 +34,7 @@ import { mirrorVideoToR2, warmSettledThumbs } from "@/lib/faststart";
 import { ensurePoster } from "@/lib/posterServer";
 import { mirrorUrlToR2, streamUrlToR2 } from "@/lib/r2";
 import { readWorkflowParams } from "@/lib/workflows/types";
+import { splitRowsOf, type SplitRow } from "@/lib/models/splitRun";
 
 export const WAN_JOB_PREFIX = "atlas:";
 
@@ -255,6 +257,29 @@ export async function settleWanGeneration(admin: SupabaseClient, row: WanSettleR
   return out;
 }
 
+/** SP1: a model run that made N > 1 outputs, just flipped completed with all N — read again whole: still completed with
+ *  exactly these N files (this settle's flip, or a racing one's — not failed, not split yet), picture k ≥ 1 becomes a row
+ *  of its own (its id fixed by the lead's: a second settle writes nothing new), then the lead keeps the first. Never
+ *  throws: a sibling that cannot be written leaves the lead holding every output (as before SP1), so no picture is lost. */
+async function splitSettled(admin: SupabaseClient, id: string, outputs: { url: string; contentType: string; bytes: number; nsfw: boolean }[], at: string): Promise<void> {
+  try {
+    const { data: whole, error: readErr } = await admin.from("generations").select("*").eq("id", id).maybeSingle();
+    if (readErr || !whole) throw new Error(readErr?.message ?? "the row is gone");
+    const w = whole as SplitRow & { status?: unknown; image_urls?: unknown };
+    const files = Array.isArray(w.image_urls) ? w.image_urls : [];
+    if (w.status !== "completed" || files.length !== outputs.length || !outputs.every((o, i) => files[i] === o.url)) return;
+    const params = w.params && typeof w.params === "object" && !Array.isArray(w.params) ? (w.params as Record<string, unknown>) : {};
+    const plan = splitRowsOf(w, params, outputs, at);
+    if (!plan) return;
+    const { error: insErr } = await admin.from("generations").upsert(plan.siblings, { onConflict: "id", ignoreDuplicates: true });
+    if (insErr) throw new Error(`siblings: ${insErr.message}`);
+    const { error: upErr } = await admin.from("generations").update(plan.lead).eq("id", id).eq("status", "completed");
+    if (upErr) throw new Error(`lead: ${upErr.message}`);
+  } catch (e) {
+    console.error(`model run settle ${id}: split into one row per picture failed (the row keeps every output):`, e instanceof Error ? e.message : String(e));
+  }
+}
+
 /** A model run row's outcome (settleWanGeneration's branch for params.run — see the header). The same rules as the
  *  switch above, with every output mirrored, the 90-min limit and words that never name the provider. */
 async function settleRun(
@@ -296,17 +321,20 @@ async function settleRun(
       const params = stamped(row, source, at);
       // readWholeRun vouched for params.run being an object: merged, so a key it does not read survives
       const runRaw = params.run as Record<string, unknown>;
+      const done = { ...params, run: { ...runRaw, outputs } };
       const { error } = await ownWrite(
         admin.from("generations").update({
           status: "completed",
           image_urls: outputs.map((o) => o.url),
           completed_at: at,
           error: null,
-          params: { ...params, run: { ...runRaw, outputs } },
+          params: done,
         }),
         row,
       );
       if (error) throw new Error(`wan settle update: ${error.message}`);
+      // SP1: N outputs → a row per picture (lib/models/splitRun.ts)
+      if (outputs.length > 1) await splitSettled(admin, row.id, outputs, at);
       warmSettledThumbs(outputs.map((o) => o.url));
       return "completed";
     }
