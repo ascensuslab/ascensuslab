@@ -11,6 +11,8 @@
 // SVS1 (2026-12-16): without `edit` the same pane only browses (the Studio's Saved source): no ⋯ menu, no New folder.
 // SU1 (2026-12-17): with `files` a row also takes files dragged from the computer (lit the same; onDrop gets them — the
 // page uploads them into that folder, savedUpload.ts).
+// SL6 (2026-12-17): with `generated`, an `All generations` row under All saved — every generation wherever it is filed
+// (the page: All saved with From = Generated); it takes no drop.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
@@ -37,9 +39,11 @@ export type TreeEdits = {
   onDelete: (id: string, count: number) => Promise<string | null>;
 };
 
-export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, edit: edits, onDrop, files = false, trash, trashOn = false, onTrash, className, navRef }: {
+export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, edit: edits, onDrop, files = false, trash, trashOn = false, onTrash, generated, className, navRef }: {
   tree: readonly SavedFolderNode[];
   reels: number;
+  /** SL6: the All generations row — its count, lit when it is the view, and what a click does (absent = no row) */
+  generated?: { count: number; on: boolean; onPick: () => void } | null;
   selected: string | null;
   /** the Trash row's count (absent = no Trash row) */
   trash?: { count: number } | null;
@@ -102,7 +106,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   return (
     <nav ref={navRef} className={`svd-tree${className ? ` ${className}` : ""}`} aria-label="Folders">
       <div className="list">
-        <button type="button" className={`lib-frow${selected === null && !trashOn ? " on" : ""}`} aria-current={selected === null && !trashOn ? "true" : undefined} onClick={() => onSelect(null)} data-folder="">
+        <button type="button" className={`lib-frow${selected === null && !trashOn && !generated?.on ? " on" : ""}`} aria-current={selected === null && !trashOn && !generated?.on ? "true" : undefined} onClick={() => onSelect(null)} data-folder="">
           <span className="svd-cv" />
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true" className="ic">
             <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" />
@@ -110,6 +114,16 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
           <span className="n">{SAVED_COPY.allSaved}</span>
           {reels > 0 && <span className="k" title={SAVED_COPY.countTip(reels)}>{reels.toLocaleString("en-US")}</span>}
         </button>
+        {generated && (
+          <button type="button" className={`lib-frow svd-allgen${generated.on ? " on" : ""}`} aria-current={generated.on ? "true" : undefined} title={SAVED_COPY.allGeneratedTip} onClick={generated.onPick} data-all-generated>
+            <span className="svd-cv" />
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true" className="ic">
+              <path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1L12 3z" />
+            </svg>
+            <span className="n">{SAVED_COPY.allGenerated}</span>
+            {generated.count > 0 && <span className="k">{generated.count.toLocaleString("en-US")}</span>}
+          </button>
+        )}
         {rows.map((r) => (
           <div key={r.id} className="svd-frow-wrap">
             {edits && edit?.kind === "rename" && edit.id === r.id ? (

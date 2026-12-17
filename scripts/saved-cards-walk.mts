@@ -79,7 +79,7 @@ const FOLDERS = [
   { id: VAL, name: "Valentine", parent: null as string | null, character_id: V as string | null },
   { id: VGENS, name: "Generations", parent: VAL as string | null, character_id: null },
 ];
-type Save = { folder: string; kind: "item" | "gen"; n: number; video?: boolean };
+type Save = { folder: string; kind: "item" | "gen"; n: number; video?: boolean; upload?: boolean };
 const START: Save[] = [
   ...[1, 2, 3, 4, 5].map((n): Save => ({ folder: BIKER, kind: "item", n })),
   ...[1, 2, 3, 4].map((n): Save => ({ folder: GENS, kind: "gen", n })),
@@ -87,6 +87,8 @@ const START: Save[] = [
   ...[6, 7, 8].map((n): Save => ({ folder: GYM, kind: "item", n })),
   ...[9, 10].map((n): Save => ({ folder: ELENA, kind: "item", n })),
   { folder: VGENS, kind: "gen", n: 7 },
+  // SL6: a picture uploaded into Biker girl (To copy, not Generated)
+  { folder: BIKER, kind: "gen", n: 11, upload: true },
 ];
 let saves: Save[] = [];
 let calls: { method: string; body: Record<string, unknown> }[] = [];
@@ -99,7 +101,8 @@ const under = (id: string): string[] => [id, ...FOLDERS.filter((f) => f.parent =
 const tree = () => {
   const rows = FOLDERS.map((f) => ({ id: f.id, parent_id: f.parent, name: f.name, sort: 0, created_at: "", character_id: f.character_id }));
   const targets = saves.map((s) => (s.kind === "item" ? { folder_id: s.folder, item_id: `-100:${s.n}` } : { folder_id: s.folder, generation_id: uid(s.n) }));
-  return { folders: buildTree(rows, targets), reels: saves.filter((s) => s.kind === "item").length, outputs: saves.filter((s) => s.kind === "gen").length, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
+  const ups = new Set(saves.filter((s) => s.upload).map((s) => uid(s.n)));
+  return { folders: buildTree(rows, targets, undefined, ups), reels: saves.filter((s) => s.kind === "item").length, outputs: saves.filter((s) => s.kind === "gen").length, uploads: ups.size, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
 };
 const at0 = (n: number) => new Date(Date.UTC(2026, 11, 15, 12, 0) - n * 60_000).toISOString();
 // SL5: Adam saved Gym's reels, Daniel the rest; Adam made outputs 1–4, Daniel 5–6; output 1 is in Valentine's Generations too
@@ -117,7 +120,9 @@ const listOf = (folder: string | null, recursive: boolean, offset: number, limit
       slide: null, saves: refs(s), saved_at: at0(s.n),
     })),
     outputs: os.slice(offset, offset + limit).map((s) => ({
-      row: { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: s.video ? "seedance-2" : "seedream", params: s.video ? { kind: "video" } : {}, image_urls: [`https://lab.test/o/${s.n}.${s.video ? "mp4" : "png"}`], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: E, started_by: s.n <= 4 ? ADAM : DAN },
+      row: s.upload
+        ? { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "", mode: "edit", model: "upload", params: { upload: { name: "mine.png", bytes: 1000 } }, image_urls: [`https://lab.test/o/${s.n}.png`], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: null, started_by: DAN }
+        : { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: s.video ? "seedance-2" : "seedream", params: s.video ? { kind: "video" } : {}, image_urls: [`https://lab.test/o/${s.n}.${s.video ? "mp4" : "png"}`], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: E, started_by: s.n <= 4 ? ADAM : DAN },
       saves: refs(s), saved_at: at0(s.n),
     })),
   };
@@ -181,6 +186,8 @@ const pageAt = async (width: number, height: number, phone = false) => {
   const ctx = await browser.newContext({ viewport: { width, height }, ...(phone ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
   await ctx.route("**/*", answer);
   const p = await ctx.newPage();
+  // (tsx keeps the names of the functions an evaluate defines: __name must be there)
+  await p.addInitScript("window.__name = (f) => f");
   p.on("pageerror", (e: Error) => errors.push(e.message));
   p.on("console", (m: { type: () => string; text: () => string }) => {
     if (m.type() === "error" && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) errors.push(m.text());
@@ -209,8 +216,9 @@ const folderQ = () => new URL(page.url()).searchParams.get("folder");
 // 1 · Elena opens on her folders, then what is saved in her folder itself
 await open(`folder=${ELENA}`);
 check("1 the cards: her three subfolders, in the tree's order — her Generations first (SL3)", await cards(), ["Generations", "Biker girl", "Gym"]);
-check("1 each card says what is inside it (From's words)", await words(), ["6 outputs", "5 from Trending", "3 from Trending"]);
-check("1 her Generations card says the Studio's saves land there", await page.locator('[data-saved-folders] .svd-card .lands').allTextContents(), ["Studio saves land here"]);
+// SL6 REPIN: generated, then to copy (Biker girl: five reels + one uploaded picture)
+check("1 each card says what is inside it (From's words)", await words(), ["6 generated", "6 to copy", "3 to copy"]);
+check("1 her Generations card says Save falls back there (SL6)", await page.locator('[data-saved-folders] .svd-card .lands').allTextContents(), ["Save falls back here"]);
 check("1 each card: four pictures (Gym: three and an empty place)", await page.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.map((c) => c.querySelectorAll("img").length)), [4, 4, 3]);
 check("1 then 'In Elena itself': only her own two reels", [await page.locator(".svd-hereh .t").allTextContents(), await shown()], [["In Elena itself"], ["9 10", ""]]);
 check("1 the list read her folder only (no subfolders); each card read its own four", asked.filter((a) => a.startsWith("GET /api/saved/items")).map((a) => /recursive=1/.test(a) ? "sub" : "own").sort(), ["own", "sub", "sub", "sub"]);
@@ -306,7 +314,8 @@ await page.keyboard.press("Escape");
 await wait(300);
 check("8 Escape closes it", await page.locator(".svd-where").count(), 0);
 await open(`folder=${GENS}`, "light", page, false);
-check("8 one person (no team): the tag says Saved and the day, no made-by tag", [[...new Set(await page.locator(".fd-tile .fd-svd .nm").allTextContents())], await page.locator(".fd-tile .fd-by").count()], [["Saved"], 0]);
+// SL6 REPIN: one person — the foot tag says Generated (with its spark), no name
+check("8 one person (no team): the saved tag says Saved, the foot tag Generated", [[...new Set(await page.locator(".fd-tile .fd-svd .nm").allTextContents())], [...new Set(await page.locator(".fd-tile .fd-by .nm").allTextContents())], await page.locator(".fd-tile .fd-by [data-mark=made]").count()], [["Saved"], ["Generated"], 6]);
 await shot("8-outputs-solo-light-1440");
 await open(`folder=${GENS}`, "dark", ph, true);
 check("8 the phone: who saved (top right) and who made it (bottom left) on each output", [(await ph.locator(".fd-tile .fd-svd .nm").allTextContents()).length, (await ph.locator(".fd-tile .fd-by .nm").allTextContents()).length], [6, 6]);
@@ -315,6 +324,54 @@ await ph.waitForSelector(".svd-where [data-saved-where]");
 await wait(400, ph);
 check("8 the phone: a tap on it shows where (inside the screen), no Lightbox", [await ph.locator(".svd-where [data-saved-where] .p").allTextContents(), await ph.locator(".svd-where").evaluate((m: Element) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }), await ph.locator(".lb, [data-lightbox]").count()], [["Elena / Generations", "Valentine / Generations"], true, 0]);
 await shot("8-where-phone-dark", ph);
+
+// 9 · SL6: two shelves — Generated on top, To copy (uploads, then Trending) under; the marks; All generations
+const heads = async (p = page) => (await p.locator("[data-shelf] .t, .svd-copyh .t").allTextContents()).map((t: string) => t.trim());
+const headN = async (shelf: string, p = page) => (await p.locator(`[data-shelf="${shelf}"] .f`).first().innerText()).trim();
+await open(`folder=${GENS}`);
+check("9 her Generations: one shelf, Generated · 6, every foot tag with its spark", [await heads(), await headN("generated"), await page.locator("[data-shelf=generated] .fd-by [data-mark=made]").count(), await page.locator(".svd-copyh").count()], [["Generated"], "· 6", 6, 0]);
+await open(`folder=${BIKER}`);
+check("9 Biker girl: no Generated shelf; To copy · 6 = the uploaded picture, then the five reels", [await heads(), await headN("copy"), await page.locator("[data-saved-uploads] .fd-tile").count(), await shown()], [["To copy"], "· 6", 1, ["1 2 3 4 5", "11"]]);
+check("9 the upload's foot tag: who uploaded it, with the arrow; its tip says uploaded", [await page.locator("[data-saved-uploads] .fd-by .nm").allTextContents(), await page.locator("[data-saved-uploads] .fd-by [data-mark=upload]").count(), await page.locator("[data-saved-uploads] .fd-by").getAttribute("title")], [["Daniel"], 1, "Uploaded by Daniel · 15 Dec"]);
+check("9 the order on screen: the To copy heading, the uploads, then the reels", await page.evaluate(() => { const y = (q: string) => document.querySelector(q)!.getBoundingClientRect().top; return y(".svd-copyh") < y("[data-saved-uploads]") && y("[data-saved-uploads]") < y(".tr-tile"); }), true);
+await shot("9-biker-shelves-dark-1440");
+// a folder with both: drag the upload aside — put a generation in Biker girl too (the next read)
+saves.push({ folder: BIKER, kind: "gen", n: 3 });
+await page.reload();
+await page.waitForSelector(".fd-tile");
+await wait(900);
+check("9 a generation saved in Biker girl sits ON TOP (Generated · 1), the reels to copy under", [await heads(), await headN("generated"), await page.evaluate(() => document.querySelector('[data-shelf="generated"]')!.getBoundingClientRect().top < document.querySelector(".tr-tile")!.getBoundingClientRect().top)], [["Generated", "To copy"], "· 1", true]);
+await shot("9-biker-both-dark-1440");
+await open(`folder=${ELENA}`);
+await page.locator('.tr-h2 [data-seg="From"] [data-key="ours"]').click();
+await wait(1500);
+check("9 From Generated inside Elena: her six outputs, not the upload; From's words", [await shown(), await page.locator('.tr-h2 [data-seg="From"] button').allTextContents()], [["", "1 2 3 4 5 6"], ["All", "Generated", "To copy"]]);
+await page.locator('.tr-h2 [data-seg="From"] [data-key="trending"]').click();
+await wait(1500);
+check("9 From To copy inside Elena: every reel + the uploaded picture", await shown(), ["1 2 3 4 5 6 7 8 9 10", "11"]);
+await open("");
+const allGen = page.locator("[data-all-generated]");
+check("9 the pane: All generations under All saved, counting every generation (uploads left out)", [(await allGen.locator(".n").innerText()).trim(), (await allGen.locator(".k").innerText()).trim()], ["All generations", "7"]);
+await allGen.click();
+await wait(1500);
+const sp = () => new URL(page.url()).searchParams;
+check("9 All generations: every folder's generations in one grid (Valentine's too), no upload, no reel; the title says so; its row lit", [
+  await shown(), sp().get("folder"), (await page.locator(".svd-crumb").innerText()).replace(/\s+/g, " ").trim(), await allGen.getAttribute("aria-current"), await page.locator('.svd-tree [data-folder=""]').getAttribute("aria-current"),
+], [["", "1 2 3 4 5 6 7"], null, "Saved / All generations", "true", null]);
+await shot("9-all-generations-dark-1440");
+await page.locator(`.svd-tree [data-folder="${GYM}"], .svd-tree .svd-frow:has-text("Elena")`).first().click();
+await wait(900);
+check("9 a folder opened from there: From back to All", [sp().get("from"), !!sp().get("folder")], [null, true]);
+await open(`folder=${BIKER}`, "light");
+await shot("9-biker-shelves-light-1440");
+await open("", "dark", ph, true);
+await ph.locator("[data-folder-button]").click();
+await wait(500);
+check("9 the phone: the folder sheet has All generations too", await ph.locator(".svd-psheet [data-all-generated]").count(), 1);
+await ph.locator(".svd-psheet [data-all-generated]").click();
+await wait(1500);
+check("9 the phone: All generations opens (the seven generations)", await shown(ph), ["", "1 2 3 4 5 6 7"]);
+await shot("9-all-generations-phone-dark", ph);
 
 check("no error in the page", errors, []);
 await browser.close();
