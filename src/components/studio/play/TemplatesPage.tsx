@@ -20,13 +20,15 @@
 // TT1 (2026-12-15, the owner: "0 tries" under templates that made videos): the tries come from GET
 // /api/studio/template-tries — every one the templates need, whatever its age (before: the newest 1,000 Studio runs
 // only); a template shows its newest TRIES_PAGE, then "Show more"; the references are read for the shown tries.
+// TN1 (2026-12-17, Adam: "a note section where we can add extra infos"): the picked template's note above its prompt,
+// with Edit note (Add note beside Edit prompt when it has none); saved as values.note, never sent to a model.
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { studioHref } from "@/lib/studio/studioHref";
-import { picNumbers, readStudioStamp, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { picNumbers, readStudioStamp, ratioOf, TEMPLATE_LIMITS, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { unpackRuns, type TemplateRun } from "@/lib/studio/templateTriesRead";
 import { TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { modelLabel } from "@/lib/blueprints";
@@ -44,7 +46,7 @@ import { mediaReads, useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { engineChoicesFor, KIND_LABEL, templateKindOf } from "@/lib/studio/templateKind";
-import { EngineChips, EngineTags, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import { EngineChips, EngineTags, noteIcon, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -121,6 +123,8 @@ export default function TemplatesPage() {
   const [ren, setRen] = useState<string | null>(null);
   /** TPR1: the prompt being edited (null = not editing), whether the edited tries show, the tries picked (null = not picking) */
   const [text, setText] = useState<string | null>(null);
+  /** TN1: the note being edited (null = not editing) */
+  const [noteText, setNoteText] = useState<string | null>(null);
   const [showEdited, setShowEdited] = useState(false);
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -291,6 +295,7 @@ export default function TemplatesPage() {
     setRen(null);
     setSure(false);
     setText(null);
+    setNoteText(null);
     setShowEdited(false);
     setPicked(null);
     setRemoving(false);
@@ -516,6 +521,57 @@ export default function TemplatesPage() {
                   {!saved.engines.length ? <span className="m">any engine · {KIND_LABEL[savedKind]} Studio shows it with every engine</span> : null}
                 </div>
               ) : null}
+              {/* TN1: the note — the team's words about it, never sent to a model */}
+              {saved && noteText !== null ? (
+                <form
+                  className="st-tplsedit st-tplsnoteedit"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (noteText.trim() === (saved.note ?? "")) return setNoteText(null);
+                    void run(async () => {
+                      await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, note: noteText });
+                      setNoteText(null);
+                      toast({ kind: "ok", title: noteText.trim() ? "Note saved" : "Note removed" });
+                    });
+                  }}
+                >
+                  <textarea
+                    autoFocus
+                    value={noteText}
+                    maxLength={TEMPLATE_LIMITS.noteMax}
+                    placeholder="Extra info: the best model, sizes, what to drop in…"
+                    aria-label={`Note of ${saved.name}`}
+                    onChange={(e) => setNoteText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setNoteText(null);
+                      else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                  />
+                  <span className="b">
+                    <button type="submit" className="bp-hbtn ok" disabled={busy || noteText.trim() === (saved.note ?? "")}>
+                      Save
+                    </button>
+                    <button type="button" className="bp-hbtn" onClick={() => setNoteText(null)}>
+                      Cancel
+                    </button>
+                    <span className="m">For the team · never sent to the model.</span>
+                  </span>
+                </form>
+              ) : saved?.note ? (
+                <div className="st-tplsnote">
+                  {noteIcon(12)}
+                  <span className="tx">
+                    <span className="l">Note · never sent to the model</span>
+                    {saved.note}
+                  </span>
+                  <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setNoteText(saved.note ?? ""))} title="Change this template's note">
+                    {pencil(12)} Edit note
+                  </button>
+                </div>
+              ) : null}
               {/* TPR1: the text, and Edit prompt — a rewrite on purpose (the earlier text is kept: its tries still count) */}
               {saved && text !== null ? (
                 <form
@@ -566,6 +622,11 @@ export default function TemplatesPage() {
                       <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setText(saved.prompt))} title="Change this template's prompt (tries made with the earlier one still count for it)">
                         {pencil(12)} Edit prompt
                       </button>
+                      {!saved.note && noteText === null ? (
+                        <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setNoteText(""))} title="Add the team's words about this template (never sent to the model)">
+                          {noteIcon(12)} Add note
+                        </button>
+                      ) : null}
                       {saved.prompts?.length ? (
                         <span className="m" title="Tries made with an earlier prompt of this template still count for it">
                           {saved.prompts.length === 1 ? "1 earlier prompt kept" : `${saved.prompts.length} earlier prompts kept`}

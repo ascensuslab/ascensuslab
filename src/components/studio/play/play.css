@@ -255,6 +255,22 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplprompt textarea,.st-tplsedit textarea{width:100%;min-height:96px;max-height:240px;resize:vertical;padding:8px;border-radius:var(--r-ctl);border:0;
   box-shadow:inset 0 0 0 1px var(--m-edge-2);background:transparent;font:inherit;font-size:12.5px;line-height:1.5;color:var(--m-ink);outline:0;box-sizing:border-box}
 .st-tplprompt textarea:focus,.st-tplsedit textarea:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
+/* TN1 · a template's note (the team's words, never sent): the pencil's / new form's Note box, the row's italic line,
+   the full note under the Template button once picked, the Templates page's block above the prompt */
+.st-tplprompt .l .h{font-weight:400;color:var(--m-faint)}
+.st-tplnotebox textarea{min-height:58px}
+.st-nticon{flex:none;color:var(--m-mute);margin-top:1px}
+.bp-mrow .tx .nt2{display:flex;align-items:flex-start;gap:5px;min-width:0;font-size:11.5px;font-style:italic;color:var(--m-mute)}
+.bp-mrow .tx .nt2>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-tplnote{flex-basis:100%;min-width:0;display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.45;color:var(--m-mute)}
+.st-tplnote .tx{min-width:0;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.st-tplsnote{margin:0 0 12px;padding:9px 12px;border-radius:var(--r-ctl);background:var(--m-tile);display:flex;align-items:flex-start;gap:8px;
+  font-size:12.5px;line-height:1.5;color:var(--m-ink)}
+.st-tplsnote .st-nticon{margin-top:3px}
+.st-tplsnote .tx{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
+.st-tplsnote .tx .l{display:block;font-size:11px;font-weight:600;color:var(--m-mute);margin-bottom:2px}
+.st-tplsnote .bp-hbtn{flex:none}
+.st-tplsedit.st-tplsnoteedit textarea{min-height:72px;max-height:240px}
 .st-tplsedit{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
 .st-tplsedit textarea{min-height:140px;max-height:420px}
 .st-tplsedit .b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
