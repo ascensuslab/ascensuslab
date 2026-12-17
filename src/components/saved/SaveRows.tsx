@@ -5,12 +5,17 @@
 // adds `In: …`, `Move to…` and `Remove from folder` (the pointer only). `target: "output"` saves the user's OWN output
 // (the Feed's and Made with's lightbox). On a post's slide the picker gets the This picture · Whole post switch. In team
 // mode the Saved context adds `Saved by | <name> · <date>` (never on a tile).
+// UN1 (2026-12-17, Bartolic: "one click to unsave … anywhere"): Save to… wears Unsave beside it once the item is saved
+// (read here: components/saved/unsave.tsx savedCountOf — again after a save or an unsave of it) — out of every folder,
+// Undo in the toast. Not in the Saved tab's context (its Remove is there).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { SAVED_COPY } from "@/lib/saved/model";
 import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
 import { TEAM_COPY } from "@/lib/team";
+import { onOutputsChanged } from "@/components/saved/useSaved";
+import { UNSAVE_COPY, UnsaveGlyph, postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsave";
 
 /** what a page tells the lightbox about Saved (absent = no Saved rows at all) */
 export type LbSaved = {
@@ -19,6 +24,8 @@ export type LbSaved = {
   /** after a save from the lightbox (Trending patches the tile's bookmark at once); `added` = the new saves the route
    *  answered (0 = it was already there) — absent / unknown on a picture's save */
   onSaved?: (ids: string[], folder: { id: string; path: string }, added?: number) => void;
+  /** UN1: after the lightbox's Unsave (`back` = its Undo put it back) — Trending patches the tile's bookmark */
+  onUnsaved?: (id: string, back: boolean) => void;
   /** the Saved tab: where the open reel sits in this view (null = not in this view) */
   inOf?: (itemId: string) => { folderId: string; path: string } | null;
   /** SV3b (B8) the Feed: the Saved folder an output sits in (by its row id), for its edit's filing only (LE1) — no In: /
@@ -39,12 +46,50 @@ export type LbSaved = {
 
 export const savedHref = (folderId: string | null) => (folderId ? `/saved?folder=${encodeURIComponent(folderId)}` : "/saved");
 
-/** Save to… + its confirmation line. Remount it per reel / per slide (key): the line belongs to that one. `target`
-*  "output" = `itemId` is one of the user's generation rows; `picture` = the post's slide on show (`itemId` = the post). */
-export function SaveToRow({ itemId, characterId, phone = false, onSaved, target = "reel", picture = null }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"]; target?: LbSaved["target"]; picture?: { index: number } | null }) {
+/** UN1: whether the item is saved (any of its pointers in the account's own folders) — read on mount, again on `tick`
+ *  and after a save / move / remove of that output anywhere on the page; null = not read yet */
+function useSavedCount(out: boolean, id: string, tick: number): [number | null, (n: number) => void] {
+  const [n, setN] = useState<{ id: string; n: number } | null>(null);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    let live = true;
+    savedCountOf(out ? { kind: "output", id } : { kind: "post", id })
+      .then((c) => live && setN({ id, n: c }))
+      .catch(() => live && setN({ id, n: 0 }));
+    return () => {
+      live = false;
+    };
+  }, [out, id, tick, again]);
+  useEffect(() => (out ? onOutputsChanged((rows) => rows.includes(id.toLowerCase()) && setAgain((t) => t + 1)) : undefined), [out, id]);
+  return [n && n.id === id ? n.n : null, (c: number) => setN({ id, n: c })];
+}
+
+/** Save to… + its confirmation line (+ UN1's Unsave once it is saved). Remount it per reel / per slide (key): the line
+*  belongs to that one. `target` "output" = `itemId` is one of the user's generation rows; `picture` = the post's slide on
+*  show (`itemId` = the post; its Unsave takes the whole post and every picture of it out). `unsave` false = no Unsave
+*  (the Saved tab: its Remove) */
+export function SaveToRow({ itemId, characterId, phone = false, onSaved, onUnsaved, unsave = true, target = "reel", picture = null }: { itemId: string; characterId: string | null; phone?: boolean; onSaved?: LbSaved["onSaved"]; onUnsaved?: LbSaved["onUnsaved"]; unsave?: boolean; target?: LbSaved["target"]; picture?: { index: number; of?: number } | null }) {
   const out = target === "output";
   const [anchor, setAnchor] = useState<DOMRect | null | undefined>(undefined);
   const [done, setDone] = useState<PickerDone | null>(null);
+  const [tick, setTick] = useState(0);
+  const [count, setCount] = useSavedCount(out, itemId, tick);
+  const [busy, setBusy] = useState(false);
+  const doUnsave = async () => {
+    if (busy) return;
+    setBusy(true);
+    const ok = await unsaveNow(out ? { outputs: [itemId] } : { ids: postTargetsOf(itemId, picture?.of) }, {
+      onUndone: () => {
+        setTick((t) => t + 1);
+        onUnsaved?.(itemId, true);
+      },
+    });
+    setBusy(false);
+    if (!ok) return;
+    setCount(0);
+    setDone(null);
+    onUnsaved?.(itemId, false);
+  };
   return (
     <>
       <button
@@ -57,6 +102,12 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, target 
         {Glyph.bookmark(phone ? 16 : 13)}
         {SAVED_COPY.saveTo}
       </button>
+      {unsave && !!count && (
+        <button type="button" className={phone ? "ol big svd-unsave" : "dl ol svd-unsave"} title={phone ? undefined : UNSAVE_COPY.tip} aria-disabled={busy || undefined} onClick={() => void doUnsave()} data-unsave="">
+          <UnsaveGlyph size={phone ? 16 : 13} />
+          {UNSAVE_COPY.unsave}
+        </button>
+      )}
       {done && (
         <span className={`svd-done${phone ? " ph" : ""}`} role="status" data-saved-line>
           {SAVED_COPY.savedTo(done.folder.path)}
@@ -73,6 +124,7 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, target 
           onDone={(d) => {
             setAnchor(undefined);
             setDone(d);
+            setTick((t) => t + 1);
             if (d.folder.id) onSaved?.([itemId], { id: d.folder.id, path: d.folder.path }, picture ? undefined : d.saved);
           }}
         />

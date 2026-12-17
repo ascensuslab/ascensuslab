@@ -49,6 +49,7 @@ import { selectModeOn } from "@/lib/ui/useHold";
 import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import SavePicker from "@/components/saved/SavePicker";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
+import { onUnsaved, postTargetsOf, postsOf, unsaveNow } from "@/components/saved/unsave";
 import { saveCharacterOf } from "@/components/saved/savedView";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, useTrendingDownload } from "@/components/trending/TrendingSelect";
@@ -367,26 +368,59 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
   // the saves made here, on top of the loaded items' own `saved` counts (the tiles' bookmark at once)
   const [localSaved, setLocalSaved] = useState<Record<string, number>>({});
+  // UN1 (2026-12-17): the reels unsaved here (the one-click Unsave) — no bookmark, until a save here marks them again
+  const [localUnsaved, setLocalUnsaved] = useState<ReadonlySet<string>>(() => new Set());
   const items = useMemo(() => {
     const loaded = feed.items ?? [];
-    return Object.keys(localSaved).length ? loaded.map((it) => (localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it)) : loaded;
-  }, [feed.items, localSaved]);
+    if (!Object.keys(localSaved).length && !localUnsaved.size) return loaded;
+    return loaded.map((it) => (localUnsaved.has(it.id) ? (it.saved ? { ...it, saved: 0 } : it) : localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it));
+  }, [feed.items, localSaved, localUnsaved]);
   // SV1 audit (2026-12-05): a save the route answered as NEW adds a folder to the bookmark ("Saved in 2 folders",
   // docs/SAVED.md); `added` unknown (a picture, a set only partly new) keeps "at least saved"
   const loadedSaved = useMemo(() => new Map((feed.items ?? []).map((it) => [it.id, it.saved ?? 0])), [feed.items]);
+  const localUnsavedRef = useRef(localUnsaved);
+  useEffect(() => {
+    localUnsavedRef.current = localUnsaved;
+  }, [localUnsaved]);
   const markSaved = useCallback(
-    (ids: readonly string[], added?: boolean) =>
+    (ids: readonly string[], added?: boolean) => {
+      setLocalUnsaved((u) => (ids.some((id) => u.has(id)) ? new Set([...u].filter((x) => !ids.includes(x))) : u));
       setLocalSaved((m) => {
         const n = { ...m };
         for (const id of ids) {
-          const was = Math.max(n[id] ?? 0, loadedSaved.get(id) ?? 0);
+          // UN1: a reel unsaved here starts again from one folder
+          const was = localUnsavedRef.current.has(id) ? 0 : Math.max(n[id] ?? 0, loadedSaved.get(id) ?? 0);
           n[id] = added ? was + 1 : Math.max(1, was);
         }
         return n;
-      }),
+      });
+    },
     [loadedSaved],
   );
-  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids, _folder, added) => markSaved(ids, !!added && added >= ids.length) }), [markSaved]);
+  // UN1: unsaved here → no bookmark; its Undo → the bookmark back as it was
+  const markUnsaved = useCallback((id: string, back: boolean) => {
+    setLocalUnsaved((u) => (back ? (u.has(id) ? new Set([...u].filter((x) => x !== id)) : u) : u.has(id) ? u : new Set([...u, id])));
+    if (!back) setLocalSaved((m) => (id in m ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)) : m));
+  }, []);
+  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids, _folder, added) => markSaved(ids, !!added && added >= ids.length), onUnsaved: markUnsaved }), [markSaved, markUnsaved]);
+  // …and an Unsave from anywhere else on the page (the right-click menu)
+  useEffect(() => onUnsaved((n) => postsOf(n.ids).forEach((id) => markUnsaved(id, n.back))), [markUnsaved]);
+  // UN1 (2026-12-17, Bartolic: "one click to unsave"): a saved tile's one-click Unsave — the post and every picture of it
+  // out of every folder (Undo in the toast)
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  const gridUnsave = useCallback(
+    (id: string) => {
+      const it = itemsRef.current.find((x) => x.id === id);
+      markUnsaved(id, false);
+      void unsaveNow({ ids: postTargetsOf(id, it?.media?.length) }, { onUndone: () => markUnsaved(id, true) }).then((ok) => {
+        if (!ok) markUnsaved(id, true);
+      });
+    },
+    [markUnsaved],
+  );
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // OP3 (2026-12-07): the React Compiler is NOT installed — the derived lists below are memoized by hand, the rows the
@@ -1440,6 +1474,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         onPaint={selKey && (!embed || selOn) ? gridPaint : undefined}
         onDownload={gridDownload}
         wrapMedia={wrapMedia}
+        onUnsave={gridUnsave}
         ofm={url.ofm ? tileClock : null}
         // MX1b (2026-12-05, validated by Adam): the mix tile is the default; `?tile=ofm` stays a preview, `?tile=mix` a
         // no-op alias. ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side

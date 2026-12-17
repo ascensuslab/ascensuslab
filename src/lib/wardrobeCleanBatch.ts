@@ -347,8 +347,7 @@ export function characterOfPick(dest: CleanDestination | null, links: readonly L
 export const cleanLabelOf = (it: Pick<CleanCandidate, "description" | "name">): string => (it.description || it.name || "Library picture").slice(0, 120);
 
 /** The Studio page a Generate of the template on this one photo would have (RD1j's hand-off + the template picked:
- *  StudioPlay's onPick — prompt = normalizeTags(its text)): the bar = the photo as a Library pick, her, the engine, one
- *  try; RD2c: the batch's settings as the engine's hand-set ones (none → no hand-set settings). Pure. */
+ *  StudioPlay's onPick — prompt = normalizeTags(its text)): the bar = the photo as a Library pick, her, the engine; RD2c: the batch's settings as the engine's hand-set ones (none → no hand-set settings). Pure. */
 export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">, model: string, pic: Pick<CleanCandidate, "url" | "name" | "description">, characterId: string | null, settings: CleanSettings = {}): StudioDraft {
   return {
     v: 1,
@@ -357,7 +356,6 @@ export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">
     pictures: [{ url: pic.url, kind: kindOfUrl(pic.url), label: cleanLabelOf(pic), from: "Library" }],
     settings: Object.keys(settings).length ? { [model]: { ...settings } } : {},
     characterId,
-    tries: 1,
     template: { id: tpl.id, name: tpl.name },
   };
 }

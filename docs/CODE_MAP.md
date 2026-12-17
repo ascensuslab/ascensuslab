@@ -70,6 +70,9 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   `npm run content-menu:golden`), `registry.ts` (every Lightbox registers its items: `Lightbox` prop `content` = a page's
   bar items + Select picks), `clip.ts` + `ClipPaste.tsx` (Copy → the Studio's ⌘V / Paste), `editAsk.ts` (Edit). A page's own
   `onContextMenu` + `preventDefault` keeps its menu; `data-no-content-menu` opts an element out.
+- **One-click Unsave** (UN1 2026-12-17, `docs/changes/2026-12-17-unsave-un1.md`): `components/saved/unsave.tsx` —
+  `unsaveNow` (out of every folder, Undo in the toast), `UnsaveMark` (the hover square on Feed / Studio / Trending tiles),
+  `savedCountOf`; the Lightbox's Unsave = `SaveRows.tsx SaveToRow`; the right-click row = `contentModel.ts` `unsave`.
 - **The Lightbox's ids** (MI1 2026-12-14, `docs/changes/2026-12-14-lightbox-ids-mi1.md`): every item's top-bar id and Copy id =
   the id of the row that stores its file (`lib/mediaIds.ts` the rule, pure — `npm run media-ids:golden`; `lib/mediaIdsServer.ts`
   the reads; `POST /api/media/ids`; `components/lightbox/mediaIdStore.ts` the browser's store + `useLightboxId`; `lib/clipboard.ts`

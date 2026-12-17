@@ -1,11 +1,11 @@
 "use client";
 
-// Character swap's presses (CSW1): Generate (one run, its tries as one swap step per try) and Swap again (a new try of
+// Character swap's presses (CSW1): Generate (one run, one take — TR1: Tries is gone) and Swap again (a new try of
 // one take that reuses what the try it came from already paid for). Seedream's own size options (its schema, read once)
 // give the size the settings ask for; the price is the press's (≈, since Neon is in it). CSW6: her look (the character's
 // settings.look) goes with the press; none = no look words (her pictures decide), which the try then says.
 // BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"): the
-// place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (its takes = Tries),
+// place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (one take each),
 // each at its own size ("the picture's shape" is each one's), the price summed; a refusal stops the rest.
 // CB2 (2026-12-01): CB1's Carousel press (one swap per slide) is gone — the Carousel is the Nano Banana engine
 // (play/carousel/); this press is Character swap's alone again.
@@ -161,7 +161,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     return { place, size, params: got ? swapParamsOf(got.settings) : {}, waiting: got?.waiting ?? true };
   });
   const firstSent: Record<string, StudioValue> = model ? { ...sentSettings(model.fields, set, places[0] ? sizeOf(places[0].url) : null, undefined, "image").settings, ...(sized[0]?.size ? { size: sized[0].size } : {}) } : {};
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const reading = !model || sized.some((x) => x.waiting);
   const unsized = sized.findIndex((x) => !x.size);
   // PM1: the picked model's name (the catalog's) and what it gets: the Control's map, her pictures, an outfit
@@ -203,10 +204,10 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const given = sized.map((x) => ({ place: x.place, size: x.size!, params: x.params }));
-    const base = { characterId: draft.characterId!, her, circle, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
+    const base = { characterId: draft.characterId!, her, circle, tries: 1, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
-    for (const body of bodies) if (!(await send(body, tries))) break;
+    for (const body of bodies) if (!(await send(body, 1))) break;
   };
 
   const full = bulkFull("pictures");
@@ -264,7 +265,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   const sizeParams = new Map(sized.map((x) => [x.size, x.params]));
   const priceLines = swapPriceLines({
     places: places.length ? sized.map((x) => ({ size: x.size, refs: 1 + herCount + (outfits[x.place.url] ? 1 : 0) })) : [{ size: null, refs: 1 + herCount }],
-    tries, match: settings.matches[0], makerName, share,
+    tries: 1, match: settings.matches[0], makerName, share,
     take: (size, refs) => swapTakeUsd(seedream ? null : pick.maker, size, refs, sizeParams.get(size) ?? {}, share),
     sizeName: (size) => (seedream ? seedreamSizeName(size) : ""),
   });
@@ -285,7 +286,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     price: linesTotal(priceLines) ?? 0,
     priceLines,
     outfits,
-    tries: places.length * settings.matches.length * Math.max(1, tries),
+    tries: places.length * settings.matches.length,
     blocked, generate, swapAgain, receive, room,
   };
 }

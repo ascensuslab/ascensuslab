@@ -39,7 +39,7 @@ import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGenera
 import { loadFrom } from "@/components/studio/openFrom";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, countsReset, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, fittingSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf, templateModelSwitch,
+  REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, countsReset, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, fittingSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf, templateModelSwitch,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -160,6 +160,8 @@ import { leftOutWords } from "@/lib/downloadSet";
 import { SaveToLibraryButton } from "./session/SaveToLibrary";
 import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 import { useSavedFiles } from "@/components/feed/useSavedMarks";
+import { unsaveNow } from "@/components/saved/unsave";
+import { SavedFilesContext } from "./session/SaveTries";
 import { joinSavedSeeds } from "@/lib/saved/rowsOfFiles";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
@@ -191,7 +193,7 @@ import LiveSteps from "./steps/LiveSteps";
 import { useRunSteps } from "./steps/useRunSteps";
 import { hasLiveSteps, liveStepsOf, liveTotalOf, standaloneOf } from "@/lib/studio/runSteps";
 import { liveUsd } from "@/lib/studio/liveSteps";
-import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
+import type { PriceLine } from "@/lib/studio/priceLines";
 // CSW7: her pictures follow her; the work kept per Studio and account (keep/)
 import { followHer } from "./keep/followHer";
 import { useHerFacts } from "./useHerFacts";
@@ -996,7 +998,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       leftOut: pics.length - used.length,
       prompt: draft.prompt,
       template: draft.template?.name ?? null,
-      tries: draft.tries,
       // AG1: the session open here — the connector's runs land in it
       session: sessOpenId,
     };
@@ -1307,38 +1308,36 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // the character: her chip, else the one whose pictures these are (so the try is hers in the Feed)
     const guess = characterOfMedia(media.map((m) => m.url));
     const who = draft.characterId ?? (guess && characters?.some((c) => c.id === guess) ? guess : null);
-    const n = draft.tries;
     side.showOutput();
     // TPR1: the template is stamped only when the box holds its text (current or past); else the try is basedOn it — a
     // deleted template or a list not read yet stamps none (templatePrompts.ts templateStampOf)
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id) ?? null) : null);
     const asked = askedNOf(inputs);
-    for (let i = 0; i < n; i++) {
-      const id = crypto.randomUUID();
-      if (asked > 1) setAskedN((m) => ({ ...m, [id]: asked }));
-      runs.add({ id, at: Date.now(), model: model.id, template: stamp.template, ...(stamp.basedOn ? { basedOn: stamp.basedOn } : {}), ...(stamp.edited ? { edited: true } : {}), original: null, prompt: stamp.prompt, characterId: stamp.characterId, refs: stampRefsOf(stamp.pictures) });
-      if (i === 0) setSel(id);
-      try {
-        const out = (await runDefinition({
-          definition: modelDefinition(model, { advanced: true }),
-          inputs,
-          id,
-          ...(who ? { characterId: who } : {}),
-          note: studioNoteOf(model.name, stamp.template?.name),
-          stamp: { model: model.id, provider: "atlas" },
-          studio: herStamp ? { ...(stamp as unknown as Record<string, unknown>), herVoice: herStamp } : (stamp as unknown as Record<string, unknown>),
-        })) as RunStartAnswer;
-        // RV1c Part B: its lip-sync pass starts by itself once its video is there
-        if (herStamp && out.status !== "failed" && out.status !== "cancelled") voicePass.markFresh(id, herStamp, who);
-        if (out.status === "failed" || out.status === "cancelled") {
-          const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
-          setErrs((m) => ({ ...m, [id]: e ?? "The run failed." }));
-        }
-      } catch (e) {
-        if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
-        setErrs((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) }));
-        if (e instanceof WorkflowsApiError && e.status === 428) break;
+    // TR1 (2026-12-17, Bartolic: "if we wanna just click generate twice, we will click generate twice"): one press is
+    // one run — the Tries control is gone; N (GPT Image) is the only count a press has
+    const id = crypto.randomUUID();
+    if (asked > 1) setAskedN((m) => ({ ...m, [id]: asked }));
+    runs.add({ id, at: Date.now(), model: model.id, template: stamp.template, ...(stamp.basedOn ? { basedOn: stamp.basedOn } : {}), ...(stamp.edited ? { edited: true } : {}), original: null, prompt: stamp.prompt, characterId: stamp.characterId, refs: stampRefsOf(stamp.pictures) });
+    setSel(id);
+    try {
+      const out = (await runDefinition({
+        definition: modelDefinition(model, { advanced: true }),
+        inputs,
+        id,
+        ...(who ? { characterId: who } : {}),
+        note: studioNoteOf(model.name, stamp.template?.name),
+        stamp: { model: model.id, provider: "atlas" },
+        studio: herStamp ? { ...(stamp as unknown as Record<string, unknown>), herVoice: herStamp } : (stamp as unknown as Record<string, unknown>),
+      })) as RunStartAnswer;
+      // RV1c Part B: its lip-sync pass starts by itself once its video is there
+      if (herStamp && out.status !== "failed" && out.status !== "cancelled") voicePass.markFresh(id, herStamp, who);
+      if (out.status === "failed" || out.status === "cancelled") {
+        const e = (out.steps as { error?: string | null }[]).find((x) => typeof x.error === "string" && x.error)?.error;
+        setErrs((m) => ({ ...m, [id]: e ?? "The run failed." }));
       }
+    } catch (e) {
+      if (e instanceof WorkflowsApiError && e.status === 428) openProviderKeyDialog("atlas");
+      setErrs((m) => ({ ...m, [id]: e instanceof Error ? e.message : String(e) }));
     }
     tries.refresh();
   };
@@ -1638,8 +1637,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const stripFiles = useMemo(() => strip.flatMap((t) => filesOf(t).map((f) => f.url)), [strip, tileNoByKey, tools, carouselRuns.byId, vswap.views.byId, swapTiles, tries.byId]);
   // SV-seed (2026-12-14): the views hooks' first reads bring the done runs' Saved tags — a first paint (useSavedFiles)
   const savedSeed = useMemo(() => joinSavedSeeds(swapRuns.saved, carouselRuns.saved, vswap.views.saved), [swapRuns.saved, carouselRuns.saved, vswap.views.saved]);
-  const savedOfFiles = useSavedFiles(stripFiles, savedSeed);
-  const savedOf = (t: Tile) => savedOfFiles(filesOf(t).map((f) => f.url));
+  const savedFiles = useSavedFiles(stripFiles, savedSeed);
+  const savedOf = (t: Tile) => savedFiles.pathsOf(filesOf(t).map((f) => f.url));
+  // UN1 (2026-12-17): a saved try's one-click Unsave — its files' rows out of every folder (Undo in the toast)
+  const unsaveOf = (t: Tile): (() => void) | undefined => {
+    const rows = savedFiles.rowsOf(filesOf(t).map((f) => f.url));
+    return rows.length ? () => void unsaveNow({ outputs: rows }) : undefined;
+  };
   // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
@@ -1980,17 +1984,16 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // her voice: the video at the length Generate sends (never Smart) + the lip-sync pass; "≈" while her line is a guess
   const herText = herPrice ? herVoicePriceText(herPrice, estimate, (LIPSYNC_ENGINES.find((e) => e.id === hv.engine) ?? LIPSYNC_ENGINES[0]).label, money) : null;
   const perTry = herText ? herText.perTry : estimate;
-  const total = perTry !== null ? perTry * draft.tries : null;
   // Smart duration: the model picks the length, so the estimate is the most a try can cost
   const upTo = herText ? (herText.approx ? "≈ " : "") : Number(formValues.duration) === SMART_DURATION ? "≤ " : "";
-  // PB1: the press step by step (Generate's hover): the model's call per try, her voice's lip-sync pass per try; the
-  // price on the button is their total
+  // PB1: the press step by step (Generate's hover): the model's call, her voice's lip-sync pass; the price on the button
+  // is their total
   const lipLabel = (LIPSYNC_ENGINES.find((e) => e.id === hv.engine) ?? LIPSYNC_ENGINES[0]).label;
   const smart = Number(formValues.duration) === SMART_DURATION;
   const priceLines: PriceLine[] | null = model
     ? [
-      timesLine({ name: model.kind === "video" ? "Video" : "Picture", model: [model.name, smart ? "Smart length, at its longest" : setsLine].filter(Boolean).join(" · "), usd: estimate, ...(smart && !herPrice ? { upTo: true } : {}), payer: "atlas" }, draft.tries),
-      ...(herPrice?.method === "lipsync" ? [timesLine({ name: "Her voice", model: `${lipLabel} · ${Math.round(herPrice.lineSeconds * 10) / 10} s`, usd: herPrice.lipUsd, approx: !herPrice.exact, payer: "atlas" }, draft.tries)] : []),
+      { name: model.kind === "video" ? "Video" : "Picture", model: [model.name, smart ? "Smart length, at its longest" : setsLine].filter(Boolean).join(" · "), usd: estimate, ...(smart && !herPrice ? { upTo: true } : {}), payer: "atlas" },
+      ...(herPrice?.method === "lipsync" ? [{ name: "Her voice", model: `${lipLabel} · ${Math.round(herPrice.lineSeconds * 10) / 10} s`, usd: herPrice.lipUsd, approx: !herPrice.exact, payer: "atlas" } satisfies PriceLine] : []),
     ]
     : null;
   const twin = wanTwin(draft.model);
@@ -2210,11 +2213,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           ) : carouselOn ? (
             <CarouselFoot c={carousel} shared={foot} />
           ) : qwen21On ? (
-            <Qwen21Foot q={qwen21} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
+            <Qwen21Foot q={qwen21} onGenerate={press} />
           ) : krea2On ? (
-            <Krea2Foot k={krea2} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
+            <Krea2Foot k={krea2} onGenerate={press} />
           ) : describeOn ? (
-            <DescribeFoot d={describe} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} onGenerate={press} />
+            <DescribeFoot d={describe} onGenerate={press} />
           ) : videoSwapOn ? (
             <SwapVideoFoot
               match={vswap.settings.match}
@@ -2225,8 +2228,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onStop={vswap.setStop}
               auto={vswap.auto}
               onAuto={vswap.setAuto}
-              tries={draft.tries}
-              onTries={(n) => setDraft((d) => ({ ...d, tries: n }))}
               price={vswap.price}
               runs={vswap.runs}
               note={vswap.expNote}
@@ -2234,9 +2235,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               onGenerate={press}
             />
           ) : swapOn ? (
-            <SwapFoot s={swap} settings={swap.settings} onSettings={setSwapSettings} tries={draft.tries} onTries={(n) => setDraft((d) => ({ ...d, tries: n }))} shared={foot} />
+            <SwapFoot s={swap} settings={swap.settings} onSettings={setSwapSettings} shared={foot} />
           ) : (
-          /* SL1 · pinned: the prompt (its template menu), the settings folded, the tries and Generate — EP1: the one foot
+          /* SL1 · pinned: the prompt (its template menu), the settings folded and Generate — EP1: the one foot
              the engines that write a prompt share (composer/PromptFoot) */
           <PromptFoot
             {...foot}
@@ -2260,16 +2261,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             }}
             under={<EnhanceRow e={enhance} onPress={pressEnhance} onOpen={openSent} />}
             settings={{ panel, values: formValues, shapes: settings, line: setsLine, first: firstSize, kind, onValue: setSetting }}
-            left={
-              <>
-                <span className="l">Tries</span>
-                <Seg label="Tries per press" value={String(draft.tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => setDraft((d) => ({ ...d, tries: Number(x) }))} />
-              </>
-            }
+            left={null}
             gen={{
               disabled: !model,
               title: herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key",
-              price: total !== null ? `${upTo}${money(total)}` : null,
+              price: perTry !== null ? `${upTo}${money(perTry)}` : null,
               lines: priceLines,
             }}
             sent={plainSent}
@@ -2278,6 +2274,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>
           <MediaDrags pics={shownPics}>
+          <SavedFilesContext.Provider value={savedFiles}>
           <div className="bp-out">
             {shown && shown.tool ? (
               <ToolTry
@@ -2708,7 +2705,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2733,12 +2730,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <span className="rs-skel" />
                         )}
                         <PartMark t={t} />
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -2766,7 +2763,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2782,7 +2779,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={t.part && t.parts ? `${title} · ${t.part}/${t.parts}` : title}>
                       {done ? <Media url={done.url} kind={done.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                       <PartMark t={t} />
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                     </button>
                     </DragTile>
                   );
@@ -2806,6 +2803,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </div>
             </div>
           ) : null}
+          </SavedFilesContext.Provider>
           </MediaDrags>
         </main>
         {/* CSW2: a source in Output's place (the feeds stay mounted, with their scroll places) */}

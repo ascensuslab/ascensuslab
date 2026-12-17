@@ -560,6 +560,18 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-play .bp-try:has(>.st-tpart)>.tr-sv:not(.st-svd){max-width:calc(100% - 44px)}
 /* SV2 · saved: All generations' saved tag (feed.css .fd-svd) — the filled bookmark, top right, clear of the tick box */
 .st-play .bp-try>.tr-sv.st-svd{left:auto;bottom:auto;top:6px;right:6px;max-width:calc(100% - 36px)}
+/* UN1 (2026-12-17): a saved try's one-click Unsave — the white square in the top-right corner on hover (the saved tag
+   steps left beside it); never on a touch screen (the Lightbox / the output's header Unsave there) */
+.st-play .bp-try>.st-unsave{position:absolute;z-index:4;top:6px;right:6px;width:18px;height:18px;box-sizing:border-box;border-radius:3px;
+  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity 120ms ease-out}
+.st-play .bp-try>.st-unsave:hover{background:#fff;color:var(--m-red,#c0392b)}
+@media (hover:hover){
+  .st-play .bp-try:hover>.st-unsave{opacity:1;pointer-events:auto}
+  .st-play .bp-try:hover>.st-unsave~.tr-sv.st-svd{right:28px;max-width:calc(100% - 58px)}
+}
+.st-play .bp-try>.st-unsave:focus-visible{opacity:1;pointer-events:auto;outline:2px solid var(--m-ink);outline-offset:1px}
+@media (hover:none){.st-play .bp-try>.st-unsave{display:none}}
 .st-play .bp-try>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
 @media (hover:hover){.st-play .bp-try:hover>.tr-chk.hov{opacity:1}}
 @media (hover:none){.st-play .bp-try>.tr-chk.hov{display:none}}

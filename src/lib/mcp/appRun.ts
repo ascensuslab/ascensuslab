@@ -11,7 +11,7 @@
 //            from the first picture's header). engine = tool:cutout: SAM 3's cut-out. The custom engines come in AG2
 //            (appEngines.ts runs). dry_run: the price and what the model would get — no run, nothing spent (a Trending file is
 //            copied to our storage as a drop in the Studio does: once, reused after).
-//            tries = separate runs (the Studio's Tries). wait_seconds: wait for the result in the same call.
+//            tries = separate runs of the same request (as calling run again; the Studio's Tries went 2026-12-17, TR1). wait_seconds: wait for the result in the same call.
 //   get_run  one run: its status, steps, cost, output files (and, with show, the pictures / a video's frames);
 //            wait_seconds = re-read every 3 s until it is over (each read nudges a live run, as the Studio's open does).
 // THE TOKEN'S GUARD (guard.ts): the run route's gate (RunStartMeta.gate, last before the row) takes a slot and the
@@ -227,7 +227,7 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
         settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe("the model's settings by field name (size, resolution, duration …); left out = the Studio's defaults"),
         inputs: z.record(z.string(), z.unknown()).optional().describe("a tool's own inputs (engine_info lists them), e.g. tool:cutout { samPrompt }"),
         character: z.string().regex(UUID_RE).optional().describe("the character this is of (her id from characters): the try is hers in the Feed"),
-        tries: z.number().int().min(1).max(TRIES_MAX).optional().describe("separate runs, as the Studio's Tries (default 1)"),
+        tries: z.number().int().min(1).max(TRIES_MAX).optional().describe("separate runs of the same request, as calling run again (default 1)"),
         dry_run: z.boolean().optional().describe("true = the price and the inputs only; nothing is run or spent"),
         wait_seconds: z.number().int().min(0).max(WAIT_MAX_S).optional().describe(`wait for the result in this call, up to ${WAIT_MAX_S} s (default 0: answer at once, then get_run)`),
       },

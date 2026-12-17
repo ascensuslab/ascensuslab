@@ -1085,6 +1085,30 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     const sub = metaOf(s0?.folder ?? null, s0);
     return sub ? { ...x, sub } : x;
   });
+  // UN1 (2026-12-17, Bartolic: "one click to unsave … anywhere"): a tile's one-click Remove — the Lightbox's Remove (this
+  // view's saves: the folder's, or every folder under All saved), from the tile's corner on hover; the shell's Undo toast
+  const removeNow = useRef<{ reel: (id: string) => void; out: (key: string) => void } | null>(null);
+  useEffect(() => {
+    const go = async (ids: string[], outs: string[], id: string) => {
+      try {
+        await removeIds(ids, outs);
+        if (openKey && entryOfLbKey(openKey) === id) stepAway(id);
+        reload();
+      } catch (e) {
+        toast({ kind: "err", title: removeLabel, detail: e instanceof Error ? e.message : String(e) });
+      }
+    };
+    removeNow.current = {
+      reel: (id) => void go([id], [], id),
+      out: (key) => {
+        const row = key.split("#")[0];
+        void go([], [row], row);
+      },
+    };
+  });
+  const onReelUnsave = useCallback((id: string) => removeNow.current?.reel(id), []);
+  const onOutUnsave = useCallback((key: string) => removeNow.current?.out(key), []);
+  const unsaveWords = useMemo(() => ({ label: removeLabel, tip: `${removeLabel} (Undo in the toast)` }), [removeLabel]);
   // CP1: Compare — the set's reels and pictures, then its outputs, side by side in the Lightbox (each opens in its own
   // kind's Lightbox: a reel as Trending's, an output as the Feed's)
   const [comparing, setComparing] = useState(false);
@@ -1536,6 +1560,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
             ctMarks={ct.connected ? ct.marks : undefined}
             savedTags={outSavedTags}
             onSavedTag={onOutSavedTag}
+            onUnsave={trashView ? undefined : onOutUnsave}
+            unsaveWords={unsaveWords}
             wrapMedia={embed?.wrapOutput}
           />
         </div>
@@ -1565,6 +1591,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
             ctMarks={ct.connected ? ct.marks : undefined}
             savedTags={outSavedTags}
             onSavedTag={onOutSavedTag}
+            onUnsave={trashView ? undefined : onOutUnsave}
+            unsaveWords={unsaveWords}
             wrapMedia={embed?.wrapOutput}
           />
         </div>
@@ -1593,6 +1621,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           // is rebuilt each render (a new row object); memoize `tiles` here and the og badges freeze
           wrapMedia={ogWrap}
           onSavedTag={trashView ? undefined : onReelSavedTag}
+          onUnsave={trashView ? undefined : onReelUnsave}
+          unsaveWords={unsaveWords}
           ofm={tileFlag === "ofm" ? { now } : null}
           mix={tileFlag === "ofm" ? null : { now }}
         />

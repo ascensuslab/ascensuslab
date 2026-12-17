@@ -51,7 +51,6 @@ async function contentOf(ctx: McpCtx, s: LiveState): Promise<Content[]> {
     ...(s.leftOut ? { leftOut: `${s.leftOut} more in the bar, unticked: the model does not get them` } : {}),
     template: s.template,
     prompt: s.prompt,
-    tries: s.tries,
     howToRefer: "In a prompt, refer to the inputs by their tags (@img1, @img2, @vid1): the app writes each the model's way when it sends.",
   };
   const out: Content[] = [{ type: "text", text: JSON.stringify(summary, null, 2) }];

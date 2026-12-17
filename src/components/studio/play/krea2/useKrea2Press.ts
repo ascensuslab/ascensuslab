@@ -71,7 +71,8 @@ export function useKrea2Press({
   const charTraits = useMemo(() => krea2CharacterTraits(charLook, null), [charLook]);
   const charRef = useMemo(() => krea2CharRefOf(character), [character]);
   const loras = useMemo(() => effectiveKrea2Loras(charCfg, settings), [charCfg, settings]);
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const readerUsd = settings.reader ? readerUsdOf(settings.reader) : KREA2_READER_USD;
   const { states: keyStates } = useKeyMeta();
   const blocked = krea2Blocked(places[0] ?? null, character, settings, keyStates);
@@ -107,11 +108,11 @@ export function useKrea2Press({
         look: charLook,
         details: null,
         loras,
-        tries,
+        tries: 1,
         settings,
       }),
     );
-    for (const body of bodies) if (!(await send(body, tries))) break;
+    for (const body of bodies) if (!(await send(body, 1))) break;
   };
 
   const again = async (view: RunView, take: number, no: number, reuse: SwapReuse) => {
@@ -165,10 +166,10 @@ export function useKrea2Press({
     charTraits,
     charRef,
     loras,
-    price: Math.max(1, places.length) * krea2PressUsd(tries, settings.steps, !settings.useManualPrompt, readerUsd),
+    price: Math.max(1, places.length) * krea2PressUsd(1, settings.steps, !settings.useManualPrompt, readerUsd),
     // PB1: the price step by step (Generate's hover)
-    priceLines: krea2PriceLines({ pictures: places.length, tries, steps: settings.steps, autoPrompt: !settings.useManualPrompt, readerUsd, readerName: settings.reader ? readerNameOf(settings.reader) : undefined }),
-    tries: places.length * Math.max(1, tries),
+    priceLines: krea2PriceLines({ pictures: places.length, tries: 1, steps: settings.steps, autoPrompt: !settings.useManualPrompt, readerUsd, readerName: settings.reader ? readerNameOf(settings.reader) : undefined }),
+    tries: places.length,
     blocked,
     generate,
     again,

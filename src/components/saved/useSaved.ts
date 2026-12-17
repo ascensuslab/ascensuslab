@@ -371,6 +371,32 @@ export const unsaveItems = (folderId: string | null, ids: readonly string[], gen
     reread: rereadTree,
   });
 
+// ── UN1 (2026-12-17, Bartolic: "unsave content in sessions and anywhere really … one click to unsave"): the one-click
+// Unsave — out of EVERY folder, the caller's toast holds the Undo (components/saved/unsave.tsx) ──
+const unsavingListeners = new Set<(rows: readonly string[]) => void>();
+/** listen for outputs being unsaved from every folder (the marks readers drop their tags at once); returns the unsubscribe */
+export function onOutputsUnsaving(fn: (rows: readonly string[]) => void): () => void {
+  unsavingListeners.add(fn);
+  return () => void unsavingListeners.delete(fn);
+}
+/** these outputs are leaving every folder — the tags go at once; the re-read after the write confirms it (or brings a
+ *  tag back when the write failed) */
+export const announceUnsaving = (rows: readonly string[]) => {
+  if (rows.length) unsavingListeners.forEach((fn) => fn(rows));
+};
+/** reels / pictures (`<id>#<n>`) / outputs out of every one of the account's folders — the pointers only, no Undo offered
+ *  here (the caller's toast holds it); the outputs' readers re-read, the tree too */
+export const unsaveEverywhere = (ids: readonly string[], generationIds: readonly string[] = []) =>
+  inBatches(ids, generationIds, (a, b) => call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: null, ...targets(a, b) }) }), {
+    done: (_a, gens) => tell(gens),
+    reread: rereadTree,
+  });
+/** the account's own folders (the tree), read first when no read was made yet; null = it could not be read */
+export async function savedFoldersNow(): Promise<readonly SavedFolderNode[] | null> {
+  if (state.folders === null) await refreshSavedTree();
+  return state.folders;
+}
+
 // ── Trash: nothing is deleted; each re-reads the tree's count once a reader has the tree (the Feed alone does not
 // read it) ──
 const rereadTrash = () => void (state.folders !== null && refreshSavedTree(true));
