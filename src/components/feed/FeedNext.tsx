@@ -94,7 +94,7 @@ import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
-import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
+import { findSavedOutputs, moveToTrash, useSavedTree } from "@/components/saved/useSaved";
 import { quickSaveHomeOf, savedFolderOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
 import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
 import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
@@ -561,7 +561,14 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const it = itemOf(key);
     if (!it || !selectableItem(it)) return;
     setFilterOpen(false);
-    setQuick({ row: rowIdOf(it), at, home: quickSaveHomeOf(it.job, homeCtx.current.characters, homeCtx.current.tops) });
+    const row = rowIdOf(it);
+    setQuick({ row, at, home: quickSaveHomeOf(it.job, homeCtx.current.characters, homeCtx.current.tops) });
+    // SL6 (2026-12-17): then the server's start — the folder of hers holding the reel it was made from, else the one last
+    // saved into (the Studio's Save rule, store.homeInside); her Generations stays when it can't say
+    if (it.url)
+      findSavedOutputs([it.url])
+        .then((f) => f.home && setQuick((q) => (q && q.row === row ? { ...q, home: f.home } : q)))
+        .catch(() => {});
   }, [itemOf]);
   const onQuickSaved = (d: { folder: { id: string | null; path: string } }) => {
     const row = quick?.row;
