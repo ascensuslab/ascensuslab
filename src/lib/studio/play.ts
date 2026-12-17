@@ -617,12 +617,18 @@ export type StudioTemplate = {
   prompts?: PastPrompt[];
   /** TPR1: the tries removed from it by hand (tile keys, like a session's SR2 `out`) */
   out?: string[];
+  /** TN1 (2026-12-17, Adam: "a note section where we can add extra infos"): the team's own words about it — shown by the
+   *  menu, under the Template button and on the Templates page; never put in the box, never sent to a model. */
+  note?: string;
 };
 /** a template's media (TE2) */
 export type TemplateKind = "image" | "video";
 /** a template's kind read back (TE2): "image" | "video", anything else → null. Pure. */
 export const readTemplateKind = (v: unknown): TemplateKind | null => (v === "image" || v === "video" ? v : null);
-export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30, engines: 10 } as const;
+export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, noteMax: 2_000, count: 200, characters: 30, engines: 10 } as const;
+/** a template's note read back (TN1): its text, trimmed, at most TEMPLATE_LIMITS.noteMax; none / blank / not text → "".
+ *  Pure. */
+export const readTemplateNote = (v: unknown): string => (typeof v === "string" ? v.trim().slice(0, TEMPLATE_LIMITS.noteMax) : "");
 
 const ENGINE_KEY_RE = /^[a-z0-9](?:[a-z0-9:._ -]{0,46}[a-z0-9])?$/;
 /** a template's engine tags read back (TE1): family keys, lowercased, once each, at most TEMPLATE_LIMITS.engines;
