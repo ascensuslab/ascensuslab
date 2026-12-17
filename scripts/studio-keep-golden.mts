@@ -5,7 +5,7 @@
 //      Trending frame, an upload, a try, a depth map, another character's picture) untouched; a picture without its mark
 //      is found by its file; nothing doubles; no change of character → nothing
 //   D  the draft restore (lib/studio/play.ts readDraft): the pictures' mark, ticks and order, the prompt, the template,
-//      the settings and the tries come back as they were written; a bad mark is dropped
+//      the settings come back as they were written (TR1 2026-12-17: no Tries any more); a bad mark is dropped
 //   K  the keeping (lib/studio/keep.ts): whose key, a key from before taken over once, the view read back part by part
 //   S  the seams: Her photos marks her pictures; the character menu switches through followHer; the bar, the feeds and
 //      the tools keep per account
@@ -175,11 +175,10 @@ const draft: StudioDraft = {
   pictures: [r1.pics[0], frame, r1.pics[2], upload],
   settings: { "bytedance/seedream-v5.5/edit": { size: "1536*2048" } },
   characterId: ELENA,
-  tries: 4,
   template: { id: "44444444-4444-4444-8444-444444444444", name: "Swap" },
   starts: STARTS_V,
 };
-eq("D the draft written and read back is the same (marks, ticks, order, prompt, template, settings, tries)", readDraft(JSON.parse(JSON.stringify(draft))), draft);
+eq("D the draft written and read back is the same (marks, ticks, order, prompt, template, settings)", readDraft(JSON.parse(JSON.stringify(draft))), draft);
 eq("D a bad mark is dropped, the picture stays", readDraft({ ...draft, pictures: [{ ...frame, her: { id: "nope", ref: "slot:1" } }, { ...upload, her: { id: ARIA, ref: "slot:40" } }] }).pictures, [frame, upload]);
 eq("D junk → a fresh draft", readDraft("x"), newDraft());
 

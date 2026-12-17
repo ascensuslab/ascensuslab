@@ -225,11 +225,12 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
   const exp = useMemo(() => expressionsOf(character, her.face), [character, her.face]);
   const expressions = exp.url;
   const expNote = expressionsNote(exp.from, character?.name ?? null);
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const blocked = videoBlocked(reels[0] ?? null, draft?.characterId ?? null, her, expressions, character?.name ?? null) ?? (reading ? "Reading the reels' length…" : null);
-  const price = reels.length ? bulkVideoUsd({ stop, seconds: reels.map((r) => secondsOf(r.url) ?? null), quality: settings.quality, tries, neonPicks: auto }) : null;
-  /** the runs a press makes (reels × tries) */
-  const runsOf = reels.length * Math.max(1, tries);
+  const price = reels.length ? bulkVideoUsd({ stop, seconds: reels.map((r) => secondsOf(r.url) ?? null), quality: settings.quality, tries: 1, neonPicks: auto }) : null;
+  /** the runs a press makes (one per reel) */
+  const runsOf = reels.length;
   // the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
@@ -261,13 +262,13 @@ export function useSwapVideo({ on, draft, setDraft, character, herSwap, add, dro
       },
     });
   };
-  /** the runs of a press: one per reel per try, each reel's keyframe picked by hand (`times`, in the reels' order) or by Neon (null) */
+  /** the runs of a press: one per reel, each reel's keyframe picked by hand (`times`, in the reels' order) or by Neon (null) */
   const press = async (times: number[] | null) => {
     if (!draft) return;
     const bodies = videoPressBodies(
       reels.map((reel, i) => ({ reel, seconds: secondsOf(reel.url) ?? null, keyframeAt: times ? pickedAt(times[i], secondsOf(reel.url) ?? null) : null })),
       { characterId: draft.characterId!, her, expressions: expressions!, quality: settings.quality, match: settings.match, cutout: DEFAULT_CUTOUT, samPrompt: samPromptFor(character?.gender), stop, look: pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details) },
-      tries,
+      1,
       () => crypto.randomUUID(),
     );
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away

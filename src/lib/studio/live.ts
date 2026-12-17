@@ -51,7 +51,6 @@ export type LiveState = {
   leftOut: number;
   prompt: string;
   template: string | null;
-  tries: number;
   /** AG1 (2026-12-16): the Studio session open on the page (lib/studio/session.ts) — the connector's run lands its tries
    *  there, as a Generate pressed on the page would; absent / null = none known (the try joins the first session) */
   session?: string | null;
@@ -88,13 +87,12 @@ export function readLiveState(v: unknown, now: number): { ok: true; state: LiveS
     if (!isObj(p) || typeof p.url !== "string" || !/^https:\/\//.test(p.url) || typeof p.tag !== "string" || !/^(img|vid)\d{1,2}$/.test(p.tag)) continue;
     pics.push({ tag: p.tag, url: p.url.slice(0, LIVE_LIMITS.url), kind: p.kind === "video" ? "video" : "image", label: str(p.label, LIVE_LIMITS.label), from: str(p.from, LIVE_LIMITS.label) });
   }
-  const tries = typeof v.tries === "number" && Number.isInteger(v.tries) && v.tries > 0 && v.tries < 100 ? v.tries : 1;
   const leftOut = typeof v.leftOut === "number" && Number.isInteger(v.leftOut) && v.leftOut >= 0 ? Math.min(v.leftOut, 100) : 0;
   const characterId = typeof v.characterId === "string" && /^[0-9a-f-]{36}$/i.test(v.characterId) ? v.characterId.toLowerCase() : null;
   const session = typeof v.session === "string" && UUID_RE.test(v.session) ? v.session.toLowerCase() : null;
   return {
     ok: true,
-    state: { studio, model: m, custom, settings, characterId, pics, leftOut, prompt: str(v.prompt, LIVE_LIMITS.prompt), template: str(v.template, 200) || null, tries, ...(session ? { session } : {}), at: now },
+    state: { studio, model: m, custom, settings, characterId, pics, leftOut, prompt: str(v.prompt, LIVE_LIMITS.prompt), template: str(v.template, 200) || null, ...(session ? { session } : {}), at: now },
   };
 }
 

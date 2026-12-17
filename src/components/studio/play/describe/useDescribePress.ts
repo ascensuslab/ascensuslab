@@ -23,7 +23,7 @@ import { toast } from "@/components/ui/feedback";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "../swap/useSwapViews";
 import { useLlms, useMakerPick } from "../useMakerPick";
-import { DESCRIBE_MAX_REFS, DESCRIBE_MAX_TAKES, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
+import { DESCRIBE_MAX_REFS, DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 
 /** DG7: his own templates (the Meta prompt menu lists them by name), read once a visit */
 export type OwnMeta = { id: string; name: string; text: string };
@@ -107,7 +107,8 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     // "none": the model picks its own size (the run sends none; "auto" only fills the run's size input)
     size: maker.size === "none" ? "auto" : maker.size === "ratio" ? ratioSize(maker, settings, sizeOf(place.url) ?? null) : options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null,
   }));
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const reading = (wh && options === null) || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
   const unsized = sized.findIndex((x) => !x.size);
   const blocked =
@@ -132,10 +133,10 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const { system, name } = describeSystemOf(settings, own);
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), makerName: maker.name, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), makerName: maker.name, size: x.size!, tries: 1, settings, clothing: clothing[x.place.url] ?? null }),
     );
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
-    for (const body of bodies) if (!(await send(body, tries))) break;
+    for (const body of bodies) if (!(await send(body, 1))) break;
   };
 
   /** a new try from a try's run, one take, with what it reuses (the instructions and ask as the run had them) */
@@ -220,7 +221,6 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
   };
 
   const share = useAtlasShare(on, SWAP_MODEL, { prompt: "-", reference_images: [DOT_PNG], size: "2048*2048" }) ?? 1;
-  const takes = Math.max(1, Math.min(DESCRIBE_MAX_TAKES, tries));
   const r4 = (v: number) => Math.round(v * 10000) / 10000;
   const priceLines = joinLines((sized.length ? sized : [{ place: null, size: null }]).flatMap((x): PriceLine[] => {
     const sent = refs.length + (x.place && clothing[x.place.url] ? 1 : 0);
@@ -228,7 +228,7 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     const one = seedream ? seedreamEditUsd(x.size, sent, share) : makerUsd(maker, settings.quality);
     return [
       { name: "Description", model: readerNameOf(readerId), usd: readerUsd, approx: true, payer: "openrouter" },
-      { name: "Picture", model: [maker.name, seedream ? seedreamSizeName(x.size) : settings.quality].filter(Boolean).join(" · "), usd: r4(takes * one), times: takes, payer: "atlas" },
+      { name: "Picture", model: [maker.name, seedream ? seedreamSizeName(x.size) : settings.quality].filter(Boolean).join(" · "), usd: r4(one), payer: "atlas" },
     ];
   }));
 
@@ -239,7 +239,7 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     // the account's share of its list price (it was one flat $0.054 at every size); another model at its table's price
     price: linesTotal(priceLines) ?? 0,
     priceLines,
-    tries: places.length * Math.max(1, tries),
+    tries: places.length,
     blocked, generate, again,
   };
 }

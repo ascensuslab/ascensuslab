@@ -3,7 +3,7 @@
 // Krea 2 i2i composer block & footer in the Image Studio (K2, 2026-12-06).
 //   Krea2Block: Bulk photo drop zone (SWAP_PLACE) + active character's LoRA chain summary + optional manual prompt box.
 //   Krea2Foot:  Settings (Describe model, Manual prompt toggle, Denoise/Steps/CFG/MP, Extra chained HF LoRAs),
-//               Stop before generating, Tries (1..4), Generate button with estimated price.
+//               Stop before generating, Generate button with estimated price.
 
 import { useState } from "react";
 import { useFold } from "../useFold";
@@ -24,7 +24,7 @@ import {
 import { KREA2_READER_DEFAULT, KREA2_READER_NAME } from "@/lib/krea2/template";
 import { PICTURE_READERS, readerNameOf } from "@/lib/llm-models";
 import { SWAP_BULK_MAX, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
-import { TRIES, type StudioPic } from "@/lib/studio/play";
+import type { StudioPic } from "@/lib/studio/play";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type SlotGroup } from "../composer/PicsPanel";
 import { placeSlots } from "../swap/SwapPics";
@@ -146,17 +146,7 @@ export function Krea2Block({
   );
 }
 
-export function Krea2Foot({
-  k,
-  tries,
-  onTries,
-  onGenerate,
-}: {
-  k: Krea2Api;
-  tries: number;
-  onTries: (n: number) => void;
-  onGenerate: () => void;
-}) {
+export function Krea2Foot({ k, onGenerate }: { k: Krea2Api; onGenerate: () => void }) {
   const s = k.settings;
   const [open, toggleOpen] = useFold("settings");
   const [newUrl, setNewUrl] = useState("");
@@ -184,7 +174,7 @@ export function Krea2Foot({
   ];
 
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Krea 2 settings, tries and Generate">
+    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Krea 2 settings and Generate">
       <div className="st-sets">
         <button type="button" className="bp-fold" aria-expanded={open} onClick={toggleOpen}>
           <span className="k">Settings</span>
@@ -406,15 +396,6 @@ export function Krea2Foot({
       ) : null}
 
       <div className="st-gen">
-        <span className="st-tries">
-          <span className="l">Tries</span>
-          <Seg
-            label="Tries per press"
-            value={String(tries)}
-            options={TRIES.map((n) => ({ value: String(n), label: String(n) }))}
-            onPick={(x) => onTries(Number(x))}
-          />
-        </span>
         <span className="sp" />
         {/* PB1 · the price step by step on hover */}
         <PriceTip lines={k.blocked ? null : k.priceLines} price={`≈ ${usd(k.price)}`}>

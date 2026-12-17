@@ -37,17 +37,19 @@ function check(name: string, got: unknown, want: unknown) {
 const S = "https://storage.example.com";
 const pic = (n: string, kind: "image" | "video" = "image"): StudioPic => ({ url: `${S}/${n}`, kind, label: n, from: "test" });
 
-check("a fresh draft: Seedream 5.5 edit, nothing picked, one try, today's start rules (ST6)", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null, starts: STARTS_V });
+// TR1 repin: no Tries in the draft (one press = one run)
+check("a fresh draft: Seedream 5.5 edit, nothing picked, today's start rules (ST6)", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, template: null, starts: STARTS_V });
 check("junk reads back as a fresh draft", [readDraft(null), readDraft({ v: 2 }), readDraft("x")].every((d) => JSON.stringify(d) === JSON.stringify(newDraft())), true);
-// NR1 repin: the kept n: 2 is dropped on read-back (no model's N comes back on a later visit)
-check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, odd tries → 1, no N", readDraft({
+// NR1 repin: the kept n: 2 is dropped on read-back (no model's N comes back on a later visit). TR1 repin: a kept
+// Tries (pages kept before 2026-12-17) is dropped
+check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, an old Tries dropped, no N", readDraft({
   v: 1, model: "m/x", prompt: "hi", tries: 3, characterId: "c1",
   pictures: [{ url: `${S}/a.jpg` }, { url: `${S}/a.jpg` }, { url: "data:x" }, { url: `${S}/r.mp4`, label: "Reel" }, 7],
   settings: { "m/x": { size: "2K", n: 2, bad: { x: 1 } }, other: "nope" },
 }), {
   v: 1, model: "m/x", prompt: "hi",
   pictures: [{ url: `${S}/a.jpg`, kind: "image", label: "", from: "" }, { url: `${S}/r.mp4`, kind: "video", label: "Reel", from: "" }],
-  settings: { "m/x": { size: "2K" }, other: {} }, characterId: "c1", tries: 1, template: null, starts: STARTS_V,
+  settings: { "m/x": { size: "2K" }, other: {} }, characterId: "c1", template: null, starts: STARTS_V,
 });
 // NR1 (2026-12-17, Adam: "the N should reset … this can be an issue and make multiple photos by mistake"): a model switch
 // leaves the model behind on N = 1 (its other settings kept); the model in use keeps its N; a try opened again brings its own
@@ -83,7 +85,7 @@ const two = [pic("a.jpg"), pic("b.jpg")];
 check("a picture goes last, once", [withPicture(two, pic("c.jpg"), 4)?.map((p) => p.label), withPicture(two, pic("a.jpg"), 2)?.map((p) => p.label)], [["a.jpg", "b.jpg", "c.jpg"], ["a.jpg", "b.jpg"]]);
 check("a frame goes first; a full model refuses (null)", [withPicture(two, pic("f.png"), 3, true)?.map((p) => p.label), withPicture(two, pic("c.jpg"), 2)], [["f.png", "a.jpg", "b.jpg"], null]);
 
-const d = { ...newDraft(), model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: [pic("f.png"), pic("r.mp4", "video")], settings: { "alibaba/wan-3.0-prime/reference-to-video": { resolution: "720p", duration: 9 }, x: { a: 1 } }, characterId: "anna", tries: 2 };
+const d = { ...newDraft(), model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: [pic("f.png"), pic("r.mp4", "video")], settings: { "alibaba/wan-3.0-prime/reference-to-video": { resolution: "720p", duration: 9 }, x: { a: 1 } }, characterId: "anna" };
 const st = stampOf(d);
 check("the stamp: the model, the prompt as typed, the pictures, this model's settings, the character", st, {
   v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: d.pictures, settings: { resolution: "720p", duration: 9 }, characterId: "anna", template: null, edited: false,
@@ -91,7 +93,7 @@ check("the stamp: the model, the prompt as typed, the pictures, this model's set
 check("the stamp reads back as written; a blueprint's stamp or junk → null", [JSON.stringify(readStudioStamp(JSON.parse(JSON.stringify(st)))) === JSON.stringify(st), readStudioStamp({ v: 1, bp: "general", step: "swap" }), readStudioStamp(null)], [true, null, null]);
 
 const opened = openedDraft({ studio: st }, newDraft());
-check("a try opens again from its stamp (its settings under its model; the tries per press stay the page's)", [opened?.model, opened?.prompt, opened?.pictures.length, opened?.settings[st.model], opened?.characterId, opened?.tries], [st.model, "@Image1 walks", 2, { resolution: "720p", duration: 9 }, "anna", 1]);
+check("a try opens again from its stamp (its settings under its model)", [opened?.model, opened?.prompt, opened?.pictures.length, opened?.settings[st.model], opened?.characterId], [st.model, "@Image1 walks", 2, { resolution: "720p", duration: 9 }, "anna"]);
 check("a try with no stamp opens from what the model got (prompt, the files, the plain settings)", openedDraft({ inputs: { prompt: "p", images: [`${S}/a.jpg`, `${S}/b.jpg`], size: "2K", refers: [{ url: `${S}/v.mp4`, type: "video" }] }, model: "m/x" }, newDraft()), {
   ...newDraft(), model: "m/x", prompt: "p",
   pictures: [
@@ -711,7 +713,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   {
     const live = await import("@/lib/studio/live");
     const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-    const base = { studio: "video", model: null, settings: {}, characterId: null, pics: [], leftOut: 0, prompt: "", template: null, tries: [] };
+    const base = { studio: "video", model: null, settings: {}, characterId: null, pics: [], leftOut: 0, prompt: "", template: null };
     // AM2 repin: engineLabel moved to lib/studio/engineLabel.ts ("Made from this" names the engines by it too)
     check("SB1b the live state: the video Character swap is named (StudioPlay engineLabel), so its PUT is taken; an empty custom is still refused",
       [/import \{ engineLabel \} from "@\/lib\/studio\/engineLabel"/.test(playSrc) && (await import("@/lib/studio/engineLabel")).engineLabel("custom:character-swap-video") === "Character swap", live.readLiveState({ ...base, custom: "Character swap" }, Date.now()).ok, live.readLiveState({ ...base, custom: "" }, Date.now()).ok],

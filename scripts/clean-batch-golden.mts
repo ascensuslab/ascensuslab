@@ -140,7 +140,7 @@ section("C the stamp = the Studio's");
   const model = "bytedance/seedream-v5.5/edit";
   const pic = { url: rawUrl(1), name: null, description: "white ribbed cami, black shorts" };
   // the Studio's way: RD1j's hand-off link read back → handedDraft → the template picked (StudioPlay onPick) → stampOf
-  const base: StudioDraft = { v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null };
+  const base: StudioDraft = { v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "", pictures: [], settings: {}, characterId: null, template: null };
   const href = libraryStudioHref({ url: pic.url, label: CB.cleanLabelOf(pic), characterId: HER, templateId: tpl.id, model });
   const hand = readLibraryHandoff(new URL(href, "https://x.test").search)!;
   const studio = handedDraft(base, hand, studioKindOf);

@@ -37,8 +37,6 @@ export type StudioDraft = {
   /** per model id: its settings (a model switch keeps each model's own) */
   settings: Record<string, Record<string, StudioValue>>;
   characterId: string | null;
-  /** tries per Generate press */
-  tries: number;
   /** ST2: the prompt template picked (the prompt is its text, maybe edited) — null = none */
   template: StudioTemplateRef | null;
   /** RV1c: "Use her voice" (lib/voice/herVoice.ts) — absent until the control is first touched */
@@ -83,7 +81,6 @@ const VIDEO_MODEL_RE = /(?:^|[/-])(?:[a-z]+-to-video|video|i2v|t2v|v2v|r2v)(?:$|
  *  catalog does not hold, by its id ("…/reference-to-video", "…/image-to-video", "…-i2v" → video); the rest → image. Pure. */
 export const studioKindOf = (modelId: string, videoModels?: ReadonlySet<string>): StudioKind =>
   videoModels?.has(modelId) || VIDEO_MODEL_RE.test(modelId) ? "video" : "image";
-export const TRIES = [1, 2, 4] as const;
 /** a reference video longer than this goes in as its first seconds (Wan / Seedance take ≤ 15 s) */
 export const REF_VIDEO_MAX_S = 15;
 export const NOTE_HEAD = "Studio · ";
@@ -105,7 +102,7 @@ function keptBeforeStarts(model: string, s: Record<string, StudioValue>): Record
   return rest;
 }
 
-export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null, starts: STARTS_V });
+export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, template: null, starts: STARTS_V });
 
 // ── NR1 (2026-12-17, Adam: "the N should reset … every time i modify N and then switch back to gpt image is save the last
 // number i put in N. this can be an issue and make multiple photos by mistake") ──────────────────────────────────────────
@@ -179,7 +176,6 @@ export function readDraft(v: unknown): StudioDraft {
   const before = v.starts !== STARTS_V;
   // NR1: no model's N comes back on a later visit
   if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = withoutCount(before ? keptBeforeStarts(k, readSettings(s)) : readSettings(s));
-  const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
   const hv = readHerVoiceDraft(v.herVoice);
   const sounds = readSounds(v.sounds);
   return {
@@ -189,7 +185,6 @@ export function readDraft(v: unknown): StudioDraft {
     pictures: readPics(v.pictures),
     settings,
     characterId: str(v.characterId) || null,
-    tries,
     template: readTemplateRef(v.template),
     ...(hv ? { herVoice: hv } : {}),
     ...(sounds.length ? { sounds } : {}),
