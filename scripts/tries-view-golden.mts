@@ -15,7 +15,13 @@ const row = (id: string, status: string, url: string | null, more: Partial<TryRo
 {
   const step = row("g1", "completed", `${S}/step.png`, { run_id: "r1", final: false });
   const result = row("g2", "completed", `${S}/out.mp4`, { run_id: "r1", final: true });
-  check("step row alone stands in", tryViewsOf([{ id: "r1", status: "running", error: null }], [], [step]).r1, { id: "r1", status: "done", url: `${S}/step.png`, kind: "image", error: null });
+  // MS1 repin (2026-12-17): a step row stands in only once its run is done — while the run goes on the try works (Adam's
+  // Skeleton try read "done" with its SAM 3 mask, its later steps "Stopped"); a run that failed after it stays failed
+  check("step row while its run goes on: working", ["queued", "running", "paused"].map((st) => tryViewsOf([{ id: "r1", status: st, error: null }], [], [step]).r1), ["queued", "running", "paused"].map(() => ({ id: "r1", status: "working", url: null, kind: "image", error: null })));
+  check("step row alone stands in once its run is done", tryViewsOf([{ id: "r1", status: "done", error: null }], [], [step]).r1, { id: "r1", status: "done", url: `${S}/step.png`, kind: "image", error: null });
+  check("step row of a failed run: the run's failure", tryViewsOf([{ id: "r1", status: "failed", error: "driver died" }], [], [step]).r1, { id: "r1", status: "failed", url: null, kind: "image", error: "driver died" });
+  check("step row with its run not read (older reads): stands in", tryViewsOf([], [], [step]).r1.status, "done");
+  check("step then a result still working: the result's state", tryViewsOf([{ id: "r1", status: "done", error: null }], [], [step, row("g5", "processing", null, { run_id: "r1", final: true })]).r1.status, "working");
   check("result then step: the result stays", tryViewsOf([], [], [result, step]).r1, { id: "r1", status: "done", url: `${S}/out.mp4`, kind: "video", error: null });
   check("step then result: the result wins", tryViewsOf([], [], [step, result]).r1.url, `${S}/out.mp4`);
   check("a result row with no final (older rows) stands for the run", tryViewsOf([], [], [row("g3", "completed", `${S}/a.png`, { run_id: "r2" })]).r2.status, "done");
