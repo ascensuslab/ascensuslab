@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { build, type Plugin } from "esbuild";
+import sharp from "sharp";
 
 const at = process.env.PLAYWRIGHT_CORE;
 if (!at) {
@@ -156,12 +157,13 @@ const HTML = (theme: string) => `<!doctype html><html class="${theme}" data-them
 
 // ── the fake data ──
 const EDITOR = readFileSync("public/vendor/photo-editor.js", "utf8");
-const pic = (n: number, w = 90, h = 160) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="hsl(${(n * 47) % 360} 55% 55%)"/><text x="${w / 2}" y="${h / 2 + 10}" font-size="28" text-anchor="middle" fill="#fff">${n}</text></svg>`;
+const pic = (n: number, w = 90, h = 160) => `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="${w}" height="${h}" fill="hsl(${(n * 47) % 360} 55% 55%)"/><text x="${w / 2}" y="${h / 2 + 10}" font-size="${Math.round(w / 3)}" text-anchor="middle" fill="#fff">${n}</text></svg>`;
 const hash = (s: string) => [...s].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % 97;
 const assets: { characterId: string; role: string; copyFrom: string }[] = [];
 const savedAsked: string[][] = [];
 const copies: number[][] = [];
 const asked: string[] = [];
+const pngs = new Map<number, Buffer>();
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function answer(route: any) {
@@ -171,7 +173,10 @@ async function answer(route: any) {
   const json = (b: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", headers: cors, body: JSON.stringify(b) });
   if (u.host === "store.test" || u.host === "other.test") {
     if (/\.(mp4|webm)$/.test(u.pathname)) return route.fulfill({ status: 404, headers: cors, body: "" });
-    return route.fulfill({ contentType: "image/svg+xml", headers: cors, body: pic(hash(u.pathname.replace(/^\/cdn-cgi\/image\/[^/]+/, ""))) });
+    // a real PNG (the Lightbox's editor decodes the file itself), one per picture
+    const n = hash(u.pathname.replace(/^\/cdn-cgi\/image\/[^/]+/, ""));
+    if (!pngs.has(n)) pngs.set(n, await sharp(Buffer.from(pic(n, 360, 640))).png().toBuffer());
+    return route.fulfill({ contentType: "image/png", headers: cors, body: pngs.get(n) });
   }
   if (u.host !== "lab.test") return route.abort();
   if (u.pathname === "/a.js") return route.fulfill({ contentType: "text/javascript", body: JS });
