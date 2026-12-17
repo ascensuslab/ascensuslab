@@ -1504,11 +1504,11 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
     [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
-    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-mid"), count(a, "data-original"), railRows(a).slice(-2),
+    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-fade"), count(a, "data-original"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   // OP12 REPIN (2026-12-08): the stage's first paint is the tile's preview (lb-light); the original output_0 comes after the
   // rest, in the browser (StagePicture), so the server's markup names none yet. Raw on keeps the raw file (no light).
-  // LS1 REPIN (2026-12-14): the tile's preview (lb-tile) under the file's screen-sized picture (lb-mid, displayUrl); the
+  // LS1 REPIN (2026-12-14): the tile's preview (lb-tile) under the file's screen-sized picture (lb-mid, displayUrl; BB1 REPIN 2026-12-17: lb-fade); the
   // original still after both, in the browser
   ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, tilePreviewOf(o0), displayUrl(o0), 0, ["LUT: 0.3", "File: output_0.png"]]);
   const b = lbHtml({ openKey: lb0.key, rawOpen: true });
@@ -1522,7 +1522,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const w = lbHtml({ openKey: lbW.key, rawOpen: true });
   const tr = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "trending" });
   check("(t) never on a Wan video (its own file, no l), on Trending (the graded file)", [
-    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light lb-tile"), stageSrc(tr, "lb-img lb-light lb-mid"),
+    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light lb-tile"), stageSrc(tr, "lb-img lb-light lb-fade"),
   ], [0, 0, lbW.url, 0, tilePreviewOf(o0), displayUrl(o0)]); // OP12 REPIN: the graded file's tile preview first (Trending's variant has no Raw); LS1 REPIN: under its screen picture
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {} }));
   const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {}, raw: true }));
@@ -1531,7 +1531,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
     /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too
     // LS1 REPIN (2026-12-14): the tile under the screen picture; Raw on → the raw's own screen picture
-    stageSrc(pOff, "plb-img lb-light lb-mid"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
+    stageSrc(pOff, "plb-img lb-light lb-fade"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
   ], [true, tilePreviewOf(o0), displayUrl(o0), 1, displayUrl(r0), 0]);
   const src0 = compareSourceOf(lb0)!;
   const pair = renderToStaticMarkup(h(ComparePair, { item: on, source: src0, maxH: compareHeightOf(on.ar) }));
