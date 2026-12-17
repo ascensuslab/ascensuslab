@@ -40,7 +40,7 @@ const SIMILARITY_ROW: SettingRow = {
   control: "range",
   options: [],
 };
-/** LatentSync first, the default; "Temporary" as the menu's tag, the details in the hover tip */
+/** the lip-sync models (VX1 2026-12-17: LatentSync alone, VEED removed); "Temporary" as the menu's tag, the details in the hover tip */
 export const LIP_OPTIONS = LIP_MODELS.map((m) => ({ value: m.id, label: m.name, note: m.temporary ? "Temporary" : undefined, tip: { name: `${m.name} · ${m.via}`, say: `${m.note} $${m.usdPerSecond} a second of video.` } }));
 
 export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {

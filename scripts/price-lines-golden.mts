@@ -79,15 +79,16 @@ ok("Dubbing + Lip-sync: the dub on the agency's plan + the lip-sync; her line is
   const dub = voicePriceLines("dub", "latentsync", [17.5]);
   assert.deepEqual(dub.map((l) => [l.name, l.payer]), [["Dub", "agency"], ["Lip-sync", "app"]]);
   near(linesTotal(dub), voicePriceOf("dub", "latentsync", 17.5).usd!);
-  const veed = voicePriceLines("dub", "veed", [10, 20]);
-  assert.equal(veed[1].payer, "atlas");
-  near(linesTotal(veed), voiceBulkPrice("dub", "veed", [10, 20]).usd!);
-  // a 15 s reel, a 5 s line: the lip-sync bills 5 s (WaveSpeed's page; VEED's quote billed the audio)
+  // VX1 (2026-12-17): VEED removed, LatentSync (the app's WaveSpeed key) is the one lip-sync
+  const two = voicePriceLines("dub", "latentsync", [10, 20]);
+  assert.equal(two[1].payer, "app");
+  near(linesTotal(two), voiceBulkPrice("dub", "latentsync", [10, 20]).usd!);
+  // a 15 s reel, a 5 s line: the lip-sync bills 5 s (WaveSpeed's page)
   assert.equal(voicePriceOf("sayOn", "latentsync", 15, undefined, 5).usd, lipUsdOf("latentsync", 5));
   assert.equal(voicePriceOf("sayOn", "latentsync", 15).usd, lipUsdOf("latentsync", 15), "no line length: as before");
-  const say = voicePriceLines("sayOn", "veed", [15, 15], 5);
-  assert.deepEqual(say.map((l) => [l.name, l.times, l.model]), [["Lip-sync", 2, "VEED · 10 s"]]);
-  near(linesTotal(say), voiceBulkPrice("sayOn", "veed", [15, 15], undefined, 5).usd!);
+  const say = voicePriceLines("sayOn", "latentsync", [15, 15], 5);
+  assert.deepEqual(say.map((l) => [l.name, l.times, l.model]), [["Lip-sync", 2, "LatentSync · 10 s"]]);
+  near(linesTotal(say), voiceBulkPrice("sayOn", "latentsync", [15, 15], undefined, 5).usd!);
   assert.equal(linesTotal(voicePriceLines("dub", "latentsync", [null])), null, "a reel's length not read: no total");
 });
 
