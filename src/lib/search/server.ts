@@ -8,6 +8,9 @@
 //   Models     the catalog (listCatalog's rule), curated first; never a host
 //   Trending   the agency's followed profiles and tags — cached 5 min, given 1.5 s (a slow feed leaves the group out)
 //   text       notes and prompts on generations and runs — the row's output, the matched words marked
+//   media      FI1 (2026-12-17): the file a copied id names (Copy ID's text — lib/findById.ts): a generation, a step's
+//              file, her reference, a Library picture, a Trending picture; its row opens it in the Lightbox (SearchRow.media).
+//              "<uuid>#2" and a Trending id are ids only: nothing else is asked for them
 // A row is built with History's own model (historyModel), so a run reads the same words here as in History.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { runFromBar, runFromBatch, runFromWorkflow, rowCells, stillOf, type BarGen, type BatchGenLite, type BatchLite, type CharacterIndex, type HistRun, type HistTile, type KidLite, type WfGenLite, type WfRunLite } from "@/components/history/historyModel";
@@ -21,6 +24,10 @@ import { runShortId } from "@/lib/displayIds";
 import { avatarOf, slotFaces } from "@/lib/characterAvatarServer";
 import { characterRowsFilter } from "@/lib/characterRows";
 import { characterStatsOf } from "@/lib/characterRowsServer";
+import { FIND_COPY, fileOfHit, isVideoUrl, runViewHref, type MediaHit } from "@/lib/findById";
+import { findMediaById } from "@/lib/findByIdServer";
+import { readRunParams } from "@/lib/models/types";
+import { slotTitle } from "@/lib/characterSlots";
 import {
   GROUP_LABEL,
   GROUP_ORDER,
@@ -259,6 +266,71 @@ export function modelRow(e: CatalogEntry): SearchRow {
     href: modelHref(e),
     lead: { type: "icon", icon: "model" },
     chip: name,
+  };
+}
+
+/** FI1: the row of the file a copied id names — its still, what it is, where it lives (`href`: its run, her page, the
+ *  Library, the profile); opening it shows the file in the Lightbox (`media`) */
+export function mediaRow(h: MediaHit): SearchRow {
+  const url = fileOfHit(h);
+  const video = !!url && (h.kind === "trending" ? h.video : isVideoUrl(url));
+  const what = video ? FIND_COPY.video : FIND_COPY.picture;
+  let ar = video ? 9 / 16 : 3 / 4;
+  const sized = (w: unknown, ht: unknown) => {
+    const a = Number(w);
+    const b = Number(ht);
+    if (a > 0 && b > 0) ar = a / b;
+  };
+  let sub = "";
+  let href = "";
+  let at: string | null = null;
+  let failed = false;
+  let still = url ? stillOf(url) : null;
+  if (h.kind === "generation") {
+    const p = isObj(h.row.params) ? h.row.params : {};
+    sized(p.width, p.height);
+    failed = h.row.status === "failed";
+    const run = readRunParams(h.row.params);
+    const name = h.run?.name || run?.name || h.row.model || "";
+    sub = join([what, name, h.character, failed && SEARCH_COPY.failed, !!(h.row as { archived_at?: string | null }).archived_at && FIND_COPY.inTrash]);
+    href = h.run ? runViewHref(h.run.id) : HREF.barRun(h.row.id);
+    at = h.row.created_at;
+  } else if (h.kind === "step") {
+    const o = isObj(h.step.outputs) ? h.step.outputs : {};
+    sized(o.width, o.height);
+    sub = join([FIND_COPY.step(h.step.key), h.run?.name, what]);
+    href = runViewHref(h.run?.parent ?? h.step.run_id);
+    at = h.step.created_at;
+  } else if (h.kind === "reference") {
+    sized(h.asset.width, h.asset.height);
+    sub = join([FIND_COPY.reference, h.character?.name, h.asset.slot ? slotTitle(h.asset.slot) : h.asset.label || h.asset.role]);
+    href = h.character ? HREF.character(h.character.id) : "/characters";
+    at = h.asset.created_at;
+  } else if (h.kind === "library") {
+    sized(h.item.width, h.item.height);
+    sub = join([FIND_COPY.library, h.item.folder, h.item.name]);
+    href = "/library";
+    at = h.item.created_at;
+  } else {
+    sub = join([FIND_COPY.trending, h.post.handle && `@${h.post.handle}`, h.count > 1 && `${h.index + 1} / ${h.count}`, what]);
+    href = h.post.handle ? HREF.profile(h.post.handle, h.post.network) : "/trending";
+    at = h.post.at;
+    ar = 9 / 16;
+    // an agency video has no poster beside it: the one the post names, else none
+    if (video) still = h.poster;
+  }
+  return {
+    key: `media:${h.ref}`,
+    kind: "media",
+    label: h.ref,
+    mono: true,
+    sub,
+    failed,
+    at,
+    href,
+    lead: { type: "still", src: still, ar, failed },
+    chip: h.ref,
+    media: h.ref,
   };
 }
 
@@ -524,6 +596,12 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   const only = opts.group ?? null;
   const limit = only ? MORE_LIMIT : PER_GROUP;
   const want = (k: GroupKey) => !only || only === k;
+  // FI1: the file a copied id names (a pk read per table, at once with the rest)
+  const media = want("media") && p.ref ? findMediaById(admin, userId, p.ref).catch(() => null) : Promise.resolve(null);
+  if (p.ref && (p.ref.kind === "trending" || p.ref.n)) {
+    const hit = await media;
+    return { q: p.text, groups: hit ? [group("media", [mediaRow(hit)], limit)] : [] };
+  }
   const chars = await readCharacters(admin, userId);
   const x: Ctx = { admin, userId, p, limit, tzo: opts.tzo, deps, chars };
 
@@ -561,6 +639,8 @@ export async function searchAll(admin: SupabaseClient, userId: string, p: Parsed
   const add = (key: GroupKey, list: readonly SearchRow[]) => {
     if (want(key) && list.length) groups.push(group(key, list, limit));
   };
+  const hit = await media;
+  if (hit) add("media", [mediaRow(hit)]);
 
   // Runs ("fde5/c-008" lists the run the id belongs to)
   if (want("runs")) {
