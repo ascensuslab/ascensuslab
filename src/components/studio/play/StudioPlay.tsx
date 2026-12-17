@@ -121,7 +121,7 @@ import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, isQwen21Engine } from "@/lib/
 import { useQwen21Press } from "./qwen21/useQwen21Press";
 import { Qwen21Block, Qwen21Foot } from "./qwen21/Qwen21Bar";
 // VE1: the Voice engine (dub + lip-sync, Make her say)
-import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
+import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine, voiceTryRows } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { useVoiceResume } from "./voice/useVoiceResume";
 import { VoiceRelip, VoiceResume } from "./voice/VoiceResume";
@@ -1824,6 +1824,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             template: tplLabel(t),
             prompt: mine?.prompt ?? null,
             inputs: inputsOf(t.id),
+            // VX2: Dubbing + Lip-sync words its own rows (an old run's `veed: false` never reads "Veed: Off")
+            ...(isVoiceEngine(t.model) ? { settings: voiceTryRows(inputsOf(t.id)) } : {}),
             sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
           }];
         }),

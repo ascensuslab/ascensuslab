@@ -2,7 +2,7 @@
 
 // RV1c Part B (2026-12-05, docs/VOICE.md "Her voice in the Studio"): the lip-sync pass. A Studio try made with her voice
 // by the lip-sync method (its run's params.studio.herVoice, method "lipsync") that settles with a video gets ONE more run
-// through the same runDefinition path: the chosen lip-sync model (VEED / Sync v3) with that video and her line's public
+// through the same runDefinition path: the chosen lip-sync model (Sync v3; VEED removed 2026-12-17) with that video and her line's public
 // MP3, the same character, the note "Her voice · lip-sync", its own stamp { page: "voice", voiceOf: <the try> } — the
 // strip reads only pages null / "helper", so the pass is never a try of its own: the try shows "Adding her voice…", then
 // the voiced video (the silent original stays reachable).
@@ -101,7 +101,7 @@ export function useVoicePass(opts: {
         return n;
       });
       try {
-        const lip = (await readLipModels())[s.hv.engine ?? "veed"];
+        const lip = (await readLipModels())[s.hv.engine ?? "sync3"];
         if (!lip) throw new Error("The lip-sync model could not be read.");
         const b = lipSyncInputsOf(lip.fields, v.url, s.hv.audioUrl);
         if (!b.ok) throw new Error(b.error);
@@ -112,7 +112,7 @@ export function useVoicePass(opts: {
           id,
           ...(s.cid ? { characterId: s.cid } : {}),
           note: LIPSYNC_NOTE,
-          stamp: { model: lipSyncModelOf(s.hv.engine ?? "veed"), provider: "atlas" },
+          stamp: { model: lipSyncModelOf(s.hv.engine ?? "sync3"), provider: "atlas" },
           studio: voicePassStampOf(tryId, lip.id, s.hv),
         })) as RunStartAnswer;
         setMine((m) => ({ ...m, [tryId]: id }));

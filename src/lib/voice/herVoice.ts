@@ -2,7 +2,8 @@
 // (scripts/her-voice-golden.mts). What she says in the video is her line from RealVoice (POST /api/voice/say, preset
 // "video"), said by her cloned voice, instead of the video model's own audio. Two methods, compared by the owner:
 //   - "lipsync" (default, any video model): the video is made with its native audio off, then a lip-sync model
-//     (VEED or Sync v3) re-syncs her lips to OUR MP3 — the result carries exactly our audio;
+//     (Sync v3; VEED was removed on 2026-12-17, VX2: "remove vid from everywhere") re-syncs her lips to OUR MP3 — the
+//     result carries exactly our audio;
 //   - "audioref" (only a model whose schema has an audio input): our MP3 goes in as the model's audio reference, one run.
 // The two prompt lines below are the wording sent; they will be tuned after the paid tests — change them HERE only.
 import type { FieldSpec } from "@/lib/models/types";
@@ -19,9 +20,10 @@ export const HER_VOICE_MAX_CHARS = 400;
 export const HER_VOICE_TAIL_S = 0.5;
 
 export type HerVoiceMethod = "lipsync" | "audioref";
-export type LipSyncEngine = "veed" | "sync3";
+/** VX2 (2026-12-17, Bartolic: "remove vid from everywhere"): VEED removed, Sync v3 is the one lip-sync; a draft or a
+ *  stamp that still says "veed" reads as Sync v3 (nothing runs VEED any more) */
+export type LipSyncEngine = "sync3";
 export const LIPSYNC_ENGINES: readonly { id: LipSyncEngine; model: string; label: string }[] = [
-  { id: "veed", model: "veed/lipsync", label: "VEED" },
   { id: "sync3", model: "sync/lipsync-v3", label: "Sync v3" },
 ];
 export const lipSyncModelOf = (e: LipSyncEngine): string => (LIPSYNC_ENGINES.find((x) => x.id === e) ?? LIPSYNC_ENGINES[0]).model;
@@ -32,7 +34,7 @@ export const VOICE_PASS_PAGE = "voice";
 
 /** the control's state, kept in the Studio draft (`herVoice`) */
 export type HerVoiceDraft = { on: boolean; text: string; spoken: boolean; place: string; method: HerVoiceMethod; engine: LipSyncEngine };
-export const HER_VOICE_START: HerVoiceDraft = { on: false, text: "", spoken: true, place: "auto", method: "lipsync", engine: "veed" };
+export const HER_VOICE_START: HerVoiceDraft = { on: false, text: "", spoken: true, place: "auto", method: "lipsync", engine: "sync3" };
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -45,7 +47,7 @@ export function readHerVoiceDraft(v: unknown): HerVoiceDraft | undefined {
     spoken: v.spoken !== false,
     place: typeof v.place === "string" && v.place ? v.place : "auto",
     method: v.method === "audioref" ? "audioref" : "lipsync",
-    engine: v.engine === "sync3" ? "sync3" : "veed",
+    engine: "sync3",
   };
 }
 
@@ -139,7 +141,7 @@ export function readHerVoiceStamp(studio: unknown): HerVoiceStamp | null {
   return {
     lineId: h.lineId,
     method,
-    engine: method === "lipsync" ? (h.engine === "sync3" ? "sync3" : "veed") : null,
+    engine: method === "lipsync" ? "sync3" : null,
     audioUrl: h.audioUrl,
     spoken: typeof h.spoken === "string" ? h.spoken : "",
     seconds: typeof h.seconds === "number" ? h.seconds : 0,

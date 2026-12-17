@@ -6,6 +6,7 @@
 // the providers' webhooks already land on). SERVER ONLY.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { BUSY_CODE } from "@/lib/voiceEngine/turn";
+import type { DubModel } from "@/lib/voiceEngine/model";
 
 export const STEP_PATH = "/api/webhooks/voice-step";
 const SKEW_MS = 5 * 60_000;
@@ -13,8 +14,8 @@ const TIMEOUT_MS = 280_000;
 
 export type StepOp =
   | { op: "say"; userId: string; actorId?: string; characterId: string; text: string; voiceId: string | null; spoken: boolean; place: string; preset: string }
-  | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string; /** VE7: its project is there already: the language only */ projectId?: string }
-  | { op: "dubStatus"; userId: string; projectId: string; languageId: string; runId: string }
+  | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string; /** VE7: its project is there already: the language only */ projectId?: string; /** VX2: which Dubbing model (none = v2) */ model?: DubModel }
+  | { op: "dubStatus"; userId: string; projectId: string; languageId: string; runId: string; /** VX2: for the words only */ model?: DubModel }
   | { op: "lipStart"; userId: string; video: string; audio: string }
   | { op: "lipStatus"; userId: string; job: string; runId: string }
   // HW2: Motion control's Depth map (Depth Anything V3 on WaveSpeed, the app's key)

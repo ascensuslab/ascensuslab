@@ -45,7 +45,7 @@ export const HER_VOICE_HINTS = {
   realVoice: "Her real cloned voice. The video is made without sound, then a second step moves her lips to match her line. Adds the lip-sync price.",
   imitation: "Not her real voice. The video model hears her line and says it itself, imitating her. One step, no extra cost.",
   imitationNoAudio: "Not her real voice: the video model would say her line itself. This model takes no audio, so it is not available here.",
-  engineNote: { veed: "The one we tested.", sync3: "Not tested by us yet." } as Record<string, string>,
+  engineNote: { sync3: "Not tested by us yet." } as Record<string, string>,
 } as const;
 
 /** a price per second as the control writes it: $0.013, $0.22 */

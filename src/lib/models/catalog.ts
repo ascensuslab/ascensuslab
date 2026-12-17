@@ -33,7 +33,11 @@ const CURATED = curatedJson as unknown as Curated;
 /** the snapshot's entries with curated.json overlaid (the file is the source of truth for the curation) and the
  *  provider that serves them (every media model is Atlas Cloud's) */
 const ADDED = addedJson as Record<string, string>;
-const ENTRIES: CatalogEntry[] = SNAPSHOT.models.map((m) => {
+/** VX2 (2026-12-17, Bartolic: "Can you just remove vid from everywhere?"): VEED's models (veed/lipsync, Fabric) are left
+ *  out of the catalog, so no Playground page, picker or Show all models offers them and a run of one is refused as an
+ *  unknown model. The snapshot keeps them on purpose: the sync then never reports them as new. */
+export const isRemovedModel = (id: string): boolean => /^veed\//i.test(id);
+const ENTRIES: CatalogEntry[] = SNAPSHOT.models.filter((m) => !isRemovedModel(m.id)).map((m) => {
   const { curated: _snap, ...rest } = m;
   void _snap;
   const c = CURATED[m.id];

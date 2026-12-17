@@ -43,7 +43,6 @@ const EXTRA_RULES: Rule[] = [
   { key: "heygen", name: "HeyGen Avatar", maker: "HeyGen", test: /heygen/ },
   { key: "z-image", name: "Z-Image", maker: "Tongyi", test: /^z-image\// },
   { key: "bria", name: "Bria RMBG", maker: "Bria", test: /^bria\// },
-  { key: "veed", name: "VEED Fabric", maker: "VEED", test: /^veed\// },
   { key: "sync", name: "Sync Lipsync", maker: "Sync Labs", test: /^sync\// },
   { key: "van", name: "Van", maker: "", test: /\/van-/ },
   { key: "upscalers", name: "Upscalers and cleanup", maker: "Tencent · BytePlus", test: /upscaler|photo-cleanup/ },

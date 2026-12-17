@@ -5,11 +5,12 @@
 // `npm run voice-engine:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
+import { DEFAULT_DUB, DUB_MODELS, dubInfo, dubModelOf, isDubModel } from "@/lib/voiceEngine/model";
 import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, isLipModel, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
 import { PROJECT_FAILED, dubErrorOf, languageBodyOf, languageLookOf, projectFailureOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
-import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, withReel, withoutReel } from "@/lib/studio/voiceEngine";
+import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, voiceTryRows, withReel, withoutReel } from "@/lib/studio/voiceEngine";
 import { studioKindOf, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import { TURN_MAX_MS, isBusyRefusal, turnDelayMs } from "@/lib/voiceEngine/turn";
 import { lipsyncNode, voiceNode } from "@/lib/workflows/nodes/voice";
@@ -136,6 +137,41 @@ ok("the dub: ElevenLabs Dubbing v2, Speaker similarity 10 by default, clamped 0�
   assert.equal(DUB_V2_MODEL, "dubbing_v2");
   assert.deepEqual(languageBodyOf("en", 10), { target_language: "en", voice_settings: { cloning_strength: 10 } });
   assert.deepEqual(languageBodyOf("fr", 99).voice_settings, { cloning_strength: 10 });
+});
+// VX2 (2026-12-17, Bartolic: "I want v2.5 added as an option"): Dubbing v2.5 beside v2, v2 the default
+ok("VX2 · Dub model: v2 (default) or v2.5 → its model_id; anything else = v2; sent only when v2.5", () => {
+  assert.deepEqual(DUB_MODELS.map((m) => [m.id, m.model, m.short, m.tag ?? null]), [["v2", "dubbing_v2", "Dubbing v2", null], ["v2.5", "dubbing_v2.5", "Dubbing v2.5", "New"]]);
+  assert.equal(DEFAULT_DUB, "v2");
+  assert.deepEqual([isDubModel("v2.5"), isDubModel("v2"), isDubModel("v3"), isDubModel(2.5)], [true, true, false, false]);
+  assert.deepEqual([dubModelOf(undefined), dubModelOf("v2.5"), dubModelOf("dubbing_v2.5")], ["v2", "v2.5", "v2"]);
+  assert.equal(dubInfo(null).name, "ElevenLabs Dubbing v2");
+  assert.equal(dubInfo("v2.5").name, "ElevenLabs Dubbing v2.5");
+  assert.deepEqual(projectFormOf({ sourceUrl: VID, reference: "r", model: "v2.5" }), [["source_url", VID], ["model_id", "dubbing_v2.5"], ["reference", "r"]]);
+  assert.deepEqual(projectFormOf({ sourceUrl: VID, reference: "r", model: null })[1], ["model_id", "dubbing_v2"]);
+  assert.equal(readVoiceSettings({}).dubModel, "v2");
+  assert.equal(readVoiceSettings({ dubModel: "v2.5" }).dubModel, "v2.5");
+  assert.equal(readVoiceSettings({ dubModel: "v9" }).dubModel, "v2");
+  const v25 = voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ dubModel: "v2.5" }), herVoiceId: null });
+  assert.equal(v25.dubModel, "v2.5");
+  assert.equal("dubModel" in voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({}), herVoiceId: null }), false, "v2 sends what it always sent");
+  assert.equal("dubModel" in voiceRunInputs({ video: VID, characterId: HER, s: readVoiceSettings({ text: "hi", dubModel: "v2.5" }), herVoiceId: "v1" }), false, "a line has no dub");
+  assert.ok(voiceDefinition.inputs.some((i) => i.key === "dubModel"), "the press may send it (runSystemRoute refuses an undeclared key)");
+  const own = (u: unknown) => u === VID;
+  const ask = readVoiceAsk({ video: VID, target: "en", dubModel: "v2.5" }, own);
+  assert.equal("error" in ask ? null : ask.dubModel, "v2.5");
+  const old = readVoiceAsk({ video: VID, target: "en" }, own);
+  assert.equal("error" in old ? null : old.dubModel, "v2", "a run made before VX2 dubs on v2");
+  assert.ok(voiceNode.inputs.some((f) => f.name === "dubModel"));
+});
+ok("VX2 · a try's Lightbox rows: never \"Veed\"; the dub model, the language, the similarity, LatentSync", () => {
+  assert.deepEqual(voiceTryRows({ veed: false, target: "en-US", similarity: 10, characterId: HER }), [
+    { label: "Dub model", value: "Dubbing v2" }, { label: "Dub into", value: "American English" }, { label: "Speaker similarity", value: "10" }, { label: "Lip-sync", value: "LatentSync" },
+  ]);
+  assert.deepEqual(voiceTryRows({ target: "es", similarity: 7, dubModel: "v2.5" }).map((r) => r.value).slice(0, 1), ["Dubbing v2.5"]);
+  assert.deepEqual(voiceTryRows({ veed: false, audio: `${VID}.mp3`, characterId: HER }), [{ label: "Dub", value: "Kept from the try it resumed" }, { label: "Lip-sync", value: "LatentSync" }]);
+  assert.deepEqual(voiceTryRows({ text: "hi", characterId: HER }), [{ label: "Lip-sync", value: "LatentSync" }], "her line is the Prompt row");
+  assert.deepEqual(voiceTryRows({ veed: true, audio: `${VID}.mp3` }).at(-1), { label: "Lip-sync", value: "VEED" }, "an old try VEED really made says so");
+  assert.ok(voiceTryRows(null).every((r) => !/veed/i.test(r.label)));
 });
 ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its output)", () => {
   assert.equal(languageLookOf({ status: "queued" }).state, "working");
