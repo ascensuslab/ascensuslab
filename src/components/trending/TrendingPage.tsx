@@ -324,6 +324,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const [qDraft, setQDraft] = useState<string | null>(null);
   const typesQ = qDraft ?? url.types.q;
   const typeF: TypeFilters = { ...url.types, q: typesQ };
+  // US1 (2026-12-17 — Bartolic: "we should be able to search in trendinghub-studio the usernames"): Profiles' search,
+  // the same way (the page and the Studio's Trending alike — the query is the host's)
+  const [profQDraft, setProfQDraft] = useState<string | null>(null);
+  const profQ = profQDraft ?? url.prof.q ?? "";
+  const profF: ProfFilters = { ...url.prof, q: profQ };
   // the blocks opened by hand; the one a tag named (?type=) opens by itself
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set());
   const [closedUrlType, setClosedUrlType] = useState<string | null>(null);
@@ -638,7 +643,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (selectWhole) queueMicrotask(readAll);
   }, [selectWhole]);
   const cards = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, card: profileCardOf(p, index, now) })), [prof.profiles, index, now]);
-  const shownCards = cards.filter((c) => profilePasses(c.card, url.prof));
+  const shownCards = cards.filter((c) => profilePasses(c.card, profF));
   const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
   const profTypes = useMemo(() => profileTypeChoices(prof.profiles), [prof.profiles]);
   // the account types as the section shows them
@@ -705,6 +710,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setOpenKey(null);
     setSheet(false);
     setQDraft(null);
+    setProfQDraft(null);
     endSelect();
     q.push(n);
   };
@@ -723,7 +729,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (patch.kind && patch.kind !== libKind && patch.kind === "highlights") endSelect();
     replaceQs(libSearch(profile, { ...url.lib, character: libCharId, ...patch }));
   };
-  const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...url.prof, ...patch }));
+  const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...profF, ...patch }));
+  const setProfQ = (s: string) => {
+    setProfQDraft(s);
+    q.replace(profSearch({ ...profF, q: s }));
+  };
   const setContent = (patch: Partial<ContentFilters>) => {
     if ("character" in patch) keepChar(patch.character ?? null);
     replaceQs(contentSearch({ ...url.content, ...patch }));
@@ -751,6 +761,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setLibFrom("profiles");
     pushQs(libSearch({ handle: p.handle, ...(twice ? { network: p.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? url.prof.character ?? prefs.lastChar }));
   };
+  // US1: Enter in Profiles' search opens the first card it leaves (as the Search palette's ↵ opens its first row)
+  const openFirstCard = () => {
+    const first = profQ.trim() ? shownCards[0] : undefined;
+    if (first) openLibrary(first.profile);
+  };
   // an account of a type → the existing library (never a not_followed one — its card is not a button)
   const openAccount = (a: AccountCard) => {
     if (!a.open) return;
@@ -776,7 +791,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // the floating control — desktop shape · | · − · + · | · sound; the phone Filter (+ its badge) · | · sound (a
   // library: the sound alone — its Filter is the pushed strip's)
-  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, types: typeF, content: url.content });
+  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, prof: profF, types: typeF, content: url.content });
   const zoomBy = (d: number) => {
     const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
     setPref("zoom", z, [COLS_KEY, String(z)]);
@@ -899,6 +914,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {profRegions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(profRegions)} value={url.prof.country ?? "all"} onPick={(k) => setProf({ country: k === "all" ? null : k })} />}
         <CharacterDrop chars={chars} value={url.prof.character} onPick={(id) => setProf({ character: id })} />
         {(profTypes.length > 0 || url.prof.accountType) && <TypeDrop types={profTypes} value={url.prof.accountType ?? null} onPick={(id) => setProf({ accountType: id })} />}
+        <TypeSearch value={profQ} onChange={setProfQ} onEnter={openFirstCard} />
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -1237,6 +1253,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     <ContentSheet {...contentProps} />
   ) : view === "profiles" ? (
       <>
+        <SheetGroup label={TR_COPY.search}>
+          <TypeSearch phone value={profQ} onChange={setProfQ} onEnter={openFirstCard} />
+        </SheetGroup>
         <SheetGroup label={TR_COPY.network}>
           <Seg phone label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.prof.network ?? "all"} onPick={(k) => setProf({ network: k === "all" ? null : (k as Platform) })} />
         </SheetGroup>
@@ -1380,6 +1399,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     ) : view === "profiles" ? (
       prof.error && !prof.profiles ? (
         <Empty text={prof.error} onReload={prof.reload} />
+      ) : prof.profiles && cards.length > 0 && shownCards.length === 0 ? (
+        <Empty text={TR_COPY.nothingMatches} />
       ) : (
         <ProfileCards cards={shownCards} onOpen={openLibrary} onType={openType} />
       )
