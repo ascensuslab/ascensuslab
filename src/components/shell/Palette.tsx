@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PaletteFoot, PaletteResults } from "@/components/search/SearchViews";
 import { rememberRecent, useSearch } from "@/components/search/useSearch";
+import { openMedia } from "@/components/mediaOpen/openMedia";
 import { SEARCH_COPY, isGroupKey, moveSel, stopsOf, type SearchGroup } from "@/lib/search/model";
 
 /** The palette's strings. */
@@ -125,7 +126,11 @@ export default function Palette({ onClose, initial = "" }: { onClose: () => void
       return;
     }
     rememberRecent(s.row);
-    go(s.row.href);
+    // FI1: a copied id's file opens in the Lightbox where you are
+    if (s.row.media) {
+      openMedia(s.row.media);
+      onClose();
+    } else go(s.row.href);
   };
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {

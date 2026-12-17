@@ -15,6 +15,7 @@ import { AmbientLayer, useAmbientSrc } from "@/components/shell/Ambient";
 import { PALETTE_COPY, SearchIcon } from "@/components/shell/Palette";
 import { PhoneResults } from "@/components/search/SearchViews";
 import { rememberRecent, useSearch } from "@/components/search/useSearch";
+import { openMedia } from "@/components/mediaOpen/openMedia";
 import { SEARCH_COPY, isGroupKey, type SearchGroup, type SearchRow } from "@/lib/search/model";
 
 /** The phone's Search strings. */
@@ -114,7 +115,11 @@ export default function PhoneSearch({ onClose, initial = "" }: { onClose: () => 
       settled={settled}
       onOpen={(row) => {
         rememberRecent(row);
-        go(row.href);
+        // FI1: a copied id's file opens in the Lightbox where you are
+        if (row.media) {
+          openMedia(row.media);
+          onClose();
+        } else go(row.href);
       }}
       onMore={(g) => {
         if (isGroupKey(g.key)) more(g.key);

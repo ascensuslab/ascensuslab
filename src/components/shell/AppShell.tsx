@@ -32,6 +32,10 @@ import ViewAsNotice from "@/components/shell/ViewAsNotice";
 import type { ViewAsState } from "@/lib/viewAs";
 import RunTray from "@/components/runTray/RunTray";
 import ContentMenu from "@/components/contentMenu/ContentMenu";
+import dynamic from "next/dynamic";
+
+// FI1: the file a copied id names, in the Lightbox over any page (Search's Pictures and videos) — loaded after the page
+const MediaOpener = dynamic(() => import("@/components/mediaOpen/MediaOpener"), { ssr: false });
 
 // ── the account — the strip's account button and every avatar of the user read the same name (initialOf, KeyMeta.tsx) ──
 /** `rv`: this login is on the RealVoice preview gate (RV1b — the server's rvAllowed, a boolean only; the UI asks
@@ -105,6 +109,7 @@ function Frame({ account, children }: { account: AccountInfo; children: React.Re
         <RunTray />
         {/* CX1: the right-click menu on content, every page (the browser's own menu everywhere else) */}
         <ContentMenu />
+        <MediaOpener />
         {/* the ONE toast host */}
         <ToastHost />
         <UndoHost />
