@@ -11,7 +11,7 @@ import type { CharacterWithAssets } from "@/lib/characters";
 import { Icon, Seg } from "@/components/blueprints/bits";
 import { QWEN21_STEP_CHOICES } from "@/lib/qwen21/constants";
 import { SWAP_BULK_MAX, countOf, generateWords, usd } from "@/lib/studio/characterSwap";
-import { TRIES, type StudioPic } from "@/lib/studio/play";
+import type { StudioPic } from "@/lib/studio/play";
 import { QWEN21_ROLE_NAMES, QWEN21_WRITER_NAME, type Qwen21Steps } from "@/lib/studio/qwen21Engine";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
@@ -67,11 +67,11 @@ export function Qwen21Block({
   return <SlotsPanel label={`Photos (${countOf(items.length, "photo")})`} groups={groups} ready={ready} />;
 }
 
-export function Qwen21Foot({ q, tries, onTries, onGenerate }: { q: Qwen21Api; tries: number; onTries: (n: number) => void; onGenerate: () => void }) {
+export function Qwen21Foot({ q, onGenerate }: { q: Qwen21Api; onGenerate: () => void }) {
   const s = q.settings;
   const [open, toggleOpen] = useFold("settings");
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Qwen 2.1 settings, tries and Generate">
+    <div className="bp-foot st-foot st-s3 cs-foot" aria-label="Qwen 2.1 settings and Generate">
       <div className={`st-sets${open ? " open" : ""}`}>
         <button type="button" className="st-setsbtn" aria-expanded={open} onClick={toggleOpen}>
           <span className="l">Settings</span>
@@ -96,10 +96,6 @@ export function Qwen21Foot({ q, tries, onTries, onGenerate }: { q: Qwen21Api; tr
       {/* the reason in plain view, never only a grey button (DG9) */}
       {q.blocked ? <div className="dg-why" role="status">{q.blocked}</div> : null}
       <div className="st-gen">
-        <span className="st-tries">
-          <span className="l">Tries</span>
-          <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
-        </span>
         <span className="sp" />
         {/* PB1 · the price step by step on hover */}
         <PriceTip lines={q.blocked ? null : q.priceLines} price={`≈ ${usd(q.price)}`}>

@@ -101,7 +101,7 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
   settings: FootSettings;
   /** why Generate can't go (null: it can) */
   blocked?: string | null;
-  /** left of Generate: Tries, or the engine's model */
+  /** left of Generate: the engine's model (null: nothing) */
   left: ReactNode;
   /** CS3 `label`: Generate's words when a press makes several tries ("Generate 6"; default "Generate"). PB1 `lines`: the
    *  price step by step, shown on hovering Generate (its `title` then only says why it can't go) */

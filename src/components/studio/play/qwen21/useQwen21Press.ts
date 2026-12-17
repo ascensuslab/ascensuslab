@@ -57,7 +57,8 @@ export function useQwen21Press({
   // Q21o: the outfit under each photo still in the bar
   const outfits = swapOutfitsIn(settings, places);
   const setOutfits = (o: Record<string, SwapOutfit>) => setSettings((x) => ({ ...x, outfits: o }));
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const { states: keyStates } = useKeyMeta();
   const blocked = qwen21Blocked(places[0] ?? null, character, keyStates);
 
@@ -81,8 +82,8 @@ export function useQwen21Press({
   const generate = async () => {
     if (!draft || !character) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
-    const bodies = places.map((place) => qwen21Body({ id: crypto.randomUUID(), place, characterId: character.id, pics: herPics, tries, settings, outfit: outfits[place.url] ?? null }));
-    for (const body of bodies) if (!(await send(body, tries))) break;
+    const bodies = places.map((place) => qwen21Body({ id: crypto.randomUUID(), place, characterId: character.id, pics: herPics, tries: 1, settings, outfit: outfits[place.url] ?? null }));
+    for (const body of bodies) if (!(await send(body, 1))) break;
   };
 
   const again = async (view: RunView, take: number, no: number, reuse: SwapReuse) => {
@@ -122,10 +123,10 @@ export function useQwen21Press({
     herPics,
     outfits,
     setOutfits,
-    price: Math.max(1, places.length) * qwen21PressUsd(tries, settings.steps),
+    price: Math.max(1, places.length) * qwen21PressUsd(1, settings.steps),
     // PB1: the price step by step (Generate's hover)
-    priceLines: qwen21PriceLines({ pictures: places.length, tries, steps: settings.steps }),
-    tries: places.length * Math.max(1, tries),
+    priceLines: qwen21PriceLines({ pictures: places.length, tries: 1, steps: settings.steps }),
+    tries: places.length,
     blocked,
     generate,
     again,

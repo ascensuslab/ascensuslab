@@ -22,7 +22,7 @@ import { DESCRIBE_NEON } from "@/lib/describeGenerate/definition";
 import { DESCRIBE_METAS, META_TEXT_MAX, ownMeta, type DescribeSettings } from "@/lib/studio/describeEngine";
 import { DESCRIBE_INSTRUCTIONS, DESCRIBE_REFS_INSTRUCTIONS } from "@/lib/describeGenerate/template";
 import { MAKER_DEFAULT } from "@/lib/describeGenerate/generators";
-import { TRIES, type StudioPic } from "@/lib/studio/play";
+import type { StudioPic } from "@/lib/studio/play";
 import { SWAP_BULK_MAX, SWAP_SHAPES, countOf, generateWords, swapSettingsLine, usd, type SwapQuality, type SwapShape } from "@/lib/studio/characterSwap";
 import { SWAP_PLACE } from "@/lib/studio/source";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
@@ -138,23 +138,17 @@ export function DescribeBlock({ d, ready, refsOver, clothingOver, incoming, onAd
   return <SlotsPanel label={`The pictures to describe (${countOf(items.length, "picture")}), and the references`} groups={groups} ready={ready} />;
 }
 
-export function DescribeFoot({ d, tries, onTries, onGenerate }: {
+export function DescribeFoot({ d, onGenerate }: {
   d: DescribeApi;
-  tries: number;
-  onTries: (n: number) => void;
   onGenerate: () => void;
 }) {
   return (
-    <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings, tries and Generate">
+    <div className="bp-foot st-foot st-s3 cs-foot dg-foot" aria-label="Settings and Generate">
       <DescribePicks d={d} />
       <DescribeSets d={d} />
       {/* DG9 (the owner: "at least tell me why I can't generate"): the reason in plain view, never only a grey button */}
       {d.blocked ? <div className="dg-why" role="status">{d.blocked}</div> : null}
       <div className="st-gen">
-        <span className="st-tries">
-          <span className="l">Tries</span>
-          <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
-        </span>
         <span className="sp" />
         {/* PB1 · the price step by step on hover */}
         <PriceTip lines={d.blocked ? null : d.priceLines} price={`≈ ${usd(d.price)}`}>
