@@ -163,7 +163,8 @@ const S = "https://storage.realstagram.ai";
   check("A crossSite APP_ORIGINS and production's allowed origins", [p.crossSite, p.crossSiteProd], [["https://www.realstagram.ai", "https://realstagram.ai"], ["https://www.realstagram.ai", "https://realstagram.ai"]]);
   // MC1 REPIN (2026-12-02): version 2.0.0 and the Studio's instructions, in the brand's name
   // AG1 REPIN (2026-12-16): the whole app (the read and run tools) — version 2.1.0, the instructions open on the brand
-  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.1.0" }, true, true]);
+  // AO1 REPIN (2026-12-17): the add tools (work made outside the app) — version 2.2.0
+  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.2.0" }, true, true]);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
   check("A buckets default to realstagram / realstagram-internal", p.buckets, ["realstagram", "realstagram-internal"]);
   check("A thumbs: our host → the 200 px variant on it; a lookalike passes through", [p.thumb, p.thumbOther], [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
@@ -198,7 +199,8 @@ const S = "https://storage.realstagram.ai";
   check("B storageBase(), R2_PUBLIC", [p.storageBase, p.r2Public], [A, A]);
   // MC1 REPIN (2026-12-02): the connector was rebuilt as the Studio's prompt writer — version 2.0.0, its own instructions
   // AG1 REPIN (2026-12-16): the whole app — version 2.1.0, the instructions open on the brand
-  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.1.0" }, true]);
+  // AO1 REPIN (2026-12-17): the add tools — version 2.2.0
+  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.2.0" }, true]);
   check("B the whole MCP tool list: never \"realstagram\"", p.toolsMentionRealstagram, false);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
   check("B buckets default to the slug's", p.buckets, ["ascensuslab", "ascensuslab-internal"]);

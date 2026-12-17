@@ -747,6 +747,9 @@ export function infoOf(it: FeedItem): LbRow[] {
   // OP8 D1: a row read lite (the Feed's list) carries only ratio and duration of what was sent — its settings are left out
   // until the whole row is read (on open), never shown cut as if complete
   if (sent) rows.push({ label: "Model", value: sent.name || sent.model, title: sent.model }, ...(isLiteParams(j.params) ? [] : settingRowsOf(sent.sent ?? sent.inputs)));
+  // AO1: work made outside the app, added through the connector (lib/mcp/appAdd.ts params.outside)
+  const outside = obj(p.outside);
+  if (Object.keys(outside).length) rows.push({ label: "Made", value: "Outside the app", title: `Added through the connector${str(obj(outside.added).tokenName) ? ` (${str(obj(outside.added).tokenName)})` : ""}` });
   const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
   const outputs = Math.max(1, (j.images ?? []).length);
   const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
