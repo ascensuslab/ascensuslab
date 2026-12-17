@@ -45,10 +45,13 @@ export const turnDelayMs = (n: number, rand: () => number = Math.random): number
 export const SETTLED_MS = 120_000;
 
 /** what a start keeps on its step's row while it has no job yet (outputs.job): `waiting` = refused for now, nothing
- *  started; `asking` = a paid start is being asked — a task that stopped there may have started it */
-export type Turn = { state: "waiting" | "asking"; since: number; n: number; projectId: string | null };
-export const turnValue = (t: Turn): Record<string, unknown> => ({ turn: t.state, since: t.since, n: t.n, ...(t.projectId ? { projectId: t.projectId } : {}) });
+ *  started; `asking` = a paid start is being asked — a task that stopped there may have started it. `again` (DF1) = the
+ *  dub's second sending after a failure ElevenLabs called retryable (none = the first) */
+export type Turn = { state: "waiting" | "asking"; since: number; n: number; projectId: string | null; again?: number };
+export const turnValue = (t: Turn): Record<string, unknown> => ({ turn: t.state, since: t.since, n: t.n, ...(t.projectId ? { projectId: t.projectId } : {}), ...(t.again ? { again: t.again } : {}) });
 export function turnOf(v: Record<string, unknown>): Turn | null {
   if ((v.turn !== "waiting" && v.turn !== "asking") || typeof v.since !== "number") return null;
-  return { state: v.turn, since: v.since, n: typeof v.n === "number" ? v.n : 0, projectId: typeof v.projectId === "string" && v.projectId ? v.projectId : null };
+  return { state: v.turn, since: v.since, n: typeof v.n === "number" ? v.n : 0, projectId: typeof v.projectId === "string" && v.projectId ? v.projectId : null, ...(againOf(v.again) ? { again: againOf(v.again) } : {}) };
 }
+/** DF1: how many times a dub was sent again, as kept on a row (anything else = 0) */
+export const againOf = (v: unknown): number => (typeof v === "number" && Number.isInteger(v) && v > 0 ? v : 0);

@@ -47,10 +47,11 @@ export async function dubStartStep(o: Op<"dubStart">): Promise<{ projectId: stri
   return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity, projectId: o.projectId ?? null });
 }
 
-/** the dub looked at; done = its audio (ElevenLabs' FLAC) as an MP3 on our storage */
-export async function dubStatusStep(o: Op<"dubStatus">): Promise<StepState & { audioUrl?: string }> {
+/** the dub looked at; done = its audio (ElevenLabs' FLAC) as an MP3 on our storage. DF1: a failure says whether
+ *  ElevenLabs thinks the same reel could work when sent again (the node then sends it once more) */
+export async function dubStatusStep(o: Op<"dubStatus">): Promise<StepState & { audioUrl?: string; retryable?: boolean }> {
   const look = await lookDubV2(o.projectId, o.languageId);
-  if (look.state === "failed") return { state: "failed", error: look.error };
+  if (look.state === "failed") return { state: "failed", error: look.error, retryable: look.retryable === true };
   if (look.state !== "done" || !look.audioUrl) return { state: "working" };
   return { state: "done", audioUrl: await audioOf(look.audioUrl, dubAudioKey(o.userId, o.runId, o.languageId), "flac") };
 }

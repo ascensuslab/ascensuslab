@@ -6,7 +6,7 @@
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
-import { languageBodyOf, languageLookOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
+import { PROJECT_FAILED, dubErrorOf, languageBodyOf, languageLookOf, projectFailureOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
 import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, withReel, withoutReel } from "@/lib/studio/voiceEngine";
@@ -141,9 +141,20 @@ ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its outp
   assert.equal(languageLookOf({ status: "completed", outputs: {} }).state, "working");
   // repinned wave 4 A5 (12-12): ElevenLabs answers a failed target's error as DubbingError { code, message, retryable }
   // (OpenAPI DubbingLanguageResponse.error) — the old pin's { error } shape was never sent, so the real reason was lost
-  assert.deepEqual(languageLookOf({ status: "failed", error: { code: "dubbing_failed", message: "no speech", retryable: false } }), { state: "failed", audioUrl: null, error: "no speech" });
+  // repinned DF1 (12-17): the failed look also carries the error's code and retryable (the project read, the one retry)
+  assert.deepEqual(languageLookOf({ status: "failed", error: { code: "dubbing_failed", message: "no speech", retryable: false } }), { state: "failed", audioUrl: null, error: "no speech", code: "dubbing_failed", retryable: false });
   assert.equal(languageLookOf({ status: "failed", error: { code: "x", message: "  ", retryable: false } }).error, "ElevenLabs couldn't dub it.");
-  assert.equal(languageLookOf({ status: "failed", error: null }).error, "ElevenLabs couldn't dub it.");
+  assert.deepEqual(languageLookOf({ status: "failed", error: null }), { state: "failed", audioUrl: null, error: "ElevenLabs couldn't dub it.", code: null, retryable: false });
+});
+ok("DF1 · a language whose PROJECT failed: the project's own reason and its retryable; the language's words when it gives none", () => {
+  const PARENT = "The parent project failed, so this language could not be dubbed. See the project for the underlying cause.";
+  const lang = languageLookOf({ status: "failed", error: { code: PROJECT_FAILED, message: PARENT, retryable: false } });
+  assert.deepEqual([lang.code, lang.error], [PROJECT_FAILED, PARENT]);
+  assert.deepEqual(projectFailureOf(lang, { status: "failed", error: { code: "no_speech_detected", message: "No speech was found in the source.", retryable: false } }), { ...lang, error: "ElevenLabs couldn't prepare the reel: No speech was found in the source.", code: "no_speech_detected", retryable: false });
+  assert.equal(projectFailureOf(lang, { status: "failed", error: { code: "internal_error", message: "Something went wrong.", retryable: true } }).retryable, true);
+  for (const p of [null, {}, { status: "failed", error: null }, { status: "failed", error: { code: "x", message: " " } }, { status: "ready", error: { code: "x", message: "y", retryable: true } }]) assert.deepEqual(projectFailureOf(lang, p), lang, JSON.stringify(p));
+  assert.deepEqual(dubErrorOf({ code: " c ", message: "a\n b", retryable: "yes" }), { code: "c", message: "a b", retryable: false }, "only a real true is retryable");
+  assert.equal(dubErrorOf("nope"), null);
 });
 
 // ── VE4 · the true cost (Adam 12-12): the dub's credits + the lip-sync on Generate, the agency's credits counter ──
@@ -512,6 +523,42 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
         assert.ok(refused(await lipsyncNode.start(ctxOf(), lipIn)));
         assert.deepEqual([calls, waits], [["lip"], []]);
       }
+    });
+    await okA("DF1 · the project failed: its reason read and shown; retryable = ONE new project (marked first), never a third", async () => {
+      const PARENT: Ans = [200, { status: "failed", error: { code: "project_failed", message: "The parent project failed, so this language could not be dubbed. See the project for the underlying cause.", retryable: false } }];
+      const P_RETRY: Ans = [200, { project_id: "proj-1", status: "failed", error: { code: "internal_error", message: "Something went wrong preparing the source.", retryable: true } }];
+      const P_FINAL: Ans = [200, { project_id: "proj-1", status: "failed", error: { code: "unsupported_source", message: "The source could not be decoded.", retryable: false } }];
+      // not retryable: the project's words, one project
+      given({ project: [PROJECT, PROJECT], language: [LANG, LANG], look: [PARENT], read: [P_FINAL] });
+      const r1 = errOf(await voiceNode.start(ctxOf(), dubIn));
+      assert.equal(r1, "Dub (ElevenLabs Dubbing v2): ElevenLabs couldn't prepare the reel: The source could not be decoded.");
+      assert.deepEqual(calls, ["project", "language:proj-1", "look", "read"]);
+      // retryable: a second project, the mark written before it is asked, the job kept as the second sending
+      given({ project: [PROJECT, PROJECT, PROJECT], language: [LANG, LANG, LANG], look: [PARENT, PARENT, PARENT], read: [P_RETRY, P_RETRY, P_RETRY] });
+      const r2 = errOf(await voiceNode.start(ctxOf(), dubIn));
+      assert.deepEqual(calls, ["project", "language:proj-1", "look", "read", "project", "language:proj-1", "look", "read"], "two projects, never three");
+      assert.deepEqual(saved.map((j) => j.turn ?? "job"), ["job", "asking", "job"]);
+      assert.deepEqual([saved[1].again, saved[2]], [1, { projectId: "proj-1", languageId: "lang-1", again: 1 }]);
+      assert.equal(r2, "Dub (ElevenLabs Dubbing v2): ElevenLabs couldn't prepare the reel: Something went wrong preparing the source. It was sent twice.");
+      // a task that stopped while the second was asked never asks a third; one that stopped while it ran looks at it, no third
+      given({ project: [PROJECT] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { turn: "asking", since: clock, n: 0, again: 1 })), /not started a second time/);
+      assert.deepEqual(calls, []);
+      given({ project: [PROJECT], language: [LANG], look: [PARENT], read: [P_RETRY] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { projectId: "proj-1", languageId: "lang-1", again: 1 })), /It was sent twice\.$/);
+      assert.deepEqual(calls, ["look", "read"]);
+      // the first sending resumed after a stop: a retryable failure is still sent once more
+      given({ project: [PROJECT], language: [LANG], look: [PARENT, LOOK], read: [P_RETRY] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { projectId: "proj-1", languageId: "lang-1" })), /golden end/);
+      assert.deepEqual(calls, ["look", "read", "project", "language:proj-1", "look"]);
+      // the project can't be read: the language's own words, no retry
+      given({ project: [PROJECT, PROJECT], language: [LANG, LANG], look: [PARENT], read: [[404, { detail: "not found" }]] });
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /parent project failed/);
+      assert.equal(count("project"), 1);
+      // a language that fails retryable on its own is sent again too
+      given({ project: [PROJECT, PROJECT], language: [LANG, LANG], look: [[200, { status: "failed", error: { code: "internal_error", message: "Try again.", retryable: true } }], LOOK] });
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /golden end/);
+      assert.equal(count("project"), 2);
     });
     await okA("SV9 · LatentSync's row carries the whole params.run (its endpoint, the rate and no made-up figure): the Feed and Saved show it", async () => {
       const { readWholeRun } = await import("@/lib/models/types");
