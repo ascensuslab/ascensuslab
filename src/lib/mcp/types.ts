@@ -3,10 +3,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BRAND } from "@/lib/brand";
 
-/** The MCP server's instructions — every client gets them at connect time. MC1: the connector is the Studio's prompt
- *  writer (src/lib/mcp/studio.ts). The product's name is the brand's. */
+/** The MCP server's instructions — every client gets them at connect time. MC1: the Studio's prompt writer
+ *  (src/lib/mcp/studio.ts); AG1 (2026-12-16): the whole app — its references and every model as the Studio runs them
+ *  (appRead.ts, appRun.ts). The product's name is the brand's. */
 export const MCP_INSTRUCTIONS =
-  `You write prompts for ${BRAND.name}'s Image Studio and Video Studio. get_studio shows what the owner has open right now: the engine (model) and its settings, the character, every input picture or video with its tag (@img1, @img2, @vid1 — the owner calls them img1, img2…) and the prompt box. Look at the inputs, follow the owner's short instruction, and put the prompt in the box with write_prompt, referring to the inputs by their tags. Nothing is generated: the owner presses Generate in the app.`;
+  `You work in ${BRAND.name}, the agency's app for pictures and videos of its characters. You see what the owner sees and make what the Studio makes. ` +
+  `get_studio shows the Image Studio or Video Studio the owner has open (the model, its settings, the character, every input with its tag @img1, @img2, @vid1, the prompt box); write_prompt puts a prompt in that box for the owner to press Generate. ` +
+  `find_engines lists every model (the whole catalog), the custom engines and the tools; engine_info gives one's inputs and price. characters gives a character's description and every picture of hers; find_media finds references in Trending, Saved and the account's own generations; view_media shows any of those files as pictures. ` +
+  `run makes pictures and videos through the app on the account's own key, exactly as the Studio's Generate (the try shows in the Studio, History and the Feed): dry_run: true first gives the price; then get_run (wait_seconds) returns the files. ` +
+  `In a prompt, refer to the input pictures by their tags (@img1 is the first picture, @vid1 the first video): the app writes each the model's way. Runs spend the account's money: say the price before a run the owner did not ask for, and never run more than asked.`;
 
 export type McpCtx = {
   /** the ACCOUNT the token acts for — every read and write is scoped to it (the admin client bypasses RLS). a

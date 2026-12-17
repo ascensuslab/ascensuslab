@@ -1,4 +1,4 @@
-# The MCP connector — Claude writes the Studio's prompt (MC1, 2026-12-02)
+# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16)
 
 **What it is.** `POST https://www.ascensuslab.com/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless,
 JSON answers). The owner adds it to the Claude they already use — claude.ai (Settings › Connectors › Add custom
@@ -7,12 +7,13 @@ The token is made, shown once and revoked in the app's **Settings › Connection
 `/api/account/api-tokens`, `lib/mcp/auth.ts`, table `api_tokens`); the token in the path is the credential.
 
 **MC1 (the owner, 2026-12-02: "strip it and start making the MCP from scratch").** The 84 tools of 2026-10 → 11-19 are
-gone (their doc: `archive/docs/MCP_84_TOOLS.md`). The connector does one job: in the Image Studio or the Video Studio,
-with a plain model as the engine, Claude sees what is open — the model and its settings, the character, every input on
-the left with its tag (img1, img2, vid1) as pictures it can look at, the prompt box — and writes the prompt. The owner's
-flow: "hey Claude, do you see my inputs? make the prompt for replacing the woman in img2 with Isa, wearing the outfit
-from img1". Claude answers in the chat, and can also put the prompt straight into the Studio's box. Nothing is generated
-or spent through the connector: the owner presses Generate.
+gone (their doc: `archive/docs/MCP_84_TOOLS.md`). MC1 built the Studio pair below (`get_studio`, `write_prompt`).
+
+**AG1 (Bartolic, 2026-12-16: "we need to be able to see all references … use all tools … instead of using atlas also i
+could be using the app").** Seven more tools: Claude reads the app (models, engines, characters with every reference,
+Trending, Saved, the Feed) and runs models through the app's own run path, so a run is the Studio's — the owner's key, the
+same estimate, the same worker and webhooks, the result in the Feed and in the open Studio session. Generation time is
+Atlas's either way; the app adds the run's creation and the worker's pick-up.
 
 ## The tools (`src/lib/mcp/studio.ts`)
 | tool | what it does |
@@ -20,7 +21,7 @@ or spent through the connector: the owner presses Generate.
 | `get_studio { studio? }` (read-only, free) | The Studio last in front (or the one named, `image` / `video`): `engine` (`model` name + id, or `custom` = Character swap / Carousel / a tool, which write their own prompts), `settings` (as Generate sends them), `character` (name + her look, `characters.settings.look`), `inputs` (`@img1`… with label and source; unticked ones only counted), `template`, `prompt`, `tries`, `updated` (how long ago the page sent it). Then each input: a line `@img1 — picture: <label> (from <source>)` and the picture as a JPEG preview (≤ 1280 px), a video as 4 frames spread over its length (≤ 1024 px). Only our own storage is read (`isOwnStorageFile`); previews are made in memory, the stored files are never touched. |
 | `write_prompt { prompt, studio? }` | Leaves the prompt for that Studio; the open page puts it in the box within ~3 s (replacing what is there, a toast says so) and takes it away. Refused while a custom engine is open. A prompt not taken within 30 min is dropped. |
 
-The server's instructions (`MCP_INSTRUCTIONS`, `lib/mcp/types.ts`) say the same in two sentences. Every tool that is not
+The server's instructions (`MCP_INSTRUCTIONS`, `lib/mcp/types.ts`) say how the tools go together (AG1 rewrote them). Every tool that is not
 read-only logs one account event (`server.ts logToolCalls`).
 
 ## How the Studio reaches the server (`src/lib/studio/live.ts` pure, `liveStore.ts` server, `/api/studio/live`)
@@ -38,7 +39,48 @@ the last 15 minutes (`api_tokens.last_used_at`, stamped at most once a minute by
 disconnected**. Its tooltip says when Claude last looked, or that there is no connector yet; a tap opens Settings ›
 Connectors. claude.ai does not tell a server whether a connector is added, so "connected" means Claude has been using it.
 
+## AG1 · reading the app (`src/lib/mcp/appRead.ts`, all read-only and free)
+| tool | what it does |
+|---|---|
+| `find_engines { query?, kind?, limit? }` | The models (the Studio's main list, or a search over the whole catalog), the custom engines (Pose control, Describe, Krea 2, Qwen 2.1, Carousel, Motion control, Seedance creative, Voice — `runs_here: false` until AG2) and the tools (Cut-out · SAM 3 runs; Bria RMBG and Depth Anything V2 are plain models). `lib/mcp/appEngines.ts` is the list. |
+| `engine_info { engine }` | A model: its price rows, the prompt's tag words, its file fields and settings as the Studio shows them. An engine: what it does, its inputs and steps. |
+| `characters { id?, show? }` | The list (retired ones left out); one character: her description, the three pictures the Studio uses (face, bust, body) and every reference picture with slot, role, star and url; `show` adds previews. |
+| `find_media { source, … }` | `trending` (the agency feed: query, type, tag, sort, cursor; each post's files come as refs `trending:<post id>#<n>`), `saved` (folders, a folder's posts and outputs), `generations` (the Feed: prompt search, model, character, kind, `before` cursor). |
+| `view_media { files ≤ 6 }` | Previews of any of those (a picture ≤ 1280 px, a video as 4 frames). |
+
+## AG1 · running (`src/lib/mcp/appRun.ts`)
+| tool | what it does |
+|---|---|
+| `run { engine, prompt?, pictures?, settings?, inputs?, character?, tries?, dry_run?, wait_seconds? }` | A plain model or `tool:cutout`. `pictures` are our own storage urls or Trending refs (a Trending file is copied to our storage first, as the Studio's drop does). `dry_run` answers the estimate on the owner's key, the missing keys, what would be sent and the token's budget left today. A real run makes 1–4 tries, each a run with the Studio's stamp (`params.studio`, session = the Studio session open in the app) and `params.via` = the token; answers the run ids and their `open_in_app` links, or waits up to `wait_seconds` (≤ 50) and shows the results. |
+| `get_run { run_id, wait_seconds?, show? }` | A run's status, steps, cost and files (previews of up to 4); waits like `run`. |
+
+**Settings, as the Studio sends them** (`prepare` in appRun.ts follows StudioPlay's order): the Studio's starting values
+(`studioStarts`: quality ladders at the top step, 1 picture per request, PNG, no watermark, random seed), what Claude set
+over them kept to the model's options (`fittingSettings`), the Duration's Auto (= a reference video's length,
+`autoDurationOf`), then the sizes that follow the first picture (`sentSettings`). A video's duration starts on **Smart**
+(Bartolic 11-26): the estimate is the most it can be, so the answer carries a note and Claude should set `duration` in
+seconds (a Smart Wan 3.0 1080p text-to-video quotes $4.80, past the default $2 cap). A model whose prompt is optional
+(Bria RMBG) runs with none.
+
+**The token's "jobs at a time" counts the whole account** (`guard_in_flight`, phase-aw): every pending / processing
+generation of the account in the last 24 h, anyone's. At 1, Claude's run is refused (429, its words say so) while any
+other job of the team runs, and a run's paid step waits in line (it defers until a slot is free).
+
+**The order a connector run takes** — the Studio's own: `runDefinitionFor` / `runSystemFor` (handlers.ts) → values
+checked → estimate on the owner's key → (dry run answers here) → missing key 428 → member cap → worker ready → **the gate**
+(`RunStartMeta.gate`, new in AG1: `assertSlot` + `assertCanSpend(estimate)` on the token, `lib/mcp/guard.ts`; a refusal
+answers 429 / 402 and nothing is made; its stamp `params.via` goes on the run) → `createRun` → `wakeRun`. Each paid
+step later claims under `params.via.token`, as before. The token's daily cap and jobs-at-a-time are set in Settings ›
+Connections; the claim of a try is released once its run row holds it.
+
+**Where the run shows.** In the Feed and History at once; in the Studio's strip of the session that was open (the strip
+does not poll: a reload or a session switch shows it). `get_studio`'s state now carries `session` (`lib/studio/live.ts`).
+
+**Not yet (AG2 and later).** The custom engines run only from the Studio for now (each needs its own body builder:
+`swapBody`, `describeBody`, `krea2Body`, `qwen21Body`, `hwRunInputs`, the Carousel's, Seedance creative's, Voice behind
+its gate). Then: the strip picking up a connector's run live, MCP Apps cards, OAuth (ChatGPT / Gemini), a Claude skill.
+
 ## Kept from before
 The route (`app/api/mcp/[token]/route.ts`), the token check (`auth.ts`), the stateless transport (`http.ts`), the guard
-(`guard.ts`: the token's pause and caps — no paid tool uses it now), the account event log, `/api/mcp/*`'s ffmpeg + sharp
-in `next.config.ts`. The Settings box still shows Safety (daily cap, jobs in flight) though no tool spends.
+(`guard.ts`: the token's pause and caps — `run` spends through it since AG1), the account event log, `/api/mcp/*`'s ffmpeg + sharp
+in `next.config.ts`. The Settings box shows Safety (daily cap, jobs in flight): AG1's `run` is held to it.

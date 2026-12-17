@@ -3,18 +3,24 @@
 // MC1 (2026-12-02, the owner: "strip it and start making the MCP from scratch"): the 84 tools are gone. The connector
 // is the Studio's prompt writer: Claude reads what the Image / Video Studio has open (the model, its settings, her, the
 // inputs as pictures it can see, the prompt) and writes the prompt back into the box — src/lib/mcp/studio.ts.
+// AG1 (2026-12-16, the owner: "we need to be able to see all references … use all tools … instead of using atlas also i
+// could be using the app"): the whole app beside it — the read tools (src/lib/mcp/appRead.ts: models and engines, her
+// pictures, Trending / Saved / generations, files as pictures) and the run tools (src/lib/mcp/appRun.ts: run any model
+// as the Studio's Generate, under the token's guard; get_run). 2.1.0.
 // logToolCalls is the account event log's one MCP choke point (src/lib/accountEvents.ts): it wraps registerTool before the
 // tools register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
 // call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer.
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BRAND } from "@/lib/brand";
 import { registerStudio } from "@/lib/mcp/studio";
+import { registerAppRead } from "@/lib/mcp/appRead";
+import { registerAppRun } from "@/lib/mcp/appRun";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows: the brand's slug */
 export const MCP_SERVER_NAME = BRAND.slug;
-export const MCP_SERVER_VERSION = "2.0.0";
+export const MCP_SERVER_VERSION = "2.1.0";
 
 /** One server per request (the HTTP route). */
 export function buildServer(ctx: McpCtx): McpServer {
@@ -24,6 +30,8 @@ export function buildServer(ctx: McpCtx): McpServer {
   );
   logToolCalls(server, ctx);
   registerStudio(server, ctx);
+  registerAppRead(server, ctx);
+  registerAppRun(server, ctx);
   return server;
 }
 

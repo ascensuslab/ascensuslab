@@ -741,6 +741,11 @@ export type RunStartMeta = {
   /** OC2b (server callers only): what the member's daily cap counts for this run, from its (quoted) estimate — absent =
    *  the estimate's usd. The Library's « Clean outfits » counts each photo's worst case (wardrobeCleanBatch.ts cleanCapOf). */
   capUsdOf?: (estimate: RunEstimate) => number;
+  /** AG1 (2026-12-16, server callers only — the connector's run tool, src/lib/mcp/appRun.ts): the caller's own gate on
+   *  the (quoted) estimate, asked once every other check passed and right before the run's row is written — its `params`
+   *  go on the run (the token's guard stamp, `via`, so the row covers the claim and each paid step claims under the
+   *  token); `refuse` answers in words with `status` (402 when absent) and nothing is written. Absent = no gate. */
+  gate?: (estimate: RunEstimate) => Promise<{ params?: Record<string, unknown> } | { refuse: string; status?: number }>;
 };
 /** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
  *  ST1: a Studio try's page (params.studio) likewise */
@@ -791,11 +796,11 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
 /** RD2a (2026-12-07): a run-definition body BUILT BY THE SERVER (the Library's "Clean outfits" — one Studio try per raw
  *  photo, as items of one batch) through the very same order as runDefinitionRoute, with `extra` = the parent's extra
  *  params and each item's own params (RunStartMeta.extraParams / itemParams — never taken from a request body). */
-export function runDefinitionFor(body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams">, given?: Given): Promise<Response> {
+export function runDefinitionFor(body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "gate">, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => definitionRun(d, user, admin, body, extra));
 }
 
-async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, body: Obj | null, extra?: Pick<RunStartMeta, "extraParams" | "itemParams">): Promise<Response> {
+async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, body: Obj | null, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "gate">): Promise<Response> {
   if (!body || !isObj(body.definition)) return refuse(400, DEF_SHAPE);
   if (body.presetId !== undefined && body.presetId !== null) return refuse(400, "A preset runs its own workflow — send the definition's values as inputs. Nothing was run.");
   const stamp = readStamp(body.stamp);
@@ -832,6 +837,7 @@ async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: Supab
     ...(isObj(stCtx) ? { studio: stCtx } : {}),
     ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
     ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
+    ...(extra?.gate ? { gate: extra.gate } : {}),
   };
   return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
 }
@@ -852,11 +858,11 @@ export function runSystemRoute(req: Request, workflow: SystemWorkflowRef, engine
 /** OC1 (2026-12-07): a SYSTEM workflow's body BUILT BY THE SERVER (the Library's "Clean outfits" — one Clean outfit run per
  *  raw photo, as items of one batch) through runSystemRoute's very path, with `extra` = the parent's extra params and
  *  each item's own params, as runDefinitionFor takes them (never from a request body). */
-export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf">, given?: Given): Promise<Response> {
+export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf" | "gate">, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => systemRun(d, user, admin, workflow, engine, body, extra));
 }
 
-async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf">): Promise<Response> {
+async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf" | "gate">): Promise<Response> {
   if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
   const stCtx = body.studio;
   if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
@@ -868,6 +874,7 @@ async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseC
     ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
     ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
     ...(extra?.capUsdOf ? { capUsdOf: extra.capUsdOf } : {}),
+    ...(extra?.gate ? { gate: extra.gate } : {}),
   };
   return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
 }
@@ -1016,6 +1023,9 @@ async function startRun(
   const startedBy = actorOf(who);
   // the worker takes every run: without it nothing could run this one
   if (!d.workerReady()) return refuse(503, WORKER_NOT_READY);
+  // AG1: the server caller's own gate (the connector's token guard), last before the row
+  const gated = meta.gate ? await meta.gate(est) : null;
+  if (gated && "refuse" in gated) return refuse(gated.status ?? 402, gated.refuse);
 
   // ── 2. the run (its row is the first write) ──
   // OG1: the Trending originals it was given (its inputs' copies, its Studio page's pictures) — the tiles' use counts
@@ -1040,6 +1050,7 @@ async function startRun(
       ...(meta.batch ? { batch: meta.batch } : {}),
       ...(originals.length ? { originals } : {}),
       ...(meta.extraParams ?? {}),
+      ...(gated?.params ?? {}),
     },
     ...(meta.itemParams?.length ? { itemParams: meta.itemParams } : {}),
     stopAfter,
