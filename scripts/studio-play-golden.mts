@@ -810,9 +810,25 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   check("SB1 the stage's pair: a click on the original opens THE lightbox on the new video (its pair), never on the reel's own URL (no item: nothing opened)",
     [/zoomProps\(\(\) => onZoom\(url\), "The original and the video, side by side"\)/.test(vidL), /onZoom\(original\)/.test(vidL)],
     [true, false]);
-  check("LB1 CarouselTry: no focus viewer of its own (no ‹ › arrows, no dots, no grid button, no keys of its own); a made tile opens THE lightbox; the ring follows it",
-    [/cb-arrow|cb-dots|cb-gridbtn|setFocus|addEventListener\("keydown"/.test(carL), /onClick=\{\(\) => zoom\(s\.i, k === "done" \? s\.url : null\)\}/.test(carL), /onClick=\{\(\) => zoom\(PICTURE, r\.photo\)\}/.test(carL), /if \(zoomAt !== null && zoomAt !== last\) setLast\(zoomAt\);/.test(carL)],
-    [false, true, true, true]);
+  // PS1 repin (2026-12-17 — the owner: "everything should be displayed in sessions separately … separate images"): the
+  // try is ONE slide (the tile's `slide`), big on the stage; a click opens THE lightbox over her picture and the slides;
+  // no grid of every slide (no tiles, no ring)
+  check("LB1 CarouselTry: no focus viewer of its own (no ‹ › arrows, no dots, no grid button, no keys of its own); PS1: its one slide opens THE lightbox over the slides; no grid",
+    [/cb-arrow|cb-dots|cb-gridbtn|setFocus|addEventListener\("keydown"/.test(carL), /zoomProps\(\(\) => onZoom\(open\.url, carouselItems\(r, head\)\), open\.label\)/.test(carL),
+      /const s = r\.slides\[slide\] \?\? null;/.test(carL), /cb-grid|cb-tile|setLast/.test(carL), /slide=\{\(shown\.part \?\? 1\) - 1\}/.test(pageL)],
+    [false, true, true, false, true]);
+  // PS1: a try of N pictures and a Carousel try are a tile per picture / slide (`<run>:<part>`, newest first), each its
+  // own try on the stage; PN1's grid of all and its count badge are gone; a run opened by its id shows its first
+  check("PS1 the strip: a tile per picture / slide (`<run>:<part>`, the last on top); N asked = the tiles while it works; a key a split try no longer holds → its first",
+    [/key: `\$\{t\.id\}:\$\{k \+ 1\}`, take: null, part: k \+ 1, parts: n \}\)\)\.reverse\(\)/.test(pageL), /if \(files\.length\) return files\.length;/.test(pageL),
+      /return askedN\[t\.id\] \?\? askedNOf\(usedViewOf\(t\)\?\.inputs\);/.test(pageL), /if \(isCarouselEngine\(t\.model\)\) return carouselSlidesOf\(carouselRuns\.byId\[t\.id\]\);/.test(pageL),
+      /list\.find\(\(t\) => t\.id === selBase && \(t\.take \?\? 1\) === 1 && \(t\.part \?\? 1\) === 1\)/.test(pageL), /st-many|st-tcount|shownMany/.test(pageL)],
+    [true, true, true, true, true, false]);
+  check("PS1 a tile's picture: its part's file (stage, strip, Save, Download, the lightbox's \"Try 4 · 2/5\")",
+    [/const plainFileOf = \(t: Tile\): string \| null => tryFilesOf\(tries\.byId\[t\.id\]\)\[\(t\.part \?\? 1\) - 1\] \?\? null;/.test(pageL),
+      /const shownUrl = v\?\.status === "done" && shown \? \(plainFileOf\(shown\) \?\? v\.url\) : null;/.test(pageL), /return one\(plainFileOf\(t\)\);/.test(pageL),
+      /\.\.\.\(t\.part && t\.parts \? \{ part: \{ k: t\.part, of: t\.parts \} \} : \{\}\)/.test(pageL)],
+    [true, true, true, true]);
 }
 
 // TG1 · the tags' one way (the owner, 12-03: "one specific design … @img and then the number … if there's like at image,

@@ -33,42 +33,36 @@
 // list (steps/LiveSteps — ✓ done, running, waiting; view and copy only): Meta prompt · Her positions · each slide (its
 // model, what it got, its prompt, Open in <model>) · Grid meta prompt · The four shots · each grid · Cut into 4. The
 // steps column with its stages, the editable prompts and Make this slide / grid again are gone (none was ever made).
+// PS1 (2026-12-17 — the owner: "everything should be displayed in sessions separately … separate images"): every slide
+// is a try of its own in the session (StudioPlay tilesOf: one tile per slide), so the stage shows ONE slide — the tile's
+// (`slide`) — big, as a plain try's picture: made → a click opens THE lightbox over her picture and the slides; being
+// made → her picture ghosted with the sweep; not made → why. The grid of every slide is gone. Save and Download take
+// that slide; the steps beside it are the run's, as before.
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Icon } from "@/components/blueprints/bits";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
+import { DownloadButton, Icon } from "@/components/blueprints/bits";
 import { SaveButton } from "../session/SaveTries";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { thumbFallback, thumbUrl } from "@/lib/thumb";
-import { zipFiles } from "@/lib/zip";
 import { CAROUSEL_NAME, usd } from "@/lib/studio/characterSwap";
-import { carouselRunOf, carouselZipFiles, modelAt, slideWords, type CarouselModelNames, type CarouselRunView, type CarouselSlide } from "@/lib/studio/carouselEngine";
+import { carouselRunOf, modelAt, slideWords, type CarouselSlide } from "@/lib/studio/carouselEngine";
 import { carouselLiveSteps } from "@/lib/studio/carouselSteps";
 import { carouselItems, carouselStepItems } from "@/lib/studio/outputLightbox";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import type { RunView } from "@/lib/workflows/types";
-import { Media } from "../shared";
+import { Media, zoomProps } from "../shared";
 import LiveSteps from "../steps/LiveSteps";
-import { useMediaDrag } from "../source/dragMedia";
 
 type Obj = Record<string, unknown>;
-/** her picture's place in the order (the slides are 0…n-1) */
-const PICTURE = -1;
 const AR = { "--ar": String(3 / 4) } as CSSProperties;
 
-/** a slide tile's words, kept off the tile: "Pro 2 — <sentence>", and why when it is not made */
-const titleOf = (s: CarouselSlide, read: CarouselRunView["read"], m: CarouselModelNames): string =>
-  `${s.tag}${s.sentence ? ` — ${s.sentence}` : ""}${s.state === "made" ? "" : ` · ${slideWords(s, read, m)}`}`;
-const kindOf = (s: CarouselSlide): "done" | "working" | "failed" => (s.state === "made" ? "done" : s.state === "making" || s.state === "waiting" ? "working" : "failed");
+/** a slide's state as a try's */
+const kindOf = (s: Pick<CarouselSlide, "state">): "done" | "working" | "failed" => (s.state === "made" ? "done" : s.state === "making" || s.state === "waiting" ? "working" : "failed");
 
-/** a grid tile's picture: a preview (the original stays for the big view, the download and the hand-offs) */
-function Thumb({ url }: { url: string }) {
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={thumbUrl(url, 400)} onError={thumbFallback} alt="" loading="lazy" draggable={false} {...useMediaDrag(url, "image").props} />;
-}
-
-export default function CarouselTry({ no, view, characterName, when, onAgain, onCancel, onZoom, onOpenStep, zoomed = null }: {
+export default function CarouselTry({ no, view, slide = 0, characterName, when, onAgain, onCancel, onZoom, onOpenStep }: {
   no: number;
   view: RunView | undefined;
+  /** PS1: the slide this try is (its place in the run's slides, from 0) */
+  slide?: number;
   characterName: string | null;
   when: ReactNode;
   /** her picture and the positions back in the bar */
@@ -79,62 +73,25 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   onZoom?: (url: string, items?: LbItem[]) => void;
   /** CB6: a slide's or a grid's step opened as its model on its own ("s0", "g0"; nothing runs) */
   onOpenStep?: (key: string) => void;
-  /** the picture THE lightbox shows now (its URL), null = closed — the ring follows it */
-  zoomed?: string | null;
 }) {
   const r = carouselRunOf(view as unknown as Obj | undefined);
   const live = useMemo(() => carouselLiveSteps(view as unknown as Obj | undefined), [view]);
-  /** the tile last looked at: ringed in the grid */
-  const [last, setLast] = useState<number | null>(null);
-  const [zipping, setZipping] = useState(false);
-  const stageRef = useRef<HTMLDivElement>(null);
 
   const running = r.status === "running";
   const reading = !!view && running && (r.read === "waiting" || r.read === "reading");
   const wholeFailed = r.status === "failed" && r.made === 0 && (r.read === "failed" || !r.slides.length);
-  const made = r.slides.filter((s) => s.state === "made");
+  const s = r.slides[slide] ?? null;
+  const url = s?.state === "made" ? s.url : null;
   // CM1: the run's own models, in words
   const m = r.models;
   const madeWith = `Made with ${modelAt(m.slides, m.slideQuality)} · 3:4${r.grids ? ` · the grid by ${modelAt(m.grid, m.gridQuality)}, cut in four` : ""}${characterName ? ` · ${characterName}'s face` : ""}`;
   const head = { no, engine: CAROUSEL_NAME, model: m.slides, character: characterName };
 
-  // the lightbox's picture as a tile (← → in it move the ring; React's "adjust state when a prop changes", no effect)
-  const zoomAt = !zoomed ? null : zoomed === r.photo ? PICTURE : (r.slides.find((s) => s.url === zoomed)?.i ?? null);
-  if (zoomAt !== null && zoomAt !== last) setLast(zoomAt);
-  const zoom = (i: number, url: string | null) => {
-    if (!url || !onZoom) return;
-    setLast(i);
-    onZoom(url, carouselItems(r, head));
-  };
-  const focused = !!zoomed;
-  // the lightbox closed: the tile last looked at in view, and focused
-  useEffect(() => {
-    if (focused || last === null) return;
-    const el = stageRef.current?.querySelector<HTMLElement>(`.cb-tile[data-at="${last}"]`);
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    el.scrollIntoView({ block: "nearest" });
-  }, [focused, last]);
-
-  const download = async () => {
-    const files = carouselZipFiles(r.photo, r.slides);
-    if (!made.length || zipping) return;
-    setZipping(true);
-    try {
-      // DP1: the zip's progress, its end and any file not fetched are the running-jobs tray's row
-      await zipFiles(files, `carousel-try-${no}`, { from: `Carousel try ${no}` });
-    } catch {
-      // said on the tray's row
-    } finally {
-      setZipping(false);
-    }
-  };
-
-  /** one picture big in the stage (3:4): the run before its slides */
-  const big = (inner: ReactNode, wait: boolean) => (
-    <div className="stage cb-fstage" ref={stageRef}>
+  /** one picture big in the stage (3:4): the slide, or the run before its slides; `open` = a click opens it */
+  const big = (inner: ReactNode, wait: boolean, open?: { url: string; label: string }) => (
+    <div className="stage cb-fstage">
       <div className="st-fit">
-        <span className={`bp-media st-true cb-big${wait ? " wait" : ""}`} style={AR}>
+        <span className={`bp-media st-true cb-big${wait ? " wait" : ""}`} style={AR} {...(open && onZoom ? zoomProps(() => onZoom(open.url, carouselItems(r, head)), open.label) : {})}>
           {inner}
         </span>
       </div>
@@ -160,53 +117,17 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
 
   let body: ReactNode;
   if (!view) body = big(ghost("Sending", false), true);
-  else if (wholeFailed)
+  else if (wholeFailed || (s && kindOf(s) === "failed"))
     body = big(
       <span className="fail">
-        <b>This try didn’t work</b>
-        <span>{r.error ?? (r.read === "failed" ? "The picture was not read." : "The run failed.")}</span>
+        <b>{s && !wholeFailed ? "This slide wasn’t made" : "This try didn’t work"}</b>
+        <span>{s && !wholeFailed ? slideWords(s, r.read, m) : (r.error ?? (r.read === "failed" ? "The picture was not read." : "The run failed."))}</span>
       </span>,
       true,
     );
-  else if (reading) body = big(ghost("Reading", true), true);
-  else
-    body = (
-      <div className="stage cb-gstage" ref={stageRef}>
-        <div className="cb-grid" role="group" aria-label={`Try ${no}: her picture and the slides`}>
-          {r.photo ? (
-            <button type="button" data-at={PICTURE} data-zoom="" className={`cb-tile pic${last === PICTURE ? " on" : ""}`} onClick={() => zoom(PICTURE, r.photo)} title="Her picture" aria-label="Her picture">
-              <Thumb url={r.photo} />
-              <span className="cb-badge" aria-hidden>
-                {Icon.image(12)}
-              </span>
-            </button>
-          ) : null}
-          {r.slides.map((s) => {
-            const k = kindOf(s);
-            const t = titleOf(s, r.read, m);
-            return (
-              <button key={s.i} type="button" data-at={s.i} {...(k === "done" && s.url ? { "data-zoom": "" } : { "aria-disabled": true })} className={`cb-tile ${k}${last === s.i ? " on" : ""}`} onClick={() => zoom(s.i, k === "done" ? s.url : null)} title={t} aria-label={t}>
-                {k === "done" && s.url ? (
-                  <Thumb url={s.url} />
-                ) : k === "working" ? (
-                  <>
-                    <span className="rs-skel" />
-                    {r.photo ? <Thumb url={r.photo} /> : null}
-                    {s.state === "making" ? (
-                      <span className="cb-tbar">
-                        <ProgressBar pct={null} sweep />
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <span className="cb-x">{Icon.x(18)}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
+  else if (reading || !s) body = big(ghost("Reading", true), true);
+  else if (url) body = big(<Media key={url} url={url} kind="image" big />, false, { url, label: `Try ${no}, ${s.tag}` });
+  else body = big(ghost(s.state === "making" ? "Being made" : "Waiting", s.state === "making"), true);
 
   /** a step's picture → THE lightbox over every step's pictures, at that one (Lab's own: Edit) */
   const zoomStep = (url: string, all: readonly { url: string; label?: string }[]) =>
@@ -218,6 +139,7 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
         <b>Try {no}</b>
         <span className="st" title={madeWith}>
           {CAROUSEL_NAME}
+          {s ? ` · ${s.tag}` : ""}
           {characterName ? ` · ${characterName}` : ""} · {when}
           {running && r.slides.length ? ` · ${r.made}/${r.slides.length}` : ""}
         </span>
@@ -227,10 +149,12 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
             {Icon.x(11)} <span className="w">Cancel</span>
           </button>
         ) : null}
-        {made.length ? <SaveButton urls={made.flatMap((x) => (x.url ? [x.url] : []))} /> : null}
-        <button type="button" className="bp-hbtn cb-ic" onClick={() => void download()} disabled={!made.length || zipping} title="Her picture and the slides as they are in the carousel, in order, as one zip" aria-label="Download">
-          {Icon.download(12)} <span className="w">{zipping ? "Zipping" : "Download"}</span>
-        </button>
+        {url ? (
+          <>
+            <SaveButton urls={[url]} />
+            <DownloadButton url={url} />
+          </>
+        ) : null}
       </div>
       <div className={`st-view${view ? " with-info cb-view" : ""}`}>
         {body}
@@ -254,11 +178,16 @@ export default function CarouselTry({ no, view, characterName, when, onAgain, on
   );
 }
 
-/** its tile in Your tries: the first made slide; while it is made, her picture at half opacity and the share made; the
- *  count of slides top left */
-export function carouselTileOf(view: RunView | undefined): { state: "done" | "working" | "failed"; url: string | null; ghost: string | null; pct: number; count: string } {
+/** PS1: the slides of a run, as tiles (1 before its plan is read: the run as one tile) */
+export const carouselSlidesOf = (view: RunView | undefined): number => Math.max(1, carouselRunOf(view as unknown as Obj | undefined).slides.length);
+
+/** PS1: a slide's tile in the session (`slide` from 0): the slide when made; while it is made, or while the run reads her
+ *  picture, her picture ghosted; not made (or the whole try failed) → failed. `tag` = its place ("Pro 2"), for the title */
+export function carouselTileOf(view: RunView | undefined, slide = 0): { state: "done" | "working" | "failed"; url: string | null; ghost: string | null; tag: string } {
   const r = carouselRunOf(view as unknown as Obj | undefined);
-  const first = r.slides.find((s) => s.state === "made")?.url ?? null;
-  const state = r.status === "running" ? "working" : first ? "done" : "failed";
-  return { state, url: state === "done" ? first : null, ghost: state === "working" ? (first ?? r.photo) : null, pct: r.slides.length ? r.made / r.slides.length : 0, count: r.slides.length ? `${r.slides.length}` : "" };
+  const s = r.slides[slide] ?? null;
+  const tag = s?.tag ?? "";
+  if (s?.state === "made" && s.url) return { state: "done", url: s.url, ghost: null, tag };
+  const working = s ? kindOf(s) === "working" && r.status !== "failed" : r.status === "running";
+  return { state: working ? "working" : "failed", url: null, ghost: working ? r.photo : null, tag };
 }
