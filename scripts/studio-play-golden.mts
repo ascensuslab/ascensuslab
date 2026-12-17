@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, STARTS_V, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, STARTS_V, characterOfMedia, countsReset, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
@@ -39,15 +39,34 @@ const pic = (n: string, kind: "image" | "video" = "image"): StudioPic => ({ url:
 
 check("a fresh draft: Seedream 5.5 edit, nothing picked, one try, today's start rules (ST6)", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null, starts: STARTS_V });
 check("junk reads back as a fresh draft", [readDraft(null), readDraft({ v: 2 }), readDraft("x")].every((d) => JSON.stringify(d) === JSON.stringify(newDraft())), true);
-check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, odd tries → 1", readDraft({
+// NR1 repin: the kept n: 2 is dropped on read-back (no model's N comes back on a later visit)
+check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, odd tries → 1, no N", readDraft({
   v: 1, model: "m/x", prompt: "hi", tries: 3, characterId: "c1",
   pictures: [{ url: `${S}/a.jpg` }, { url: `${S}/a.jpg` }, { url: "data:x" }, { url: `${S}/r.mp4`, label: "Reel" }, 7],
   settings: { "m/x": { size: "2K", n: 2, bad: { x: 1 } }, other: "nope" },
 }), {
   v: 1, model: "m/x", prompt: "hi",
   pictures: [{ url: `${S}/a.jpg`, kind: "image", label: "", from: "" }, { url: `${S}/r.mp4`, kind: "video", label: "Reel", from: "" }],
-  settings: { "m/x": { size: "2K", n: 2 }, other: {} }, characterId: "c1", tries: 1, template: null, starts: STARTS_V,
+  settings: { "m/x": { size: "2K" }, other: {} }, characterId: "c1", tries: 1, template: null, starts: STARTS_V,
 });
+// NR1 (2026-12-17, Adam: "the N should reset … this can be an issue and make multiple photos by mistake"): a model switch
+// leaves the model behind on N = 1 (its other settings kept); the model in use keeps its N; a try opened again brings its own
+{
+  const gpt = "openai/gpt-image-2.6-sunburst/edit";
+  const sd = "bytedance/seedream-v5.5/edit";
+  const on = { ...newDraft(), model: gpt, settings: { [gpt]: { n: 6, quality: "high", size: "1K" }, other: { num_images: 3, batch_size: 2, seed: 7 } } };
+  const away = countsReset(on, { ...on, model: sd })!;
+  const back = countsReset(away, { ...away, model: gpt })!;
+  const same = { ...on, prompt: "x" };
+  const opened = { ...on, model: "other", settings: { ...on.settings, other: { num_images: 4 } } };
+  check("NR1 switching away drops N (GPT's n, another model's num_images / batch_size), keeps the rest; back on GPT it starts on 1; the same model keeps N (the same draft); a try opened keeps its own N; nothing to drop → the same draft", [
+    away.settings, back.settings[gpt], countsReset(on, same) === same, countsReset(on, opened)!.settings, countsReset(null, on) === on,
+  ], [
+    { [gpt]: { quality: "high", size: "1K" }, other: { seed: 7 } }, { quality: "high", size: "1K" }, true, { [gpt]: { quality: "high", size: "1K" }, other: { num_images: 4 } }, true,
+  ]);
+  const kept = readDraft({ v: 1, model: gpt, prompt: "", settings: { [gpt]: { n: 6, quality: "high" } }, starts: STARTS_V });
+  check("NR1 a later visit: the kept page's GPT N = 6 is dropped (starts on 1), Quality stays", kept.settings, { [gpt]: { quality: "high" } });
+}
 // ST6 (2026-12-17, Adam: "it creates in medium quality"): a page kept before ST6 drops a GPT Image model's "medium" once (the
 // new start, high, shows); another model's medium, a GPT max, and a medium kept after ST6 stay
 {

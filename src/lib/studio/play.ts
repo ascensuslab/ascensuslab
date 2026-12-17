@@ -107,6 +107,31 @@ function keptBeforeStarts(model: string, s: Record<string, StudioValue>): Record
 
 export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null, starts: STARTS_V });
 
+// ── NR1 (2026-12-17, Adam: "the N should reset … every time i modify N and then switch back to gpt image is save the last
+// number i put in N. this can be an issue and make multiple photos by mistake") ──────────────────────────────────────────
+/** a model's pictures-per-request setting (GPT Image's N; the other names the schemas use for it) */
+const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
+const isCountSetting = (name: string): boolean => COUNT_NAMES.test(name);
+/** one model's settings without its N (→ the Studio's start, 1); the same object when it has none. Pure. */
+function withoutCount(s: Record<string, StudioValue>): Record<string, StudioValue> {
+  if (!Object.keys(s).some(isCountSetting)) return s;
+  return Object.fromEntries(Object.entries(s).filter(([k]) => !isCountSetting(k)));
+}
+/** NR1: N is never kept for later — only the model in use keeps the N set on it. After a change of the page that switched
+ *  the model, every other model's N is dropped (switched back, it starts on 1 again); a page read back (a new visit,
+ *  readDraft) starts every model on 1. A try opened again brings its own N for its model. The same draft when nothing
+ *  changes. Pure. */
+export function countsReset(prev: StudioDraft | null, next: StudioDraft | null): StudioDraft | null {
+  if (!prev || !next || prev.model === next.model) return next;
+  let changed = false;
+  const settings: StudioDraft["settings"] = {};
+  for (const [k, s] of Object.entries(next.settings)) {
+    settings[k] = k === next.model ? s : withoutCount(s);
+    if (settings[k] !== s) changed = true;
+  }
+  return changed ? { ...next, settings } : next;
+}
+
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -152,7 +177,8 @@ export function readDraft(v: unknown): StudioDraft {
   if (!isObj(v) || v.v !== 1) return newDraft();
   const settings: StudioDraft["settings"] = {};
   const before = v.starts !== STARTS_V;
-  if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = before ? keptBeforeStarts(k, readSettings(s)) : readSettings(s);
+  // NR1: no model's N comes back on a later visit
+  if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = withoutCount(before ? keptBeforeStarts(k, readSettings(s)) : readSettings(s));
   const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
   const hv = readHerVoiceDraft(v.herVoice);
   const sounds = readSounds(v.sounds);
@@ -751,7 +777,6 @@ const LADDER_NAMES = /^(quality|thinking|thinking_mode|enable_thinking|thinking_
  *  (Seedream 5.0 Pro's) keeps its default */
 const BETTER_RE = /higher[- ]quality|improves? quality|preserves more detail|crisper|quality tier|quality of the generated/i;
 const NOT_RE = /not recommended/i;
-const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
 
 /** a setting's starting value by the rule table; undefined = the model's own default; "" = left empty (not sent). Pure. */
 export function startValueOf(f: AutoField, kind: StudioKind): StudioValue | undefined {
@@ -772,7 +797,7 @@ export function startValueOf(f: AutoField, kind: StudioKind): StudioValue | unde
   // ST6: the provider's checks at their lightest where the model offers it (GPT Image 2.5 / 2.6: auto · low)
   if (f.name === "moderation") return has("low");
   // 2. pictures per request → 1 (Tries already makes more runs)
-  if (COUNT_NAMES.test(f.name)) return opts.length ? (has(1) ?? undefined) : 1;
+  if (isCountSetting(f.name)) return opts.length ? (has(1) ?? undefined) : 1;
   // 3. the seed → random: the model's own "random" value (-1), else not sent
   if (f.name === "seed") return f.default === -1 || (typeof f.min === "number" && f.min <= -1) ? -1 : "";
   // 4. no watermark
