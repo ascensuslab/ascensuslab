@@ -45,6 +45,8 @@ export type StudioDraft = {
   herVoice?: HerVoiceDraft;
   /** AU1: the sounds in the bar (lib/studio/sounds.ts), apart from the pictures — absent = none */
   sounds?: StudioSound[];
+  /** ST6: the Studio's start rules this page's settings were kept under (STARTS_V); absent = kept before ST6 */
+  starts?: number;
 };
 
 /** the run's stamp (params.studio): the page as it was for this try */
@@ -86,7 +88,24 @@ export const TRIES = [1, 2, 4] as const;
 export const REF_VIDEO_MAX_S = 15;
 export const NOTE_HEAD = "Studio · ";
 
-export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null });
+// ── ST6 (2026-12-17, Adam: "please fix the quality thing for chatgpt because it creates in medium quality"; Bartolic: "yes
+// go build" on Quality always on top, high by default on the GPT models, moderation low) ─────────────────────────────────
+/** the Studio's start rules version a kept page carries (StudioDraft.starts) */
+export const STARTS_V = 2;
+/** OpenAI's picture models (GPT Image 1 mini … 2.6 Sunburst / Flare, edit and text-to-image, developer tiers) */
+const GPT_IMAGE_RE = /^openai\/gpt-image-/;
+/** a page kept before ST6: a GPT Image model's kept Quality "medium" is dropped once, so the new start (high) shows.
+ *  "medium" is the model's own default and what Describe & generate fixed GPT at until ST6, so a page picks it up by
+ *  opening such a try in the Studio (Use again / ?from=) — all of Adam's plain GPT tries on 12-17 went out at medium.
+ *  A choice made after ST6 stays (the page then carries STARTS_V). Pure. */
+function keptBeforeStarts(model: string, s: Record<string, StudioValue>): Record<string, StudioValue> {
+  if (!GPT_IMAGE_RE.test(model) || s.quality !== "medium") return s;
+  const { quality, ...rest } = s;
+  void quality;
+  return rest;
+}
+
+export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null, starts: STARTS_V });
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -132,7 +151,8 @@ function readSettings(v: unknown): Record<string, StudioValue> {
 export function readDraft(v: unknown): StudioDraft {
   if (!isObj(v) || v.v !== 1) return newDraft();
   const settings: StudioDraft["settings"] = {};
-  if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = readSettings(s);
+  const before = v.starts !== STARTS_V;
+  if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = before ? keptBeforeStarts(k, readSettings(s)) : readSettings(s);
   const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
   const hv = readHerVoiceDraft(v.herVoice);
   const sounds = readSounds(v.sounds);
@@ -147,6 +167,7 @@ export function readDraft(v: unknown): StudioDraft {
     template: readTemplateRef(v.template),
     ...(hv ? { herVoice: hv } : {}),
     ...(sounds.length ? { sounds } : {}),
+    starts: STARTS_V,
   };
 }
 
@@ -715,6 +736,9 @@ type AutoField = { name: string; kind?: string; description?: string; default?: 
 
 /** quality ladders, lowest → highest ("auto" / "default" are not on it) */
 const LADDER = ["minimal", "low", "standard", "medium", "high", "xhigh", "max"];
+/** ST6: a ladder starts at its top step up to "high" — the steps above (GPT Image 2.5 / 2.6's xhigh and max) cost up to
+ *  three times high and are picked by hand */
+const LADDER_TOP = LADDER.indexOf("high");
 const LADDER_NAMES = /^(quality|thinking|thinking_mode|enable_thinking|thinking_level|bitrate|bitrate_mode|input_fidelity|media_resolution)$/;
 /** a ladder is climbed only when the model's own schema says the higher step makes a better result; a "thinking" that
  *  parses files (Wan 3.0's enable_thinking: "Not recommended when no file/link is provided") or optimizes the prompt
@@ -735,10 +759,12 @@ export function startValueOf(f: AutoField, kind: StudioKind): StudioValue | unde
     let best: Opt | null = null;
     for (const o of opts) {
       const i = LADDER.indexOf(String(o.value).toLowerCase());
-      if (i >= 0 && (!best || i > LADDER.indexOf(String(best.value).toLowerCase()))) best = o;
+      if (i >= 0 && i <= LADDER_TOP && (!best || i > LADDER.indexOf(String(best.value).toLowerCase()))) best = o;
     }
     return best ? best.value : undefined;
   }
+  // ST6: the provider's checks at their lightest where the model offers it (GPT Image 2.5 / 2.6: auto · low)
+  if (f.name === "moderation") return has("low");
   // 2. pictures per request → 1 (Tries already makes more runs)
   if (COUNT_NAMES.test(f.name)) return opts.length ? (has(1) ?? undefined) : 1;
   // 3. the seed → random: the model's own "random" value (-1), else not sent

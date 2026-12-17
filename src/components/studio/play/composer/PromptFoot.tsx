@@ -80,6 +80,12 @@ export type FootSettings = {
   ownSizes?: { options: readonly { value: string | number; label: string }[]; nameOf: (value: string | number) => string };
 };
 
+/** ST6: the open Settings' rows split — Quality (a choice, not a size) on top, always in sight; the rest scroll */
+function pinnedRows(rows: Panel["settings"]): { pinned: Panel["settings"]; rest: Panel["settings"] } {
+  const pin = (r: Panel["settings"][number]) => r.field.name === "quality" && !isShapeField(r.field) && (r.control === "seg" || r.control === "menu");
+  return { pinned: rows.filter(pin), rest: rows.filter((r) => !pin(r)) };
+}
+
 export default function PromptFoot({ footRef, grown, growStyle, growHandle, templates, characters, characterId, kind, phone, flushRef, onAddPicture, onGenerate, onOpenRef, template, top, side, prompt, under, settings, blocked, left, gen, sent }: FootShared & {
   /** the Template button: the picked one, the family its templates are tagged for, a pick (ET2: none for an engine that
    *  writes its own prompt — Motion control, Seedance creative) */
@@ -106,6 +112,7 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
   const [open, toggle] = useFold("settings");
   const s = settings;
   const rows = !!s.panel && (s.panel.settings.length > 0 || !!s.panel.seed);
+  const { pinned, rest } = pinnedRows(s.panel?.settings ?? []);
   // ET2: no box, no height to drag (an engine's foot is as tall as its rows)
   const grows = !!prompt && grown;
   return (
@@ -155,9 +162,18 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
           <span className="ch">{Icon.chevron(12)}</span>
         </button>
       ) : null}
-      {open && rows && s.panel ? (
+      {/* ST6 · Quality first and outside the rows' scroll: it never scrolls out of sight (Adam's GPT tries went out at
+          medium with the row scrolled away) */}
+      {open && pinned.length ? (
+        <div className="pg-settings cp-sets st-setspin">
+          {pinned.map((row) => (
+            <Setting key={row.field.name} row={row} value={s.values[row.field.name]} phone={phone} onValue={(v) => s.onValue(row.field.name, v)} />
+          ))}
+        </div>
+      ) : null}
+      {open && rows && s.panel && (rest.length || s.panel.seed) ? (
         <div className="pg-settings cp-sets st-setsopen" aria-label={s.label ?? "Settings"}>
-          {s.panel.settings.map((row) =>
+          {rest.map((row) =>
             isShapeField(row.field) ? (
               <div key={row.field.name} className="pg-row block" data-field={row.field.name}>
                 <span className="l">Shape</span>
