@@ -65,6 +65,7 @@ import { useDoneMarksRead, useOurCharacters } from "@/components/trending/useTre
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, isDoneFor, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { useSavedUpload } from "@/components/saved/useSavedUpload";
 import { uploadToSaved } from "@/components/saved/savedUpload";
 import { UploadGlyph } from "@/components/runTray/UploadRow";
@@ -311,6 +312,16 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   const embedded = !!embed;
   const scrollerEl = useCallback((): Element | null => (embedded ? (scroller.current?.closest(".src-pane") ?? null) : scroller.current), [embedded]);
   const still = useCallback(() => !busy.current && (scrollerEl()?.scrollTop ?? 0) < 2, [scrollerEl]);
+  // KS1: each folder (and its sort, Trash) keeps its place — a folder gone back to (up a level, Back) lands where it was
+  // left. In the Studio the source pane keeps it (CSW7)
+  const placeRef = useScrollPlace(embedded ? null : `saved:${url.trash ? "trash" : (url.folder ?? "")}:${url.sort ?? ""}`);
+  const scrollerRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      scroller.current = el;
+      placeRef(el);
+    },
+    [placeRef],
+  );
   const rank = useSavedRank({ url, recursive: sub, listKey, tick, off: trashView, listWhole, now, onFresh, onPage, still });
   const fromList = rank.source === "list";
   const rankedNow = useRef(ranked);
@@ -1632,7 +1643,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
         </div>
       )}
       {!phone && treePane}
-      <div className="tr-scroll svd-scroll" ref={scroller}>
+      <div className="tr-scroll svd-scroll" ref={scrollerRef}>
         {phone && trashView ? (
           (trash.phoneSummary ?? <div className="tr-count">{trash.countText}</div>)
         ) : phone && selOn ? (

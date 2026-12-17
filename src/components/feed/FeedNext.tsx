@@ -108,6 +108,7 @@ import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
 import { createClient } from "@/lib/supabase/client";
 import { olderTargetOf, pickedNamesOf } from "@/components/feed/olderRows";
 import { useMoreSentinel } from "@/lib/ui/useMoreSentinel";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -344,6 +345,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const shown = useMemo(() => filterItems(all, pickedNames, statuses, kinds, maker, whoMade), [all, pickedNames, statuses, kinds, maker, whoMade]);
   // OG1: By original draws its own view (the originals, then one's outputs); the grid's sections stay as Everything
   const byOriginal = order === "original";
+  // KS1: Back to All generations lands where it was left (its order is the page's own: each keeps its place)
+  const placeRef = useScrollPlace(`feed:${order}`);
   const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
   // OC3: a Clean outfit's try carries its Kept / Not kept as an Info row after Run (the tile's words, its hover text)
@@ -718,7 +721,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
           )}
         </div>
       )}
-      <div className="fd-scroll" data-flush="1" {...pinchHandlers}>
+      <div className="fd-scroll" data-flush="1" ref={placeRef} {...pinchHandlers}>
         {byOriginal ? (
           <OriginalsView shape={shape} size={size} phone={phone} />
         ) : shown.length === 0 ? (

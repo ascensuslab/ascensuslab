@@ -104,6 +104,7 @@ import { zipFiles, namePart } from "@/lib/zip";
 import { downloadUrl } from "@/lib/download";
 import { moved } from "@/components/ui/useReorder";
 import { useAreaPaint } from "@/lib/ui/useHold";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { Ago, Elapsed, Media, SentZoomProvider, ThumbWidthContext, buildStudioInputs, money, zoomProps, type SentPic } from "./shared";
 import { SwapFoot, SwapNotes } from "./swap/SwapBar";
 import { SWAP_OUTFIT_PLACE, SwapPics, outfitOfSpot, useHerDrops, type SwapOutfitSlots } from "./swap/SwapPics";
@@ -1643,6 +1644,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
   const sessFull = sessView.on && side.on === "output";
+  // KS1 (Bartolic 12-17: "we scroll down, select the picture … and then go back. The session tab … jumps back up"): the
+  // session in full keeps its place per session (and template filter) and gets it back each time it opens — after a try
+  // was put on show, another page, a reload. Off, the same box is the strip under the output: nothing kept from it.
+  const sessPlace = useScrollPlace(sessFull && !phone && sessOpenId ? `studio-sess:${engineKind}:${sessOpenId}:${tplOn ?? ""}` : null, "always");
   // a run opened by its id (?open=) shows its first take (TT1: a take the strip doesn't hold → its run's first); PS1: its
   // first picture / slide likewise (a try split once its files or slides are read)
   const selBase = (sel ?? "").split(/[#:]/)[0];
@@ -2651,6 +2656,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 )}
               </div>
               <div
+                ref={sessPlace}
                 className={`bp-strip${picked ? " st-picking" : ""}`}
                 {...stripPaint}
                 onClickCapture={(e) => {

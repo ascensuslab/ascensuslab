@@ -108,6 +108,7 @@
     "characters-list:golden": "tsx scripts/characters-list-golden.mts",
     "sheet-lineup:golden": "tsx scripts/sheet-lineup-golden.mts",
     "kept-lists:golden": "tsx scripts/kept-lists-golden.mts",
+    "scroll-place:golden": "tsx scripts/scroll-place-golden.mts",
     "library:grid-golden": "tsx scripts/library-grid-golden.mts",
     "clean-settle:golden": "tsx scripts/clean-settle-golden.mts",
     "runs:ui-golden": "tsx scripts/runs-ui-golden.mts",

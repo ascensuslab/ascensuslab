@@ -46,6 +46,7 @@ import type { TrendingCopiedFile, TrendingItem, TrendingProfile } from "@/lib/tr
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import SavePicker from "@/components/saved/SavePicker";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
 import { saveCharacterOf } from "@/components/saved/savedView";
@@ -780,10 +781,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setClosedUrlType(null);
     pushQs(typesSearch({ country: null, model: null, q: "", type: id }));
   };
-  // a card's chip → its library (All content's scroll kept for the way back)
-  const contentScroll = useRef<number | null>(null);
+  // a card's chip → its library (KS1: All content's place comes back with its query, below)
   function openFromContent(chip: ContentChip) {
-    contentScroll.current = scroller.current?.scrollTop ?? null;
     setLibFrom("content");
     pushQs(libraryFromContent(chip, url.content));
   }
@@ -850,13 +849,16 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // the open tile scrolls into view as the lightbox steps
   const scroller = useRef<HTMLDivElement | null>(null);
-  // back on All content from a library: its scroll as left, once its list shows again
-  const contentShown = isContent && !!content.items;
-  useEffect(() => {
-    if (!contentShown || contentScroll.current === null || !scroller.current) return;
-    scroller.current.scrollTop = contentScroll.current;
-    contentScroll.current = null;
-  }, [contentShown]);
+  // KS1: each view's query keeps its place — back to Profiles / All content / Account types from a library (its Back, the
+  // browser's), a view tab gone back to, lands where it was left. In the Studio the source pane keeps it (CSW7)
+  const placeRef = useScrollPlace(embed ? null : `trending:${qs}`);
+  const scrollerRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      scroller.current = el;
+      placeRef(el);
+    },
+    [placeRef],
+  );
   useEffect(() => {
     if (!openTile) return;
     scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openTile)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -1466,7 +1468,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           <div className="tr-h2">{row2}</div>
         </div>
       )}
-      <div className={`tr-scroll${vw?.pending ? " pending" : ""}`} ref={scroller} onScroll={onScroll} aria-busy={vw?.pending ? true : undefined}>
+      <div className={`tr-scroll${vw?.pending ? " pending" : ""}`} ref={scrollerRef} onScroll={onScroll} aria-busy={vw?.pending ? true : undefined}>
         {phone && !selOn && (view === "profiles" || isContent) && <div className="tr-fswrow">{followedSwitch(true)}</div>}
         {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}

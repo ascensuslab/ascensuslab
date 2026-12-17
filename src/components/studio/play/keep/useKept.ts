@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import { useTeam } from "@/lib/useTeam";
 import { keeperOf, keptKey, newKeptView, readAdopt, readKeptView, type Feed, type KeptView } from "@/lib/studio/keep";
 import type { StudioKind } from "@/lib/studio/play";
-import { useScrollBack } from "./useScrollBack";
+import { useScrollBack } from "@/lib/ui/useScrollBack";
 
 /** whose work this browser keeps: the account and the person signed in */
 export const useKeeper = (): string => keeperOf(useTeam());
