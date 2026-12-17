@@ -1,0 +1,27 @@
+# TEMPORARY (2026-12-17, thread "Fix failing Dubbing + Lip-sync runs", Bartolic's okay 02:27Z): read-only look at
+# ElevenLabs' failed dubbing projects (status, reference, error, warnings). Removed in the next commit.
+name: Diag dubbing failures (temporary)
+on:
+  push:
+    branches: [claude/project-thread-up58fy]
+    paths: [".github/workflows/diag-dubbing.yml"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Failed dubbing projects
+        env:
+          XI: ${{ secrets.ELEVENLABS_API_KEY }}
+        run: |
+          curl -sS "https://api.elevenlabs.io/v1/dubbing/project?status=failed&page_size=20" -H "xi-api-key: $XI" > failed.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open("failed.json"))
+          for p in (d.get("projects") or []):
+              print(json.dumps({k: p.get(k) for k in ("project_id", "created_at", "status", "reference", "source_language", "model_id", "media", "error", "warnings")}))
+          if not d.get("projects"):
+              print(json.dumps(d)[:600])
+          PY
