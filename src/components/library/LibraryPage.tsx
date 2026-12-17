@@ -36,6 +36,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import Sheet from "@/components/shell/Sheet";
 import HoverTips from "@/components/ui/HoverTips";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
@@ -84,6 +85,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
   const isPhone = useIsPhone();
   const phone = forcePhone ?? isPhone;
   const url = useMemo(() => readLibraryUrl(new URLSearchParams(qs)), [qs]);
+  // KS1: each Library view (its folder, its query) keeps its place — a folder gone back to, the browser's Back, lands
+  // where it was left
+  const placeRef = useScrollPlace(`library:${phone ? "phone" : "desk"}:${url.folder ?? ""}:${url.kind ?? ""}:${url.q}`);
 
   // ── the URL (Saved's way): the search typed is kept for the folder it was typed in; a folder pushes ──
   const [qDraft, setQDraft] = useState<{ folder: string | null; v: string } | null>(null);
@@ -360,7 +364,7 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
     return (
       <div className={cls("libp-root phone", selecting && "sel")} data-testid="library-page" data-select={selecting ? "on" : undefined}>
         <div className="tr-sub libp-psub">{folderButtons()}</div>
-        <div className="tr-scroll libp-scroll">
+        <div className="tr-scroll libp-scroll" ref={placeRef}>
           {!allView && subButtons("libp-psub2")}
           {!allView && (
             <div className="lib-searchrow">
@@ -460,7 +464,9 @@ export default function LibraryPage({ preload, phone: forcePhone, open: firstOpe
         <div className="tr-h2 libp-h2">{allView ? ao.heading : subLine(null)}</div>
       </div>
       {treeNav("libp-tree")}
-      <div className="tr-scroll libp-scroll">{allView ? ao.grid : grid}</div>
+      <div className="tr-scroll libp-scroll" ref={placeRef}>
+        {allView ? ao.grid : grid}
+      </div>
       {allView && ao.dialog}
       {openItem && (
         <DetailPanel className="libp-detail" it={openItem} onClose={closeDetail}>
