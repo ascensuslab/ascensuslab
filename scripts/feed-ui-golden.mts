@@ -873,13 +873,17 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {} })));
   const b = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[1].key, onOpen: () => {} })));
   const t = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {}, variant: "trending" })));
-  check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; the upscale has it too (OS2); never on Trending", [
-    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Character swap[^"]*" href="/studio\\?from=${rows[0].id}&amp;kind=image" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?from=${rows[0].id}&amp;kind=image"`).test(a),
-    a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in Studio") /* OS2 REPIN: the label */, count(b, "data-open-studio"), count(t, "data-open-studio"),
-  ], [1, true, true, true, 1, 0]); // OS2 REPIN: the upscale opens too
+  // LD1 REPIN (2026-12-17, Adam: "open in studio in first imo instead of download"): the panel's first action and its black
+  // one (dl mk-man main), before Download original (outlined: dl ol)
+  check("(o) the rail: `Open in the Studio` (the black first action, the sliders glyph, its hint in the title) before Download (outlined) and Copy id; the upscale has it too (OS2); never on Trending", [
+    count(a, "data-open-studio"), new RegExp(`<a class="dl mk-man main" title="Opens Character swap[^"]*" href="/studio\\?from=${rows[0].id}&amp;kind=image" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?from=${rows[0].id}&amp;kind=image"`).test(a),
+    a.indexOf("data-open-studio") < a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in Studio") /* OS2 REPIN: the label */, count(b, "data-open-studio"), count(t, "data-open-studio"),
+    count(a, '<button type="button" class="dl ol">'), count(t, '<button type="button" class="dl">'),
+  ], [1, true, true, true, 1, 0, 1, 1]); // OS2 REPIN: the upscale opens too
   const p1 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, infoOpen: true }));
   const p2 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {}, infoOpen: true }));
-  check("(o) the phone details sheet: the 48 px outline row under Download (the upscale too, OS2)", [count(p1, 'class="ol big mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in Studio"), count(p2, "data-open-studio")], [1, true, 1]); // OS2 REPIN: the upscale opens too
+  // LD1 REPIN (2026-12-17): the sheet's black 48 px first action (dl mk-man), Download original outlined under it
+  check("(o) the phone details sheet: Open in the Studio the black first action, Download outlined under it (the upscale too, OS2)", [count(p1, 'class="dl mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in Studio"), count(p2, "data-open-studio"), p1.indexOf("data-open-studio") < p1.indexOf('class="dl ol"')], [1, true, 1, true]); // OS2 REPIN: the upscale opens too
 }
 
 // ── (n) the live progress (PG1) ──────────────────────────────────────────────────────────────────────────────────
@@ -1509,7 +1513,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, tilePreviewOf(o0), displayUrl(o0), 0, ["LUT: 0.3", "File: output_0.png"]]);
   const b = lbHtml({ openKey: lb0.key, rawOpen: true });
   check("(t) desktop, on: .on + aria-pressed, the stage = raw_0, the rail: \"off (raw) · graded 0.3\", File raw_0.png, Download original's PNG", [
-    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img lb-light"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),
+    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img lb-light"), railRows(b).slice(-2), /class="dl ol"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b) /* LD1 REPIN: outlined, under Open in Studio */,
   // LS1 REPIN (2026-12-14): the raw file's own screen-sized picture first (no tile: that preview is the graded one's), raw_0 after it
   ], [1, 1, displayUrl(r0), ["LUT: off (raw) · graded 0.3", "File: raw_0.png"], true]);
   const c = lbHtml({ openKey: lb1.key, rawOpen: true });

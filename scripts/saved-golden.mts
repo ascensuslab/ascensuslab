@@ -758,15 +758,17 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const lb = src("src/components/lightbox/Lightbox.tsx");
   const plb = src("src/components/lightbox/PhoneLightbox.tsx");
   const at = (s: string, needle: string) => s.indexOf(needle);
-  check("(l) the desktop rail: the feed variant with `saved` → Save to… right after Download original, before Open in the Studio; the row id from the key; Trending's rows as they were", [
+  // LD1 REPIN (2026-12-17, Adam): Open in the Studio moved to the top (the first action), so Save to… now follows Download
+  // original with Open in the Studio above both
+  check("(l) the desktop rail: the feed variant with `saved` → Open in the Studio first, then Download original, then Save to…; the row id from the key; Trending's rows as they were", [
     /const outSave = variant === "feed" && saved \? saved : null;/.test(lb), /isUuid\(item\.key\.split\("#"\)\[0\]\)/.test(lb),
-    at(lb, "{LB_COPY.download}") < at(lb, '<SaveToRow key={`so:${outRow}`}') && at(lb, '<SaveToRow key={`so:${outRow}`}') < at(lb, "data-open-studio"), lb.includes('target="output"'),
+    at(lb, "data-open-studio") < at(lb, "{LB_COPY.download}") && at(lb, "{LB_COPY.download}") < at(lb, '<SaveToRow key={`so:${outRow}`}'), lb.includes('target="output"'),
     // PI1 repin: Trending's row remounts per SLIDE (`sv:${item.key}` — the line belongs to the picture) and hands the post + the picture
     lb.includes("{trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null}"), /saved=\{saved\}\s*saveCharacter=/.test(lb),
   ], [true, true, true, true, true, true]);
-  check("(l) the phone's details sheet (feed): Save to… after Download original, before Open in the Studio; Trending's two as they were", [
+  check("(l) the phone's details sheet (feed): Open in the Studio first, then Download original, then Save to… (LD1 REPIN); Trending's two as they were", [
     /const fsaved = variant === "feed" && saved && item\.url && isUuid\(rowKey\) \? saved : null;/.test(plb),
-    at(plb, "{fsave && fsaved && <SaveToRow") > at(plb, "{info && !trend && (") && at(plb, "{fsave && fsaved && <SaveToRow") < at(plb, "{item.studio && ("), (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
+    at(plb, "{item.studio && (") > at(plb, "{info && !trend && (") && at(plb, "{item.studio && (") < at(plb, "{fsave && fsaved && <SaveToRow"), (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
   ], [true, true, 2]);
   const { createElement: h } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");

@@ -260,11 +260,16 @@ img.lb-light.gone{visibility:hidden}
    phone's row in the details sheet is the sheet's 48 px outline. */
 .lb-panel a.dl.mk-man{font-weight:500;text-decoration:none;color:var(--m-ink)}
 .lb-panel .dl.mk-man svg{opacity:.8}
+/* LD1 (2026-12-17, Adam): Open in the Studio is the panel's first action and its black one (Download original outlined under it) */
+.lb-panel a.dl.mk-man.main{font-weight:600;color:var(--m-on-btn)}
+.lb-panel .dl.mk-man.main svg{opacity:1}
 .lb-panel .mk-man-hint{display:none;margin:-2px 8px 8px;font-size:11.5px;line-height:1.45;color:var(--m-mute)}
 /* Fable (2026-10-17, Daniel: "why does it move when I try to click"): the hover hint used to appear under the row and,
    with the rail at the foot of its column, lifted the whole rail by its height — the row ran away from the pointer. The
    hint stays in the markup for the golden and the title tooltip carries its words; it is never displayed. */
 .plb-root .plb-sheet a.ol.mk-man{display:flex;align-items:center;justify-content:center;gap:0;text-decoration:none;color:var(--m-ink)}
+/* LD1: the phone sheet's Open in the Studio = its black first action (the 48 px .dl) */
+.plb-root .plb-sheet a.dl.mk-man{text-decoration:none}
 
 /* LT1 (2026-10-25 — opus5-changes/2026-10-25-lut-toggle/BRIEF.md): "Raw" — the LUT off on a swap picture. Desktop: the top
    bar's toggle before Side by side (Side by side's look: the glyph + the word, --m-sel while on). The phone: right of the
