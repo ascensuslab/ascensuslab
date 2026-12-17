@@ -646,6 +646,11 @@ export type StudioTemplate = {
   /** TN1 (2026-12-17, Adam: "a note section where we can add extra infos"): the team's own words about it — shown by the
    *  menu, under the Template button and on the Templates page; never put in the box, never sent to a model. */
   note?: string;
+  /** TM2 (2026-12-17, Bartolic: "we have the prompt … and we assign that prompt a model … when someone makes a template,
+   *  it should also attach a model to it"): the exact model it was written for (a catalog id, e.g.
+   *  "google/nano-banana-3/edit") — picking the template switches the Studio to it (still changeable after); a new
+   *  template is stamped with the Studio's model. None = saved before TM2 (its engine families decide, as before). */
+  model?: string;
 };
 /** a template's media (TE2) */
 export type TemplateKind = "image" | "video";
@@ -655,6 +660,36 @@ export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, noteMax: 2_000,
 /** a template's note read back (TN1): its text, trimmed, at most TEMPLATE_LIMITS.noteMax; none / blank / not text → "".
  *  Pure. */
 export const readTemplateNote = (v: unknown): string => (typeof v === "string" ? v.trim().slice(0, TEMPLATE_LIMITS.noteMax) : "");
+
+/** TM2: a catalog model id ("vendor/model/variant"): letters, digits and . _ : / - only */
+const MODEL_ID_RE = /^[a-z0-9][a-z0-9._:/-]{0,118}[a-z0-9]$/i;
+/** a template's model read back (TM2): a model id, trimmed; anything else → "". Pure. */
+export const readTemplateModel = (v: unknown): string => {
+  const id = typeof v === "string" ? v.trim() : "";
+  return MODEL_ID_RE.test(id) ? id : "";
+};
+/** TM2: the model a picked template switches the Studio to — its own when it has one, it is not the one in use and it is
+ *  listed in this Studio (`listed` = the Studio's catalog ids; null = not read yet: trusted); else null (no switch).
+ *  `refused` = it has a model this Studio does not list (the caller says so). Pure. */
+export function templateModelSwitch(t: { model?: string }, current: string, listed: ReadonlySet<string> | null): { to: string | null; refused: boolean } {
+  const m = readTemplateModel(t.model);
+  if (!m || m === current) return { to: null, refused: false };
+  if (listed && !listed.has(m)) return { to: null, refused: true };
+  return { to: m, refused: false };
+}
+
+/** TM2: the model a template without one starts on when /studio/templates' "Set a model" is tapped — the first team
+ *  favourite of its family tags (any family when it has none), then the first listed model of those families, then the
+ *  first favourite listed; null = nothing listed yet. The picker beside it changes it. Pure. */
+export function templateModelFor(engines: readonly string[], favourites: readonly string[] | null, versions: ReadonlyMap<string, { family: { key: string } }> | null): string | null {
+  if (!versions?.size) return null;
+  const fits = (id: string) => {
+    const v = versions.get(id);
+    return !!v && (!engines.length || engines.includes(v.family.key));
+  };
+  const favs = favourites ?? [];
+  return favs.find(fits) ?? [...versions.keys()].find(fits) ?? favs.find((id) => versions.has(id)) ?? [...versions.keys()][0] ?? null;
+}
 
 const ENGINE_KEY_RE = /^[a-z0-9](?:[a-z0-9:._ -]{0,46}[a-z0-9])?$/;
 /** a template's engine tags read back (TE1): family keys, lowercased, once each, at most TEMPLATE_LIMITS.engines;
@@ -673,10 +708,12 @@ export function readTemplateEngines(v: unknown): string[] {
 
 /** Video Studio's menu (TE1 — Adam: a Wan template up front with Wan, not among Seedance's, still findable): `here` =
  *  the templates for this engine family or for any engine (untagged), the character's first (`templatesFor`'s order);
- *  `other` = those tagged only with other engines. No engine → all in `here`. Pure. */
-export function templatesByEngine<T extends { characters: readonly string[]; engines: readonly string[] }>(list: readonly T[], engine: string | null, characterId: string | null): { here: T[]; other: T[] } {
+ *  `other` = those tagged only with other engines. No engine → all in `here`. TM2: with `model` (the exact model in
+ *  use), a template that has its own model is `here` only when it is that model — a template of another model is in
+ *  `other` (picking it switches to its model); one without a model goes by its families, as before. Pure. */
+export function templatesByEngine<T extends { characters: readonly string[]; engines: readonly string[]; model?: string }>(list: readonly T[], engine: string | null, characterId: string | null, model?: string | null): { here: T[]; other: T[] } {
   const e = engine?.trim().toLowerCase() || null;
-  const fits = (t: T) => !e || !t.engines.length || t.engines.includes(e);
+  const fits = (t: T) => (model && t.model ? t.model === model : !e || !t.engines.length || t.engines.includes(e));
   const { hers, rest } = templatesFor(list.filter(fits), characterId);
   return { here: [...hers, ...rest], other: list.filter((t) => !fits(t)) };
 }

@@ -4,7 +4,7 @@
 // added, changed and deleted. A write that fails throws its words (the caller toasts them).
 // TPR1 (2026-12-06, Adam): `save` with `rewrite: true` changes a template's text (Edit prompt); `removeTries` takes picked
 // tries out of a template (values.out) at once, saved behind, put back if the save fails (useSessions' SR2 way).
-// TN1 (2026-12-17): `save` with `note` sets the template's note ("" removes it; left out = kept).
+// TN1 (2026-12-17): `save` with `note` sets the template's note ("" removes it; left out = kept). TM2: `model` the same way.
 
 import { useCallback, useEffect, useState } from "react";
 import type { StudioTemplate, TemplateKind } from "@/lib/studio/play";
@@ -23,12 +23,12 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 // a template from before ST2c / TE1 / TE2 (or a server mid-deploy) has no tags: none, no kind
 // (TPR1: and no earlier texts, nothing removed by hand)
 const tidy = (t: StudioTemplate): StudioTemplate => {
-  const { prompts: p, out: o, note: n, ...rest } = t;
+  const { prompts: p, out: o, note: n, model: m, ...rest } = t;
   const prompts = readPastPrompts(p);
   const out = readOut(o);
-  return { ...rest, characters: Array.isArray(t.characters) ? t.characters : [], engines: Array.isArray(t.engines) ? t.engines : [], kind: t.kind === "image" || t.kind === "video" ? t.kind : null, ...(prompts.length ? { prompts } : {}), ...(out ? { out } : {}), ...(typeof n === "string" && n.trim() ? { note: n } : {}) };
+  return { ...rest, characters: Array.isArray(t.characters) ? t.characters : [], engines: Array.isArray(t.engines) ? t.engines : [], kind: t.kind === "image" || t.kind === "video" ? t.kind : null, ...(prompts.length ? { prompts } : {}), ...(out ? { out } : {}), ...(typeof n === "string" && n.trim() ? { note: n } : {}), ...(typeof m === "string" && m.trim() ? { model: m } : {}) };
 };
-type SaveInput = { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind | null; rewrite?: boolean; note?: string };
+type SaveInput = { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind | null; rewrite?: boolean; note?: string; model?: string | null };
 
 export function useTemplates(): {
   list: StudioTemplate[] | null;

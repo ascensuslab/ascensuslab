@@ -39,7 +39,7 @@ import { draftOfGeneration, genRunOf, genShapeOf } from "@/lib/studio/fromGenera
 import { loadFrom } from "@/components/studio/openFrom";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import {
-  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, countsReset, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, fittingSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf,
+  TRIES, REF_VIDEO_MAX_S, autoDurationOf, withAutoDuration, triesByTemplate, characterOfMedia, newDraft, openedDraft, readDraft, countsReset, readStudioStamp, SMART_DURATION, ratioOf, sentSettings, stampOf, studioDefaults, studioStarts, fittingSettings, studioNoteOf, picUsed, usedPictures, withPicture, LAST_STUDIO_KEY, STUDIO_DEFAULT_MODEL, studioKindOf, templateModelSwitch,
   type StudioDraft, type StudioKind, type StudioPic,
 } from "@/lib/studio/play";
 import { studioFieldsOf } from "@/lib/studio/freeSize";
@@ -658,10 +658,15 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     queueMicrotask(() => {
       setWantTpl(null);
       if (!t) return toast({ kind: "err", title: "That template is gone", detail: "It was deleted." });
-      setDraft((d) => ({ ...d, template: { id: t.id, name: t.name }, prompt: normalizeTags(t.prompt) }));
+      // TM2: and the Studio on its model, when it has one this Studio lists (same kind)
+      setDraft((d) => {
+        const sw = templateModelSwitch(t, d.model, null);
+        const to = sw.to && studioKindOf(sw.to, vids) === studioKindOf(d.model, vids) ? sw.to : null;
+        return { ...d, template: { id: t.id, name: t.name }, prompt: normalizeTags(t.prompt), ...(to ? { model: to } : {}) };
+      });
       toast({ kind: "ok", title: `Template “${t.name}”`, detail: "Its prompt is in the box. Pick the pictures, then Generate." });
     });
-  }, [wantTpl, draft, templates.list, setDraft]);
+  }, [wantTpl, draft, templates.list, setDraft, vids]);
 
   useEffect(() => {
     fetchCharacters()
@@ -2233,6 +2238,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             template={{
               value: draft.template,
               engine: (engineKind === "video" ? familyOf : imageFamilyOf)({ id: draft.model, family: model?.family ?? "", vendor: model?.vendor ?? "" }).key,
+              // TM2: a template keeps its model — picking one puts the Studio on it (TemplatePicker), the Engine picker still changes it
+              model: draft.model,
+              onModel: pickModel,
               onPick: (t, keep) => setDraft((d) => ({ ...d, template: t ? { id: t.id, name: t.name } : null, prompt: t && !keep ? normalizeTags(t.prompt) : d.prompt })),
             }}
             prompt={{

@@ -3,11 +3,16 @@
 // A popup on the popup glass (.hl-pop), anchored to a button. A popup never sits inside an element with its own backdrop
 // blur, so it is portalled to <body> at fixed coordinates under its anchor (flipped above when there is no room below);
 // no scroll container clips it. An outside pointer or Esc closes it. The caller's className styles the menu.
+// TM2 (2026-12-17): a popup opened from inside another (the Studio's model picker in the template menu) is its child —
+// a pointer inside the child is not outside the parent, and Esc closes the child first.
 
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { menuKeyTo } from "@/components/blueprints/menuKeys";
 import { popFitOf } from "@/components/ui/popFit";
+
+/** the open popup a popup sits in (React context crosses the portal): a child registers its element with it */
+const PopParent = createContext<{ add: (el: HTMLElement) => () => void } | null>(null);
 
 const rowsIn = (menu: HTMLElement) => Array.from(menu.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)'));
 
@@ -45,6 +50,15 @@ export default function AnchoredPop({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  // TM2: the popups opened from inside this one, and this one inside its parent while open
+  const parent = useContext(PopParent);
+  const kids = useRef(new Set<HTMLElement>());
+  const nest = useMemo(() => ({ add: (el: HTMLElement) => (kids.current.add(el), () => void kids.current.delete(el)) }), []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!open || !parent || !el) return;
+    return parent.add(el);
+  }, [open, parent]);
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
@@ -86,6 +100,7 @@ export default function AnchoredPop({
     const off = (e: PointerEvent) => {
       const t = e.target as Node;
       if (ref.current?.contains(t) || anchor.current?.contains(t)) return;
+      for (const k of kids.current) if (k.contains(t)) return;
       onClose();
     };
     const onKey = (e: KeyboardEvent) => {
@@ -93,6 +108,8 @@ export default function AnchoredPop({
       const t = e.target;
       if (e.key === "Escape" && t instanceof HTMLInputElement && t.hasAttribute("data-esc-clear") && t.value !== "") return;
       if (e.key === "Escape") {
+        // a child open: its own Esc closes it, this one stays
+        if (kids.current.size) return;
         e.stopPropagation();
         onClose();
       }
@@ -142,7 +159,7 @@ export default function AnchoredPop({
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={keys ? onKeys : undefined}
     >
-      {children}
+      <PopParent.Provider value={nest}>{children}</PopParent.Provider>
     </div>,
     document.body,
   );

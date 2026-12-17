@@ -259,6 +259,16 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
    the full note under the Template button once picked, the Templates page's block above the prompt */
 .st-tplprompt .l .h{font-weight:400;color:var(--m-faint)}
 .st-tplnotebox textarea{min-height:58px}
+/* TM2 · a template's model: the Model row (the pencil, the new-template form, the Templates page) = the Studio's own
+   picker on one line; the menu row's model tag */
+.st-tplmodel{display:flex;align-items:center;gap:8px;padding:6px 4px 2px;flex:none;min-width:0}
+.st-tplmodel>.l{font-size:11px;font-weight:600;color:var(--m-mute);flex:none;width:44px}
+.st-tplmodel .bp-model.vp-compact{flex:1;min-width:0;min-height:0;height:32px;padding:0 8px 0 6px;gap:8px;align-items:center}
+.st-tplmodel .vp-compact .tx{gap:0;min-width:0}
+.st-tplmodel .vp-compact .n{font-size:13px;font-weight:500;letter-spacing:0}
+.st-tplmodel .vp-compact .vp-mark{border-radius:var(--r-icon)}
+.st-tplmodel .lnk{font-size:12px}
+.st-tplmodel.in{padding:0;flex:1;max-width:340px}
 .st-nticon{flex:none;color:var(--m-mute);margin-top:1px}
 .bp-mrow .tx .nt2{display:flex;align-items:flex-start;gap:5px;min-width:0;font-size:11.5px;font-style:italic;color:var(--m-mute)}
 .bp-mrow .tx .nt2>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -296,6 +306,7 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplstags .l{font-size:12px;color:var(--m-mute)}
 .st-tplstags .st-tplchips{padding:0;flex:1 1 auto;min-width:0} /* the chips wrap inside the row, never past its edge */
 .st-tplstags .m{font-size:12px;color:var(--m-mute)}
+.st-tplstags .lnk{margin-left:0;color:var(--m-ink)}
 .st-tplsfilter{display:flex;flex-wrap:wrap;gap:5px;padding:2px 2px 8px}
 .st-tplsfilter button{height:var(--h-ctl-sm);padding:0 9px;border-radius:var(--r-ctl);border:0;font:inherit;font-size:12px;cursor:pointer;background:transparent;color:var(--m-ink);
   box-shadow:inset 0 0 0 1px var(--m-edge-2)}
@@ -310,6 +321,9 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-engmk{display:inline-block;width:12px;height:12px;object-fit:contain;flex:none;vertical-align:middle}
 html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
 .st-engs .t{font-weight:500;color:var(--m-mute)}
+/* TM2: a model tag is plain inline text (its mark inline too), so a narrow row cuts it with … instead of hiding it whole */
+.st-tags.st-mdl,.st-tags.st-mdl .t{display:inline}
+.st-tags.st-mdl .st-engmk{margin:-2px 4px 0 0}
 .st-tplchips.st-engchips button,.bp-menu .st-tplchips.st-engchips button{padding-left:8px}
 .bp-menu button.st-tplmore{margin-top:4px;border-top:1px solid var(--m-edge);border-radius:0;font-size:11px;font-weight:600;color:var(--m-mute)}
 .bp-menu button.st-tplmore:hover{color:var(--m-ink)}

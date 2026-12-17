@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, STARTS_V, characterOfMedia, countsReset, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, STARTS_V, characterOfMedia, countsReset, readTemplateCharacters, readTemplateEngines, readTemplateKind, readTemplateModel, templateModelFor, templateModelSwitch, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
@@ -321,6 +321,29 @@ check("TE2 the menus: Image Studio with Seedream / Nano Banana (Valentine picked
 ], [
   { here: ["is", "oa", "ia"], other: ["in"] }, { here: ["in", "oa", "ia"], other: ["is"] }, { here: ["oa", "ia"], other: ["is", "in"] }, { here: ["vw", "oa"], other: ["vs"] },
 ]);
+// TM2 · a template's own model (Bartolic 12-17: "we assign that prompt a model")
+check("TM2 a template's model reads back: a catalog id, trimmed; junk → none", [
+  readTemplateModel(" google/nano-banana-3/edit "), readTemplateModel("openai/gpt-image-2.6-sunburst/edit"), readTemplateModel("bad id!"), readTemplateModel("/x"), readTemplateModel(3), readTemplateModel(null), readTemplateModel("a".repeat(130)),
+], ["google/nano-banana-3/edit", "openai/gpt-image-2.6-sunburst/edit", "", "", "", "", ""]);
+const NB3 = "google/nano-banana-3/edit", GPT = "openai/gpt-image-2.6-sunburst/edit", SD = "bytedance/seedream-v5.5/edit";
+check("TM2 picking switches to its model: listed + not in use → it; in use / none → no switch; not listed → refused; list not read → trusted", [
+  templateModelSwitch({ model: NB3 }, SD, new Set([NB3, SD])), templateModelSwitch({ model: NB3 }, NB3, new Set([NB3])), templateModelSwitch({}, SD, new Set([SD])),
+  templateModelSwitch({ model: NB3 }, SD, new Set([SD])), templateModelSwitch({ model: GPT }, SD, null), templateModelSwitch({ model: "bad id!" }, SD, null),
+], [{ to: NB3, refused: false }, { to: null, refused: false }, { to: null, refused: false }, { to: null, refused: true }, { to: GPT, refused: false }, { to: null, refused: false }]);
+const MN = { id: "mn", characters: [] as string[], engines: [] as string[], model: NB3 }, MG = { id: "mg", characters: [VAL], engines: [] as string[], model: GPT }, MS = { id: "ms", characters: [] as string[], engines: ["seedream"] }, MA = { id: "ma", characters: [] as string[], engines: [] as string[] };
+const byModel = (engine: string, model: string | null, who: string | null = null) => {
+  const r = templatesByEngine([MN, MG, MS, MA], engine, who, model);
+  return { here: r.here.map((t) => t.id), other: r.other.map((t) => t.id) };
+};
+check("TM2 the menu with the exact model in use: its own templates + the model-less that fit (as before); another model's apart; no model given → families as before", [
+  byModel("nano-banana", NB3), byModel("gpt-image", GPT, VAL), byModel("seedream", SD), byModel("nano-banana", null),
+], [
+  { here: ["mn", "ma"], other: ["mg", "ms"] }, { here: ["mg", "ma"], other: ["mn", "ms"] }, { here: ["ms", "ma"], other: ["mn", "mg"] }, { here: ["mn", "mg", "ma"], other: ["ms"] },
+]);
+const VERS = new Map([[SD, { family: { key: "seedream" } }], ["bytedance/seedream-v4", { family: { key: "seedream" } }], [GPT, { family: { key: "gpt-image" } }], [NB3, { family: { key: "nano-banana" } }]]);
+check("TM2 Set a model: the first favourite of its family tags (any when none), then that family's first listed, then the first favourite; nothing listed → none", [
+  templateModelFor(["nano-banana"], [SD, GPT, NB3], VERS), templateModelFor([], [GPT, SD], VERS), templateModelFor(["seedream"], [GPT], VERS), templateModelFor(["flux"], ["x/y", GPT], VERS), templateModelFor(["flux"], null, VERS), templateModelFor([], [SD], null), templateModelFor([], [SD], new Map()),
+], [NB3, GPT, SD, GPT, SD, null, null]);
 check("TE2 a tag is read in its kind's families (same key, other family where they differ); the choices are that kind's Featured", [
   engineFamily("image", "minimax")?.name, engineFamily("video", "minimax")?.name, engineFamily("image", "seedream")?.name, engineFamily("video", "seedream")?.name, imageFamilyByKey("x:van")?.name, imageFamilyByKey("nope"),
   imageFamilyOf({ id: "bytedance/seedream-v5.5/edit", family: "", vendor: "" }).key, imageFamilyOf({ id: "google/nano-banana-2/edit-developer", family: "", vendor: "" }).key,

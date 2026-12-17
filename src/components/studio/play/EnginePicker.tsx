@@ -98,6 +98,26 @@ const readSpecs = (kit: EngineKit) =>
     { ttlMs: SPECS_TTL },
   );
 
+/** TM2: the Studio's listed models of a kind (the same cached list the picker reads): id → its version (name, mode,
+ *  family); null until read. The prompt templates name a template's model with it and check it is still listed. */
+export function useEngineVersions(kind: EngineKind | null): ReadonlyMap<string, VideoVersion> | null {
+  const kit = kind ? ENGINE_KITS[kind] : null;
+  const [got, setGot] = useState<{ kind: EngineKind; list: CatalogEntry[] } | null>(null);
+  useEffect(() => {
+    if (!kit) return;
+    let live = true;
+    readList(kit)
+      .then((list) => live && setGot({ kind: kit.kind, list }))
+      .catch(() => live && setGot({ kind: kit.kind, list: [] }));
+    return () => {
+      live = false;
+    };
+  }, [kit]);
+  return useMemo(() => (kit && got?.kind === kit.kind ? new Map(kit.build(got.list).versions.map((v) => [v.id, v] as const)) : null), [kit, got]);
+}
+/** TM2: a version's words in one line ("Nano Banana 3 · Edit") */
+export const versionLabel = (v: Pick<VideoVersion, "name" | "mode">): string => (v.mode ? `${v.name} · ${v.mode}` : v.name);
+
 function Mark({ family, size = 24, icon = "film" }: { family: VideoFamily | null; size?: number; icon?: EngineKit["icon"] }) {
   return (
     <span className="vp-mark" style={{ width: size, height: size }} aria-hidden>

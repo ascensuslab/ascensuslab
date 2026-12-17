@@ -89,7 +89,9 @@ function pinnedRows(rows: Panel["settings"]): { pinned: Panel["settings"]; rest:
 export default function PromptFoot({ footRef, grown, growStyle, growHandle, templates, characters, characterId, kind, phone, flushRef, onAddPicture, onGenerate, onOpenRef, template, top, side, prompt, under, settings, blocked, left, gen, sent }: FootShared & {
   /** the Template button: the picked one, the family its templates are tagged for, a pick (ET2: none for an engine that
    *  writes its own prompt — Motion control, Seedance creative) */
-  template?: { value: StudioTemplateRef | null; engine: string; onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void };
+  /** TM2: `model` = the exact model in use (a new template is saved with it), `onModel` = switch the Studio to a model
+   *  (a picked template's own) */
+  template?: { value: StudioTemplateRef | null; engine: string; model?: string; onModel?: (id: string) => void; onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void };
   /** ET2: the engine's own rows on top (Motion control's Control + Scene description) */
   top?: ReactNode;
   /** an engine's own button beside the Template button (Write, Reset) */
@@ -134,6 +136,8 @@ export default function PromptFoot({ footRef, grown, growStyle, growHandle, temp
             characterId={characterId}
             kind={kind}
             engine={template.engine}
+            model={template.model}
+            onModel={template.onModel}
             onPick={template.onPick}
             onSave={templates.save}
             onRemove={templates.remove}

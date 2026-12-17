@@ -28,7 +28,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { studioHref } from "@/lib/studio/studioHref";
-import { picNumbers, readStudioStamp, ratioOf, TEMPLATE_LIMITS, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { picNumbers, readStudioStamp, ratioOf, TEMPLATE_LIMITS, templateModelFor, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
 import { unpackRuns, type TemplateRun } from "@/lib/studio/templateTriesRead";
 import { TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { modelLabel } from "@/lib/blueprints";
@@ -46,7 +46,9 @@ import { mediaReads, useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { engineChoicesFor, KIND_LABEL, templateKindOf } from "@/lib/studio/templateKind";
-import { EngineChips, EngineTags, noteIcon, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import { EngineChips, EngineTags, ModelTag, noteIcon, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import EnginePicker, { useEngineVersions, versionLabel } from "./EnginePicker";
+import { useModelFavourites } from "@/components/playground/useFavourites";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 
@@ -174,11 +176,11 @@ export default function TemplatesPage() {
     const n = new Map<string, number>();
     // TPR1: the count is the tries that count for it (not the edited ones)
     for (const t of all ?? []) if (!t.hidden) n.set(t.template.id, (n.get(t.template.id) ?? 0) + 1);
-    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, engines: t.engines, kind: templateKindOf(t), n: n.get(t.id) ?? 0, gone: false }));
+    const saved = (templates.list ?? []).map((t) => ({ id: t.id, name: t.name, prompt: t.prompt as string | null, characters: t.characters, engines: t.engines, model: t.model ?? null, kind: templateKindOf(t), n: n.get(t.id) ?? 0, gone: false }));
     const gone: typeof saved = [];
     for (const t of all ?? []) {
       if (saved.some((s) => s.id === t.template.id) || gone.some((g) => g.id === t.template.id)) continue;
-      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], kind: null, n: n.get(t.template.id) ?? 0, gone: true });
+      gone.push({ id: t.template.id, name: t.template.name, prompt: null, characters: [], engines: [] as string[], model: null, kind: null, n: n.get(t.template.id) ?? 0, gone: true });
     }
     return [...saved, ...gone];
   }, [templates.list, all]);
@@ -290,6 +292,15 @@ export default function TemplatesPage() {
   };
   const saved: StudioTemplate | undefined = cur && !cur.gone ? templates.list?.find((t) => t.id === cur.id) : undefined;
   const savedKind = saved ? templateKindOf(saved) : null;
+  // TM2: a template's model by name (both Studios' lists, cached with the pickers')
+  const imageModels = useEngineVersions("image");
+  const videoModels = useEngineVersions("video");
+  const versionOf = (id: string) => imageModels?.get(id) ?? videoModels?.get(id) ?? null;
+  const favs = useModelFavourites();
+  const modelName = (id: string) => {
+    const v = versionOf(id);
+    return v ? versionLabel(v) : modelLabel(id);
+  };
   const choose = (id: string) => {
     setPick(id);
     setRen(null);
@@ -380,7 +391,7 @@ export default function TemplatesPage() {
                         <span className="t">{r.kind ? KIND_LABEL[r.kind] : "Image + Video"}</span>
                       </span>
                     )}
-                    <EngineTags kind={r.kind ?? "video"} keys={r.engines} />
+                    {r.model ? <ModelTag name={modelName(r.model)} family={versionOf(r.model)?.family ?? null} /> : <EngineTags kind={r.kind ?? "video"} keys={r.engines} />}
                     <TagList tags={tagsOf(r.characters, chars)} />
                     {r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}
                   </span>
@@ -504,7 +515,34 @@ export default function TemplatesPage() {
                   {!savedKind ? <span className="m">both Studios list it · tap one to keep it there</span> : null}
                 </div>
               ) : null}
+              {/* TM2: its model — picking the template in the Studio switches to it */}
               {saved && savedKind ? (
+                <div className="st-tplstags">
+                  <span className="l">Model</span>
+                  {saved.model ? (
+                    <span className="st-tplmodel in">
+                      <EnginePicker kind={savedKind} value={saved.model} modelsOnly compact label="Model" onPick={(id) => void run(async () => void (await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, model: id, kind: savedKind })))} />
+                    </span>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        className="lnk"
+                        disabled={busy || !(savedKind === "image" ? imageModels : videoModels)?.size}
+                        title="Give it a model: picking it in the Studio then switches to that model"
+                        onClick={() => {
+                          const id = templateModelFor(saved.engines, favs.ids, savedKind === "image" ? imageModels : videoModels);
+                          if (id) void run(async () => void (await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, model: id, kind: savedKind })));
+                        }}
+                      >
+                        Set a model
+                      </button>
+                      <span className="m">none · the Studio keeps its model when it is picked</span>
+                    </>
+                  )}
+                </div>
+              ) : null}
+              {saved && savedKind && !saved.model ? (
                 <div className="st-tplstags">
                   <span className="l">Engine</span>
                   <EngineChips
