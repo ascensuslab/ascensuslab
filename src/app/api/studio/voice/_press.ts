@@ -30,10 +30,13 @@ export async function voicePress(req: Request, userId: string, given: Given, rea
       return NextResponse.json({ error: "The try could not be read. Nothing was run. Try again in a minute." }, { status: 500 });
     }
   }
-  // an audio sent with a plain press is never used: only the server picks the one a run keeps
-  if (isObj(body) && isObj(body.inputs) && body.inputs.audio !== undefined) {
-    const { audio: _audio, ...inputs } = body.inputs;
+  // an audio sent with a plain press is never used: only the server picks the one a run keeps. VX1 (2026-12-17): a tab
+  // opened before VEED was removed still sends `veed` (its lip-sync pick); VEED is gone, so it is dropped and the run is
+  // LatentSync's, rather than refused as an input the workflow no longer has
+  if (isObj(body) && isObj(body.inputs) && (body.inputs.audio !== undefined || body.inputs.veed !== undefined)) {
+    const { audio: _audio, veed: _veed, ...inputs } = body.inputs;
     void _audio;
+    void _veed;
     return runSystemFor(systemWorkflow(voiceDefinition), VOICE_ENGINE, { ...body, inputs }, {}, given);
   }
   return runSystemRoute(req, systemWorkflow(voiceDefinition), VOICE_ENGINE, given);

@@ -67,7 +67,6 @@ export function voiceRunInputs(o: { video: string; characterId: string | null; s
     video: o.video,
     ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : { target: o.s.target, similarity: similarityOf(o.s.similarity) }),
     ...(o.characterId ? { characterId: o.characterId } : {}),
-    veed: o.s.lip === "veed",
   };
 }
 
@@ -90,8 +89,8 @@ export function voiceMenuPrice(fmt: (usd: number) => string = dubMoney): { chip:
  *  Studio's money formatter (the button's). */
 export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds: number | null, fmt: (usd: number) => string = dubMoney, lineSeconds?: number | null): { usd: number | null; credits: number | null; tip: string } {
   if (!mode) return { usd: null, credits: null, tip: "" };
-  // PB1: a line said in her voice is lip-synced on ITS audio (LatentSync and VEED bill the audio's seconds — WaveSpeed's
-  // page, VEED's quote 12-16), not on the reel's; a press that knows her line's length (lineSecondsGuess) prices that
+  // PB1: a line said in her voice is lip-synced on ITS audio (LatentSync bills the audio's seconds — WaveSpeed's page),
+  // not on the reel's; a press that knows her line's length (lineSecondsGuess) prices that
   const lipUsd = lipUsdOf(lip, mode === "sayOn" && typeof lineSeconds === "number" && lineSeconds > 0 ? lineSeconds : videoSeconds);
   const info = lipInfo(lip);
   if (mode === "sayOn") {
@@ -142,8 +141,8 @@ export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: r
 }
 
 /** PB1: a press step by step (Generate's hover; its total = voiceBulkPrice's): the dub on the agency's ElevenLabs plan
- *  (its credits at the plan's credit value) per reel, then the lip-sync per reel — LatentSync on the app's WaveSpeed key,
- *  VEED on the account's Atlas key — on the reel's seconds, or on her line's when she says one (her line's speech is on
+ *  (its credits at the plan's credit value) per reel, then the lip-sync per reel — LatentSync on the app's WaveSpeed key
+ *  — on the reel's seconds, or on her line's when she says one (her line's speech is on
  *  the agency's plan and has no price here). Pure. */
 export function voicePriceLines(mode: VoiceMode | null, lip: LipModel, seconds: readonly (number | null)[], lineSeconds?: number | null): PriceLine[] {
   if (!mode || !seconds.length) return [];

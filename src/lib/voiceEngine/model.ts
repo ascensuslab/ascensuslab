@@ -5,8 +5,10 @@
 //   voice    a reel → ElevenLabs Dubbing v2 (the speaker's own voice, another language, at the bar's Speaker similarity;
 //            dubV2.ts — VE2), or a reel + a typed line
 //            → her CRM voice (RealVoice, lib/voice/sayServer — any agency voice may be picked)
-//   lipsync  that audio onto the reel: LatentSync on WaveSpeed (TEMPORARY, lib/voiceEngine/wavespeed.ts; the default) or
-//            VEED on Atlas (the model node, the account's own key). The lip-synced video is the try's output.
+//   lipsync  that audio onto the reel: LatentSync on WaveSpeed (TEMPORARY, lib/voiceEngine/wavespeed.ts). The
+//            lip-synced video is the try's output.
+// VX1 (2026-12-17, docs/changes/2026-12-17-veed-removed-vx1.md): VEED is gone (Adam: "please completely remove veed");
+// LatentSync is the one lip-sync. Runs made before keep their `lipsyncVeed` step rows and their videos.
 // The owner (12-12): "you're just adding an engine" — nothing of the Output side is the engine's own.
 import { isDubLanguage } from "@/lib/dubbing/languages";
 import { ownerSegment } from "@/lib/voice/keys";
@@ -21,7 +23,7 @@ export const MODE_WORDS: Record<VoiceMode, { name: string; out: string }> = {
 };
 
 // ── the lip-sync models ──
-export type LipModel = "latentsync" | "veed";
+export type LipModel = "latentsync";
 export type LipModelInfo = {
   id: LipModel;
   name: string;
@@ -35,7 +37,7 @@ export type LipModelInfo = {
   temporary: boolean;
   note: string;
 };
-/** LatentSync first and the default (the owner, 12-12: "set latency as default") */
+/** the lip-sync models offered (VX1: LatentSync alone) */
 export const LIP_MODELS: readonly LipModelInfo[] = [
   {
     id: "latentsync",
@@ -46,13 +48,11 @@ export const LIP_MODELS: readonly LipModelInfo[] = [
     temporary: true,
     note: "Temporary: on WaveSpeed until LatentSync is on Atlas. Slow (a 37 s video took 18 min) and gives 25 fps back.",
   },
-  { id: "veed", name: "VEED", via: "Atlas", atlas: "veed/lipsync", usdPerSecond: 0.013, temporary: false, note: "On your Atlas key. A 37 s video took 94 s, same fps." },
 ];
 export const DEFAULT_LIP: LipModel = "latentsync";
-export const VEED_MODEL = "veed/lipsync";
 export const LATENTSYNC_MODEL = "wavespeed-ai/latentsync";
 export const lipInfo = (id: LipModel): LipModelInfo => LIP_MODELS.find((m) => m.id === id) ?? LIP_MODELS[0];
-export const isLipModel = (v: unknown): v is LipModel => v === "latentsync" || v === "veed";
+export const isLipModel = (v: unknown): v is LipModel => LIP_MODELS.some((m) => m.id === v);
 /** the lip-sync's price for a video of `seconds` (null: the length is not known) */
 export const lipUsdOf = (id: LipModel, seconds: number | null): number | null =>
   seconds !== null && seconds > 0 ? Math.round(lipInfo(id).usdPerSecond * seconds * 10000) / 10000 : null;
@@ -76,13 +76,12 @@ export function similarityOf(v: unknown): number {
 
 // ── the system workflow ──
 export const VOICE_SLUG = "voice-engine";
-export const VOICE_STEP = { voice: "voice", latentsync: "lipsync", veed: "lipsyncVeed" } as const;
-const RETRY = { on: "transient", times: 1 } as const;
+export const VOICE_STEP = { voice: "voice", latentsync: "lipsync" } as const;
 export const voiceDefinition: WorkflowDefinition = {
   name: "Dubbing + Lip-sync", // VE5: display only — runs and recipes find it by slug ("voice-engine")
   slug: VOICE_SLUG,
   version: 1,
-  description: "A reel → its voice (dubbed by ElevenLabs Dubbing v2 into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed, or VEED).",
+  description: "A reel → its voice (dubbed by ElevenLabs Dubbing v2 into another language in the speaker's own voice, or her line in her CRM voice) → lip-synced onto the reel (LatentSync on WaveSpeed).",
   inputs: [
     { key: "video", type: "video", widget: "upload", label: "The reel", required: true },
     { key: "text", type: "text", widget: "text", label: "What she says", required: false, maxLength: VOICE_TEXT_MAX, note: "none = the reel's own speech is dubbed" },
@@ -93,7 +92,6 @@ export const voiceDefinition: WorkflowDefinition = {
     { key: "spoken", type: "boolean", widget: "checkbox", label: "Rewrite out loud", required: false },
     { key: "place", type: "text", widget: "text", label: "Place", required: false, maxLength: 80 },
     { key: "preset", type: "text", widget: "text", label: "Sound", required: false, maxLength: 20 },
-    { key: "veed", type: "boolean", widget: "checkbox", label: "Lip-sync with VEED (else LatentSync)", required: false },
   ],
   steps: [
     {
@@ -106,7 +104,6 @@ export const voiceDefinition: WorkflowDefinition = {
       with: { video: "$inputs.video", audio: `$steps.${VOICE_STEP.voice}.outputs.audio`, characterId: "$inputs.characterId" },
       timeoutS: 5400,
     },
-    { key: VOICE_STEP.veed, kind: "model", title: "Lip-sync · VEED", with: { model: VEED_MODEL, video_url: "$inputs.video", audio_url: `$steps.${VOICE_STEP.voice}.outputs.audio`, characterId: "$inputs.characterId" }, when: "$inputs.veed", retry: RETRY, timeoutS: 5400 },
   ],
   outputs: [{ key: "video", from: `$steps.${VOICE_STEP.latentsync}.outputs.video` }],
 };
@@ -119,12 +116,11 @@ export const voiceDefinition: WorkflowDefinition = {
  *  step as a node, which a script refuses at once, free. So such a run fails at its first step; it never dubs again. */
 export const voiceResumeDefinition: WorkflowDefinition = {
   ...voiceDefinition,
-  description: "A reel whose voice was already made by an earlier run → that voice, kept → lip-synced onto the reel (LatentSync on WaveSpeed, or VEED). Nothing is asked of ElevenLabs.",
+  description: "A reel whose voice was already made by an earlier run → that voice, kept → lip-synced onto the reel (LatentSync on WaveSpeed). Nothing is asked of ElevenLabs.",
   inputs: [
     voiceDefinition.inputs.find((i) => i.key === "video")!,
     { key: "audio", type: "audio", widget: "upload", label: "The voice already made", required: true, note: "kept from the run it resumes" },
     voiceDefinition.inputs.find((i) => i.key === "characterId")!,
-    voiceDefinition.inputs.find((i) => i.key === "veed")!,
   ],
   steps: [
     {
