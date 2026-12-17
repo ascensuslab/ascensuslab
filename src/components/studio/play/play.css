@@ -321,9 +321,30 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-engmk{display:inline-block;width:12px;height:12px;object-fit:contain;flex:none;vertical-align:middle}
 html[data-theme="dark"] .st-engmk.mono{filter:invert(1)}
 .st-engs .t{font-weight:500;color:var(--m-mute)}
-/* TM2: a model tag is plain inline text (its mark inline too), so a narrow row cuts it with … instead of hiding it whole */
-.st-tags.st-mdl,.st-tags.st-mdl .t{display:inline}
-.st-tags.st-mdl .st-engmk{margin:-2px 4px 0 0}
+/* TM2b: a template's model as a pill — mark, name, mode badge (as the Engine picker writes them); its name cut with …
+   so a narrow row never hides it whole; dimmed when it is not the model in use */
+.st-mpill{display:inline-flex;align-items:center;gap:5px;max-width:100%;min-width:0;height:20px;padding:0 6px 0 5px;margin-right:6px;
+  border-radius:var(--r-thumb);background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge-2);vertical-align:middle;
+  font-size:11.5px;font-weight:600;font-style:normal;line-height:1;color:var(--m-ink)}
+.st-mpill .st-engmk{width:14px;height:14px}
+.st-mpill .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-mpill .nt{flex:none;display:inline-flex;align-items:center;height:14px;padding:0 4px;border-radius:var(--r-thumb);
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:9.5px;font-weight:500;color:var(--m-mute)}
+.st-mpill.off{opacity:.5}
+/* a template row's second line: its tags whole, the pill cut before it is hidden, the prompt's first line takes the rest */
+.s.st-tplsub{display:flex;align-items:center;min-width:0}
+.s.st-tplsub>*{flex:none}
+.s.st-tplsub>.st-mpill{flex:0 1 auto}
+.s.st-tplsub>.pv{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-tplrow .st-tplbtn .st-mpill{margin:0 0 0 auto;flex:0 0 auto;max-width:62%;height:22px}
+/* the name gives way first, then the pill's name; the row never pushes the foot wider than the pane (390) */
+.cp-tplrow .st-tplbtn .v{flex:0 12 auto}
+.st-s3 .st-sthd.cp-tplrow,.cp-tplrow .st-tpl{min-width:0;max-width:100%}
+/* not the model in use: "Use model" on the same row, the Template button giving it room */
+.cp-tplrow .st-tplbtn:has(+ .st-tpluse){flex:1 1 0}
+@media (max-width:640px){.cp-tplrow .st-tplbtn:has(+ .st-tpluse){flex:1 1 100%}} /* a phone: Use model under it */
+.cp-tplrow .st-tplbtn .st-mpill + svg{margin-left:2px}
+.st-tpluse{flex:none;font-weight:600}
 .st-tplchips.st-engchips button,.bp-menu .st-tplchips.st-engchips button{padding-left:8px}
 .bp-menu button.st-tplmore{margin-top:4px;border-top:1px solid var(--m-edge);border-radius:0;font-size:11px;font-weight:600;color:var(--m-mute)}
 .bp-menu button.st-tplmore:hover{color:var(--m-ink)}

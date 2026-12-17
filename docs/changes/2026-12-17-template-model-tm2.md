@@ -18,13 +18,24 @@ changed by hand afterwards, and the template's own model can be changed in its p
   family tags fit (as before), then "Other models · n" (each row tagged with its exact model). `templatesByEngine(…, model)`.
 - **Picking** switches through `templateModelSwitch`: its model, unless it is already in use or not listed in this
   Studio (then a toast, the Studio stays). The `?template=` hand-off does the same when the model is the Studio's kind.
-- **Picked, model changed by hand:** a line under the Template button, "Made for <model>" + Switch to it.
+- **Picked, model changed by hand:** (TM2b) the pill dims, "Use model" beside it.
 - **Pencil:** a Model row (the Studio's own `EnginePicker`, models only, compact); "Set a model" when it has none.
 - **/studio/templates:** each row shows its model tag (cut with … when narrow); the detail has a Model row with the
   picker, or "Set a model" (`templateModelFor`: the first team favourite of its family tags, then that family's first
   listed model) and no Engine chips once a model is set.
 - **Nested popups:** `AnchoredPop` now knows a child popup opened inside it (the Model picker inside the template
   menu), so a click in the child no longer closes the parent and Esc closes the child first.
+
+**TM2b · simpler (Bartolic, after the first screenshots: "super confusing … put the model with an icon and the model
+title … template and model should be kinda in the same space … more simplified").**
+- The model is a pill everywhere (`ModelTag`: the family's mark, the model's name, its mode badge, as the Engine picker
+  writes them), in the menu rows, on /studio/templates and INSIDE the Template button for the picked template.
+- The menu is one list when a model is in use (this model's templates first, then the model-less ones that fit, then
+  the rest); no "For <model>" header, no "Other models" fold.
+- The "Made for X · Switch to it" line is gone: with another model in use the pill in the button is dimmed and a "Use
+  model" button sits beside it (under it on a phone).
+- The Template row no longer pushes the phone foot wider than the pane (`max-width:100%`), the pill keeps its whole
+  name and the template's name is cut first.
 
 **Not stored (follow-up if wanted):** the settings of the press (N, quality, size). A template carries its prompt and
 model only.

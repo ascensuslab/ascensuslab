@@ -47,7 +47,7 @@ import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { engineChoicesFor, KIND_LABEL, templateKindOf } from "@/lib/studio/templateKind";
 import { EngineChips, EngineTags, ModelTag, noteIcon, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
-import EnginePicker, { useEngineVersions, versionLabel } from "./EnginePicker";
+import EnginePicker, { useEngineVersions } from "./EnginePicker";
 import { useModelFavourites } from "@/components/playground/useFavourites";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -297,10 +297,6 @@ export default function TemplatesPage() {
   const videoModels = useEngineVersions("video");
   const versionOf = (id: string) => imageModels?.get(id) ?? videoModels?.get(id) ?? null;
   const favs = useModelFavourites();
-  const modelName = (id: string) => {
-    const v = versionOf(id);
-    return v ? versionLabel(v) : modelLabel(id);
-  };
   const choose = (id: string) => {
     setPick(id);
     setRen(null);
@@ -385,15 +381,15 @@ export default function TemplatesPage() {
               <button key={r.id} type="button" className={`st-tplsrow${cur?.id === r.id ? " on" : ""}${r.gone ? " gone" : ""}`} aria-current={cur?.id === r.id} onClick={() => choose(r.id)}>
                 <span className="tx">
                   <span className="n">{r.name}</span>
-                  <span className="s">
+                  <span className="s st-tplsub">
                     {r.gone ? null : (
                       <span className="st-tags st-kindtag" title={r.kind ? `${KIND_LABEL[r.kind]} Studio` : "Both Studios list it"}>
                         <span className="t">{r.kind ? KIND_LABEL[r.kind] : "Image + Video"}</span>
                       </span>
                     )}
-                    {r.model ? <ModelTag name={modelName(r.model)} family={versionOf(r.model)?.family ?? null} /> : <EngineTags kind={r.kind ?? "video"} keys={r.engines} />}
+                    {r.model ? <ModelTag id={r.model} v={versionOf(r.model)} /> : <EngineTags kind={r.kind ?? "video"} keys={r.engines} />}
                     <TagList tags={tagsOf(r.characters, chars)} />
-                    {r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}
+                    <span className="pv">{r.gone ? "deleted · its tries are kept" : firstLine(r.prompt ?? "")}</span>
                   </span>
                 </span>
                 <span className="c">{r.n}</span>
