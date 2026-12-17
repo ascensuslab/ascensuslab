@@ -46,7 +46,7 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import { thumbUrl } from "@/lib/thumb";
 import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type RunStartAnswer } from "@/lib/workflows/client";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapModelDraftOf, swapSettingsValue, swapTryOf, usd, type SwapOpenFrom, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
-import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselZipFiles, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
 import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
 import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
@@ -54,7 +54,7 @@ import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
 import { carouselCallOpen } from "@/lib/studio/carouselSteps";
 import { CarouselBlock, CarouselFoot } from "./carousel/CarouselBar";
-import CarouselTry, { carouselTileOf } from "./carousel/CarouselTry";
+import CarouselTry, { carouselSlidesOf, carouselTileOf } from "./carousel/CarouselTry";
 import type { RunView } from "@/lib/workflows/types";
 import { modelDefinition } from "@/lib/workflows/oneStep";
 import { useAmbient } from "@/components/shell/Ambient";
@@ -204,21 +204,25 @@ import { SESSION_WORDS, holderOf, outOfStrip, sessionOfOpened, sessionOfStamp, s
 
 /** a try's file name in a download: "<base>.<the file's own extension>" (SS1f) */
 const fileNameOf = (url: string, base: string): string => `${base}.${(/\.([a-z0-9]{2,5})$/i.exec(decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() ?? ""))?.[1] ?? "jpg").toLowerCase()}`;
-/** PN1: a try's N pictures on the stage — the columns and rows for N (one row up to 3; 4 = 2 × 2; then 3, 4 across) and
- *  their shape; play.css .st-many makes every picture as big as both fit the stage */
-const manyGridStyle = (n: number, ar: number): CSSProperties => {
-  const cols = n <= 3 ? n : n === 4 ? 2 : n <= 9 ? 3 : 4;
-  return { "--cols": String(cols), "--rows": String(Math.ceil(n / cols)), "--ar": String(ar) } as CSSProperties;
+/** a tile of Your tries: a try, one take of a Character swap run (`<run>#<take>`, take from 1), or PS1 one picture of a
+ *  try of N pictures / one slide of a Carousel try (`<run>:<part>`, part from 1 of `parts`; take null) */
+type Tile = StudioTry & { key: string; take: number | null; part?: number; parts?: number };
+// PS1 (2026-12-17 — the owner: "everything should be displayed in sessions separately … separate images"): a try of N
+// pictures (GPT Image's N) and a Carousel try are a tile per picture / slide, each a try of its own on the stage
+// (PN1's one tile with a count and the stage's grid of all are gone); `partsOf` = how many (1 = the try as one tile)
+const tilesOf = (list: readonly StudioTry[], partsOf: (t: StudioTry) => number): Tile[] =>
+  list.flatMap((t): Tile[] => {
+    // newest first: the run's last take (picture, slide) on top, so take 1 has the lowest number
+    if (isCharacterSwap(t.model) || isDescribeEngine(t.model) || isKrea2Engine(t.model) || isQwen21Engine(t.model))
+      return Array.from({ length: Math.max(1, t.takes ?? 1) }, (_, k) => ({ ...t, key: `${t.id}#${k + 1}`, take: k + 1 })).reverse();
+    const n = t.tool ? 1 : partsOf(t);
+    return n > 1 ? Array.from({ length: n }, (_, k) => ({ ...t, key: `${t.id}:${k + 1}`, take: null, part: k + 1, parts: n })).reverse() : [{ ...t, key: t.id, take: null }];
+  });
+/** PS1: the pictures a press of N asks for (its inputs' `n`, 2…10), 1 otherwise */
+const askedNOf = (inputs: unknown): number => {
+  const n = Number((inputs as { n?: unknown } | null | undefined)?.n);
+  return Number.isInteger(n) && n > 1 ? Math.min(n, 10) : 1;
 };
-/** a tile of Your tries: a try, or one take of a Character swap run (`<run>#<take>`, take from 1) */
-type Tile = StudioTry & { key: string; take: number | null };
-const tilesOf = (list: readonly StudioTry[]): Tile[] =>
-  list.flatMap((t): Tile[] =>
-    isCharacterSwap(t.model) || isDescribeEngine(t.model) || isKrea2Engine(t.model) || isQwen21Engine(t.model)
-      ? // newest first: the run's last take on top, so take 1 has the lowest number
-        Array.from({ length: Math.max(1, t.takes ?? 1) }, (_, k) => ({ ...t, key: `${t.id}#${k + 1}`, take: k + 1 })).reverse()
-      : [{ ...t, key: t.id, take: null }],
-  );
 const runEnded = (v: RunView | undefined) => v?.status === "done" || v?.status === "failed" || v?.status === "cancelled";
 
 // US1: one unified Studio draft between visits; falls back to whichever split Studio was used last before the merge
@@ -336,6 +340,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const bar = useBar();
   const [herSwap, setHerSwap] = useState<{ cid: string | null; pics: Partial<HerThree> }>({ cid: null, pics: {} });
   const [errs, setErrs] = useState<Record<string, string>>({});
+  /** PS1: the N each try pressed on this visit asked for (its tiles while it works) */
+  const [askedN, setAskedN] = useState<Record<string, number>>({});
   // US1: unified sessions across both image and video tries (the grouping only)
   const sessions = useSessions("all", who);
   // SS3: the session in full on the right side (the output hidden), from the title row
@@ -1280,8 +1286,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     // TPR1: the template is stamped only when the box holds its text (current or past); else the try is basedOn it — a
     // deleted template or a list not read yet stamps none (templatePrompts.ts templateStampOf)
     const stamp = stampOf(draft, draft.template ? (templates.list?.find((t) => t.id === draft.template!.id) ?? null) : null);
+    const asked = askedNOf(inputs);
     for (let i = 0; i < n; i++) {
       const id = crypto.randomUUID();
+      if (asked > 1) setAskedN((m) => ({ ...m, [id]: asked }));
       runs.add({ id, at: Date.now(), model: model.id, template: stamp.template, ...(stamp.basedOn ? { basedOn: stamp.basedOn } : {}), ...(stamp.edited ? { edited: true } : {}), original: null, prompt: stamp.prompt, characterId: stamp.characterId, refs: stampRefsOf(stamp.pictures) });
       if (i === 0) setSel(id);
       try {
@@ -1419,14 +1427,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // SS1: the browser's tries of the open session (the runs are read by session)
   // SR2: a try taken out of the session by hand is not in it (a whole try by its id; one take of a swap run by its key)
   const sf = sessions.filter;
-  const list = useMemo(
-    () =>
-      tilesOf(
-        [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
-          .sort((a, b) => b.at - a.at),
-      ).filter((t) => !outOfStrip(sf, t)),
-    [runs.tries, tools.frameTries, tools.draw.tries, sf, team.actor.id],
-  );
+  // PS1: a tile per picture / slide — a done try by the files it made, one still at work by the N it asked for (pressed
+  // here: `askedN`; read: its inputs), a Carousel try by its slides once its plan is read
+  const list = useMemo(() => {
+    const partsOf = (t: StudioTry): number => {
+      if (isCarouselEngine(t.model)) return carouselSlidesOf(carouselRuns.byId[t.id]);
+      if (isCharacterSwapVideo(t.model)) return 1;
+      const tv = tries.byId[t.id];
+      const files = tryFilesOf(tv);
+      if (files.length) return files.length;
+      if (tv?.status === "failed" || errs[t.id]) return 1;
+      return askedN[t.id] ?? askedNOf(usedViewOf(t)?.inputs);
+    };
+    return tilesOf(
+      [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
+        .sort((a, b) => b.at - a.at),
+      partsOf,
+    ).filter((t) => !outOfStrip(sf, t));
+  }, [runs.tries, tools.frameTries, tools.draw.tries, sf, team.actor.id, tries.byId, carouselRuns.byId, errs, askedN]);
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
@@ -1453,23 +1471,21 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     list.forEach((t, i) => m.set(t.key, list.length - i));
     return m;
   }, [list]);
-  /** what a try made, as files (a carousel: its slides); nothing while it runs or when it failed */
+  /** PS1: a plain try's tile's picture — its part's file (PN1: the try's N files in order), else its one */
+  const plainFileOf = (t: Tile): string | null => tryFilesOf(tries.byId[t.id])[(t.part ?? 1) - 1] ?? null;
+  /** what a try made, as files (a carousel's tile: its slide); nothing while it runs or when it failed */
   const filesOf = (t: Tile): { url: string; name: string }[] => {
     const no = tileNoByKey.get(t.key) ?? 0;
     const one = (url: string | null | undefined) => (url ? [{ url, name: fileNameOf(url, `try-${no}`) }] : []);
     if (t.tool) return one(tools.picOf(t.id, no)?.url);
-    if (isCarouselEngine(t.model)) {
-      const view = carouselRuns.byId[t.id];
-      return view ? carouselZipFiles(null, carouselRunOf(view as unknown as Record<string, unknown>).slides).map((f) => ({ url: f.url, name: `try-${no}-${f.name}` })) : [];
-    }
+    // PS1: a Carousel tile = its slide
+    if (isCarouselEngine(t.model)) return one(carouselTileOf(carouselRuns.byId[t.id], (t.part ?? 1) - 1).url);
     if (isCharacterSwapVideo(t.model)) {
       const view = vswap.views.byId[t.id];
       return one(view ? videoTryOf(view).video : null);
     }
     if (t.take !== null) return swapTiles[t.key]?.status === "done" ? one(swapTiles[t.key]?.result) : [];
-    // PN1: a try of N pictures → its N files ("try-4-1.png" …)
-    const files = tryFilesOf(tries.byId[t.id]);
-    return files.length > 1 ? files.map((url, k) => ({ url, name: fileNameOf(url, `try-${no}-${k + 1}`) })) : one(files[0]);
+    return one(plainFileOf(t));
   };
   // unpicking the last one ends picking (the Feed's rule; Select's empty start stays until a pick)
   const pickTry = (key: string) =>
@@ -1601,8 +1617,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
   const sessFull = sessView.on && side.on === "output";
-  // a run opened by its id (?open=) shows its first take (TT1: a take the strip doesn't hold → its run's first)
-  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.key === `${(sel ?? "").split("#")[0]}#1`) ?? list[0] ?? null;
+  // a run opened by its id (?open=) shows its first take (TT1: a take the strip doesn't hold → its run's first); PS1: its
+  // first picture / slide likewise (a try split once its files or slides are read)
+  const selBase = (sel ?? "").split(/[#:]/)[0];
+  const shown = list.find((t) => t.key === sel) ?? list.find((t) => t.id === selBase && (t.take ?? 1) === 1 && (t.part ?? 1) === 1) ?? list[0] ?? null;
   const v = shown && shown.take === null ? tries.byId[shown.id] : undefined;
   const swapView = shown && shown.take !== null ? swapRuns.byId[shown.id] : undefined;
   const shownErr = shown ? (errs[shown.id] ?? (v?.status === "failed" ? v.error : null)) : null;
@@ -1610,14 +1628,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // `now`, so a running try no longer redraws the whole Studio each second
   const shownNo = shown ? list.length - list.indexOf(shown) : 0;
   const shownResume = shown && isVoiceEngine(shown.model) ? voiceResume.of(shown.id) : null;
-  const shownUrl = v?.status === "done" ? v.url : null;
+  const shownUrl = v?.status === "done" && shown ? (plainFileOf(shown) ?? v.url) : null;
   // RV1c Part B: the try's voice — "Adding her voice…", then the voiced video on show (the silent original one click away)
   const shownPass = shown && shown.take === null && passOn ? voicePass.stateOf(shown.id) : ({ kind: "none" } as const);
   const outUrl = shownPass.kind === "done" ? shownPass.url : shownUrl;
-  // PN1 (2026-12-17, Adam's GPT Image try with N = 5 showed one picture): every picture the try on show made — several
-  // (a model's N from one press) → the stage shows them all, Save / Download take them all
-  const shownFiles = tryFilesOf(v);
-  const shownMany = shownPass.kind === "none" && shownFiles.length > 1 ? shownFiles : null;
   // a Character swap try: its steps, read from its run (the strip's tiles too)
   const swapState = shown ? swapTiles[shown.key]?.status : undefined;
   const swapResult = shown ? (swapTiles[shown.key]?.result ?? null) : null;
@@ -1833,7 +1847,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const mine = t.key === shown.key && shownUsed ? shownUsed : usedOf(t.id, t.model);
           const pics = mine ? usedPictures(mine.pictures) : [];
           const at = originalIndexOf(pics, tv.kind === "video");
-          const files = tryFilesOf(tv);
+          const file = plainFileOf(t);
+          if (!file) return [];
           const item = {
             no: list.length - list.indexOf(t),
             video: tv.kind === "video",
@@ -1846,11 +1861,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             ...(isVoiceEngine(t.model) ? { settings: voiceTryRows(inputsOf(t.id)) } : {}),
             sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
           };
-          // PN1: a try of N pictures is N items ("Try 4 · 2/5"), walked in order; RV1c: the try on show with her voice
-          // added opens as its voiced video
-          return files.length > 1
-            ? files.map((url, k) => ({ ...item, url, part: { k: k + 1, of: files.length } }))
-            : [{ ...item, url: t.key === shown.key && outUrl ? outUrl : tv.url }];
+          // PS1: a tile of a try of N pictures is its picture ("Try 4 · 2/5"); RV1c: the try on show with her voice added
+          // opens as its voiced video
+          return [{ ...item, url: t.key === shown.key && outUrl ? outUrl : file, ...(t.part && t.parts ? { part: { k: t.part, of: t.parts } } : {}) }];
         }),
       );
     }
@@ -2264,6 +2277,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 key={shown.key}
                 no={shownNo}
                 view={carouselRuns.byId[shown.id]}
+                slide={(shown.part ?? 1) - 1}
                 characterName={characters?.find((c) => c.id === carouselRuns.byId[shown.id]?.inputs.characterId)?.name ?? null}
                 when={!runEnded(carouselRuns.byId[shown.id]) ? <>generating · <Elapsed since={shown.at} /></> : carouselRuns.byId[shown.id]?.status === "done" ? <Ago at={shown.at} /> : (carouselRuns.byId[shown.id]?.status ?? "")}
                 onAgain={() => carouselAgain(shown.id, shownNo)}
@@ -2273,7 +2287,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   zoomOut(url);
                 }}
                 onOpenStep={(key) => carouselOpenStep(shown.id, key, shownNo)}
-                zoomed={lbOut}
               />
             ) : shown && shown.take !== null ? (
               <SwapTry
@@ -2297,7 +2310,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   <>
                     <b>Try {shownNo}</b>
                     <span className="st">
-                      {engineLabel(shown.model)}{tplLine(shown)}{shownMany ? ` · ${shownMany.length} pictures` : ""} · {shownErr ? "failed" : v?.status === "done" ? <Ago at={shown.at} /> : <>generating · <Elapsed since={shown.at} /></>}
+                      {engineLabel(shown.model)}{tplLine(shown)}{shown.part && shown.parts ? ` · ${shown.part}/${shown.parts}` : ""} · {shownErr ? "failed" : v?.status === "done" ? <Ago at={shown.at} /> : <>generating · <Elapsed since={shown.at} /></>}
                     </span>
                     <span className="sp" />
                     {shownPass.kind === "adding" ? <span className="hv-pass">Adding her voice…</span> : null}
@@ -2309,19 +2322,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         </button>
                       </span>
                     ) : null}
-                    {shownMany ? (
-                      // PN1: all its pictures — Save takes them all, Download is one zip; each one's Original is in the lightbox
-                      <>
-                        {v?.kind === "image" && isOutfitTry(shown, shown.prompt ?? shownUsed?.prompt) ? (
-                          <SaveToLibraryButton urls={shownMany} herId={shown.characterId ?? shownUsed?.characterId ?? draft.characterId ?? null} characters={characters} refs={shown.refs ?? stampRefsOf(shownUsed?.pictures)} />
-                        ) : (
-                          <SaveButton urls={shownMany} />
-                        )}
-                        <button type="button" className="bp-hbtn" disabled={zipping} onClick={() => void downloadFiles(filesOf(shown), `try-${shownNo}`)} title={`All ${shownMany.length} pictures in one zip`}>
-                          {Icon.download(12)} {zipping ? "Saving…" : "Download"}
-                        </button>
-                      </>
-                    ) : outUrl ? (
+                    {outUrl ? (
                       <>
                         {v?.kind === "image" && isOutfitTry(shown, shown.prompt ?? shownUsed?.prompt) ? (
                           <SaveToLibraryButton urls={[outUrl]} herId={shown.characterId ?? shownUsed?.characterId ?? draft.characterId ?? null} characters={characters} refs={shown.refs ?? stampRefsOf(shownUsed?.pictures)} />
@@ -2354,18 +2355,6 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <span className="ic">{kind === "video" ? Icon.film(26) : Icon.image(26)}</span>
                       <b>Nothing generated yet</b>
                       <span>{carouselOn ? CAROUSEL_WORDS.emptyOut : krea2On ? KREA2_WORDS.empty : qwen21On ? QWEN21_WORDS.empty : describeOn ? DESCRIBE_WORDS.empty : swapOn ? "Pick the engine and her, give it a picture, then Generate." : "Pick the engine and her, add pictures, write the prompt, then Generate. Every try stays below."}</span>
-                    </div>
-                  ) : shownMany && v ? (
-                    // PN1: the try's N pictures together, each at its shape, as big as the stage lets them; a click opens
-                    // it in THE lightbox (← → walks them); each drags into the bar (Media, DM1)
-                    <div className="st-fit">
-                      <div className="st-many" style={manyGridStyle(shownMany.length, shownAr)} role="group" aria-label={`Try ${shownNo}: its ${shownMany.length} pictures`}>
-                        {shownMany.map((url, k) => (
-                          <span key={url} className="bp-media st-true" {...zoomProps(() => zoomOut(url), `Try ${shownNo}, picture ${k + 1} of ${shownMany.length}`)}>
-                            <Media url={url} kind={v.kind} big controls={false} />
-                          </span>
-                        ))}
-                      </div>
                     </div>
                   ) : outUrl && v ? (
                     <div className="st-fit">
@@ -2688,26 +2677,22 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       </DragTile>
                     );
                   }
-                  // CB2: a Carousel try — its first made slide (made: drags into the bar as a picture), the count of slides
+                  // CB2 / PS1: a Carousel try's slide — the slide when made (drags into the bar as a picture); while it is made
+                  // (or the plan is read), her picture ghosted
                   if (isCarouselEngine(t.model)) {
-                    const ct = carouselTileOf(carouselRuns.byId[t.id]);
+                    const ct = carouselTileOf(carouselRuns.byId[t.id], (t.part ?? 1) - 1);
                     const shownState = carouselRuns.byId[t.id] ? ct.state : "working";
                     return (
                       <DragTile key={t.key} k={`try:${t.key}`} still={ct.url ? thumbUrl(ct.url, 400) : null} item={ct.url ? { from: "pic", pic: { url: ct.url, kind: "image", label: `Try ${no}`, from: CAROUSEL_NAME } } : null}>
-                      <button type="button" className={`bp-try ${shownState}${on ? " on" : ""}`} onClick={() => backTo(t)} title={`${title}${ct.count ? ` · ${ct.count} slides` : ""}`}>
+                      <button type="button" className={`bp-try ${shownState}${on ? " on" : ""}`} onClick={() => backTo(t)} title={`${title}${ct.tag ? ` · ${ct.tag}` : ""}`}>
                         {ct.url ? (
                           <Media url={ct.url} kind="image" />
                         ) : shownState === "failed" ? (
                           <span className="x">Didn’t work</span>
                         ) : ct.ghost ? (
-                          <>
-                            <span className="cs-tryw">
-                              <Media url={ct.ghost} kind="image" />
-                            </span>
-                            <span className="cs-bar" aria-hidden>
-                              <span style={{ width: `${Math.round(ct.pct * 100)}%` }} />
-                            </span>
-                          </>
+                          <span className="cs-tryw">
+                            <Media url={ct.ghost} kind="image" />
+                          </span>
                         ) : (
                           <span className="rs-skel" />
                         )}
@@ -2752,20 +2737,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                   const tv = tries.byId[t.id];
                   const err = errs[t.id] ?? (tv?.status === "failed" ? tv.error : null);
                   const state = err ? "failed" : tv?.status === "done" && tv.url ? "done" : "working";
-                  // PN1: a try of N pictures shows its first with the count
-                  const count = state === "done" ? tryFilesOf(tv).length : 0;
-                  // CSW2: a finished try drags into the bar as a picture (or a video)
-                  const done = state === "done" && tv?.url ? { url: tv.url, kind: tv.kind } : null;
+                  // CSW2: a finished try drags into the bar as a picture (or a video); PS1: a tile of N, its picture
+                  const file = state === "done" ? plainFileOf(t) : null;
+                  const done = file && tv ? { url: file, kind: tv.kind } : null;
                   return (
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
-                    <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={count > 1 ? `${title} · ${count} pictures` : title}>
-                      {state === "done" ? <Media url={tv!.url!} kind={tv!.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
-                      {count > 1 ? (
-                        <span className="st-tcount" aria-label={`${count} pictures`}>
-                          {Icon.grid(10)}
-                          {count}
-                        </span>
-                      ) : null}
+                    <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={t.part && t.parts ? `${title} · ${t.part}/${t.parts}` : title}>
+                      {done ? <Media url={done.url} kind={done.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                         <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                     </button>
                     </DragTile>
