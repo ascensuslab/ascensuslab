@@ -166,7 +166,7 @@ async function answer(route: any) {
   }
   // the Feed's runs store (useFeedRuns): the run rows by id
   if (u.pathname === "/rest/v1/workflow_runs") {
-    const ids = u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? [];
+    const ids: string[] = u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? [];
     return json(data.workflow_runs.filter((r) => ids.includes(String(r.id))).map((r) => ({ ...r, name: (r.definition as Row | null)?.name ?? null, place: null, photo: null, reel: null, kept: null, parent: null })));
   }
   if (u.pathname.startsWith("/rest/v1/")) return json([]);
