@@ -1163,5 +1163,17 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
   ], [true, true, 1, "/api/characters"]);
 }
 
+// ── AO2 (2026-12-17): a row added from outside the app (lib/mcp/appAdd.ts params.outside) — its bar name = the engine
+//    it was said to be made the way of, else the run's model name, marked MCP ──
+{
+  const { barWorkflowOf } = await import("@/components/history/historyModel");
+  const run = { model: "atlascloud/happywan/reference-to-video", name: "HappyWan Reference-to-video", kind: "video", inputs: {}, sent: {} };
+  check("AO2 barWorkflowOf: an outside row = \"<engine> · MCP\" (else the run's name · MCP); a plain model run keeps its name", [
+    barWorkflowOf({ mode: "model", model: "atlas", params: { run, outside: { engine: "Motion control" } } }).name,
+    barWorkflowOf({ mode: "model", model: "atlas", params: { run, outside: {} } }).name,
+    barWorkflowOf({ mode: "model", model: "atlas", params: { run } }).name,
+  ], ["Motion control · MCP", "HappyWan Reference-to-video · MCP", "HappyWan Reference-to-video"]);
+}
+
 console.log(`history:ui-golden ${pass}/${pass + fail} ${fail ? "FAILED" : "OK"}`);
 process.exit(fail ? 1 : 0);

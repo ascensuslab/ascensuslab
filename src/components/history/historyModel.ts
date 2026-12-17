@@ -626,6 +626,9 @@ export function barWorkflowOf(g: Pick<BarGen, "mode" | "model" | "params">): { n
   if (g.mode === "swap" || isObj(p.swap)) return { name: "Image · Qwen 2.1", ref: "builtin:image" };
   if (p.wan) return { name: "Video · Wan 3.0 Prime", ref: "builtin:video" };
   const run = isObj(p.run) ? p.run : null;
+  // AO1: work made outside the app, added through the connector — its engine when it was said, marked MCP
+  const out = isObj(p.outside) ? p.outside : null;
+  if (run && out) return { name: `${typeof out.engine === "string" && out.engine ? out.engine : typeof run.name === "string" && run.name ? run.name : String(g.model ?? "")} · MCP`, ref: null };
   if (run && typeof run.name === "string" && run.name) return { name: run.name, ref: null }; // a model run (the Models page)
   if (g.model === "sky" || (g.mode ?? "").startsWith("video")) return { name: "Video · SKY", ref: null }; // a removed pipeline
   return { name: "Image · Krea2", ref: null }; // the removed image pipeline

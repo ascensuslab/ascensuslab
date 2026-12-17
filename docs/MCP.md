@@ -88,7 +88,7 @@ in the ascensuslab … ig we can just show the last prompt that was given to the
 | tool | what it does |
 |---|---|
 | `upload_file { type, bytes }` | A signed PUT (600 s) for one file from the agent's own machine, the app's upload rules (`/api/upload/presign`: the types, 32 / 500 / 50 MB, `uploads/<account>/<ms>-<8hex>.<ext>`). Only for an agent that sends HTTP itself (Claude Code, a script): a picture dropped in a claude.ai chat cannot reach the app. |
-| `add_generation { files, model, prompt?, request?, provider?, character?, note?, cost_usd? }` | ONE completed `generations` row of the account, `started_by` = the token's person: a row of its own in History, a tile in All generations, under her on her page when `character` is given. |
+| `add_generation { files, model, prompt?, request?, provider?, character?, engine?, source?, note?, cost_usd? }` | ONE completed `generations` row of the account, `started_by` = the token's person: a row of its own in History, a tile in All generations, under her on her page when `character` is given. |
 
 **The row** is a model run's (`mode "model"`, `params.run` with `inputs` = `sent` = the request), so the Lightbox shows
 the model, every setting, the prompt and the request's pictures (Made from), and History's Reuse works as for a run. Its
@@ -107,6 +107,19 @@ must be a type every tile shows (Saved's upload list: no HEIC / HEIF, no MOV / M
 
 **First use:** the Elena biker Motion control video made on Atlas that morning (HappyWan, the team key, $1.62) —
 generation `43c2009c`, all 8 request files and the output byte for byte on our storage.
+
+**AO2 (2026-12-17) · what it was made from, and the MCP mark.** Bartolic, on that row's Side by side (its Original was the
+request's first video, the depth map): "we need to know what was used and ideally it would have the fact that this was
+used in motion control or we could a special mcp tag". Two more arguments: `engine` (≤ 60 characters: the app's engine
+it was made the way of, "Motion control" — the tile's and the Lightbox's name, History's bar, the default note) and
+`source` (the reel or picture it reproduces: a Trending ref, copied as the Studio's drop does; one of the account's or the
+store's files, HEAD-checked; any other https file, copied in as `source.<ext>`). Both kept in `params.outside`.
+`feedItems.ts`: `mcpOf` (an outside row, or a connector run's `params.via`), `fromOfOutside` → the item's `from` with
+`exact` (Side by side takes THAT file, never the Clip), the Made row "Motion control · MCP · outside the app" (a
+connector run: "MCP"), and Saved's tile tag a black **MCP** mark (`TileTag` mark `"mcp"`, team mode) with "· made outside
+the app, added through MCP" / "· through MCP" in its tooltip. History's bar: "Motion control · MCP"
+(`historyModel.ts barWorkflowOf`). `43c2009c` now has engine Motion control and source the reel it reproduces,
+`trends/profiles/instagram_senyamarin/DeaHQ-gSCSV.mp4` (found by frame match among Elena's "Biker girl" folder).
 
 ## Kept from before
 The route (`app/api/mcp/[token]/route.ts`), the token check (`auth.ts`), the stateless transport (`http.ts`), the guard

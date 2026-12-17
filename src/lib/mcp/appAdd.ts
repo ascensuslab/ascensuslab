@@ -37,7 +37,7 @@ import { ensurePoster } from "@/lib/posterServer";
 import { safeGet, streamToR2 } from "@/lib/trending/copy";
 import { ownerSetOf } from "@/lib/storageOwners";
 import { readable } from "@/lib/mcp/studioMedia";
-import { jsonText } from "@/lib/mcp/appMedia";
+import { jsonText, readTrendingRef, resolveFiles } from "@/lib/mcp/appMedia";
 import { actorOf } from "@/lib/team";
 import { UPLOAD_TYPES } from "@/lib/saved/upload";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -139,6 +139,10 @@ export type OutsideRowInput = {
   copied: { from: string; to: string }[];
   outputs: OutsideOutput[];
   character: { id: string; name: string } | null;
+  /** the app's engine / method it was made the way of ("Motion control") — its name in the Feed and History */
+  engine: string | null;
+  /** the original it was made from (the reel or picture it reproduces), on our storage: Side by side's Original */
+  source: string | null;
   note: string | null;
   costUsd: number | null;
   token: { id: string; name: string };
@@ -159,7 +163,7 @@ export function outsideRowOf(o: OutsideRowInput): Obj {
     sent: inputs,
     // what it cost, as said (no price list was read: the provider billed it outside)
     estimate: { usd: o.costUsd ?? 0, row: "Outside", unit: "", units: 1, estimated: false, text: o.costUsd !== null ? `Made outside the app · $${o.costUsd} billed` : "Made outside the app" },
-    note: o.note ?? "Made outside the app",
+    note: o.note ?? (o.engine ? `${o.engine}, made outside the app` : "Made outside the app"),
     characterId: o.character?.id ?? null,
     ...(o.character?.name ? { characterName: o.character.name } : {}),
     vertical: [],
@@ -171,6 +175,8 @@ export function outsideRowOf(o: OutsideRowInput): Obj {
     ...(o.costUsd !== null ? { atlasUsd: o.costUsd } : {}),
     outside: {
       model: o.model,
+      ...(o.engine ? { engine: o.engine } : {}),
+      ...(o.source ? { source: o.source } : {}),
       ...(o.provider ? { provider: o.provider } : {}),
       ...(o.original ? { request: o.original } : {}),
       ...(o.copied.length ? { copied: o.copied } : {}),
@@ -186,7 +192,7 @@ export function outsideRowOf(o: OutsideRowInput): Obj {
     endpoint: o.provider === "atlas" || o.provider === "wavespeed" ? o.provider : OUTSIDE_ENDPOINT,
     model: o.model,
     mode: RUN_MODE,
-    prompt: runLabel({ kind: o.kind, name: o.name }, inputs, o.character?.name ?? null),
+    prompt: runLabel({ kind: o.kind, name: o.engine ?? o.name }, inputs, o.character?.name ?? null),
     params,
     r2_prefix: o.prefix,
     image_urls: o.outputs.map((f) => f.url),
@@ -273,9 +279,12 @@ type AddArgs = {
   request?: Record<string, unknown>;
   provider?: OutsideProvider;
   character?: string;
+  engine?: string;
+  source?: string;
   note?: string;
   cost_usd?: number;
 };
+const ENGINE_MAX = 60;
 
 async function addGeneration(ctx: McpCtx, a: AddArgs) {
   if (!process.env.R2_ENDPOINT) throw new McpRefusal(ADD_WORDS.noStorage);
@@ -334,6 +343,25 @@ async function addGeneration(ctx: McpCtx, a: AddArgs) {
       throw new McpRefusal(ADD_WORDS.input(url, e instanceof Error ? e.message : String(e)));
     }
   }
+  // the original it was made from: ours (or a Trending file, copied as the Studio's drop does) kept; another host's copied
+  let source: string | null = null;
+  const src = a.source?.trim();
+  if (src) {
+    if (readTrendingRef(src) || isOurs(src)) {
+      if (isOurs(src) && !readable(src, owners)) throw new McpRefusal("source: that file on our storage is not the account's. Nothing was added.");
+      source = (await resolveFiles(ctx, [src]))[0].url;
+      // ours: it must be there (a mistyped folder would show a black Original)
+      if (source.startsWith(`${R2_PUBLIC()}/`) && !(await headR2(source.slice(R2_PUBLIC().length + 1)))) {
+        throw new McpRefusal("source: that file is not on our storage. Nothing was added.");
+      }
+    } else {
+      try {
+        source = (await copyIn(src, `${prefix}/source`, 0)).url;
+      } catch (e) {
+        throw new McpRefusal(`source: ${e instanceof Error ? e.message : String(e)} Nothing was added.`);
+      }
+    }
+  }
   const map = new Map(copied.map((c) => [c.from, c.to]));
   const ourRequest = request ? (replaceUrls(request, map) as Obj) : null;
   const now = new Date().toISOString();
@@ -354,6 +382,8 @@ async function addGeneration(ctx: McpCtx, a: AddArgs) {
     copied,
     outputs,
     character,
+    engine: a.engine?.replace(/\s+/g, " ").trim().slice(0, ENGINE_MAX) || null,
+    source,
     note: a.note?.trim().slice(0, NOTE_MAX) || null,
     costUsd: typeof a.cost_usd === "number" && a.cost_usd > 0 ? Math.round(a.cost_usd * 1e6) / 1e6 : null,
     token: { id: ctx.tokenId, name: ctx.tokenName },
@@ -370,6 +400,7 @@ async function addGeneration(ctx: McpCtx, a: AddArgs) {
     files: outputs.map((o) => o.url),
     ...(copied.length ? { inputs_copied: copied.length } : {}),
     ...(character ? { character: character.name } : {}),
+    ...(source ? { source } : {}),
     shows_in: `History and All generations (${BRAND.appUrl}/feed), as made by the token's person`,
   };
 }
@@ -421,7 +452,9 @@ export function registerAppAdd(server: McpServer, ctx: McpCtx): void {
         "the request it was made with. files = the result files (https URLs: other hosts are copied to our storage untouched; a file of your own: " +
         "upload_file first). model = the model id as called (a catalog id from find_engines gets its name and kind; anything else is shown as given). " +
         "request = the exact JSON body sent to the model (its prompt and settings are what the app shows; the provider's copies of the input files " +
-        "are copied to our storage too). character = her id when it is of one of the characters. cost_usd = what the provider billed, if known. " +
+        "are copied to our storage too). character = her id when it is of one of the characters. engine = the app's engine it was made the way of " +
+        "(e.g. Motion control). source = the reel or picture it was made from (Side by side's Original; not a control video such as a depth map). " +
+        "cost_usd = what the provider billed, if known. It is marked MCP in the app. " +
         "Nothing is generated and nothing is spent.",
       inputSchema: {
         files: z.array(z.string().min(8).max(2000)).min(1).max(ADD_FILES_MAX).describe("the result files' URLs, in order (all pictures, or all videos)"),
@@ -430,6 +463,8 @@ export function registerAppAdd(server: McpServer, ctx: McpCtx): void {
         request: z.record(z.string(), z.unknown()).optional().describe("the exact JSON body sent to the model (prompt, settings, input files)"),
         provider: z.enum(OUTSIDE_PROVIDERS).optional().describe("where it was made (default: atlas for a catalog model)"),
         character: z.string().regex(/^[0-9a-f-]{36}$/i).optional().describe("the character it is of (her id from characters)"),
+        engine: z.string().max(ENGINE_MAX).optional().describe('the app\'s engine it was made the way of, e.g. "Motion control", "Character swap" (find_engines names them): its name in the Feed and History'),
+        source: z.string().max(2000).optional().describe("the original it was made from (the reel or picture it reproduces): a URL from find_media, trending:<post id>#<n>, or another https file. Side by side shows it as the Original"),
         note: z.string().max(NOTE_MAX).optional().describe('a short line on how it was made (default "Made outside the app")'),
         cost_usd: z.number().min(0).max(1000).optional().describe("what the provider billed for it, in USD"),
       },

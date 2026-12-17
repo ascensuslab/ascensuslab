@@ -9,14 +9,20 @@
 import type { KeyboardEvent, ReactNode } from "react";
 
 /** a tag's words: the name, the day ("28 Nov"; "" = not known) and the tooltip. SL6: `mark` = what the tile is — made
- *  in the app (a spark) or an uploaded file (an arrow up); drawn before the name when no `icon` is given */
-export type TileTagValue = { name: string; date: string; tip: string; mark?: "made" | "upload" };
+ *  in the app (a spark) or an uploaded file (an arrow up); AO1: made through the connector (the word MCP, dark on the
+ *  white tag); drawn before the name when no `icon` is given */
+export type TileTagValue = { name: string; date: string; tip: string; mark?: "made" | "upload" | "mcp" };
 
 const MARKS: Record<NonNullable<TileTagValue["mark"]>, ReactNode> = {
   made: (
     <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-mark="made">
       <path d="M12 2.5l2.3 6.2 6.2 2.3-6.2 2.3L12 19.5l-2.3-6.2L3.5 11l6.2-2.3L12 2.5z" />
     </svg>
+  ),
+  mcp: (
+    <span className="mcp" data-mark="mcp">
+      MCP
+    </span>
   ),
   upload: (
     <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-mark="upload">
