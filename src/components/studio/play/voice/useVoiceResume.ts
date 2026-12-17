@@ -10,8 +10,8 @@ import { createClient } from "@/lib/supabase/client";
 import type { TryView } from "@/components/blueprints/triesView";
 import { VOICE_ENGINE, isVoiceEngine, launchLock } from "@/lib/studio/voiceEngine";
 import { openSession } from "@/lib/studio/session";
-import { otherLip, relipOf, resumableOf, resumeLipOf, resumeUsd, resumedBy, voiceResumeBodies, type Relipable, type Resumable, type ResumeRow, type ResumeRun } from "@/lib/studio/voiceResume";
-import type { LipModel } from "@/lib/voiceEngine/model";
+import { relipOf, resumableOf, resumeLipOf, resumeUsd, resumedBy, voiceResumeBodies, type Relipable, type Resumable, type ResumeRow, type ResumeRun } from "@/lib/studio/voiceResume";
+import { VOICE_STEP, type LipModel } from "@/lib/voiceEngine/model";
 import type { NewTry, StudioTry } from "../useStudioRuns";
 import { useMediaSize } from "../useMediaSize";
 import { sendVoiceRuns } from "./useVoiceEngine";
@@ -23,7 +23,9 @@ const AGAIN_MAX = 24;
 const read = new Map<string, Resumable | null>();
 /** VE9: finished tries read already */
 const finished = new Map<string, Relipable>();
-const known = (id: string) => read.has(id) || finished.has(id);
+/** VX1: finished tries whose video a model no longer offered made (VEED's): read, nothing to offer */
+const offNow = new Set<string>();
+const known = (id: string) => read.has(id) || finished.has(id) || offNow.has(id);
 
 async function readEnded(ids: readonly string[]): Promise<void> {
   const db = createClient();
@@ -40,6 +42,7 @@ async function readEnded(ids: readonly string[]): Promise<void> {
       // the two reads are not one moment: a run ended between them has no finished lip-sync in its rows yet, so it is read again
       const r = relipOf(run, rows);
       if (r) finished.set(run.id, r);
+      else if (rows.some((x) => x.run_id === run.id && x.key !== VOICE_STEP.voice && x.status === "done")) offNow.add(run.id);
     }
   }
 }
@@ -131,14 +134,14 @@ export function useVoiceResume(o: {
 export type VoiceResumeApi = ReturnType<typeof useVoiceResume>;
 export type VoiceResumeView = NonNullable<ReturnType<VoiceResumeApi["of"]>>;
 
-/** VE9 · the finished try on show: the model that made it and what it would be lip-synced again with (the other one until
- *  he picks), at the lip-sync's price; null = not read yet, or not his to read */
+/** VE9 · the finished try on show: the model that made it and what it would be lip-synced again with (the same one until
+ *  he picks another — VX1: LatentSync is the only one), at the lip-sync's price; null = not read yet, or not his to read */
 export function useVoiceRelip(id: string) {
   useEnded(id);
   const r = finished.get(id) ?? null;
   const sizes = useMediaSize(r?.again && r.reel ? [{ url: r.reel, kind: "video" as const }] : []);
   const [picked, pick] = useState<LipModel | null>(null);
   if (!r) return null;
-  const lip = picked ?? otherLip(r.made);
+  const lip = picked ?? r.made;
   return { ...r, lip, pick, usd: resumeUsd(lip, [r.reel ? (sizes.get(r.reel)?.seconds ?? null) : null]) };
 }
