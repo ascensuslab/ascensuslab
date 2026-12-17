@@ -374,7 +374,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <MakingFor m={mk} phone />
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
-          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} onUnsaved={saved.onUnsaved} unsave={!saved.inOf} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl ol" onClick={download}>
             <Svg size={15} d={I_DOWN} sw={2.2} />
@@ -410,7 +410,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
           {photoTarget && <DoManuallyPhone target={photoTarget} forChar={making?.forChar ?? null} />}
-          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} onUnsaved={saved.onUnsaved} unsave={!saved.inOf} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl" onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />
@@ -456,7 +456,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             {LB_COPY.download}
           </button>
           {/* Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
-          {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} />}
+          {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} onUnsaved={fsaved.onUnsaved} unsave={!fsaved.inOf} />}
           {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
           {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
           {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} phone />}

@@ -30,7 +30,7 @@ import { readRowsOfFiles, type RowsOfFilesClient, type SavedSeed } from "@/lib/s
 import { folderNameOf, generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import type { Job } from "@/lib/jobs";
-import { onOutputsChanged, useSavedTree } from "@/components/saved/useSaved";
+import { onOutputsChanged, onOutputsUnsaving, useSavedTree } from "@/components/saved/useSaved";
 
 /** row id → the ids of the folders that hold it (absent = none) */
 export type SavedMarks = ReadonlyMap<string, readonly string[]>;
@@ -118,6 +118,22 @@ export function useSavedMarks(rowIds: readonly string[], first: SavedMarks | nul
   }, []);
   // SV2: a save / move / remove anywhere on the page (the Lightbox, the Studio's Save, the Feed's) reads its rows again
   useEffect(() => onOutputsChanged((rows) => refresh(rows.filter((r) => asked.current.has(r)))), [refresh]);
+  // UN1 (2026-12-17): a one-click Unsave (every folder) — the tags go at once; the re-read after the write confirms
+  useEffect(
+    () =>
+      onOutputsUnsaving((rows) => {
+        const gone = rows.filter((r) => asked.current.has(r));
+        if (!gone.length) return;
+        setMarks((m) => {
+          if (!gone.some((r) => m.has(r))) return m;
+          const next = new Map(m);
+          for (const r of gone) next.delete(r);
+          return next;
+        });
+        setOwn((o) => new Set([...o, ...gone]));
+      }),
+    [],
+  );
   const shown = useMemo(() => withFirstMarks(marks, own, first), [marks, own, first]);
   return { marks: shown, refresh, add };
 }
@@ -129,11 +145,12 @@ const NO_FILES: ReadonlySet<string> = new Set();
 
 /** the saved paths of outputs named by their FILES (the Studio's tries — the Feed's tag, SV1): each file's row is read
  *  once it is found (a file not found yet — its row not written — is asked again when the files change or a save
- *  happens), then its marks as useSavedMarks reads them. Returns files → their folders' paths (sorted; [] = not saved).
+ *  happens), then its marks as useSavedMarks reads them. Returns `pathsOf`: files → their folders' paths (sorted; [] =
+ *  not saved), and UN1's `rowsOf`: files → their rows that sit in a folder (a one-click Unsave's).
  *  SV-seed (2026-12-14): `seed` = the Studio's views answer's `saved` (lib/saved/rowsOfFiles.ts) — a FIRST PAINT only:
  *  a file's seeded row is shown until this hook's own read of that file answered (found or not), the seed's marks go to
  *  useSavedMarks as its F2 `first` (withFirstMarks); the own reads run exactly as before and replace it. */
-export function useSavedFiles(urls: readonly string[], seed: SavedSeed | null = null): (files: readonly string[]) => readonly string[] {
+export function useSavedFiles(urls: readonly string[], seed: SavedSeed | null = null): { pathsOf: (files: readonly string[]) => readonly string[]; rowsOf: (files: readonly string[]) => readonly string[] } {
   const [rowOf, setRowOf] = useState<ReadonlyMap<string, string>>(() => new Map());
   // SV-seed: the files the own reads answered (a row found or not) — the seed's row is shown only for the others
   const [answered, setAnswered] = useState<ReadonlySet<string>>(NO_FILES);
@@ -178,7 +195,7 @@ export function useSavedFiles(urls: readonly string[], seed: SavedSeed | null = 
   const { marks } = useSavedMarks(rows, firstMarks);
   const tree = useSavedTree({ fresh: true });
   const savedIn = useMemo(() => savedInOf(marks, tree.folders), [marks, tree.folders]);
-  return useCallback(
+  const pathsOf = useCallback(
     (files: readonly string[]) => {
       const paths = new Set<string>();
       for (const f of files) for (const p of savedIn.get(shownRowOf.get(f) ?? "") ?? []) paths.add(p);
@@ -186,6 +203,19 @@ export function useSavedFiles(urls: readonly string[], seed: SavedSeed | null = 
     },
     [savedIn, shownRowOf],
   );
+  // UN1: the rows of these files that sit in a folder (what a one-click Unsave takes out)
+  const rowsOf = useCallback(
+    (files: readonly string[]) => {
+      const rows = new Set<string>();
+      for (const f of files) {
+        const r = shownRowOf.get(f);
+        if (r && savedIn.has(r)) rows.add(r);
+      }
+      return [...rows];
+    },
+    [savedIn, shownRowOf],
+  );
+  return useMemo(() => ({ pathsOf, rowsOf }), [pathsOf, rowsOf]);
 }
 
 /** every folder of the tree → its path */

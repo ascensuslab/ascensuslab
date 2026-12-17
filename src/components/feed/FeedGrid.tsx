@@ -35,6 +35,10 @@
 //     opens the lightbox, picks, holds or paints. The phone: the tag alone (its Select mode saves).
 //   - SL5 (2026-12-16): a page may give the tag's words itself (`savedTag` — Saved: who saved it, never where) and its
 //     press (`onSavedTag(key, the tag)` — Saved: the popup of where it is saved; the phone too, outside Select mode).
+//   - UN1 (2026-12-17): `onUnsave(key)` — a saved tile's one-click Unsave (desktop, outside Select mode): the white
+//     square with the bookmark-minus in the top-right corner on hover / keyboard focus, the saved tag stepping left to
+//     make room (feed.css .fd-unsave). All generations: out of every folder (components/saved/unsave.tsx); Saved: its
+//     Remove (`unsaveWords` = the page's words). The press never opens, picks, holds or paints. The phone: the Lightbox's.
 //   - OC3 (2026-12-08): a Clean outfit's try wears « Kept » (a green dot) or « Not kept » (muted) bottom-right once its run
 //     is done (lib/outfitClean/keptTag.ts; the page reads it — feed/useCleanKept.ts); the tooltip says what it means.
 //   - a queued card (feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred and dimmed (.45) — none:
@@ -61,6 +65,7 @@ import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
 import { CtMark, type CtTileMark } from "@/components/ctExport/CtMark";
 import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
+import { UNSAVE_COPY, UnsaveMark } from "@/components/saved/unsave";
 import { KEPT_TAG_COPY, type KeptTag } from "@/lib/outfitClean/keptTag";
 import {
   ROW_FILLER,
@@ -117,6 +122,10 @@ export type FeedTileProps = {
   savedTag?: TileTagValue | null;
   /** SL5: the page's own press of that tag (outside Select mode; the phone too) — `el` = the tag */
   onSavedTag?: (key: string, el: HTMLElement) => void;
+  /** UN1: a saved tile's one-click Unsave (desktop, outside Select mode; a stable handler) */
+  onUnsave?: (key: string) => void;
+  /** UN1: the Unsave mark's words (Saved: its Remove's); absent = Unsave (every folder). Compared by identity: stable */
+  unsaveWords?: { label: string; tip: string };
   /** CT2a / CT3: the Content Tracker's mark (the Ascensus mark: in it / on its way / failed; a press opens its details);
    *  absent = none */
   ct?: CtTileMark;
@@ -152,7 +161,7 @@ export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" || k === "savedTag" ? sameEntry(a[k], b[k]) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, savedTag, onSavedTag, ct, keep, dim = false, wrapMedia }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, savedTag, onSavedTag, onUnsave, unsaveWords, ct, keep, dim = false, wrapMedia }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -197,6 +206,8 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
   const ownTag = done && savedTag ? savedTag : null;
   const tag = ownTag ?? (saved ? savedTagOf(saved, !!quick) : null);
   const tagPress = ownTag ? (!select && onSavedTag ? (e: { currentTarget: HTMLElement }) => onSavedTag(it.key, e.currentTarget) : undefined) : quick;
+  // UN1: the one-click Unsave on a saved tile (outside Select mode, on a row the database knows)
+  const unsave = tag && done && !select && !!onUnsave && !!it.job.dbId ? () => onUnsave(it.key) : undefined;
   return (
     <div
       className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}${dim ? " dim" : ""}`}
@@ -266,6 +277,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
       {done && it.by && <TileTag tag={it.by} className={`tr-sv fd-by${it.video && seconds > 0 ? " d" : ""}${keep ? " k" : ""}`} />}
       {done && keep && <TileTag tag={keptTagOf(keep)} className={`tr-sv fd-kept ${keep}${it.video && seconds > 0 ? " d" : ""}`} icon={KEPT_DOT} />}
+      {unsave && <UnsaveMark className="fd-unsave" onPress={unsave} label={unsaveWords?.label ?? UNSAVE_COPY.unsave} tip={unsaveWords?.tip ?? UNSAVE_COPY.tip} />}
       {tag && <TileTag tag={tag} className="tr-sv fd-svd" icon={Glyph.bookmark(10, true)} onPress={tagPress} />}
       {!tag && quick && (
         <button
@@ -329,6 +341,10 @@ export type FeedGridProps = {
   savedTags?: ReadonlyMap<string, TileTagValue>;
   /** SL5: the page's press of that tag (desktop and phone; a stable handler) */
   onSavedTag?: FeedTileProps["onSavedTag"];
+  /** UN1: a saved tile's one-click Unsave (desktop only — the phone's is the Lightbox's; a stable handler) */
+  onUnsave?: FeedTileProps["onUnsave"];
+  /** UN1: the Unsave mark's words (FeedTile's unsaveWords; stable) */
+  unsaveWords?: FeedTileProps["unsaveWords"];
   /** CT2a / CT3: item key → the Content Tracker's mark (components/ctExport; the page computes it from useCtStatus) */
   ctMarks?: ReadonlyMap<string, CtTileMark>;
   /** OC3: row id → a Clean outfit try's tag (feed/useCleanKept.ts) */
@@ -340,7 +356,7 @@ export type FeedGridProps = {
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, savedTags, onSavedTag, ctMarks, keptTags, wrapMedia }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, savedTags, onSavedTag, onUnsave, unsaveWords, ctMarks, keptTags, wrapMedia }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -385,6 +401,8 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 onQuickSave={phone ? undefined : onQuickSave}
                 savedTag={savedTags?.get(rowIdOf(it))}
                 onSavedTag={onSavedTag}
+                onUnsave={phone ? undefined : onUnsave}
+                unsaveWords={unsaveWords}
                 ct={ctMarks?.get(it.key)}
                 keep={keptTags?.get(rowIdOf(it))}
                 wrapMedia={wrapMedia}

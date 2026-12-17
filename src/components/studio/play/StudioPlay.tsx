@@ -160,6 +160,8 @@ import { leftOutWords } from "@/lib/downloadSet";
 import { SaveToLibraryButton } from "./session/SaveToLibrary";
 import { isOutfitExtraction } from "@/lib/studio/outfitExtraction";
 import { useSavedFiles } from "@/components/feed/useSavedMarks";
+import { unsaveNow } from "@/components/saved/unsave";
+import { SavedFilesContext } from "./session/SaveTries";
 import { joinSavedSeeds } from "@/lib/saved/rowsOfFiles";
 import type { LiveState, LiveValue } from "@/lib/studio/live";
 import { IMAGE_TOOL_SPEC, TOOL_NAME as TOOL_NAMES, hundredthClock, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
@@ -1633,8 +1635,13 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const stripFiles = useMemo(() => strip.flatMap((t) => filesOf(t).map((f) => f.url)), [strip, tileNoByKey, tools, carouselRuns.byId, vswap.views.byId, swapTiles, tries.byId]);
   // SV-seed (2026-12-14): the views hooks' first reads bring the done runs' Saved tags — a first paint (useSavedFiles)
   const savedSeed = useMemo(() => joinSavedSeeds(swapRuns.saved, carouselRuns.saved, vswap.views.saved), [swapRuns.saved, carouselRuns.saved, vswap.views.saved]);
-  const savedOfFiles = useSavedFiles(stripFiles, savedSeed);
-  const savedOf = (t: Tile) => savedOfFiles(filesOf(t).map((f) => f.url));
+  const savedFiles = useSavedFiles(stripFiles, savedSeed);
+  const savedOf = (t: Tile) => savedFiles.pathsOf(filesOf(t).map((f) => f.url));
+  // UN1 (2026-12-17): a saved try's one-click Unsave — its files' rows out of every folder (Undo in the toast)
+  const unsaveOf = (t: Tile): (() => void) | undefined => {
+    const rows = savedFiles.rowsOf(filesOf(t).map((f) => f.url));
+    return rows.length ? () => void unsaveNow({ outputs: rows }) : undefined;
+  };
   // SS3: the right side shows either the output (SS4: with the strip under it again — "put back the mini sessions view
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
@@ -2270,6 +2277,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </aside>
         <main className={`bp-main${list.length ? "" : " empty"}${sessFull ? " st-sessfull" : ""}`} data-studio={engineKind} hidden={side.on !== "output"}>
           <MediaDrags pics={shownPics}>
+          <SavedFilesContext.Provider value={savedFiles}>
           <div className="bp-out">
             {shown && shown.tool ? (
               <ToolTry
@@ -2700,7 +2708,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                       <DragTile key={t.key} k={`try:${t.key}`} still={out ? thumbUrl(out.url, 400) : null} item={out ? { from: "pic", pic: out } : null}>
                       <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => setSel(t.key)} title={title} aria-label={t.tool === "neon" ? `Try ${no}, words` : `Try ${no}`}>
                         <ToolTile id={t.id} tool={t.tool} t={tools} />
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2725,12 +2733,12 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                           <span className="rs-skel" />
                         )}
                         <PartMark t={t} />
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                       </button>
                       </DragTile>
                     );
                   }
-                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />;
+                  if (isCharacterSwapVideo(t.model)) return <SwapVideoTile key={t.key} view={vswap.views.byId[t.id]} no={no} on={on} onClick={() => backTo(t)} maker={makerOf(t)} k={t.key} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />;
                   if (t.take !== null) {
                     // a Character swap try: its result; running, the picture given at half opacity with the share of steps done
                     const sw = swapTiles[t.key];
@@ -2758,7 +2766,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                       </button>
                       </DragTile>
                     );
@@ -2774,7 +2782,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={t.part && t.parts ? `${title} · ${t.part}/${t.parts}` : title}>
                       {done ? <Media url={done.url} kind={done.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
                       <PartMark t={t} />
-                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
+                        <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} onUnsave={unsaveOf(t)} />
                     </button>
                     </DragTile>
                   );
@@ -2798,6 +2806,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </div>
             </div>
           ) : null}
+          </SavedFilesContext.Provider>
           </MediaDrags>
         </main>
         {/* CSW2: a source in Output's place (the feeds stay mounted, with their scroll places) */}

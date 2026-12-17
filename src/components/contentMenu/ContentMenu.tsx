@@ -13,6 +13,9 @@
 // (to the clip, clip.ts) · Save to… (the folder picker) · Add to her candid photos (her = the row that made it, HC1's
 // read; another character in a section) · Download original · Copy ID (MI1) · Copy link · Open in a new tab · the post /
 // its run · Open in the Studio.
+// UN1 (2026-12-17, Bartolic: "Should also probably be in a right-click feature, if it's saved"): Unsave beside Save to…
+// once the read made as the menu opens says it sits in a folder (a post: any of its pointers; our file: its row's) — out
+// of every folder, Undo in the toast (components/saved/unsave.tsx).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -28,6 +31,8 @@ import { SAVED_COPY } from "@/lib/saved/model";
 import { studioHref } from "@/lib/studio/studioHref";
 import { createClient } from "@/lib/supabase/client";
 import { thumbUrl } from "@/lib/thumb";
+import { readRowsOfFiles, type RowsOfFilesClient } from "@/lib/saved/rowsOfFiles";
+import { postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsave";
 import { clipTargetNow, setClip } from "./clip";
 import { askEdit } from "./editAsk";
 import { findItem, pickedNow } from "./registry";
@@ -56,7 +61,8 @@ const MIN_EDGE = 48;
 const UP = 6;
 
 type Media = HTMLImageElement | HTMLVideoElement;
-type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; studio: boolean };
+type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; studio: boolean; seq: number };
+let openSeq = 0;
 type Her = { id: string; name: string; avatar: string | null };
 
 /** the pictures and videos under the point, the largest first (within UP parents of the element hit) */
@@ -163,6 +169,8 @@ export default function ContentMenu() {
   // the candid photos: the account's characters, and hers (the row that made the picture)
   const [hers, setHers] = useState<Her[] | null>(null);
   const [herOf, setHerOf] = useState<{ url: string; id: string | null } | null>(null);
+  // UN1: is what was clicked saved — a post's pointers, our file's row's (read as the menu opens)
+  const [savedOf, setSavedOf] = useState<{ key: string; n: number; row: string | null } | null>(null);
   const touch = useRef(false);
 
   useEffect(() => {
@@ -180,7 +188,7 @@ export default function ContentMenu() {
       if (!c) return;
       e.preventDefault();
       wantMediaIds([c.idItem]);
-      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), studio: !!clipTargetNow() });
+      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), studio: !!clipTargetNow(), seq: ++openSeq });
     };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("contextmenu", onMenu);
@@ -205,6 +213,36 @@ export default function ContentMenu() {
       live = false;
     };
   }, [candidUrl]);
+
+  // UN1: the saved read, as the menu opens on something Save to… can take
+  const savePost = open?.c.save?.kind === "post" ? open.c.save.post : null;
+  const saveFile = open?.c.save?.kind === "file" ? open.c.url : null;
+  // read again at every open (a save or an unsave since the last one)
+  const seq = open?.seq ?? 0;
+  const saveKey = savePost ? `p:${savePost}:${seq}` : saveFile ? `f:${saveFile}:${seq}` : null;
+  useEffect(() => {
+    if (!savePost && !saveFile) return;
+    let live = true;
+    const key = savePost ? `p:${savePost}:${seq}` : `f:${saveFile}:${seq}`;
+    const read = async (): Promise<{ n: number; row: string | null }> => {
+      if (savePost) return { n: await savedCountOf({ kind: "post", id: savePost }), row: null };
+      const rows = await readRowsOfFiles(createClient() as unknown as RowsOfFilesClient, [saveFile!]);
+      const row = rows.get(saveFile!) ?? null;
+      return { n: row ? await savedCountOf({ kind: "output", id: row }) : 0, row };
+    };
+    read()
+      .then((r) => live && setSavedOf({ key, ...r }))
+      .catch(() => live && setSavedOf({ key, n: 0, row: null }));
+    return () => {
+      live = false;
+    };
+  }, [savePost, saveFile, seq]);
+  const savedHere = !!saveKey && savedOf?.key === saveKey && savedOf.n > 0 ? savedOf : null;
+  const unsave = (c: Content) => {
+    if (c.save?.kind === "post") void unsaveNow({ ids: postTargetsOf(c.save.post, c.save.slides) });
+    else if (savedHere?.row) void unsaveNow({ outputs: [savedHere.row] });
+    setSavedOf(null);
+  };
 
   const close = () => setOpen(null);
 
@@ -268,7 +306,7 @@ export default function ContentMenu() {
     const { c, picked, studio } = o;
     const pickedN = picked?.length ?? 0;
     // in Select mode a right-click is about the selection: no Open / Edit there (the page's Lightbox is off)
-    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN), ...(pickedN ? { open: false, edit: false } : {}) });
+    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(pickedN ? { open: false, edit: false } : {}) });
     const one = clipItemOf(c);
     const out: ContextMenuItem[] = [];
     let seps = 0;
@@ -295,6 +333,7 @@ export default function ContentMenu() {
         out.push(row(W.put, { name: W.put, say: W.putTip }, () => clipTargetNow()?.([bar])));
       } else if (k === "copy" && one) out.push(row(W.copy, { name: W.copy, say: W.copyTip }, () => copy([one], studio, c.kind)));
       else if (k === "save") out.push(row(W.save, { name: W.save, say: W.saveTip }, () => void save(c, o.at)));
+      else if (k === "unsave") out.push(row(W.unsave, { name: W.unsave, say: W.unsaveTip }, () => unsave(c)));
       else if (k === "candid") out.push(...candidRows(c));
       else if (k === "download") out.push(row(W.download, { name: W.download, say: W.downloadTip }, () => void downloadUrl(c.url)));
       else if (k === "copy-id") out.push(row(W.copyId, { name: W.copyId, say: W.copyIdTip }, () => copyId(c, document.activeElement)));

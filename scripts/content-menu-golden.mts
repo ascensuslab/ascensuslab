@@ -91,7 +91,8 @@ const facts = (variant: "feed" | "trending", barOf?: (it: LbItem) => import("@/l
 const post: LbItem = { key: "post1#2", url: TRENDS_PIC, video: false, ar: 0.8, ratio: "4:5", id: "post1", dbId: "post1#3", name: "@ann", seconds: 0, sources: [], info: [], file: { type: "JPG" }, thumb: TRENDS_PIC, post: { id: "post1", index: 2, of: 5 }, link: { href: "https://instagram.com/p/x", external: true } };
 const tBar = { from: "trending" as const, t: { id: "post1", slide: 2, kind: "image" as const, handle: "ann", poster: null, seconds: null, slides: 5 } };
 const cPost = M.contentOfItem(post, facts("trending", () => tBar), () => {}, false);
-check("E1 a Trending picture: its post's drop, saved as the post's picture, no candid, no Edit", [cPost.bar, cPost.save, cPost.candid, cPost.edit, cPost.link], [tBar, { kind: "post", post: "post1", index: 2 }, false, false, { href: "https://instagram.com/p/x", external: true }]);
+// UN1 REPIN (2026-12-17): the post's save carries how many pictures it has (its Unsave takes every one out)
+check("E1 a Trending picture: its post's drop, saved as the post's picture (UN1: its 5 pictures), no candid, no Edit", [cPost.bar, cPost.save, cPost.candid, cPost.edit, cPost.link], [tBar, { kind: "post", post: "post1", index: 2, slides: 5 }, false, false, { href: "https://instagram.com/p/x", external: true }]);
 check("E2 a Trending item without the page's drop → nothing for the bar (never the agency file itself)", M.contentOfItem(post, facts("trending"), null, false).bar, null);
 const reel: LbItem = { ...post, key: "post2", url: TRENDS_VID, video: true, post: undefined, dbId: "post2", id: "post2", poster: `${S}/trends/media/abc123.jpg` };
 const cReel = M.contentOfItem(reel, facts("trending", () => null), null, false);
@@ -119,6 +120,8 @@ section("F  menuPlanOf");
 const base: M.MenuFacts = { open: false, shown: false, edit: false, bar: false, studio: false, picked: 0, save: false, candid: false, link: null, openInStudio: false };
 check("F1 the least: the file's own rows", M.menuPlanOf(base), ["download", "copy-id", "copy-link", "new-tab"]);
 check("F2 our output on All generations", M.menuPlanOf(M.factsOf(cOut, false, 0)), ["edit", "sep", "copy", "save", "candid", "sep", "download", "copy-id", "copy-link", "new-tab", "run", "studio"]);
+check("F2u UN1: our output, saved → Unsave right after Save to…", M.menuPlanOf(M.factsOf(cOut, false, 0, true)), ["edit", "sep", "copy", "save", "unsave", "candid", "sep", "download", "copy-id", "copy-link", "new-tab", "run", "studio"]);
+check("F2v UN1: nothing Save to… takes (her reference) → no Unsave, even when told it is saved", M.menuPlanOf(M.factsOf(cRef, false, 0, true)).includes("unsave"), false);
 check("F3 the same, its Lightbox closed: Open first", M.menuPlanOf({ ...M.factsOf(cOut, false, 0), shown: false }), ["open", "edit", "sep", "copy", "save", "candid", "sep", "download", "copy-id", "copy-link", "new-tab", "run", "studio"]);
 check("F4 a Trending post in the Studio: Put in the bar before Copy, the post's link", M.menuPlanOf(M.factsOf(cPost, true, 0)), ["open", "sep", "put", "copy", "save", "sep", "download", "copy-id", "copy-link", "new-tab", "post"]);
 check("F5 Select mode on the Trending page: the selection first", M.menuPlanOf({ ...M.factsOf(cPost, false, 0), picked: 4 }).slice(0, 2), ["copy-picked", "sep"]);
