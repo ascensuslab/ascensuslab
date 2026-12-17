@@ -282,7 +282,7 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
     JSON.stringify(sd) === JSON.stringify({ model: "bytedance/seedream-v5.5/edit", reference_images: imgs, prompt: "P", size: "1728*2304", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), sd);
   const gp = call("grid", { maker: "openai/gpt-image-2.6-flare/edit", size: "1024x1536", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"] });
   check("F carouselCallFields, GPT Image 2.6 Flare on the grid: images (3), size, its fixed quality / moderation / format + analysisUsd",
-    JSON.stringify(gp) === JSON.stringify({ model: "openai/gpt-image-2.6-flare/edit", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"], prompt: "P", size: "1024x1536", quality: "medium", moderation: "low", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), gp);
+    JSON.stringify(gp) === JSON.stringify({ model: "openai/gpt-image-2.6-flare/edit", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"], prompt: "P", size: "1024x1536", quality: "high", moderation: "low", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), gp); // ST6: high
   const spec = call("slide", { maker: "vendor/some-model/edit", makerSpec: "image_urls|1|ratio", size: "3:4@2k" });
   check("F carouselCallFields, a picked catalog model by its spec (at most 1 picture, ratio): its field, the first picture only, the ratio + resolution",
     JSON.stringify(spec) === JSON.stringify({ model: "vendor/some-model/edit", image_urls: [imgs[0]], prompt: "P", aspect_ratio: "3:4", resolution: "2k", characterId: "C1", analysisUsd: 0.004 }), spec);

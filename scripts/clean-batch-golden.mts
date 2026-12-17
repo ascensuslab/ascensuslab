@@ -419,15 +419,18 @@ section("J OC1 Clean outfit runs");
     est.steps.some((x) => /^length/.test(x.key)),
   ], [0.122528, 0.0301, true, true, true, true, false]);
   const { quoteJobs } = await import("@/lib/workflows/quote");
-  const { makerFields, makerOf } = await import("@/lib/describeGenerate/generators");
+  const { makerFields } = await import("@/lib/describeGenerate/generators");
+  const { outfitMakerOf } = await import("@/lib/outfitClean/definition");
   const jobs = quoteJobs(est, { def: wf.definition, inputs: { prompts }, items: [{ photo: rawUrl(1) }, { photo: rawUrl(2) }] });
   const sent = (e: "seedream" | "gpt") => {
-    const all: Record<string, unknown> = makerFields(makerOf(OUTFIT_ENGINES[e].id), { refs: [rawUrl(1)], prompt: prompts.frontBack[e], size: OUTFIT_ENGINES[e].size, characterId: null });
+    const all: Record<string, unknown> = makerFields(outfitMakerOf(e), { refs: [rawUrl(1)], prompt: prompts.frontBack[e], size: OUTFIT_ENGINES[e].size, characterId: null });
     return Object.fromEntries(Object.entries(all).filter(([k]) => k !== "model" && k !== "characterId"));
   };
   check("J 2b OC2b: the key's quote is asked on the body the recipe sends (makerFields: the first photo, the « Front + back » prompt, the size, quality medium for GPT), each counted twice (2 photos)", [
     jobs.map((j) => [j.step, j.count]), J(jobs.find((j) => j.step === "first")?.body), J(jobs.find((j) => j.step === "retry")?.body),
-  ], [[["first", 2], ["retry", 2]], J(sent("seedream")), J(sent("gpt"))]);
+    // ST6 (12-17): Describe & generate's GPT went to high; the clean keeps its medium
+    sent("gpt").quality,
+  ], [[["first", 2], ["retry", 2]], J(sent("seedream")), J(sent("gpt")), "medium"]);
   check("J 3 cleanPriceOf on its own: a try at the dearer engine (GPT dearer, then Seedream dearer — a key's quote may flip them); no steps → the run's usd both ways; nothing → 0", [
     CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "plan", usd: 0 }, { key: "retry", usd: 0.24 }, { key: "check2", usd: 0.002 }, { key: "verdict", usd: 0 }] }, 2),
     CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "retry", usd: 0.024 }, { key: "check2", usd: 0.002 }] }, 2),

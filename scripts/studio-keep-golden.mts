@@ -15,7 +15,7 @@ import type { CharacterAsset, CharacterRole } from "@/lib/characters";
 import { herSwitchWords, roleOfSlot, switchHerPictures, switchHerRefs, type Her } from "@/lib/studio/herSwitch";
 import { describeHerRefs, describeRefsOf } from "@/lib/studio/describeEngine";
 import { keeperOf, keptKey, newKeptView, readAdopt, readKeptView } from "@/lib/studio/keep";
-import { newDraft, readDraft, type StudioDraft, type StudioPic } from "@/lib/studio/play";
+import { STARTS_V, newDraft, readDraft, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 
 let pass = 0;
 const fails: string[] = [];
@@ -177,6 +177,7 @@ const draft: StudioDraft = {
   characterId: ELENA,
   tries: 4,
   template: { id: "44444444-4444-4444-8444-444444444444", name: "Swap" },
+  starts: STARTS_V,
 };
 eq("D the draft written and read back is the same (marks, ticks, order, prompt, template, settings, tries)", readDraft(JSON.parse(JSON.stringify(draft))), draft);
 eq("D a bad mark is dropped, the picture stays", readDraft({ ...draft, pictures: [{ ...frame, her: { id: "nope", ref: "slot:1" } }, { ...upload, her: { id: ARIA, ref: "slot:40" } }] }).pictures, [frame, upload]);

@@ -18,8 +18,8 @@
 // save keeps every url it finds in them — wardrobeCleanBatch.ts outputUrlsOf). A v1 run (its snapshot has the length
 // steps, which this recipe never calls: they end skipped) resumes with its first try on Seedream, as v1 made it.
 import { MODELS } from "@/lib/llm-models";
-import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
-import { OUTFIT_CLEAN_SLUG, OUTFIT_CLEAN_VERSION, OUTFIT_ENGINES, type OutfitEngine, type OutfitPrompts, type OutfitTemplate } from "@/lib/outfitClean/definition";
+import { makerFields } from "@/lib/describeGenerate/generators";
+import { OUTFIT_CLEAN_SLUG, OUTFIT_CLEAN_VERSION, OUTFIT_ENGINES, outfitMakerOf, type OutfitEngine, type OutfitPrompts, type OutfitTemplate } from "@/lib/outfitClean/definition";
 import { firstEngineOf, promptsOf, readCheck, readPick, retryEngineOf, verdictOf, type OutfitAttempt, type OutfitPick, type OutfitPlan } from "@/lib/outfitClean/decide";
 import { CHECK_FORMAT, CHECK_PHOTO_LABEL, CHECK_RESULT_LABEL, CHECK_SYSTEM, CHOOSE_FORMAT, CHOOSE_PHOTO_LABEL, CHOOSE_SYSTEM } from "@/lib/outfitClean/words";
 import type { Recipe } from "./runtime";
@@ -47,7 +47,7 @@ export const checkFields = (photo: string, result: string): Obj => ({
 });
 /** one extraction's fields: the engine's own (Describe & generate's makerFields), the photo its one picture. Pure. */
 export const makeFields = (engine: OutfitEngine, prompts: OutfitPrompts, template: OutfitTemplate, photo: string, characterId: unknown): Obj =>
-  makerFields(makerOf(OUTFIT_ENGINES[engine].id), { refs: [photo], prompt: prompts[template][engine], size: OUTFIT_ENGINES[engine].size, characterId });
+  makerFields(outfitMakerOf(engine), { refs: [photo], prompt: prompts[template][engine], size: OUTFIT_ENGINES[engine].size, characterId });
 
 /** the `plan` step's code (JSON in, JSON out): the retry on the first try's engine (a v1 snapshot's ports give no
  *  engine → Seedream, v1's). Pure. */

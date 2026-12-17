@@ -193,6 +193,9 @@ ok(Math.abs(swapRetry({ ...t, steps: t.steps.map((x) => (x.key === "paragraph" ?
   ok((gk.image_urls as string[]).length === 3 && makerRefused(makerOf("xai/grok-imagine-image-2.0-developer/edit"), 4) !== null && makerRefused(MAKER_DEFAULT, 9) === null, "G a model's picture cap: refused before the press, cut in the recipe");
   const gp = makerFields(makerOf("openai/gpt-image-2.6-sunburst/edit"), { refs: ["a"], prompt: "P", size: "1024x1536", characterId: null });
   ok(gp.size === "1024x1536" && JSON.stringify(gp.images) === '["a"]', "G GPT Image: images and its own W x H");
+  // ST6 (2026-12-17, Bartolic: GPT at high by default — Adam's pictures came out at medium)
+  const gf = makerFields(makerOf("openai/gpt-image-2.6-flare/edit"), { refs: ["a"], prompt: "P", size: "1024x1536", characterId: null });
+  ok([gp, gf].every((f) => f.quality === "high" && f.moderation === "low" && f.output_format === "png"), "G ST6 GPT Image 2.6 Sunburst / Flare: quality high, moderation low, png");
   const nano = makerOf("google/nano-banana-2/edit-developer");
   ok(ratioSize(nano, { quality: "2K", shape: "picture" }, { w: 1080, h: 1350 }) === "4:5@2k" && ratioSize(nano, { quality: "4K", shape: "9:16" }, null) === "9:16@4k" && ratioSize(makerOf("xai/grok-imagine-image-2.0-developer/edit"), { quality: "4K", shape: "1:1" }, null) === null, "G a ratio model's size: the picture's nearest ratio at the quality; none when it lacks the quality");
   // every maker's field names against its schema fixture (the image field, its cap, the size fields)

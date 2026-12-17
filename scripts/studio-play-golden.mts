@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, STARTS_V, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
@@ -37,7 +37,7 @@ function check(name: string, got: unknown, want: unknown) {
 const S = "https://storage.example.com";
 const pic = (n: string, kind: "image" | "video" = "image"): StudioPic => ({ url: `${S}/${n}`, kind, label: n, from: "test" });
 
-check("a fresh draft: Seedream 5.5 edit, nothing picked, one try", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null });
+check("a fresh draft: Seedream 5.5 edit, nothing picked, one try, today's start rules (ST6)", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null, starts: STARTS_V });
 check("junk reads back as a fresh draft", [readDraft(null), readDraft({ v: 2 }), readDraft("x")].every((d) => JSON.stringify(d) === JSON.stringify(newDraft())), true);
 check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, odd tries → 1", readDraft({
   v: 1, model: "m/x", prompt: "hi", tries: 3, characterId: "c1",
@@ -46,8 +46,19 @@ check("a stored draft reads back: bad pictures dropped, a repeated one once, kin
 }), {
   v: 1, model: "m/x", prompt: "hi",
   pictures: [{ url: `${S}/a.jpg`, kind: "image", label: "", from: "" }, { url: `${S}/r.mp4`, kind: "video", label: "Reel", from: "" }],
-  settings: { "m/x": { size: "2K", n: 2 }, other: {} }, characterId: "c1", tries: 1, template: null,
+  settings: { "m/x": { size: "2K", n: 2 }, other: {} }, characterId: "c1", tries: 1, template: null, starts: STARTS_V,
 });
+// ST6 (2026-12-17, Adam: "it creates in medium quality"): a page kept before ST6 drops a GPT Image model's "medium" once (the
+// new start, high, shows); another model's medium, a GPT max, and a medium kept after ST6 stay
+{
+  const gpt = "openai/gpt-image-2.6-sunburst/edit";
+  const kept = { [gpt]: { quality: "medium", moderation: "low", size: "768x1024" }, "openai/gpt-image-2-developer/edit": { quality: "max" }, "xai/grok-imagine-image-2.0/edit": { quality: "medium" } };
+  const before = readDraft({ v: 1, model: gpt, prompt: "", settings: kept });
+  const after = readDraft({ ...before, settings: { ...before.settings, [gpt]: { ...before.settings[gpt], quality: "medium" } } });
+  check("ST6 a page kept before ST6: GPT's medium dropped once (moderation, size, a GPT max and Grok's medium stay); picked again after ST6 it stays", [before.settings, before.starts, after.settings[gpt].quality], [
+    { [gpt]: { moderation: "low", size: "768x1024" }, "openai/gpt-image-2-developer/edit": { quality: "max" }, "xai/grok-imagine-image-2.0/edit": { quality: "medium" } }, STARTS_V, "medium",
+  ]);
+}
 
 const two = [pic("a.jpg"), pic("b.jpg")];
 check("a picture goes last, once", [withPicture(two, pic("c.jpg"), 4)?.map((p) => p.label), withPicture(two, pic("a.jpg"), 2)?.map((p) => p.label)], [["a.jpg", "b.jpg", "c.jpg"], ["a.jpg", "b.jpg"]]);
@@ -492,11 +503,12 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     ]);
   }
   check("AP1 Wan 2.7 Pro image: the fold = every setting; n 1, thinking on, seed random", [studioOf("alibaba/wan-2.7-pro/image-edit").shown.includes("thinking_mode"), pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed"])], [true, { n: 1, thinking_mode: true, seed: -1 }]);
-  check("ST1 GPT Image 2: quality high, PNG; GPT Image 2.6: quality max", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n"])], [{ quality: "high", output_format: "png" }, { quality: "max", n: 1 }]);
+  // ST6 (2026-12-17, Bartolic): GPT Image 2.6 starts on high, not max (xhigh / max are picked by hand); moderation low
+  check("ST1/ST6 GPT Image 2: quality high, PNG; GPT Image 2.6: quality high (not max), moderation low; 2.5 Sunburst Dev: moderation low", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format", "moderation"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n", "moderation"]), pick("openai/gpt-image-2.6-flare/text-to-image", ["quality", "moderation"]), pick("openai/gpt-image-2.5-sunburst-developer/edit", ["moderation"])], [{ quality: "high", output_format: "png", moderation: "low" }, { quality: "high", n: 1, moderation: "low" }, { quality: "high", moderation: "low" }, { moderation: "low" }]);
   check("ST1 Nano Banana 2.1: thinking high, its pictures read in high detail, web search as before (off)", pick("google/nano-banana-2.1-developer/edit", ["thinking_level", "media_resolution", "enable_web_search"]), { thinking_level: "high", media_resolution: "high", enable_web_search: false });
   check("ST1 Seedream 5.5: the background stays the model's (auto); Seedream 5.0 Pro's prompt-thinking keeps its default", [pick("bytedance/seedream-v5.5/edit", ["background", "output_format"]), pick("bytedance/seedream-v5.0-pro/edit", ["thinking", "output_format"])], [{ background: "auto", output_format: "png" }, { thinking: "enabled", output_format: "png" }]);
   check("ST1 Seedance 2.0: bitrate high, no watermark; Seedance 2.5: no watermark, no draft, mp4", [pick("bytedance/seedance-2.0/reference-to-video", ["bitrate_mode", "watermark"]), pick("bytedance/seedance-2.5/reference-to-video", ["watermark", "draft", "output_format"])], [{ bitrate_mode: "high", watermark: false }, { watermark: false, draft: false, output_format: "mp4" }]);
-  check("AP1 GPT Image 2.6's fold has its quality and complexity, starting on max / high", [["quality", "complexity"].map((n) => studioOf("openai/gpt-image-2.6-sunburst/edit").shown.includes(n)), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "complexity"])], [[true, true], { quality: "max", complexity: "high" }]);
+  check("AP1 GPT Image 2.6's fold has its quality and complexity, starting on high / high (ST6)", [["quality", "complexity"].map((n) => studioOf("openai/gpt-image-2.6-sunburst/edit").shown.includes(n)), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "complexity"])], [[true, true], { quality: "high", complexity: "high" }]);
   check("ST1 Wan 3.0's thinking (it parses files, \"not recommended\" without one) keeps each model's default", [pick("alibaba/wan-3.0/reference-to-video", ["enable_thinking"]), pick("alibaba/wan-3.0-prime/reference-to-video", ["enable_thinking"])], [{ enable_thinking: false }, { enable_thinking: true }]);
   check("ST1 Qwen 3.0's seed (no random value) is not sent (was 0, a fixed seed); Grok: one picture, its best quality (medium)", [pick("qwen-image-3.0/edit", ["seed", "n"]), pick("xai/grok-imagine-image-2.0/edit", ["num_images", "quality"])], [{ seed: null, n: 1 }, { num_images: 1, quality: "medium" }]);
   check("AP1 a saved value wins over the starting one, for every setting", pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed", "size"], { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" }), { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" });

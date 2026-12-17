@@ -23,8 +23,8 @@ import { isRawIntakeUrl, isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllO
 import { normalizeTags } from "@/lib/studio/tags";
 import { kindOfUrl, isShapeField, shapeOf, stampOf, startShapeOf, type StudioDraft, type StudioStamp, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
 import { classicSize, isSizeField, offeredSizeField } from "@/lib/models/sizeClass";
-import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
-import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATE_KEYS, type OutfitEngine, type OutfitTemplate } from "@/lib/outfitClean/definition";
+import { makerFields } from "@/lib/describeGenerate/generators";
+import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATE_KEYS, outfitMakerOf, type OutfitEngine, type OutfitTemplate } from "@/lib/outfitClean/definition";
 import { cleanTraceOf, type OutfitStepRow, type OutfitTrace } from "@/lib/outfitClean/decide";
 import { isSortedProduct } from "@/lib/rawSort/decide";
 
@@ -551,7 +551,7 @@ export const cleanPairRefsOf = (pair: Record<OutfitTemplate, Pick<StudioTemplate
 /** An engine's settings as the recipe sends them (Describe & generate's makerFields: the size, the fixed ones) — the
  *  stamp's settings for a try on it (History, Open in Studio). Pure. */
 export function outfitEngineSettingsOf(engine: OutfitEngine): CleanSettings {
-  const m = makerOf(OUTFIT_ENGINES[engine].id);
+  const m = outfitMakerOf(engine);
   const f = makerFields(m, { refs: [], prompt: "", size: OUTFIT_ENGINES[engine].size, characterId: null });
   const out: CleanSettings = {};
   for (const [k, v] of Object.entries(f)) {
