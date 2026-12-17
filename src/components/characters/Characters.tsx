@@ -18,6 +18,7 @@
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { useAmbient } from "@/components/shell/Ambient";
 import { CHARACTER_NAME_MAX, characterAvatar, createCharacter, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -41,6 +42,8 @@ export const PlusIcon = ({ size = 11, w = 2.6 }: { size?: number; w?: number }) 
 export default function Characters() {
   const router = useRouter();
   const phone = useIsPhone();
+  // KS1: back on Characters lands where it was left
+  const placeRef = useScrollPlace("characters");
   const [list, setList] = useState<CharacterWithAssets[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -74,7 +77,7 @@ export default function Characters() {
   const meta = !list || loadError ? "" : counted ? CH_COPY.allMeta(list.length, total) : CH_COPY.allMeta(list.length, 0).split(" · ")[0];
 
   return (
-    <div className="ch-scroll" data-flush="1" data-testid="characters">
+    <div className="ch-scroll" data-flush="1" data-testid="characters" ref={placeRef}>
       {phone ? (
         <div className="ch-pmeta tnum">{meta}</div>
       ) : (

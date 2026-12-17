@@ -74,6 +74,8 @@ import { parallel } from "@/lib/parallel";
 import { thumbUrl } from "@/lib/thumb";
 import { uploadFile } from "@/lib/uploadClient";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
+import { markReturn } from "@/lib/scrollPlace";
 import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
@@ -268,6 +270,8 @@ function useUses(tags: readonly string[]): { names: UseNames; uses: UseOption[] 
 export default function CharacterPage({ id }: { id: string }) {
   const router = useRouter();
   const phone = useIsPhone();
+  // KS1: back on her page (from the Studio, a picture opened) lands where it was left
+  const placeRef = useScrollPlace(`character:${id}`);
   const cid = id.toLowerCase();
   const [all, setAll] = useState<CharacterWithAssets[] | null>(null);
   const [load, setLoad] = useState<Load>("loading");
@@ -701,7 +705,7 @@ export default function CharacterPage({ id }: { id: string }) {
   // ── render ──
   if (load !== "ok" || !c) {
     return (
-      <div className="ch-scroll" data-flush="1">
+      <div className="ch-scroll" data-flush="1" ref={placeRef}>
         <div className="ch-head">
           <div className="ch-crumb">
             <Link href="/characters">{CH_COPY.crumb}</Link>
@@ -738,11 +742,14 @@ export default function CharacterPage({ id }: { id: string }) {
   const idLabel = copied ? CH_COPY.copied : shortCharacterId(c.id);
 
   return (
-    <div className="ch-scroll ch-one" data-flush="1" data-testid="character">
+    <div className="ch-scroll ch-one" data-flush="1" data-testid="character" ref={placeRef}>
       <div className="ch-head">
         {!phone && (
           <div className="ch-crumb">
-            <Link href="/characters">{CH_COPY.crumb}</Link>
+            {/* KS1: the crumb returns to Characters where it was left */}
+            <Link href="/characters" onClick={() => markReturn("/characters")}>
+              {CH_COPY.crumb}
+            </Link>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M9 6l6 6-6 6" />
             </svg>

@@ -35,6 +35,7 @@ import { OPEN_COPY, madeInTargetOf, studioTargetOfRun } from "@/components/studi
 /** the sliders glyph (Do manually's) */
 const STUDIO_ICON = "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5";
 import { arCss, ratioWord, shortDate, stillOf, tileFlex } from "@/components/history/historyModel";
+import { markReturn } from "@/lib/scrollPlace";
 import {
   RV_COPY,
   RV_PHONE_COPY,
@@ -356,11 +357,12 @@ export default function RunView({ runId, item }: { runId: string; item: string |
   return (
     <div className="rv-page" data-run-view={idText}>
       <div className="rv-bar">
-        <Link href="/history" className="rv-ib b30" title={RV_COPY.back} aria-label={RV_COPY.backLabel} data-rv="back">
+        {/* KS1: Back and the crumb return to History where it was left */}
+        <Link href="/history" className="rv-ib b30" title={RV_COPY.back} aria-label={RV_COPY.backLabel} data-rv="back" onClick={() => markReturn("/history")}>
           <Svg d="M15 6l-6 6 6 6" size={14} />
         </Link>
         <span className="dv" aria-hidden />
-        <Link href="/history" className="rv-crumb">
+        <Link href="/history" className="rv-crumb" onClick={() => markReturn("/history")}>
           {RV_COPY.crumb}
         </Link>
         <span className="chev" aria-hidden>

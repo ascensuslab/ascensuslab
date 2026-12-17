@@ -36,7 +36,7 @@ import { Icon, Menu } from "@/components/blueprints/bits";
 import { useBar, useDragItem } from "./useBar";
 import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
-import { useScrollBack } from "../keep/useScrollBack";
+import { useScrollBack } from "@/lib/ui/useScrollBack";
 import { useReducedMotion } from "@/lib/ui/useReducedMotion";
 import dynamic from "next/dynamic";
 import { herCandidGroups, herSheetGroups, herTemplateGroups, sheetTag } from "./herSheetOrder";
