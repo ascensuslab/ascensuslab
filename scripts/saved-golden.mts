@@ -781,7 +781,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*\{ctTool\(false\)\}[\s\S]{0,200}<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
     /<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*\{ctTool\(true\)\}[\s\S]{0,260}<PhoneSetDownloadButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: saveRows\.rows \}\}/.test(next), /const onSetSaved = [\s\S]{0,120}setSaveAt\(undefined\);[\s\S]{0,400}SAVED_COPY\.savedN\(set\.n, d\.folder\.path\)/.test(next),
-    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})? \/>/.test(next), /target: "output"/.test(next),
+    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})?( content=\{lbContent\})? \/>/.test(next) /* CX1 REPIN: + the content menu's registration */, /target: "output"/.test(next),
   ], [true, true, true, true, false, true, true]);
   // REPIN (SH1 1ed2f4b8, 2026-12-13): the lightbox also carries SH1's Hide from her page / Show on her page (sheetAction)
   check("(l) Made with: the lightbox gets saved (target output)", /<Lightbox items=\{walk\} openKey=\{openKey\} onOpen=\{setOpenKey\} saved=\{SAVED\}( actions=\{sheetAction\})? \/>/.test(src("src/components/characters/MadeWith.tsx")), true);
@@ -1853,6 +1853,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   // SL2 REPIN: the Studio's Saved source lives in source/saved/SavedSource.tsx (the Saved page embedded)
   const pane = readFileSync("src/components/studio/play/source/saved/SavedSource.tsx", "utf8");
+  // CX1 REPIN (2026-12-17): the bar item of a Saved entry moved next to dropOfEntry (trending/model.ts barOfEntry — the
+  // content menu shares it), the pane imports it
+  const paneBar = readFileSync("src/components/studio/play/source/trending/model.ts", "utf8");
   const zip = readFileSync("src/app/api/export/zip/route.ts", "utf8");
   check("(t) SavedPage: the row carries the file; Select, the tiles, the lightbox and Compare read entryMedia; Download takes the pinned file as is (before any copy call) from the tile and both lightboxes", [
     /slide: e\.slide, file: e\.file \?\? null \}/.test(page), /if \(slide !== null\) return !!entryMedia\(\{ item: r\.item, slide, file \}\)\?\.url;/.test(page),
@@ -1862,7 +1865,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /r\.item\.media\[r\.slide \?\? 0\]/.test(page),
   ], [true, true, true, true, true, true, 2, false]);
   check("(t) the Studio's Saved source: the drop and the still through dropOfEntry / entryMedia (no positional read left); the zip route reads the pinned files behind both probes", [
-    /const t = dropOfEntry\(e\);/.test(pane) && /const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane),
+    /const t = dropOfEntry\(e\);/.test(paneBar) && /import \{ barOfEntry, barOfOutput \} from "\.\.\/trending\/model";/.test(pane) && /const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane + paneBar),
     /if \(!\(await savedPicturesReady\(admin\)\) \|\| !\(await savedFileReady\(admin\)\)\) return new Map\(\);/.test(zip), /return savedEntries\(body\.wants, items, await pinnedFiles\(admin, userId, body\.wants\)\);/.test(zip),
   ], [true, false, true, true]);
   const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");

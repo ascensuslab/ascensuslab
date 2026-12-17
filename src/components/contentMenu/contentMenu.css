@@ -1,0 +1,34 @@
+/* CX1 · the right-click menu on content (ContentMenu.tsx, ui/ContextMenu.tsx) and the Studio's clip (ClipPaste.tsx).
+   Loaded on every page by (app)/layout.tsx: the menu opens anywhere, so its look cannot wait for library.css (the
+   Library's menu rows, the same values). The popup glass is hairline.css .hl-pop; the corners and heights are the kit's. */
+
+.cm-menu.ctx-menu{position:fixed;right:auto;z-index:80;width:264px;max-height:calc(100vh - 16px);overflow:auto;outline:none;box-sizing:border-box;
+  padding:6px;border-radius:var(--r-pop);display:flex;flex-direction:column;gap:1px;color:var(--m-ink);font-family:var(--font-ui);line-height:normal}
+.cm-menu .row{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px;border:0;border-radius:var(--r-row);background:transparent;
+  text-align:left;font-size:13px;font-weight:500;color:inherit;cursor:pointer;box-sizing:border-box;width:100%}
+.cm-menu .row:hover,.cm-menu .row:focus-visible,.cm-menu .row.on{background:var(--m-glass-2);outline:none}
+.cm-menu .row .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-menu .ctx-head{flex:none;display:flex;align-items:center;gap:8px;padding:2px 6px 7px;margin-bottom:3px;border-bottom:1px solid var(--m-edge-2);
+  font-size:12px;font-weight:600;color:var(--m-mute)}
+.cm-menu .ctx-head .n{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--m-ink)}
+.cm-menu .ctx-st{flex:none;font-size:11px;font-weight:500}
+.cm-menu .ctx-sep{flex:none;height:1px;margin:4px 2px;background:var(--m-edge-2)}
+.cm-menu .ctx-grp{display:flex;flex-direction:column;gap:1px}
+.cm-menu .ctx-chev{flex:none;font-size:10px;color:var(--m-mute)}
+.cm-menu .ctx-sec{display:flex;flex-direction:column;gap:1px;padding:2px 0 4px 8px}
+.cm-menu .ctx-pick{display:flex;flex-direction:column;gap:1px;max-height:240px;overflow:auto}
+.cm-menu .ml-none{padding:6px 8px;font-size:12.5px;color:var(--m-mute)}
+.cm-th{flex:none;width:28px;height:28px;border-radius:var(--r-thumb);object-fit:cover;background:var(--m-glass-2)}
+.cm-av{flex:none;width:20px;height:20px;border-radius:50%;object-fit:cover;background:var(--m-glass-2)}
+
+/* the Studio's clip (DESIGN.md: a quiet button — the ring, 28, radius 6, 12.5/500 — the clip's pictures on it, an icon × beside) */
+.cm-clip{flex:none;display:inline-flex;align-items:center;gap:2px}
+.cm-clip .go{display:inline-flex;align-items:center;gap:7px;height:var(--h-ctl);padding:0 10px 0 5px;border:0;border-radius:var(--r-ctl);background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);color:var(--m-ink);font-family:var(--font-ui);font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer}
+.cm-clip .go:hover{background:var(--m-glass-2)}
+.cm-clip .ths{display:flex;align-items:center}
+.cm-clip .ths img,.cm-clip .ths span{width:18px;height:18px;border-radius:var(--r-thumb);object-fit:cover;background:var(--m-glass-3);box-shadow:0 0 0 1.5px var(--m-panel)}
+.cm-clip .ths > * + *{margin-left:-7px}
+.cm-clip .w{color:var(--m-mute)}
+.cm-clip .x{width:var(--h-ctl);height:var(--h-ctl);display:grid;place-items:center;border:0;border-radius:var(--r-icon);background:transparent;color:var(--m-mute);cursor:pointer}
+.cm-clip .x:hover{background:var(--m-glass-2);color:var(--m-ink)}

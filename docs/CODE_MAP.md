@@ -65,6 +65,11 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 ## Shared pieces
 - **The design kit** (DS1): `docs/DESIGN.md` — the corners, heights, title row and colours every page uses, as tokens at
   the top of `src/app/hairline.css` (`--r-*`, `--h-*`, `--m-green/blue/amber/red`). A page's CSS uses the tokens, never its own numbers.
+- **The right-click menu on content** (CX1 2026-12-17, `docs/changes/2026-12-17-content-menu-cx1.md`): `components/contentMenu/`
+  — `ContentMenu.tsx` (mounted once by `shell/AppShell.tsx`), `contentModel.ts` (pure: keys, rows, clip, words —
+  `npm run content-menu:golden`), `registry.ts` (every Lightbox registers its items: `Lightbox` prop `content` = a page's
+  bar items + Select picks), `clip.ts` + `ClipPaste.tsx` (Copy → the Studio's ⌘V / Paste), `editAsk.ts` (Edit). A page's own
+  `onContextMenu` + `preventDefault` keeps its menu; `data-no-content-menu` opts an element out.
 - **The Lightbox's ids** (MI1 2026-12-14, `docs/changes/2026-12-14-lightbox-ids-mi1.md`): every item's top-bar id and Copy id =
   the id of the row that stores its file (`lib/mediaIds.ts` the rule, pure — `npm run media-ids:golden`; `lib/mediaIdsServer.ts`
   the reads; `POST /api/media/ids`; `components/lightbox/mediaIdStore.ts` the browser's store + `useLightboxId`; `lib/clipboard.ts`

@@ -74,6 +74,9 @@ import {
   type LbVariant,
 } from "@/components/lightbox/lightboxModel";
 import { useLightboxId } from "@/components/lightbox/mediaIdStore";
+import { useContentSource, type LbContent } from "@/components/contentMenu/registry";
+import EditAskTaker from "@/components/contentMenu/EditAskTaker";
+import { itemKeysOf } from "@/components/contentMenu/contentModel";
 
 export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 
@@ -257,6 +260,7 @@ export default function Lightbox({
   actions,
   compare,
   onCarousel,
+  content,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -280,8 +284,12 @@ export default function Lightbox({
   compare?: LbCompare;
   /** OC1: the page takes "Open in Carousel" itself (the Image Studio: its engine switched in place); absent = a link */
   onCarousel?: (url: string) => void;
+  /** CX1: what the page adds to the right-click menu on its items (Trending's bar items, Select mode's picks) */
+  content?: LbContent;
 }) {
   const phone = useIsPhone();
+  // CX1: every Lightbox, open or not, tells the right-click menu what its tiles are (contentMenu/registry.ts)
+  useContentSource({ items, openKey, onOpen, variant, characterHint, ...content });
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;
   const item = index >= 0 ? items[index] : undefined;
   // open = an item drawn — not openKey alone, which can name an item that left the set (a removed picture) while the page
@@ -539,8 +547,12 @@ export default function Lightbox({
   };
   const carousel = carouselPhotoOf(item, variant);
   const editDone = editNote && editNote.key === item.key && !retouching ? editNote.note : null;
+  // CX1: the right-click menu's Edit on this file starts the editor (once)
+  const editAsk = <EditAskTaker key={item.key} keys={itemKeysOf(item)} start={editTarget ? startEdit : null} />;
   if (phone && !gridOn)
     return (
+      <>
+        {editAsk}
         <PhoneLightbox
           items={items}
           index={index}
@@ -564,6 +576,7 @@ export default function Lightbox({
           carousel={carousel}
           onCarousel={onCarousel}
         />
+      </>
     );
   const many = items.length > 1;
   const trend = variant === "trending";
@@ -589,6 +602,7 @@ export default function Lightbox({
   // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does)
   return (
     <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
+      {editAsk}
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           {gridOn ? (

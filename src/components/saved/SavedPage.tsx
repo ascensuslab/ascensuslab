@@ -44,9 +44,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import CompareLightbox, { type CompareKind } from "@/components/lightbox/CompareLightbox";
+import type { LbContent } from "@/components/contentMenu/registry";
+import { barOfEntry, barOfItem, barOfOutput } from "@/components/studio/play/source/trending/model";
 import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { dragStackOf, showDragStack } from "@/components/ui/dragGhost";
 import { tileStillOf } from "@/lib/tileStill";
+import { posterUrlOf } from "@/lib/poster";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
@@ -1339,6 +1342,27 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       onDone={endSelect}
     />
   );
+  // CX1: the right-click menu's Copy / Put in the bar — a reel or post brought over as the Studio's Saved does (a whole
+  // post: the slide on show), and Select mode's picks (reels and outputs, in the grid's order)
+  const lbContent: LbContent = {
+    barOf: (it) => {
+      const e = byId.get(entryOfLbKey(it.key));
+      return !e ? null : e.slide === null ? barOfItem(e.item, it.post?.index ?? 0) : barOfEntry(e);
+    },
+    picked: () => {
+      if (!selOn) return null;
+      const es = bar.rows.flatMap((r) => byId.get(r.item.id) ?? []).flatMap((e) => {
+        const b = barOfEntry(e);
+        const m = entryMedia(e);
+        return b ? [{ bar: b, still: m ? (m.kind === "video" ? m.poster_url || null : m.url) : null, label: e.item.author_handle }] : [];
+      });
+      const os = outItems.filter((it) => outSel.has(rowIdOf(it))).flatMap((it) => {
+        const b = barOfOutput(it, SAVED_COPY.title);
+        return b && it.url ? [{ bar: b, still: it.video ? posterUrlOf(it.url) : it.url, label: it.name }] : [];
+      });
+      return [...es, ...os];
+    },
+  };
   // SL2: the Studio's Select mode — the picked reels and outputs, in the grid's order, into its bar
   const putAll = embed?.putAll;
   const putPicked = () => {
@@ -1692,7 +1716,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           }}
         />
       )}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} actions={lbEntryAction} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} actions={lbEntryAction} content={lbContent} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={lbOutAction} />
       {ct.ui}
