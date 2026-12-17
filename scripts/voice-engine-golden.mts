@@ -5,12 +5,12 @@
 // `npm run voice-engine:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { DEFAULT_DUB, DUB_MODELS, dubInfo, dubModelOf, isDubModel } from "@/lib/voiceEngine/model";
+import { DEFAULT_DUB, DUB_MODELS, WS_DUB_JOB, dubInfo, dubModelOf, isDubModel, isWsDub, wsDubUsdOf, wsTargetOf } from "@/lib/voiceEngine/model";
 import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, isLipModel, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
 import { PROJECT_FAILED, dubErrorOf, languageBodyOf, languageLookOf, projectFailureOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
-import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, voiceTryRows, withReel, withoutReel } from "@/lib/studio/voiceEngine";
+import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, voiceTryRows, voicePriceLines, withReel, withoutReel } from "@/lib/studio/voiceEngine";
 import { studioKindOf, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import { TURN_MAX_MS, isBusyRefusal, turnDelayMs } from "@/lib/voiceEngine/turn";
 import { lipsyncNode, voiceNode } from "@/lib/workflows/nodes/voice";
@@ -140,7 +140,8 @@ ok("the dub: ElevenLabs Dubbing v2, Speaker similarity 10 by default, clamped 0�
 });
 // VX2 (2026-12-17, Bartolic: "I want v2.5 added as an option"): Dubbing v2.5 beside v2, v2 the default
 ok("VX2 · Dub model: v2 (default) or v2.5 → its model_id; anything else = v2; sent only when v2.5", () => {
-  assert.deepEqual(DUB_MODELS.map((m) => [m.id, m.model, m.short, m.tag ?? null]), [["v2", "dubbing_v2", "Dubbing v2", null], ["v2.5", "dubbing_v2.5", "Dubbing v2.5", "New"]]);
+  // VX3 (repinned — was v2 + v2.5): + WaveSpeed's Video Translator
+  assert.deepEqual(DUB_MODELS.map((m) => [m.id, m.model, m.short, m.tag ?? null, m.via]), [["v2", "dubbing_v2", "Dubbing v2", null, "elevenlabs"], ["v2.5", "dubbing_v2.5", "Dubbing v2.5", "New", "elevenlabs"], ["wavespeed", "wavespeed-ai/ai-video-editor/video-translator", "WaveSpeed Translator", null, "wavespeed"]]);
   assert.equal(DEFAULT_DUB, "v2");
   assert.deepEqual([isDubModel("v2.5"), isDubModel("v2"), isDubModel("v3"), isDubModel(2.5)], [true, true, false, false]);
   assert.deepEqual([dubModelOf(undefined), dubModelOf("v2.5"), dubModelOf("dubbing_v2.5")], ["v2", "v2.5", "v2"]);
@@ -163,6 +164,44 @@ ok("VX2 · Dub model: v2 (default) or v2.5 → its model_id; anything else = v2;
   assert.equal("error" in old ? null : old.dubModel, "v2", "a run made before VX2 dubs on v2");
   assert.ok(voiceNode.inputs.some((f) => f.name === "dubModel"));
 });
+// VX3 (2026-12-17, Bartolic: "can we add the wavespeed dubber on the website too"): WaveSpeed's AI Video Translator
+ok("VX3 · WaveSpeed Translator: its languages, its price a started minute, never ElevenLabs' project form", () => {
+  assert.deepEqual([wsTargetOf("en-US"), wsTargetOf("en"), wsTargetOf("pt-BR"), wsTargetOf("zh"), wsTargetOf("cmn"), wsTargetOf("zh-TW"), wsTargetOf("fil"), wsTargetOf("es-MX"), wsTargetOf("hu"), wsTargetOf("yue"), wsTargetOf(null)], ["en", "en", "pt", "zh-CN", "zh-CN", "zh-TW", "tl", "es", null, null, null]);
+  assert.deepEqual([wsDubUsdOf(17), wsDubUsdOf(60), wsDubUsdOf(61), wsDubUsdOf(125), wsDubUsdOf(null), wsDubUsdOf(0)], [0.25, 0.25, 0.5, 0.75, null, null], "its page: a started minute, $0.25 at least (12-17 test: $0.25 for 17 s)");
+  assert.deepEqual([isWsDub("wavespeed"), isWsDub("v2.5"), isWsDub(undefined)], [true, false, false]);
+  assert.deepEqual(projectFormOf({ sourceUrl: VID, reference: "r", model: "wavespeed" })[1], ["model_id", "dubbing_v2"], "WaveSpeed never reaches ElevenLabs' form");
+  const own = (u: unknown) => u === VID;
+  const ask = readVoiceAsk({ video: VID, target: "en-US", dubModel: "wavespeed" }, own);
+  assert.equal("error" in ask ? ask.error : ask.dubModel, "wavespeed");
+  const hu = readVoiceAsk({ video: VID, target: "hu", dubModel: "wavespeed" }, own);
+  assert.ok("error" in hu && /can't dub into/.test(hu.error), "a language it lacks is refused before anything is paid");
+  assert.ok(!("error" in readVoiceAsk({ video: VID, target: "hu" }, own)), "ElevenLabs keeps every language");
+  const s = readVoiceSettings({ dubModel: "wavespeed", target: "hu" });
+  assert.match(voiceBlocked({ mode: "dub", characterId: null, hasVoice: false, s }) ?? "", /WaveSpeed's dubber can't dub into Hungarian/);
+  assert.equal(voiceBlocked({ mode: "dub", characterId: null, hasVoice: false, s: readVoiceSettings({ dubModel: "wavespeed", target: "es" }) }), null);
+  assert.equal(voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ dubModel: "wavespeed" }), herVoiceId: null }).dubModel, "wavespeed");
+  assert.equal(WS_DUB_JOB, "wavespeed");
+});
+ok("VX3 · Generate's price with WaveSpeed: the dub in dollars a started minute (no ElevenLabs credits) + LatentSync", () => {
+  const usd$ = (usd: number) => `$${usd.toFixed(2)}`;
+  const p = voicePriceOf("dub", "latentsync", 17, usd$, null, "wavespeed");
+  assert.deepEqual([p.usd, p.credits], [0.42, null], "$0.25 + 17 s × $0.01");
+  assert.match(p.tip, /WaveSpeed Video Translator, 1 started minute/);
+  assert.equal(voicePriceOf("dub", "latentsync", null, usd$, null, "wavespeed").usd, null);
+  const b = voiceBulkPrice("dub", "latentsync", [17, 70], usd$, null, "wavespeed");
+  assert.deepEqual([b.usd, b.credits], [1.62, null], "0.25 + 0.5 + (17 + 70) × 0.01");
+  const lines = voicePriceLines("dub", "latentsync", [17, 70], null, "wavespeed");
+  assert.deepEqual(lines.map((l) => [l.name, l.model, l.usd, l.payer]), [["Dub", "WaveSpeed Video Translator · 3 min", 0.75, "app"], ["Lip-sync", "LatentSync · 87 s", 0.87, "app"]]);
+  assert.equal(voicePriceLines("dub", "latentsync", [17], null)[0].payer, "agency", "ElevenLabs stays on the agency's plan");
+  assert.equal(voicePriceOf("dub", "latentsync", 17, usd$).credits !== null, true, "v2 still counts ElevenLabs credits");
+});
+ok("VX3 · WaveSpeed's answer: the video is the output, the subtitles are not (either order)", () => {
+  const v = "https://d2h7xmz5gqybh9.cloudfront.net/output/a.mp4";
+  const t = "https://d2h7xmz5gqybh9.cloudfront.net/output/a.srt";
+  assert.equal(jobOf({ status: "completed", outputs: [v, t] }).url, v);
+  assert.equal(jobOf({ status: "completed", outputs: [t, v] }).url, v);
+  assert.equal(jobOf({ status: "completed", outputs: [t] }).state, "failed", "subtitles alone are no video");
+});
 ok("VX2 · a try's Lightbox rows: never \"Veed\"; the dub model, the language, the similarity, LatentSync", () => {
   assert.deepEqual(voiceTryRows({ veed: false, target: "en-US", similarity: 10, characterId: HER }), [
     { label: "Dub model", value: "Dubbing v2" }, { label: "Dub into", value: "American English" }, { label: "Speaker similarity", value: "10" }, { label: "Lip-sync", value: "LatentSync" },
@@ -172,6 +211,7 @@ ok("VX2 · a try's Lightbox rows: never \"Veed\"; the dub model, the language, t
   assert.deepEqual(voiceTryRows({ text: "hi", characterId: HER }), [{ label: "Lip-sync", value: "LatentSync" }], "her line is the Prompt row");
   assert.deepEqual(voiceTryRows({ veed: true, audio: `${VID}.mp3` }).at(-1), { label: "Lip-sync", value: "VEED" }, "an old try VEED really made says so");
   assert.ok(voiceTryRows(null).every((r) => !/veed/i.test(r.label)));
+  assert.deepEqual(voiceTryRows({ target: "es", similarity: 10, dubModel: "wavespeed" }).map((r) => r.label + ": " + r.value), ["Dub model: WaveSpeed Translator", "Dub into: Spanish", "Lip-sync: LatentSync"], "VX3: no similarity for WaveSpeed");
 });
 ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its output)", () => {
   assert.equal(languageLookOf({ status: "queued" }).state, "working");

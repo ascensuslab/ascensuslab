@@ -26,6 +26,8 @@ export function voiceEngineFailure(err: unknown, step: VoiceStepName, dubName: s
   if (err instanceof TrendingSourceError) return json(stepError("Her line", "ElevenLabs", "the agency's voices couldn't be read. Try again in a minute."), "agency_voices", err.status);
   // HW2: Motion control's depth map, on the same WaveSpeed key
   if (step === "depth") return json(stepError("Depth map", DEPTH_NAME, err instanceof Error ? err.message : String(err)), err instanceof WaveSpeedError ? "wavespeed" : "failed", err instanceof WaveSpeedError ? err.status : 502);
+  // VX3: a dub on WaveSpeed's translator refused by WaveSpeed — the Dub's words, not the lip-sync's
+  if (step === "dub" && err instanceof WaveSpeedError) return err.busy ? busy(stepError("Dub", dubName, "WaveSpeed is busy with other videos.")) : json(stepError("Dub", dubName, err.message), "wavespeed", err.status);
   if (err instanceof WaveSpeedError && err.busy) return busy(stepError("Lip-sync", "LatentSync · WaveSpeed", "WaveSpeed is busy with other videos."));
   if (err instanceof WaveSpeedError) return json(stepError("Lip-sync", "LatentSync · WaveSpeed", err.message), "wavespeed", err.status);
   if (step === "lip") return json(stepError("Lip-sync", "LatentSync · WaveSpeed", err instanceof Error ? err.message : String(err)), "failed", 502);

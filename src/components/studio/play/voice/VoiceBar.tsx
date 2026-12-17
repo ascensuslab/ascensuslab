@@ -6,6 +6,7 @@
 // the text, Rewrite out loud, Place), the foot as Character swap's (cs-foot: setting rows, Generate) plus the Studio's own
 // settings row for Speaker similarity (VE2: the dub = ElevenLabs Dubbing v2). Only the bar is the engine's: its tries are
 // the Studio's own. VX2 (2026-12-17): "Dub model" = Dubbing v2 · v2.5, the Studio's Menu like "Dub into" (v2.5 tagged New).
+// VX3: + WaveSpeed Translator — its Dub into lists its own 28 languages, and it has no Speaker similarity.
 
 import PreviewOrb from "@/components/voice/PreviewOrb";
 import { PlaceMenu } from "@/components/voice/PlaceMenu";
@@ -13,7 +14,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { HER_VOICE_HINTS as H } from "@/lib/toolHints";
 import { DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
-import { DUB_MODELS, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, similarityOf, type DubModel, type LipModel } from "@/lib/voiceEngine/model";
+import { DUB_MODELS, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, isWsDub, similarityOf, wsTargetOf, type DubModel, type LipModel } from "@/lib/voiceEngine/model";
 import { Setting } from "@/components/playground/InputsPanel";
 import type { SettingRow } from "@/components/playground/modelPageView";
 import { generateWords } from "@/lib/studio/characterSwap";
@@ -31,10 +32,12 @@ import PriceTip from "../composer/PriceTip";
 export const VOICE_PLACE = "voice-video";
 
 /** VX2 · the dub's models: v2 (what it always was) and v2.5, its tag as the menu's note, the details in the hover tip */
-const DUB_MODEL_OPTIONS = DUB_MODELS.map((m) => ({ value: m.id, label: m.short, note: m.tag, tip: { name: m.name, say: `ElevenLabs' model "${m.model}". The same price and languages as v2.` } }));
+const DUB_MODEL_OPTIONS = DUB_MODELS.map((m) => ({ value: m.id, label: m.short, note: m.tag, tip: { name: m.name, say: m.say } }));
 
 /** DB3 · ElevenLabs' own order (their Dubbing page), one flat list */
 const DUB_LANG_OPTIONS = DUB_TARGET_LANGUAGES.map((l) => ({ value: l.code, label: l.name }));
+/** VX3 · WaveSpeed's translator's languages, in the same order (our tags it has a target for) */
+const WS_LANG_OPTIONS = DUB_LANG_OPTIONS.filter((o) => !!wsTargetOf(o.value));
 /** VE2 · Speaker similarity as the Studio's own settings row (the slider a model's range setting gets, e.g. Duration) */
 const SIMILARITY_ROW: SettingRow = {
   field: { name: "similarity", label: "Speaker similarity", description: "How close the dub stays to the speaker's own voice (ElevenLabs' cloning strength).", kind: "slider", required: false, min: SIMILARITY_MIN, max: SIMILARITY_MAX, step: 1, default: SIMILARITY_DEFAULT },
@@ -117,21 +120,22 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
   const s = v.settings;
   const n = v.reels.length;
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
+  const ws = isWsDub(s.dubModel);
   return (
     <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Settings and Generate">
       {!s.text.trim() ? (
         <div className="cs-setr">
           <span className="l">Dub model</span>
-          <Menu label="The ElevenLabs Dubbing model" value={s.dubModel} options={DUB_MODEL_OPTIONS} onPick={(x) => set({ dubModel: x as DubModel })} />
+          <Menu label="The dubbing model" value={s.dubModel} options={DUB_MODEL_OPTIONS} onPick={(x) => set({ dubModel: x as DubModel })} />
         </div>
       ) : null}
       {!s.text.trim() ? (
         <div className="cs-setr">
           <span className="l">Dub into</span>
-          <Menu label="The language to dub into" value={s.target} options={DUB_LANG_OPTIONS} onPick={(c) => set({ target: c })} />
+          <Menu label="The language to dub into" value={s.target} options={ws ? WS_LANG_OPTIONS : DUB_LANG_OPTIONS} onPick={(c) => set({ target: c })} />
         </div>
       ) : null}
-      {!s.text.trim() ? <Setting row={SIMILARITY_ROW} value={s.similarity} phone={phone} onValue={(x) => set({ similarity: similarityOf(x) })} /> : null}
+      {!s.text.trim() && !ws ? <Setting row={SIMILARITY_ROW} value={s.similarity} phone={phone} onValue={(x) => set({ similarity: similarityOf(x) })} /> : null}
       <div className="cs-setr">
         <span className="l">Lip-sync</span>
         <Menu label="Lip-sync model" value={s.lip} options={LIP_OPTIONS} onPick={(x) => set({ lip: x as LipModel })} />
