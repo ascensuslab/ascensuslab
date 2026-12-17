@@ -20,8 +20,8 @@ const WAIT_MS = 2500;
 type Gen = { image_urls: string[] | null; character_id?: unknown; cids?: unknown; rc?: unknown };
 type Asset = { url: string | null; nobg_url?: string | null; character_id: string | null };
 
-/** the files' characters (empty = no row says); throws on a read error */
-async function readHerFacts(urls: readonly string[]): Promise<Map<string, string[]>> {
+/** the files' characters (empty = no row says); throws on a read error. CX1: the content menu's candid photos ask it too */
+export async function readHerFacts(urls: readonly string[]): Promise<Map<string, string[]>> {
   const db = createClient();
   const parts: string[][] = [];
   for (let i = 0; i < urls.length; i += CHUNK) parts.push(urls.slice(i, i + CHUNK));

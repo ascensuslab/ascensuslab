@@ -20,7 +20,7 @@ import { thumbUrl } from "@/lib/thumb";
 import { tileStillOf } from "@/lib/tileStill";
 import { Icon } from "@/components/blueprints/bits";
 import { useBar, useDragItem } from "../useBar";
-import { dropOfEntry } from "../trending/model";
+import { barOfEntry, barOfOutput } from "../trending/model";
 // the stylesheets /saved's route adds to the page (app/(app)/saved/page.tsx)
 import "@/components/trending/copy/copySheet.css";
 import "@/components/blueprints/blueprints.css";
@@ -38,21 +38,12 @@ const SAVED_FROM = "Saved";
 export const firstSvq = (kept: Pick<KeptView, "svq" | "folder"> | undefined): string =>
   kept?.svq ? kept.svq : kept?.folder ? savedSearch({ ...readSavedUrl(new URLSearchParams()), folder: kept.folder }) : "";
 
-/** a reel, a post or one picture of it → the bar (SV2b: a picture's own stored file first — dropOfEntry) */
-const barOfEntry = (e: SavedEntry): BarItem | null => {
-  const t = dropOfEntry(e);
-  return t ? { from: "trending", t } : null;
-};
 const stillOfEntry = (e: SavedEntry): string | null => {
   const m = entryMedia(e);
   return !m ? null : m.kind === "video" ? (m.poster_url ? thumbUrl(m.poster_url, 400) : null) : thumbUrl(m.url, 400);
 };
 /** a finished output → the bar, as a picture or a video `from: "Saved"` */
-const barOfOutput = (it: FeedItem): BarItem | null => {
-  if (it.status !== "done" || !it.url) return null;
-  const kind = it.video ? "video" : "image";
-  return { from: "pic", pic: { url: it.url, kind, label: it.name || (it.video ? "Video" : "Picture"), from: SAVED_FROM } };
-};
+const barOfSaved = (it: FeedItem): BarItem | null => barOfOutput(it, SAVED_FROM);
 const stillOfOutput = (it: FeedItem): string | null => (it.url ? tileStillOf({ kind: it.video ? "video" : "image", url: it.url }) : null);
 
 /** a tile's media, draggable into the bar (the desktop); + at its bottom left on the phone. In Select mode a drag paints
@@ -152,13 +143,13 @@ export default memo(function SavedSource({ keep, character = null }: { keep?: Sa
         </BarDrag>
       ),
       wrapOutput: (it, media, select) => (
-        <BarDrag drop={barOfOutput(it)} dkey={`svo:${it.key}`} still={stillOfOutput(it)} select={select} contents>
+        <BarDrag drop={barOfSaved(it)} dkey={`svo:${it.key}`} still={stillOfOutput(it)} select={select} contents>
           {media}
         </BarDrag>
       ),
       lbEntry: (e) => <LbPut key={`${e.item.id}:${e.slide ?? ""}`} drop={barOfEntry(e)} />,
-      lbOutput: (it) => <LbPut key={it.key} drop={barOfOutput(it)} />,
-      putAll: (entries, outputs) => void landAll([...entries.map(barOfEntry), ...outputs.map(barOfOutput)].filter((x): x is BarItem => x !== null)),
+      lbOutput: (it) => <LbPut key={it.key} drop={barOfSaved(it)} />,
+      putAll: (entries, outputs) => void landAll([...entries.map(barOfEntry), ...outputs.map(barOfSaved)].filter((x): x is BarItem => x !== null)),
       character,
     }),
     [landAll, character],

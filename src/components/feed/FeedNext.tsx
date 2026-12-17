@@ -52,6 +52,9 @@
 //   server (generations.started_by, docs/changes/2026-12-14-feed-user-filter-uf1.md).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { LbContent } from "@/components/contentMenu/registry";
+import { picBarOf } from "@/components/contentMenu/contentModel";
+import { posterUrlOf } from "@/lib/poster";
 import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
@@ -267,6 +270,9 @@ const NO_ROWS: ReadonlySet<string> = new Set();
 
 /** The Feed's empty words. */
 export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here" } as const;
+
+/** CX1: where a bar picture copied from here says it came from */
+const FEED_FROM = "All generations";
 
 export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
   const router = useRouter();
@@ -497,6 +503,16 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       .flatMap((j) => (j?.dbId && isLiteParams(j.params) ? [j.dbId] : []));
     if (ids.length) void wholeRows(ids);
   }, [comparing, compareItems, itemOf, wholeRows]);
+  // CX1: the right-click menu's Copy / Put in the bar in Select mode — the selected outputs, in the page's order
+  const lbContent: LbContent = {
+    picked: () =>
+      selOn
+        ? compareItems.flatMap((x) => {
+            const bar = picBarOf(x.url, x.video ? "video" : "image", x.name, FEED_FROM);
+            return bar ? [{ bar, still: x.video ? (x.poster ?? posterUrlOf(x.url)) : (x.light ?? x.url), label: x.name }] : [];
+          })
+        : null,
+  };
   // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
   // Esc leaves the mode (the open Filter takes its own Esc first)
@@ -764,7 +780,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       {quick && !selOn && (
         <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: [quick.row], home: quick.home }} anchor={quick.at} phone={phone} onClose={() => setQuick(null)} onDone={onQuickSaved} />
       )}
-      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} />
+      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} content={lbContent} />
       {ct.ui}
       {!phone && <HoverTips />}
       {comparing && selOn && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} saved={lbSaved} />}

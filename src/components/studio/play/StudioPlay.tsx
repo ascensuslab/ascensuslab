@@ -180,6 +180,7 @@ import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
 import { BarProvider, SOUNDS_SPOT, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
+import ClipPaste from "@/components/contentMenu/ClipPaste";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { MediaDrags } from "./source/dragMedia";
@@ -1960,7 +1961,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </div>
         <div className="bp-next">
           {/* CSW2: what the right side shows, at its left edge, wide (the owner, 12-01 14:23Z: "a lot more width"); then
-              Carousel / Prime | Normal. Upload is gone ("useless"): a file dropped on the bar still lands */}
+              Carousel / Prime | Normal. Upload is gone ("useless"): a file dropped on the bar still lands. CX1: the clip
+              (what the right-click menu's Copy holds) first, with Paste */}
+          <ClipPaste />
           <SourceSwitch
             value={sessFull ? null : side.on}
             onPick={(k) => {
