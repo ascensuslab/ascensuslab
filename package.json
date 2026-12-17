@@ -26,6 +26,7 @@
     "op8:golden": "tsx scripts/op8-golden.mts",
     "page-all:golden": "tsx scripts/page-all-golden.mts",
     "tries-view:golden": "tsx scripts/tries-view-golden.mts",
+    "split-run:golden": "tsx scripts/split-run-golden.mts",
     "mw-hops:golden": "tsx scripts/mw-hops-golden.mts",
     "studio-open:golden": "tsx scripts/studio-open-golden.mts",
     "studio-open-one:golden": "tsx scripts/studio-open-one-golden.mts",

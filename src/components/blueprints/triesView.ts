@@ -42,6 +42,31 @@ const viewOf = (id: string, r: TryRow, all = false): TryView => {
  *  still went on — Motion control's SAM 3 mask (Skeleton) made the try "done" with the mask as its video, its later
  *  steps read "Stopped", and useTries stopped reading it, so the real video (made 10 minutes later) never showed until
  *  a reload. A run that failed after a step's row stays failed (before, it showed the step's file as done). */
+/** SP1: a split picture's place — its file's `…/output_<k>.<ext>` (lib/models/splitRun.ts: picture k of a run's N, every
+ *  one in the lead's folder); null = not a model output's name */
+const outputPlaceOf = (r: TryRow): { dir: string; k: number } | null => {
+  const u = (r.image_urls ?? [])[0];
+  const m = typeof u === "string" ? /^(.*)\/output_(\d+)\.[a-z0-9]+(?:[?#].*)?$/i.exec(u) : null;
+  return m ? { dir: m[1], k: Number(m[2]) } : null;
+};
+/** SP1: the run's pictures when its result is split into a row per picture (two or more result rows whose files are
+ *  output_<k> of ONE folder): one view over them, in k's order — `urls` = every picture made; a run with one result row
+ *  (or rows of other names: another engine's) → null, read as before. Pure. */
+function splitViewOf(id: string, finals: readonly TryRow[]): TryView | null {
+  if (finals.length < 2) return null;
+  const places = finals.map(outputPlaceOf);
+  const dir = places[0]?.dir;
+  if (!dir || places.some((p) => !p || p.dir !== dir)) return null;
+  const views = finals.map((r, i) => ({ v: viewOf(id, r), k: places[i]!.k })).sort((a, b) => a.k - b.k);
+  const done = views.filter((x) => x.v.status === "done");
+  if (done.length) {
+    // once each: between a split's two writes the lead may still hold every picture beside its new rows
+    const files = [...new Set(done.flatMap((x) => tryFilesOf(x.v)))];
+    return { id, status: "done", url: files[0], ...(files.length > 1 ? { urls: files } : {}), kind: done[0].v.kind, error: null };
+  }
+  return views.some((x) => x.v.status === "working") ? { id, status: "working", url: null, kind: "image", error: null } : views[0].v;
+}
+
 export function tryViewsOf(runs: readonly TryRunRow[], own: readonly TryRow[], rows: readonly TryRow[]): Record<string, TryView> {
   const out: Record<string, TryView> = {};
   const runStatus = new Map<string, string>();
@@ -60,6 +85,13 @@ export function tryViewsOf(runs: readonly TryRunRow[], own: readonly TryRow[], r
       if (withResult.has(id) || out[id]?.url || (run !== undefined && run !== "done")) continue;
     }
     out[id] = viewOf(id, r, r.final !== false);
+  }
+  // SP1: a run whose N pictures are a row each — one view over them
+  const finals = new Map<string, TryRow[]>();
+  for (const r of rows) if (r.run_id && r.final !== false) finals.set(r.run_id, [...(finals.get(r.run_id) ?? []), r]);
+  for (const [id, list] of finals) {
+    const v = splitViewOf(id, list);
+    if (v) out[id] = v;
   }
   return out;
 }

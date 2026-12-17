@@ -60,6 +60,22 @@ check("a row without a run id is skipped", tryViewsOf([], [], [row("g", "complet
   check("still working with files: no urls", tryViewsOf([], [], [{ id: "g", status: "processing", image_urls: five, error: null, run_id: "r", final: true }]).r.urls, undefined);
   check("own row of two (graded + raw): its first only", tryViewsOf([], [{ id: "o", status: "completed", image_urls: [`${S}/output_0.png`, `${S}/raw_0.png`], error: null }], []).o.urls, undefined);
   check("a step row standing in: its first only", tryViewsOf([{ id: "r", status: "done", error: null }], [], [{ id: "g", status: "completed", image_urls: five, error: null, run_id: "r", final: false }]).r.urls, undefined);
+  // SP1 (2026-12-17): a run split into a row per picture (lib/models/splitRun.ts) — one view over its rows, in output_<k>
+  // order whatever order the read gave them; rows of other names (another engine's two results) stay as before
+  const split = tryViewsOf([{ id: "r", status: "done", error: null }], [], [
+    { id: "s2", status: "completed", image_urls: [five[2]], error: null, run_id: "r", final: true },
+    { id: "lead", status: "completed", image_urls: [five[0]], error: null, run_id: "r", final: true },
+    { id: "s1", status: "completed", image_urls: [five[1]], error: null, run_id: "r", final: true },
+  ]).r;
+  check("SP1 split rows → one view, urls in output order", split, { id: "r", status: "done", url: five[0], urls: five.slice(0, 3), kind: "image", error: null });
+  check("SP1 two result rows of other names: the last one, as before", tryViewsOf([], [], [
+    { id: "a", status: "completed", image_urls: [`${S}/dub.mp4`], error: null, run_id: "r", final: true },
+    { id: "b", status: "completed", image_urls: [`${S}/synced.mp4`], error: null, run_id: "r", final: true },
+  ]).r.url, `${S}/synced.mp4`);
+  check("SP1 output rows of two folders: not merged", tryViewsOf([], [], [
+    { id: "a", status: "completed", image_urls: [`${S}/x/output_0.png`], error: null, run_id: "r", final: true },
+    { id: "b", status: "completed", image_urls: [`${S}/y/output_1.png`], error: null, run_id: "r", final: true },
+  ]).r.urls, undefined);
   check("tryFilesOf: N · one · working · failed · nothing", [
     tryFilesOf(n5),
     tryFilesOf({ status: "done", url: `${S}/a.png` }),
