@@ -64,6 +64,11 @@ export function durationOf(stderr: string): number | null {
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : null;
 }
 
+/** a video's length in seconds (one header read; null = not read) — the Studio's Duration "Auto" reads it the same way */
+export async function videoSeconds(url: string): Promise<number | null> {
+  return durationOf((await run(["-hide_banner", "-i", url])).err);
+}
+
 /** the seconds to take frames at: spread over the length, never the very first or last frame */
 export function frameTimes(seconds: number | null, n = VIDEO_FRAMES): number[] {
   if (!seconds || seconds <= 0) return [0];

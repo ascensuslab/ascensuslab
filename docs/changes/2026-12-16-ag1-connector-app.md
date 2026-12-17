@@ -23,4 +23,15 @@ its D (a model id in `studio/enhance.ts`) was red on main before · clean-batch 
 (the `"gate"` in the `Pick`s, `...(gated?.params ?? {})` after `extraParams`); its last G item (store.ts `itemMachine`)
 and team-golden E + I were red on main before. No paid run was made.
 
+**Test before merge (Bartolic 12-17 01:57Z: "ok wait the mcp needs testing").** In-memory MCP client on the team
+account, a proxy that refuses every DB write and captures the run row instead of writing it, Atlas keys swapped for a fake,
+the worker's wake sent to a closed port (scripts in the untracked `opus5-changes/2026-12-16-ag1/`). Found and fixed:
+the Studio's starting values and option check were not applied (Nano Banana 3 went out at thinking "default", the
+Studio sends "high"; a bad size was sent through), a model with an optional prompt (Bria RMBG) was refused, a Smart
+duration gave no word that its price is the most. Checked: the run row = the Studio's (stamp, note, model, provider,
+`params.via`, character), the cap and slot refusals stop before `createRun`, 13 wrong inputs answer in words, every read
+source (Trending through the store, Saved, the Feed), and the Studio page (1440 light + dark, 390, Image + Video): 0
+console errors, its live state carries the open session. Not checkable here: a video's frames (this container's
+ffmpeg cannot open https; over http the 4 frames come), a real paid run (Daniel's, in Claude).
+
 **Migration?** None.

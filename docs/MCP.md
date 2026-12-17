@@ -54,6 +54,18 @@ Connectors. claude.ai does not tell a server whether a connector is added, so "c
 | `run { engine, prompt?, pictures?, settings?, inputs?, character?, tries?, dry_run?, wait_seconds? }` | A plain model or `tool:cutout`. `pictures` are our own storage urls or Trending refs (a Trending file is copied to our storage first, as the Studio's drop does). `dry_run` answers the estimate on the owner's key, the missing keys, what would be sent and the token's budget left today. A real run makes 1–4 tries, each a run with the Studio's stamp (`params.studio`, session = the Studio session open in the app) and `params.via` = the token; answers the run ids and their `open_in_app` links, or waits up to `wait_seconds` (≤ 50) and shows the results. |
 | `get_run { run_id, wait_seconds?, show? }` | A run's status, steps, cost and files (previews of up to 4); waits like `run`. |
 
+**Settings, as the Studio sends them** (`prepare` in appRun.ts follows StudioPlay's order): the Studio's starting values
+(`studioStarts`: quality ladders at the top step, 1 picture per request, PNG, no watermark, random seed), what Claude set
+over them kept to the model's options (`fittingSettings`), the Duration's Auto (= a reference video's length,
+`autoDurationOf`), then the sizes that follow the first picture (`sentSettings`). A video's duration starts on **Smart**
+(Bartolic 11-26): the estimate is the most it can be, so the answer carries a note and Claude should set `duration` in
+seconds (a Smart Wan 3.0 1080p text-to-video quotes $4.80, past the default $2 cap). A model whose prompt is optional
+(Bria RMBG) runs with none.
+
+**The token's "jobs at a time" counts the whole account** (`guard_in_flight`, phase-aw): every pending / processing
+generation of the account in the last 24 h, anyone's. At 1, Claude's run is refused (429, its words say so) while any
+other job of the team runs, and a run's paid step waits in line (it defers until a slot is free).
+
 **The order a connector run takes** — the Studio's own: `runDefinitionFor` / `runSystemFor` (handlers.ts) → values
 checked → estimate on the owner's key → (dry run answers here) → missing key 428 → member cap → worker ready → **the gate**
 (`RunStartMeta.gate`, new in AG1: `assertSlot` + `assertCanSpend(estimate)` on the token, `lib/mcp/guard.ts`; a refusal

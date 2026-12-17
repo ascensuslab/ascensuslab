@@ -288,7 +288,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
             offset,
             limit,
           }),
-          offset === 0 && !a.folder ? tree(db, ctx.userId) : Promise.resolve(null),
+          offset === 0 && !a.folder && !a.type && !a.query && !a.character ? tree(db, ctx.userId) : Promise.resolve(null), // the folders once, on the plain first page
         ]);
         return {
           content: [

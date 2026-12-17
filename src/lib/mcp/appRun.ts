@@ -31,7 +31,8 @@ import { initialValues, inputsOf } from "@/components/models/modelsView";
 import { panelOf } from "@/components/playground/modelPageView";
 import { buildStudioInputs } from "@/lib/studio/studioInputs";
 import { normalizeTags, toModelPrompt } from "@/lib/studio/tags";
-import { sentSettings, studioDefaults, studioNoteOf, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
+import { SMART_DURATION, autoDurationOf, fittingSettings, sentSettings, studioDefaults, studioNoteOf, studioStarts, type StudioPic, type StudioStamp, type StudioValue } from "@/lib/studio/play";
+import { videoSeconds } from "@/lib/mcp/studioMedia";
 import { readLive } from "@/lib/studio/liveStore";
 import { studioHref } from "@/lib/studio/studioHref";
 import { CUTOUT, toolStampOf } from "@/lib/studio/helperTools";
@@ -108,7 +109,13 @@ function noPromptInputs(fields: readonly FieldSpec[], media: readonly { url: str
   return { ok: true, inputs: { ...inputs, ...files } };
 }
 
-const hasPrompt = (m: Pick<CatalogModel, "fields">) => m.fields.some((f) => !f.hidden && (f.name === "prompt" || f.kind === "textarea"));
+const promptFieldsOf = (m: Pick<CatalogModel, "fields">) => m.fields.filter((f) => !f.hidden && (f.name === "prompt" || f.kind === "textarea"));
+/** the prompt goes in: the model has a prompt box and the prompt is written, or the box is required (its own words then) */
+const usesPrompt = (m: Pick<CatalogModel, "fields">, prompt: string) => {
+  const boxes = promptFieldsOf(m);
+  return boxes.length > 0 && (prompt.trim() !== "" || boxes.some((f) => f.required));
+};
+const SMART_NOTE = "duration is Smart: the model picks the length and bills what it makes; the price is the most it can be (the token's cap counts that). Set settings.duration in seconds for a set price.";
 const picOf = (f: UsedFile): StudioPic => ({ url: f.url, kind: f.kind, label: f.label || "From Claude", from: f.from || "Claude" });
 const studioName = (k: "image" | "video") => (k === "video" ? "Video Studio" : "Image Studio");
 const openLink = (k: "image" | "video", id: string) => `${BRAND.appUrl}${studioHref(k, `open=${id}`)}`;
@@ -210,7 +217,8 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
         "Runs a model (any catalog id from find_engines) or a tool through the app, on the account's own key, exactly as the Studio's Generate: " +
         "the try shows in the Image / Video Studio's Output (the session open there), in History and the Feed, and its files are kept on our " +
         "storage. prompt = the words with @img1, @img2, @vid1 for the pictures; pictures = files in order (URLs from find_media / characters / " +
-        "get_run, or trending:<post>#<n>); settings = the model's settings by name (engine_info lists them). dry_run: true = the price and what " +
+        "get_run, or trending:<post>#<n>); settings = the model's settings by name (engine_info lists them), the Studio's own starting values " +
+        "otherwise (a video's duration starts on Smart: priced at the most it can be, so set duration in seconds). dry_run: true = the price and what " +
         "the model would get, nothing spent. It spends: the token's daily cap and jobs-in-flight limit apply (Settings › Connectors).",
       inputSchema: {
         engine: z.string().min(1).max(200).describe('a model id (e.g. "bytedance/seedream-v5.5/edit") or "tool:cutout"'),
@@ -283,6 +291,8 @@ type Prepared = {
   what: string;
   body: Obj;
   start: (body: Obj, gate: RunStartMeta["gate"] | undefined) => Promise<Response>;
+  /** what the agent should know about the price or the inputs (e.g. a Smart duration) */
+  notes?: string[];
 };
 
 async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
@@ -326,10 +336,17 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
   const first = files.find((f) => f.kind === "image");
   const facts = first ? await probePicture(first.url).catch(() => null) : null;
   const size = facts && facts.width && facts.height ? { w: facts.width, h: facts.height } : null;
-  const sent = sentSettings(m.fields, settings, size, studio);
+  // the Studio's own order (StudioPlay): its starting values, what was set over them (kept to the model's options),
+  // the Duration's Auto (= the reference video's length), then the sizes that follow the first picture
+  const set = { ...studioStarts(m.fields, studio), ...fittingSettings(m.fields, settings) };
+  const refVideo = studio === "video" ? files.find((f) => f.kind === "video") : undefined;
+  const refSeconds = !refVideo ? false : await videoSeconds(refVideo.url).catch(() => null);
+  const dur = autoDurationOf(m.kind === "video" ? m.fields : [], set, refSeconds);
+  const sent = sentSettings(m.fields, dur.sent, size, studio);
   const prompt = normalizeTags(a.prompt ?? "");
-  const built = hasPrompt(m) ? buildStudioInputs(m.fields, toModelPrompt(prompt, m.id, studio), sent.settings, media) : noPromptInputs(m.fields, media, sent.settings);
+  const built = usesPrompt(m, prompt) ? buildStudioInputs(m.fields, toModelPrompt(prompt, m.id, studio), sent.settings, media) : noPromptInputs(m.fields, media, sent.settings);
   if (!built.ok) throw new McpRefusal(`${built.error} Nothing was run.`);
+  const notes = Number(built.inputs.duration) === SMART_DURATION ? [SMART_NOTE] : [];
   const session = (await live(studio))?.session ?? null;
   const stamp: StudioStamp & { session?: string } = {
     v: 1,
@@ -355,6 +372,7 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
       studio: stamp as unknown as Obj,
     },
     start: (body, gate) => H.runDefinitionFor(body, gate ? { gate } : {}, routeDepsOf(ctx)),
+    ...(notes.length ? { notes } : {}),
   };
 }
 
@@ -373,6 +391,7 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
           estimate: estimateView(res.body.estimate),
           ...(missing.length ? { missing_keys: missing, ready: false, fix: KEY_WORDS } : { ready: true }),
           sends: res.body.inputs,
+          ...(p.notes ? { notes: p.notes } : {}),
           ...(budget ? { token_today: { cap_usd: budget.capUsd, spent_usd: budget.spentTodayUsd, in_flight: budget.inFlight, max_in_flight: budget.maxInFlight, ...(budget.paused ? { paused: true } : {}) } } : {}),
           note: "Nothing was run.",
         }),
@@ -400,6 +419,7 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
     engine: p.name,
     studio: studioName(p.studio),
     estimate: estimateView(estimate),
+    ...(p.notes ? { notes: p.notes } : {}),
     ...(stopped ? { stopped_after: started.length, why: stopped } : {}),
   };
   if (!wait) {
