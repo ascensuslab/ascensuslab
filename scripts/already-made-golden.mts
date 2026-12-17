@@ -200,8 +200,9 @@ eq("E7 nothing found: one read, nothing more", [await readAlreadyMade(fake(table
 eq("E8 a read that fails throws (the route's 500, the bar's silence)", await readAlreadyMade(fake(tables, "saved_items"), ACC, ask(), {}, NOW).then(() => "answered", () => "threw"), "threw");
 eq("E9 her folders are her tree", [...herFolders(folders as unknown as Parameters<typeof herFolders>[0], HER)].sort(), ["gens", "top"]);
 // AM2 repin: two pictures are two for a swap's row (each has its tile) and one for any other (the tile shows the first),
-// so the line says what "Made from this" shows
-eq("E10 a sound is no output; a row's two pictures are two outputs for a swap alone", [outputsOfRow({ mode: "model", image_urls: ["a.mp3"], workflow: null, kind: "audio", swap: null, swapOutputs: null }), outputsOfRow({ mode: "model", image_urls: ["a.png", "b.png"], workflow: null, kind: "image", swap: null, swapOutputs: null }), outputsOfRow({ mode: "swap", image_urls: ["a.png", "b.png"], workflow: null, kind: null, swap: null, swapOutputs: null })], [0, 1, 2]);
+// so the line says what "Made from this" shows. PN1 repin (2026-12-17): a model run's two pictures are two as well (its
+// N from one press, each its tile now); a row of another kind still one
+eq("E10 a sound is no output; a row's two pictures are two outputs for a swap or a model run", [outputsOfRow({ mode: "model", image_urls: ["a.mp3"], workflow: null, kind: "audio", swap: null, swapOutputs: null }), outputsOfRow({ mode: "model", image_urls: ["a.png", "b.png"], workflow: null, kind: "image", swap: null, swapOutputs: null }), outputsOfRow({ mode: "swap", image_urls: ["a.png", "b.png"], workflow: null, kind: null, swap: null, swapOutputs: null }), outputsOfRow({ mode: "video", image_urls: ["a.mp4", "a.jpg"], workflow: null, kind: null, swap: null, swapOutputs: null })], [0, 2, 2, 1]);
 eq("E11 a run without a stamp has no engine", engineOfRun({ id: "x", created_at: "2026-12-12T10:00:00Z", model: null, studio: null }), { engine: null });
 
 // ── F ──
@@ -242,8 +243,10 @@ const odd = {
   ],
 };
 const oddCount = await countOutputs(fake(odd), ACC, all);
-eq("G5 the odd rows: a swap's two pictures, one tile for another row's two files; archived, cleared, running, a sound, a child's step: none", oddCount.outputs, { same: 3, failed: 1, live: 0, batch: 1, old: 0 });
-eq("G6 … the page and AM1 agree", [(await pageOf(odd, all)).length, sum(Object.fromEntries((await readAlreadyMade(fake(odd), ACC, ask({ runs: all, files: [] }), {}, NOW)).map((x) => [x.id, x.outputs])))], [5, 5]);
+// PN1 repin (2026-12-17): a model run's row of two files is two tiles (GPT Image's N from one press — Adam's N = 5 try
+// showed one picture), as All generations now draws it; before, one
+eq("G5 the odd rows: a swap's two pictures, a model run's two files; archived, cleared, running, a sound, a child's step: none", oddCount.outputs, { same: 4, failed: 1, live: 0, batch: 1, old: 0 });
+eq("G6 … the page and AM1 agree", [(await pageOf(odd, all)).length, sum(Object.fromEntries((await readAlreadyMade(fake(odd), ACC, ask({ runs: all, files: [] }), {}, NOW)).map((x) => [x.id, x.outputs])))], [6, 6]);
 reads.length = 0;
 await countOutputs(fake(tables), ACC, ["same", "failed"]);
 eq("G7 the reads of 100 runs: their rows, their batches' children", [...reads].sort(), ["generations", "workflow_runs"]);

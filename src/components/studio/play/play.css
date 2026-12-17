@@ -381,6 +381,11 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-view>.stage{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:18px}
 .st-fit{flex:1;align-self:stretch;min-width:0;container-type:size;display:flex;align-items:center;justify-content:center}
 .bp-media.st-true{height:auto;max-width:none;width:min(100cqw,calc(100cqh * var(--ar)));aspect-ratio:var(--ar);background:var(--m-tile)}
+/* PN1: a try's N pictures together — --cols across, --rows down, each at --ar and as big as all of them fit the stage
+   (.st-fit's size); a short last row is centred */
+.st-many{--g:8px;--w:min(calc((100cqw - (var(--cols) - 1) * var(--g)) / var(--cols)),calc((100cqh - (var(--rows) - 1) * var(--g)) / var(--rows) * var(--ar)));
+  display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:var(--g);width:calc(var(--cols) * var(--w) + (var(--cols) - 1) * var(--g) + 1px)}
+.st-many>.bp-media.st-true{flex:none;width:var(--w)}
 /* LB1: an output's media opens THE lightbox (a click, Enter / Space) */
 .bp [data-zoom],.bp [data-zoom] video,.bp [data-zoom] img{cursor:zoom-in}
 .bp [data-zoom]:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-ink)}
@@ -498,6 +503,10 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-play .bp-try{height:100%}
 .st-play .bp-try>.tr-sv{left:6px;bottom:6px;max-width:calc(100% - 12px)}
 .st-play .bp-try>.tr-chk{left:6px;top:6px}
+/* PN1: a try of N pictures — the count bottom right, the maker's tag kept clear of it */
+.st-play .bp-try>.st-tcount{position:absolute;right:6px;bottom:6px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);
+  color:#fff;font-size:10.5px;font-weight:600;line-height:18px;font-variant-numeric:tabular-nums;display:flex;align-items:center;gap:3px;pointer-events:none}
+.st-play .bp-try:has(>.st-tcount)>.tr-sv:not(.st-svd){max-width:calc(100% - 56px)}
 /* SV2 · saved: All generations' saved tag (feed.css .fd-svd) — the filled bookmark, top right, clear of the tick box */
 .st-play .bp-try>.tr-sv.st-svd{left:auto;bottom:auto;top:6px;right:6px;max-width:calc(100% - 36px)}
 .st-play .bp-try>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}

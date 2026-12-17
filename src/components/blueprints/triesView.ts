@@ -5,16 +5,34 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { kindOfUrl } from "@/lib/blueprints/model";
 import { missingColumn } from "@/lib/team";
 
-export type TryView = { id: string; status: "working" | "done" | "failed"; url: string | null; kind: "image" | "video"; error: string | null };
+/** `url` = the try's file (its first, when it made several). `urls` (PN1, 2026-12-17) = every file of a run's result row
+ *  when it holds more than one — a model's N pictures from one press (GPT Image's N) — in order, `url` first; absent =
+ *  `url` alone (one file, nothing yet, and every view read before PN1: openKept's tab copy). Read with tryFilesOf. */
+export type TryView = { id: string; status: "working" | "done" | "failed"; url: string | null; urls?: string[]; kind: "image" | "video"; error: string | null };
+
+/** PN1: every file a try made, in order (`urls`, else `url` alone); none while it works or when it failed. Pure. */
+export const tryFilesOf = (v: Pick<TryView, "status" | "url" | "urls"> | null | undefined): string[] =>
+  v?.status === "done" && v.url ? (v.urls?.length ? v.urls : [v.url]) : [];
 
 /** a generations row as useTries reads it: `run_id` / `final` only on the rows found by their run */
 export type TryRow = { id: string; status: string; image_urls: string[] | null; error: string | null; run_id?: string | null; final?: unknown };
 export type TryRunRow = { id: string; status: string; error: string | null };
 
-const viewOf = (id: string, r: TryRow): TryView => {
-  const url = r.image_urls?.find((u) => typeof u === "string" && !!u) ?? null;
+/** `all` (PN1): a run's result row holds only what the run made (a model's N pictures), so every file counts; a row
+ *  that is a try of its own (OS2: an old output opened by its id — a swap's graded + raw pair, a Krea 2 final + raw)
+ *  keeps its first, as before */
+const viewOf = (id: string, r: TryRow, all = false): TryView => {
+  const files = (r.image_urls ?? []).filter((u): u is string => typeof u === "string" && !!u);
+  const url = files[0] ?? null;
   const status = r.status === "completed" && url ? "done" : r.status === "failed" ? "failed" : "working";
-  return { id, status, url, kind: url ? kindOfUrl(url) : "image", error: status === "failed" ? (r.error ?? "The run failed.") : null };
+  return {
+    id,
+    status,
+    url,
+    ...(all && status === "done" && files.length > 1 ? { urls: files } : {}),
+    kind: url ? kindOfUrl(url) : "image",
+    error: status === "failed" ? (r.error ?? "The run failed.") : null,
+  };
 };
 
 /** runs first (a run that failed before making a row), then a try that is a row of its own (OS2), then the rows of
@@ -41,7 +59,7 @@ export function tryViewsOf(runs: readonly TryRunRow[], own: readonly TryRow[], r
       const run = runStatus.get(id);
       if (withResult.has(id) || out[id]?.url || (run !== undefined && run !== "done")) continue;
     }
-    out[id] = viewOf(id, r);
+    out[id] = viewOf(id, r, r.final !== false);
   }
   return out;
 }

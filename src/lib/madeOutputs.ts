@@ -48,15 +48,16 @@ type Filterable = { eq: (c: string, v: string) => Filterable; is: (c: string, v:
 export const shownRows = <Q,>(q: Q, trash: boolean): Q => (feedFilter(q, trash) as unknown as Filterable).eq("status", "completed").is("archived_at", null).is("dismissed_at", null) as unknown as Q;
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
-/** how many outputs a row stands for, as the tiles draw it (feedItems.ts: a swap's every picture, one for anything else;
- *  a step on the way, a sound, a 3D file: none). Pure. */
+/** how many outputs a row stands for, as the tiles draw it (feedItems.ts: a swap's every picture, PN1 2026-12-17 a model
+ *  run's every picture — GPT Image's N from one press —, one for anything else; a step on the way, a sound, a 3D file:
+ *  none). Pure. */
 export function outputsOfRow(r: Omit<OutRow, "id" | "run_id">): number {
   if (isStepRow({ params: { workflow: r.workflow } })) return 0;
   const run = r.mode === RUN_MODE || !!r.kind;
   if (run && r.kind !== "image" && r.kind !== "video") return 0;
   const files = (r.mode === "swap" || r.mode === "krea2" ? gradedSwapImages(r.image_urls, { swap: r.swap, swapOutputs: r.swapOutputs }) : (r.image_urls ?? [])).filter((u) => typeof u === "string" && !!u);
   if (!files.length || !isMediaFile(files[0])) return 0;
-  return r.mode === "swap" || isObj(r.swap) ? files.length : 1;
+  return r.mode === "swap" || isObj(r.swap) || run ? files.length : 1;
 }
 /** a whole generations row (ROW_COLUMNS) by the same rule */
 export function outputsOfGeneration(row: Pick<GenRow, "mode" | "image_urls" | "params">): number {
