@@ -659,6 +659,9 @@ Read-only toward the agency.
     not clickable. Any other card opens the library, whose crumb goes back to Account types.
   - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&type=<id>`. An Account type ▾ filter
     (`account_type=<id>`) is on the row and in the phone sheet.
+  - US1 (2026-12-17): Profiles has the same search box (`q=`, a profile's @handle or name, client-side — the strip's
+    Search palette's rule) on the row and in the phone sheet; Enter opens the first card it leaves. The Studio's
+    Trending (the Hub embedded) has it too, so a username is found there without leaving the Studio.
   - Empty states: "No account types yet" / "Nothing matches".
 - **MCP**: `list_account_types {country?, model?, full?}` returns the table, compact.
 - **Goldens**: `trending:store-golden` (i), `trending:ui-golden` (l), `mcp:read-golden` AT1. Walk:

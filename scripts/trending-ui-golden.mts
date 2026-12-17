@@ -358,6 +358,23 @@ check("(h) not ours: no Follow / Remove / Scrap Stories / Auto-follow", /Follow|
 check("(h) the filter: Network · Region · Character (For)", [cards.filter((c) => profilePasses(c.card, { network: "tiktok", country: null, character: null })).length, cards.filter((c) => profilePasses(c.card, { network: null, country: "US", character: null })).length, cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: "c-elena" })).map((c) => c.card.handle)], [1, 2, ["lena.moves"]]);
 check("(h) the URL", [profSearch({ network: "tiktok", country: "US", character: "c-elena" }), rd("view=profiles&network=tiktok&country=US&character=c-elena").prof, rd("view=profiles", "c-elena").prof.character], ["view=profiles&network=tiktok&country=US&character=c-elena", { network: "tiktok", country: "US", character: "c-elena" }, null]);
 
+check("US1 the search: @handle (a leading @ ignored; a lone @ = none yet) or the name, case aside; with the other filters", [
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "LENA" })).map((c) => c.card.handle),
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "@ma" })).map((c) => c.card.handle),
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "moreau" })).map((c) => c.card.handle),
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "  " })).length,
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "@" })).length,
+  cards.filter((c) => profilePasses(c.card, { network: null, country: "US", character: null, q: "a" })).map((c) => c.card.handle),
+], [["lena.moves"], ["maya.daily"], ["lena.moves"], 3, 3, ["maya.daily"]]);
+check("US1 the search in the URL: q= both ways, absent when not typed; only on Profiles; the phone's badge counts it", [
+  profSearch({ network: null, country: null, character: null, q: "lena" }),
+  rd("view=profiles&q=lena").prof.q,
+  "q" in rd("view=profiles").prof,
+  "q" in rd("view=types&q=lena").prof,
+  filterBadge("profiles", rd("view=profiles&q=lena")),
+  filterBadge("profiles", rd("view=profiles&q=%20")),
+], ["view=profiles&q=lena", "lena", false, false, 1, 0]);
+
 // (i) a profile's library
 check("(i) URL: Reels and All by default (like the agency); kind / status / character", [rd("profile=lena.moves").lib, rd("profile=lena.moves&kind=posts&status=todo&character=c-isa").lib, rd("profile=lena.moves&kind=highlights").lib.kind], [{ kind: "reels", status: "all", character: null }, { kind: "posts", status: "todo", character: "c-isa" }, "highlights"]);
 check("(i) the json's example + a round trip", [rd("profile=lena.moves&kind=reels&status=all").lib, libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null }), libSearch({ handle: "lena.moves", network: "instagram" }, { kind: "posts", status: "done", character: "c-elena" })], [{ kind: "reels", status: "all", character: null }, "profile=lena.moves&character=all", "profile=lena.moves&network=instagram&kind=posts&status=done&character=c-elena"]);
