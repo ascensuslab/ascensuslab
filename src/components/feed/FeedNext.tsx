@@ -96,6 +96,7 @@ import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSel
 import { TR_COPY } from "@/components/trending/trendingModel";
 import { findSavedOutputs, moveToTrash, useSavedTree } from "@/components/saved/useSaved";
 import { quickSaveHomeOf, savedFolderOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
+import { unsaveNow } from "@/components/saved/unsave";
 import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
 import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
@@ -573,6 +574,13 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         .then((f) => f.home && setQuick((q) => (q && q.row === row ? { ...q, home: f.home } : q)))
         .catch(() => {});
   }, [itemOf]);
+  // UN1 (2026-12-17): a saved tile's one-click Unsave — its row out of every folder (the tag goes at once; Undo in the
+  // toast)
+  const onUnsave = useCallback((key: string) => {
+    const it = itemOf(key);
+    if (!it || !selectableItem(it)) return;
+    void unsaveNow({ outputs: [rowIdOf(it)] });
+  }, [itemOf]);
   const onQuickSaved = (d: { folder: { id: string | null; path: string } }) => {
     const row = quick?.row;
     setQuick(null);
@@ -727,7 +735,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
         ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} ctMarks={ct.connected ? ct.marks : undefined} keptTags={keptTags} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} onUnsave={onUnsave} ctMarks={ct.connected ? ct.marks : undefined} keptTags={keptTags} />
         )}
         {all.length > 0 && !byOriginal && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>

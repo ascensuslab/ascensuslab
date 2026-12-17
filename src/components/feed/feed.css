@@ -80,6 +80,21 @@ button.fd-svd{cursor:pointer}
 .fd-qsave:focus-visible,button.fd-svd:focus-visible{outline:2px solid var(--m-ink);outline-offset:1px}
 @media (hover:none){.fd-qsave{display:none}}
 .fd-grid.phone .fd-qsave{display:none}
+/* UN1 (2026-12-17): a saved tile's one-click Unsave — the quick Save's white square (the bookmark with a minus) in the
+   top-right corner on hover / keyboard focus; the saved tag steps left beside it. Never on a touch screen or the phone
+   (the Lightbox's Unsave there). */
+.fd-unsave{position:absolute;z-index:4;top:7px;right:7px;width:20px;height:20px;box-sizing:border-box;margin:0;padding:0;border:0;border-radius:3px;appearance:none;
+  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity 120ms ease-out}
+.fd-unsave:hover{background:#fff;color:var(--m-red,#c0392b)}
+@media (hover:hover){
+  .fd-tile:hover>.fd-unsave{opacity:1;pointer-events:auto}
+  .fd-tile:hover>.fd-unsave~.fd-svd{right:31px;max-width:calc(100% - 65px)}
+}
+.fd-tile:focus-visible>.fd-unsave,.fd-unsave:focus-visible{opacity:1;pointer-events:auto}
+.fd-unsave:focus-visible{outline:2px solid var(--m-ink);outline-offset:1px}
+@media (hover:none){.fd-unsave{display:none}}
+.fd-grid.phone .fd-unsave{display:none}
 
 /* FQ1 (2026-10-25): a queued card — a run with no row yet (feed/queuedRuns.ts): its input picture blurred as a running
    tile's and dimmed .45; none → the output's glyph (the Playground tile's) on the ground ("bare"); the foot line one

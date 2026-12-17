@@ -161,8 +161,9 @@ export type Content = {
   bar: BarItem | null;
   /** what Copy id reads (the Lightbox's MI1 rule: the row that stores the file) */
   idItem: Pick<LbItem, "url" | "id" | "dbId" | "reference">;
-  /** Save to…: a Trending post (its id, the picture of a carousel) · one of our files (found as an output by its file) */
-  save: { kind: "post"; post: string; index: number | null } | { kind: "file" } | null;
+  /** Save to…: a Trending post (its id, the picture of a carousel; UN1: `slides` = how many pictures it has, for its
+   *  Unsave) · one of our files (found as an output by its file) */
+  save: { kind: "post"; post: string; index: number | null; slides?: number } | { kind: "file" } | null;
   /** one of the account's own pictures: Candid photos can take it */
   candid: boolean;
   /** the character the page has in hand (Trending's filter, Saved's save) — the candid list's first when no row says */
@@ -210,7 +211,7 @@ export function contentOfItem(it: LbItem, src: SourceFacts, open: (() => void) |
     label: it.name || it.id || (it.video ? "Video" : "Picture"),
     bar,
     idItem: { url: it.url, id: it.id, ...(it.dbId ? { dbId: it.dbId } : {}), ...(it.reference ? { reference: it.reference } : {}) },
-    save: post ? { kind: "post", post, index: it.post && it.post.of > 1 ? it.post.index : null } : own && isUserFile(it.url) && !it.reference ? { kind: "file" } : null,
+    save: post ? { kind: "post", post, index: it.post && it.post.of > 1 ? it.post.index : null, ...(it.post && it.post.of > 1 ? { slides: it.post.of } : {}) } : own && isUserFile(it.url) && !it.reference ? { kind: "file" } : null,
     candid: kind === "image" && !trending && !it.reference && isUserFile(it.url),
     hint: src.characterHint,
     open,
@@ -265,6 +266,8 @@ export const CM_WORDS = {
   copyPickedTip: "Keep the selection on the clip, then paste it in the Studio (⌘V)",
   save: "Save to…",
   saveTip: "Into one of your Saved folders",
+  unsave: "Unsave",
+  unsaveTip: "Out of every Saved folder it is in (Undo in the toast)",
   candidHer: (name: string) => `Add to ${name}’s candid photos`,
   candidHerTip: "A copy goes to her candid photos (her page, the Studio's Her photos)",
   candidPick: "Add to candid photos of…",
@@ -314,19 +317,21 @@ export type MenuFacts = {
   /** the page's Select mode holds this many (0 = off) */
   picked: number;
   save: boolean;
+  /** UN1: it is saved (read as the menu opens) — Unsave beside Save to… */
+  unsave?: boolean;
   candid: boolean;
   link: "post" | "run" | null;
   openInStudio: boolean;
 };
 export type MenuRowKey =
-  | "put-picked" | "copy-picked" | "open" | "edit" | "put" | "copy" | "save" | "candid" | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
+  | "put-picked" | "copy-picked" | "open" | "edit" | "put" | "copy" | "save" | "unsave" | "candid" | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
 export type MenuPlanRow = MenuRowKey | "sep";
 
 export function menuPlanOf(f: MenuFacts): MenuPlanRow[] {
   const groups: MenuRowKey[][] = [
     f.picked > 0 ? [...(f.studio ? (["put-picked"] as const) : []), "copy-picked"] : [],
     [...(f.open && !f.shown ? (["open"] as const) : []), ...(f.edit ? (["edit"] as const) : [])],
-    [...(f.bar && f.studio ? (["put"] as const) : []), ...(f.bar ? (["copy"] as const) : []), ...(f.save ? (["save"] as const) : []), ...(f.candid ? (["candid"] as const) : [])],
+    [...(f.bar && f.studio ? (["put"] as const) : []), ...(f.bar ? (["copy"] as const) : []), ...(f.save ? (["save"] as const) : []), ...(f.save && f.unsave ? (["unsave"] as const) : []), ...(f.candid ? (["candid"] as const) : [])],
     ["download", "copy-id", "copy-link", "new-tab", ...(f.link === "post" ? (["post"] as const) : f.link === "run" ? (["run"] as const) : []), ...(f.openInStudio ? (["studio"] as const) : [])],
   ];
   const out: MenuPlanRow[] = [];
@@ -338,9 +343,10 @@ export function menuPlanOf(f: MenuFacts): MenuPlanRow[] {
   return out;
 }
 
-/** a content's facts for the plan */
-export function factsOf(c: Content, studio: boolean, picked: number): MenuFacts {
+/** a content's facts for the plan (`saved` = UN1's read: it sits in a folder) */
+export function factsOf(c: Content, studio: boolean, picked: number, saved = false): MenuFacts {
   return {
+    ...(saved ? { unsave: true } : {}),
     open: !!c.open,
     shown: c.shown,
     edit: c.edit,
