@@ -15,8 +15,10 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 export const RESUME_WORDS = {
-  ask: "Send { resume: <the try's id>, lip: \"latentsync\" or \"veed\" }. Nothing was run.",
+  ask: "Send { resume: <the try's id>, lip: \"latentsync\" }. Nothing was run.",
   none: "No such try. Nothing was run.",
+  /** VX1 (2026-12-17): a tab opened before VEED was removed still offers it */
+  gone: "VEED was removed: reload the page to lip-sync with LatentSync. Nothing was run.",
   other: "This is not a Dubbing + Lip-sync try. Nothing was run.",
   going: "This try is still going. Nothing was run.",
   noDub: "This try has no finished dub to reuse. Press Use again, then Generate. Nothing was run.",
@@ -51,7 +53,7 @@ export function resumeBodyOf(run: WorkflowRunRow, steps: readonly WorkflowStepRo
   const stamp: Obj = isObj(params.studio) ? params.studio : { v: 1, model: VOICE_ENGINE, prompt: "", pictures: [{ url: video, kind: "video", label: "Reel" }], settings: {}, characterId, template: null, edited: false };
   return {
     ...(o.id === undefined ? {} : { id: o.id }),
-    inputs: { video, audio, ...(characterId ? { characterId } : {}), veed: o.lip === "veed" },
+    inputs: { video, audio, ...(characterId ? { characterId } : {}) },
     ...(characterId ? { characterId } : {}),
     note: `Studio · ${VOICE_NAME}`,
     studio: { ...stamp, settings: { ...(isObj(stamp.settings) ? stamp.settings : {}), lip: o.lip }, ...(isSessionId(o.session) ? { session: o.session.toLowerCase() } : {}), resumeOf: run.id },
@@ -62,7 +64,7 @@ export const isRefusal = (v: Obj | ResumeRefusal): v is ResumeRefusal => typeof 
 /** a run that resumes another, whatever its state: its lip-sync model is its stamp's (resumeBodyOf writes it) */
 export type ResumeRunOf = { status: WorkflowRunRow["status"]; lip: string | null };
 /** VE9: why this try cannot go again with this model, or null. One on its way with the same model: never a second. One
- *  done with it: a failed try has its video there; a finished try may be made again. The other model is always free. Pure. */
+ *  done with it: a failed try has its video there; a finished try may be made again. Another model is always free. Pure. */
 export function clashOf(status: WorkflowRunRow["status"], lip: LipModel, made: readonly ResumeRunOf[]): string | null {
   const same = made.filter((r) => r.lip === lip);
   if (same.some((r) => !isTerminalRun(r.status))) return RESUME_WORDS.onItsWay(lip);
@@ -79,6 +81,7 @@ export type ResumeReads = {
 /** the press read and answered: the body to run, or the refusal */
 export async function resumeOfPress(reads: ResumeReads, userId: string, body: Obj): Promise<Obj | ResumeRefusal> {
   const of = str(body.resume).trim().toLowerCase();
+  if (body.lip === "veed") return { status: 400, error: RESUME_WORDS.gone };
   if (!isSessionId(of) || !isLipModel(body.lip)) return { status: 400, error: RESUME_WORDS.ask };
   const run = await reads.run(userId, of);
   if (!run) return { status: 404, error: RESUME_WORDS.none };
