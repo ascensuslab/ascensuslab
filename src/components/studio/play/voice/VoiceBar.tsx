@@ -5,7 +5,7 @@
 // own pieces — the reel in Character swap's panel (SlotsPanel), what she says in Her voice's block (the orb, the voice,
 // the text, Rewrite out loud, Place), the foot as Character swap's (cs-foot: setting rows, Generate) plus the Studio's own
 // settings row for Speaker similarity (VE2: the dub = ElevenLabs Dubbing v2). Only the bar is the engine's: its tries are
-// the Studio's own.
+// the Studio's own. VX2 (2026-12-17): "Dub model" = Dubbing v2 · v2.5, the Studio's Menu like "Dub into" (v2.5 tagged New).
 
 import PreviewOrb from "@/components/voice/PreviewOrb";
 import { PlaceMenu } from "@/components/voice/PlaceMenu";
@@ -13,7 +13,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { HER_VOICE_HINTS as H } from "@/lib/toolHints";
 import { DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
-import { DUB_V2_NAME, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, similarityOf, type LipModel } from "@/lib/voiceEngine/model";
+import { DUB_MODELS, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, similarityOf, type DubModel, type LipModel } from "@/lib/voiceEngine/model";
 import { Setting } from "@/components/playground/InputsPanel";
 import type { SettingRow } from "@/components/playground/modelPageView";
 import { generateWords } from "@/lib/studio/characterSwap";
@@ -30,13 +30,16 @@ import PriceTip from "../composer/PriceTip";
 /** the bar place of the reel */
 export const VOICE_PLACE = "voice-video";
 
+/** VX2 · the dub's models: v2 (what it always was) and v2.5, its tag as the menu's note, the details in the hover tip */
+const DUB_MODEL_OPTIONS = DUB_MODELS.map((m) => ({ value: m.id, label: m.short, note: m.tag, tip: { name: m.name, say: `ElevenLabs' model "${m.model}". The same price and languages as v2.` } }));
+
 /** DB3 · ElevenLabs' own order (their Dubbing page), one flat list */
 const DUB_LANG_OPTIONS = DUB_TARGET_LANGUAGES.map((l) => ({ value: l.code, label: l.name }));
 /** VE2 · Speaker similarity as the Studio's own settings row (the slider a model's range setting gets, e.g. Duration) */
 const SIMILARITY_ROW: SettingRow = {
   field: { name: "similarity", label: "Speaker similarity", description: "How close the dub stays to the speaker's own voice (ElevenLabs' cloning strength).", kind: "slider", required: false, min: SIMILARITY_MIN, max: SIMILARITY_MAX, step: 1, default: SIMILARITY_DEFAULT },
   label: "Speaker similarity",
-  hint: `${DUB_V2_NAME} · 10 = closest to the speaker`,
+  hint: "ElevenLabs Dubbing · 10 = closest to the speaker",
   control: "range",
   options: [],
 };
@@ -116,6 +119,12 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
   return (
     <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Settings and Generate">
+      {!s.text.trim() ? (
+        <div className="cs-setr">
+          <span className="l">Dub model</span>
+          <Menu label="The ElevenLabs Dubbing model" value={s.dubModel} options={DUB_MODEL_OPTIONS} onPick={(x) => set({ dubModel: x as DubModel })} />
+        </div>
+      ) : null}
       {!s.text.trim() ? (
         <div className="cs-setr">
           <span className="l">Dub into</span>

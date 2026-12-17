@@ -12,16 +12,18 @@
 // DF1 (2026-12-17, docs/changes/2026-12-17-dub-failure-df1.md): a language that failed with `project_failed` only says
 // "the parent project failed … see the project": the project is read for the real reason, and both say whether
 // ElevenLabs thinks the same reel could work when sent again (DubbingError.retryable — the node sends it once more).
+// VX2 (2026-12-17): Dubbing v2.5 is the same API with model_id "dubbing_v2.5" (the start's `model`; none = v2).
 // SERVER ONLY (the pure parts are exported for the golden).
 import { elProjectOf, elRefusalText } from "@/lib/dubbing/eleven";
-import { DUB_V2_MODEL, similarityOf } from "@/lib/voiceEngine/model";
+import { dubInfo, similarityOf, type DubModel } from "@/lib/voiceEngine/model";
 import { BusyError, isBusyRefusal } from "@/lib/voiceEngine/turn";
 
-/** the project's multipart fields, in a fixed order (no target: the language is added with its voice settings) */
-export function projectFormOf(o: { sourceUrl: string; reference: string }): [string, string][] {
+/** the project's multipart fields, in a fixed order (no target: the language is added with its voice settings).
+ *  VX2: `model` = v2 (none) or v2.5 → its model_id */
+export function projectFormOf(o: { sourceUrl: string; reference: string; model?: DubModel | null }): [string, string][] {
   return [
     ["source_url", o.sourceUrl],
-    ["model_id", DUB_V2_MODEL],
+    ["model_id", dubInfo(o.model).model],
     ["reference", o.reference.slice(0, 500)],
   ];
 }
@@ -139,7 +141,7 @@ class DubV2 {
     return p.language_ids[0] ?? null;
   }
   /** the project (billed), then its one language; `projectId` (VE7) = the project is there already: its language only */
-  async start(o: { sourceUrl: string; reference: string; target: string; similarity: number; projectId?: string | null }): Promise<{ projectId: string; languageId: string }> {
+  async start(o: { sourceUrl: string; reference: string; target: string; similarity: number; model?: DubModel | null; projectId?: string | null }): Promise<{ projectId: string; languageId: string }> {
     let projectId = o.projectId ?? "";
     if (projectId) {
       const there = await this.languageOn(projectId);
@@ -173,7 +175,7 @@ class DubV2 {
 }
 
 type Env = Record<string, string | undefined>;
-export const startDubV2 = (o: { sourceUrl: string; reference: string; target: string; similarity: number; projectId?: string | null }, env?: Env) => new DubV2(env).start(o);
+export const startDubV2 = (o: { sourceUrl: string; reference: string; target: string; similarity: number; model?: DubModel | null; projectId?: string | null }, env?: Env) => new DubV2(env).start(o);
 /** a look ElevenLabs is too busy for is a BusyError too (the worker looks again, not counted as a miss) */
 export const lookDubV2 = async (projectId: string, languageId: string, env?: Env): Promise<DubV2Look> => {
   try {

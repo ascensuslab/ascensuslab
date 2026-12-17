@@ -42,9 +42,10 @@ export async function sayStep(d: Deps, o: Op<"say">): Promise<{ audioUrl: string
   return { audioUrl: pub, spoken: said.spoken };
 }
 
-/** the reel's speech dubbed by ElevenLabs Dubbing v2 (the speaker's own voice, at the bar's speaker similarity) */
+/** the reel's speech dubbed by ElevenLabs Dubbing v2 or v2.5 (VX2: the op's `model`, none = v2; the speaker's own
+ *  voice, at the bar's speaker similarity) */
 export async function dubStartStep(o: Op<"dubStart">): Promise<{ projectId: string; languageId: string }> {
-  return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity, projectId: o.projectId ?? null });
+  return startDubV2({ sourceUrl: o.video, reference: o.name.slice(0, 200), target: o.target, similarity: o.similarity, model: o.model ?? null, projectId: o.projectId ?? null });
 }
 
 /** the dub looked at; done = its audio (ElevenLabs' FLAC) as an MP3 on our storage. DF1: a failure says whether

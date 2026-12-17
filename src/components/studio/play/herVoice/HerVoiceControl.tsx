@@ -3,8 +3,8 @@
 // RV1c (2026-12-05, docs/VOICE.md "Her voice in the Studio"): the compact "Her voice" control under the engine and her
 // in the Video Studio — her voice's orb and a switch (off by default). On: "What she says" (400, a counter), Rewrite out
 // loud (on), Place (Auto; RealVoicePanel's menu), Method (Real voice · Imitation — ids `lipsync` / `audioref`, the latter
-// only when the model takes audio), and for Real voice the lip-sync engine (VEED · Sync v3, each one's price per second
-// from the catalog). Every setting explains itself on hover / keyboard focus (ui/HoverTips, mounted by StudioPlay in the
+// only when the model takes audio), and for Real voice the lip-sync engine (Sync v3 since VX2 2026-12-17, VEED removed;
+// its price per second from the catalog). Every setting explains itself on hover / keyboard focus (ui/HoverTips, mounted by StudioPlay in the
 // Video Studio; texts: lib/toolHints HER_VOICE_HINTS) — no native titles. Mounted only when useHerVoice says `visible`
 // (the RV gate, a video model, her picked, ≥ 1 voice of hers). VP1 (2026-12-12): a click on her orb plays her voice's free
 // sample (PreviewOrb), again = stop.
