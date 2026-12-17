@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { LIST_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
+import type { UploadedFile } from "@/lib/saved/upload";
 import { offerUndo } from "@/lib/trash/undo";
 import { dropFeedEarly } from "@/lib/early/feedEarly";
 import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, savedRankUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
@@ -289,6 +290,16 @@ export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[])
     done: (_a, gens) => tell(gens),
     reread: rereadTree,
   });
+/** SU1: files already on our storage (uploads/<account>/…) → one output row each, saved in the folder (POST
+ *  /api/saved/uploads, ≤ UPLOAD_BODY_MAX a request). The readers are NOT told here: an upload of many files tells them
+ *  through savedOutputsChanged, a few times, not once a request (src/components/saved/savedUpload.ts) */
+export const fileUploadsToFolder = (folderId: string, files: readonly UploadedFile[]) =>
+  call<SaveResult & { rows: string[] }>("/api/saved/uploads", { method: "POST", body: JSON.stringify({ folder_id: folderId, files }) });
+/** every Saved reader hears that these outputs' folders changed (the lists re-read), and the tree is read again */
+export function savedOutputsChanged(rows: readonly string[]) {
+  tell(rows);
+  rereadTree();
+}
 /** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
  *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet).
  *  SV1 audit: the server makes her folder when she has none — a home under a top folder the tree doesn't know re-reads

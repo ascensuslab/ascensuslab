@@ -3,7 +3,8 @@
 // SL1 (2026-12-16 — the owner: "when u click on the model folder it doesnt actually shwo subfolders it just shows
 // outputs"): a folder opens on its folders, one card each — its newest pictures, its name, what is inside it (its
 // subfolders too: the pane's number). A click opens it; on the desktop a card takes what the grid drags, as the pane's
-// row does (savedView dropPlanOf, SD1). The Saved page and the Studio's Saved source both draw it.
+// row does (savedView dropPlanOf, SD1) — SU1: and, with `files`, files from the computer. The Saved page and the Studio's
+// Saved source both draw it.
 // The pictures: one read per card of the folder's first page with its subfolders (readSavedList, 4 of each kind), the
 // newest four kept (savedView previewStillsOf); read again when `tick` changes (a write elsewhere on the page).
 
@@ -15,6 +16,7 @@ import { previewStillsOf } from "@/components/saved/savedView";
 import { readSavedList } from "@/components/saved/useSaved";
 import { Glyph } from "@/components/saved/SavePicker";
 import { DRAG_TYPE } from "@/components/saved/SavedTree";
+import { isFileDrag } from "@/lib/saved/upload";
 
 const PICS = 4;
 /** the cards' pictures, per folder and re-read count — kept for the page's life (a folder opened again draws at once) */
@@ -27,7 +29,7 @@ const stillOfOutput = (o: SavedOutput) => {
   return it?.url ? tileStillOf({ kind: it.video ? "video" : "image", url: it.url }) : null;
 };
 
-export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, compact = false }: {
+export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, files = false, compact = false }: {
   nodes: readonly SavedFolderNode[];
   tick: number;
   /** the folder open is a character's (CF1): its Generations card says the Studio's Save lands there */
@@ -35,6 +37,8 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
   onOpen: (id: string) => void;
   /** a drag of the grid's tiles dropped on a card (absent = the cards take no drop) */
   onDrop?: (folderId: string, e: React.DragEvent) => void;
+  /** SU1: a card takes files from the computer too (onDrop's event carries them) */
+  files?: boolean;
   /** the Studio's narrow source pane: smaller cards */
   compact?: boolean;
 }) {
@@ -79,9 +83,12 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
               onDragOver={
                 onDrop
                   ? (e) => {
-                      if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                      const up = files && isFileDrag(e.dataTransfer.types);
+                      if (!up && !e.dataTransfer.types.includes(DRAG_TYPE)) return;
                       e.preventDefault();
-                      e.dataTransfer.dropEffect = "move";
+                      // SU1: over the page's own drop (the grid's), the card is where the files go
+                      if (up) e.stopPropagation();
+                      e.dataTransfer.dropEffect = up ? "copy" : "move";
                       if (over !== n.id) setOver(n.id);
                     }
                   : undefined
@@ -94,6 +101,7 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
                 onDrop
                   ? (e) => {
                       e.preventDefault();
+                      e.stopPropagation();
                       setOver(null);
                       onDrop(n.id, e);
                     }

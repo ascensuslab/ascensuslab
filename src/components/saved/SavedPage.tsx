@@ -34,6 +34,11 @@
 // SV1 (2026-12-14): Sort also ranks as the Trending Hub does (model isRankSort). SV3: the server makes that order
 // (useSavedRank) and the next pages are read by its ids; the grid shows its skeleton until the order is in, and a write's
 // re-read brings the whole loaded window back before it shows.
+// SU1 (2026-12-17 — the owner: "upload content directly to saved locally … as easy as drag and drop", "also multiple
+// content", "it should look nice and be fast"): files from the computer dropped anywhere on the page go into the open
+// folder — or onto a folder card / a pane folder, into that one; where no folder is open the picker asks where. The
+// title row's Upload button opens the chooser. useSavedUpload.tsx (the drop, the chip), savedUpload.ts (the runner;
+// the progress is a row of the running-jobs tray). Not in the Studio's embed (its bar takes files).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -57,6 +62,10 @@ import { useDoneMarksRead, useOurCharacters } from "@/components/trending/useTre
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, isDoneFor, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
+import { useSavedUpload } from "@/components/saved/useSavedUpload";
+import { uploadToSaved } from "@/components/saved/savedUpload";
+import { UploadGlyph } from "@/components/runTray/UploadRow";
+import { UPLOAD_COPY } from "@/lib/saved/upload";
 import { type SaveRef, LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, popoverCount, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type OutputKind, type SavedEntry, type SavedEntryFile, type SavedFrom, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
 import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, withFromOf, type DragItems, type OutTile } from "@/components/saved/savedView";
@@ -967,6 +976,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     }
   };
   const onDrop = (folderId: string, e: React.DragEvent) => {
+    if (upload.takeDrop(folderId, e)) return;
     const items = readDragData(e.dataTransfer.getData(DRAG_TYPE));
     if (items.ids.length || items.outputs.length) void dropOn(folderId, items);
   };
@@ -1032,6 +1042,19 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // kind's Lightbox: a reel as Trending's, an output as the Feed's)
   const [comparing, setComparing] = useState(false);
   if (comparing && !selOn) setComparing(false);
+  // SU1: files from the computer — the drop anywhere on the page, the Upload button; no folder open → the picker asks
+  // where (`pendingFiles` until it answers)
+  const pendingFiles = useRef<File[]>([]);
+  const upload = useSavedUpload({
+    on: !embed,
+    blocked: openKey !== null || !!picker || comparing || !!dropAsk,
+    folder: trashView ? null : node,
+    folders,
+    onPick: (files) => {
+      pendingFiles.current = files;
+      setPicker({ mode: { kind: "upload", n: files.length }, anchor: null });
+    },
+  });
   // OP8 D6: nothing selected = nothing walked; the outputs picked by key once (each key's first row, as before), not a
   // find per output (O(outputs²) on every render)
   const outPicked = new Set<string>();
@@ -1298,6 +1321,13 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     </button>
   );
 
+  // SU1: Upload — into the open folder (none open: the picker asks where); not while selecting, not in the Studio
+  const uploadBtn = !embed && !selOn && !trashView && (
+    <button type="button" className={phone ? "svd-upbtn ph" : "tr-addbtn svd-upbtn"} title={node ? UPLOAD_COPY.buttonTip : UPLOAD_COPY.buttonTipAll} aria-label={phone ? UPLOAD_COPY.button : undefined} onClick={upload.choose} data-saved-upload>
+      <UploadGlyph size={phone ? 18 : 15} />
+      {!phone && UPLOAD_COPY.button}
+    </button>
+  );
   const crumb = trashView ? [TRASH_COPY.trash] : node ? node.path.split(" / ") : [];
   const up = trashView || !!node;
   const row1 = (
@@ -1316,6 +1346,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       <span className="tr-meta">{trashView ? (tree.trash.ready ? TRASH_COPY.meta(tree.trash.count) : "") : meta}</span>
       {trashView ? trash.setBar : setBar}
       {!trashView && putBtn}
+      {uploadBtn}
     </>
   );
   const row2 = trashView ? (
@@ -1343,7 +1374,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // SL1: the open folder's folders as cards (not while a filter or a search looks through everything inside), then what
   // sits in it itself; a card takes a drag as the pane's row does
   const kids = !trashView && node && !narrowing ? node.children : [];
-  const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} her={!!node?.character_id} onOpen={goFolder} onDrop={phone ? undefined : onDrop} /> : null;
+  const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} her={!!node?.character_id} onOpen={goFolder} onDrop={phone ? undefined : onDrop} files={!embed} /> : null;
   const inside =
     narrowing && node ? (
       <div className="svd-inside" data-saved-inside>
@@ -1485,6 +1516,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       onSelect={goFolder}
       edit={{ onCreate, onRename, onMoveFolder: (id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor }), onDelete }}
       onDrop={onDrop}
+      files={!embed}
       trash={tree.folders ? tree.trash : null}
       trashOn={trashView}
       onTrash={goTrash}
@@ -1504,6 +1536,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           </button>
           <span className="sp" />
           {embed && !trashView && filterBtn}
+          {uploadBtn}
         </div>
       ) : (
         <div className="tr-heads">
@@ -1562,9 +1595,19 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           mode={picker.mode}
           anchor={picker.anchor}
           phone={phone}
-          onClose={() => setPicker(null)}
+          onClose={() => {
+            pendingFiles.current = [];
+            setPicker(null);
+          }}
           onDone={(d) => {
             setPicker(null);
+            if (picker.mode.kind === "upload") {
+              // SU1: the folder picked for the files dropped where none was open
+              const files = pendingFiles.current;
+              pendingFiles.current = [];
+              if (d.folder.id) void uploadToSaved(files, { id: d.folder.id, path: d.folder.path });
+              return;
+            }
             if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
             else {
               moveToast({ n: d.n, already: d.already ?? 0, folder: d.folder, back: d.back }, picker.notSent ?? 0);
@@ -1591,6 +1634,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={lbOutAction} />
       {ct.ui}
       <SavedWhere anchor={whereAnchor} open={!!where} rows={whereRows} reading={!!where && !where.read} onOpen={goFolder} onClose={closeWhere} />
+      {upload.overlay}
+      {upload.chooser}
       {/* (the Studio's own HoverTips covers the embedded view) */}
       {!phone && !embed && <HoverTips />}
       {!embed && <SavedShell tools={viewTools} hideTabBar={hideTabBar} />}

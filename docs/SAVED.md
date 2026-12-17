@@ -346,6 +346,22 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
   ones + the move of the 148 loose outputs (to the Generations of the girl each was made for):
   `supabase/saved-folders-2026-12/02-generations-folders.sql`.
 
+## Upload from the computer (SU1, 2026-12-17 — `docs/changes/2026-12-17-saved-upload-su1.md`)
+The owner: "upload content directly to saved locally it should be as easy as drag and drop" · "also multiple content" ·
+"it should look nice and be fast".
+- **Drop files** anywhere on the page: the open folder's grid is ringed + the chip « Drop to upload to {path} »; over a
+  folder card or a pane row that folder lights and is named; on All saved / Trash the drop opens the Save picker's
+  `upload` mode. **Upload** button in the title row (phone: 44 px icon). Off in the Studio's embed
+  (`useSavedUpload({ on: !embed })`), paused while the lightbox / a picker / Compare / a drop question is open.
+- **The file** goes browser → R2 (`uploadClient.uploadFile`, `library: false`; never re-encoded), 4 at a time; finished
+  files are filed by `POST /api/saved/uploads` one request at a time (≤ 50 each). Each = one completed `generations` row
+  (`model` "upload", `endpoint`/`mode` "edit", `params.edit` + `params.upload`; `uploadRowOf`), saved by
+  `store.saveOutputs`: an output in Saved, tagged « Upload » in All generations; $0 for money readers.
+- **Takes** JPEG / PNG / WebP / GIF / AVIF ≤ 32 MB, MP4 / WebM ≤ 500 MB (`UPLOAD_MAX_BYTES`, shared with the presign),
+  500 a drop; HEIC / MOV / other types / too big are named with the reason on the tray row (or a toast if nothing is taken).
+- **Progress** = a running-jobs tray row (`lib/uploads/`, `runTray/UploadRow.tsx`), by the bytes; the row opens the folder.
+- Golden `npm run saved-upload:golden`; walk `scripts/saved-upload-walk.mts` (fake data, synthetic file drags).
+
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
 bar `Save to…` (the phone: a bookmark button). **SO1:** the Feed's and a character's Made with lightbox (desktop rail and
