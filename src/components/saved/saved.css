@@ -181,6 +181,25 @@ span.svd-cv{cursor:default}
 .plb-root .plb-sheet .ol.svd-save,.plb-root .plb-sheet .ol.svd-move{gap:0}
 .plb-root .plb-sheet .ol.svd-rm{color:var(--m-mute)}
 
+/* ── SU1 · files from the computer (useSavedUpload.tsx). The drop: the grid's area ringed and lightly tinted while the open
+   folder is where they go (a folder card or a pane folder under the pointer lights itself instead — .svd-card.over /
+   .svd-frow.over); the chip at the grid's foot names the folder. The Upload button = Trending's Add trends (.tr-addbtn). ── */
+.svd-drop{position:fixed;left:260px;right:0;top:153px;bottom:0;z-index:7;pointer-events:none}
+.svd-drop.on::before{content:"";position:absolute;inset:6px;border-radius:var(--r-pop);background:var(--m-sel);box-shadow:inset 0 0 0 1.5px var(--m-ink);
+  animation:svd-drop-in .12s ease-out}
+.svd-drop .chip{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);max-width:calc(100% - 48px);box-sizing:border-box;display:flex;align-items:center;
+  gap:12px;padding:10px 18px 10px 10px;border-radius:var(--r-pop);background:var(--m-btn);color:var(--m-on-btn);box-shadow:0 24px 60px -18px rgba(0,0,0,.5);
+  animation:svd-chip-in .16s ease-out}
+.svd-drop .chip .ic{flex:none;width:36px;height:36px;border-radius:var(--r-ctl);display:grid;place-items:center;
+  background:color-mix(in srgb,var(--m-on-btn) 14%,transparent)}
+.svd-drop .chip .tx{min-width:0;display:flex;flex-direction:column;gap:2px}
+.svd-drop .chip b{font-size:14.5px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svd-drop .chip .tx span{font-size:12px;line-height:1.3;opacity:.7;white-space:nowrap}
+@keyframes svd-drop-in{from{opacity:0}}
+@keyframes svd-chip-in{from{opacity:0;transform:translate(-50%,8px)}}
+@media (prefers-reduced-motion:reduce){.svd-drop.on::before,.svd-drop .chip{animation:none}}
+.tr-h1 .svd-upbtn{margin-left:auto}
+
 /* the phone's action-bar icon buttons (48 × 48) */
 .tr-abar .clr.svd-ib{width:48px;padding:0;display:flex;align-items:center;justify-content:center}
 
@@ -191,6 +210,10 @@ span.svd-cv{cursor:default}
     font:inherit;font-size:15px;font-weight:600;color:var(--m-ink);cursor:pointer}
   .svd-fbtn .l{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .svd-fbtn svg:last-child{flex:none;color:var(--m-mute)}
+  /* SU1: Upload, an icon button at the folder row's end */
+  .svd-upbtn.ph{appearance:none;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:var(--r-ctl);background:transparent;color:var(--m-ink);
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .svd-drop{left:0;top:calc(96px + env(safe-area-inset-top))}
   /* the folder sheet: the pane, unfixed, its rows at 44 */
   .svd-psheet .svd-tree{position:static;width:auto;padding:0;box-shadow:none;font-size:15px}
   .svd-psheet .svd-tree .lib-frow{height:44px}

@@ -67,6 +67,8 @@
 .rt-note{color:var(--m-mute)}
 .rt-head{position:relative}
 .rt-hbar{position:absolute;left:14px;right:14px;bottom:3px;pointer-events:none}
+/* SU1 · an upload into Saved (UploadRow.tsx): a download's row, its click opens the folder */
+.rt-dl.rt-up .rt-go{cursor:pointer}
 
 /* « Show all N » */
 .rt-more{appearance:none;flex:none;height:var(--h-ctl-sm,26px);margin:0 4px 4px;border:0;border-radius:var(--r-row,5px);background:transparent;

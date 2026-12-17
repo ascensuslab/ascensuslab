@@ -9,6 +9,8 @@
 // take nothing. `Trash` last: no chevron, no menu, no drop —
 // never renamed, moved, nested or deleted; a click opens Saved › Trash.
 // SVS1 (2026-12-16): without `edit` the same pane only browses (the Studio's Saved source): no ⋯ menu, no New folder.
+// SU1 (2026-12-17): with `files` a row also takes files dragged from the computer (lit the same; onDrop gets them — the
+// page uploads them into that folder, savedUpload.ts).
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
@@ -16,6 +18,7 @@ import { MAX_DEPTH, SAVED_COPY, type SavedFolderNode } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { paneRowsOf, type PaneRow } from "@/components/saved/savedView";
 import { Glyph } from "@/components/saved/SavePicker";
+import { isFileDrag } from "@/lib/saved/upload";
 
 /** the drag's payload (savedView dragDataOf) */
 export const DRAG_TYPE = "application/x-rs-saved";
@@ -34,7 +37,7 @@ export type TreeEdits = {
   onDelete: (id: string, count: number) => Promise<string | null>;
 };
 
-export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, edit: edits, onDrop, trash, trashOn = false, onTrash, className, navRef }: {
+export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, edit: edits, onDrop, files = false, trash, trashOn = false, onTrash, className, navRef }: {
   tree: readonly SavedFolderNode[];
   reels: number;
   selected: string | null;
@@ -48,6 +51,8 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   onSelect: (id: string | null) => void;
   edit?: TreeEdits;
   onDrop?: (folderId: string, e: React.DragEvent) => void;
+  /** SU1: the rows take files from the computer too (onDrop's event carries them) */
+  files?: boolean;
   /** added to the pane's own class (the Studio places it in its source pane) */
   className?: string;
   navRef?: React.Ref<HTMLElement>;
@@ -119,9 +124,10 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                 onDragOver={
                   onDrop
                     ? (e) => {
-                        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                        const up = files && isFileDrag(e.dataTransfer.types);
+                        if (!up && !e.dataTransfer.types.includes(DRAG_TYPE)) return;
                         e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
+                        e.dataTransfer.dropEffect = up ? "copy" : "move";
                         if (over !== r.id) setOver(r.id);
                         if (r.kids && !r.open) springOpen(r.id);
                       }

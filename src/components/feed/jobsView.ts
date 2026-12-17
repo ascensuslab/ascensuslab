@@ -347,7 +347,7 @@ export function groupRuns<T extends Job>(list: readonly T[], parents?: RunParent
 }
 
 /** The model column's ids in product words. */
-export const MODEL_NAMES: Readonly<Record<string, string>> = { wan3: "Wan 3.0 Prime", "qwen21-bfs": "Qwen 2.1", "photo-editor": "Photo retouch", "video-editor": "Video retouch", "grid-cut": "Grid cut" };
+export const MODEL_NAMES: Readonly<Record<string, string>> = { wan3: "Wan 3.0 Prime", "qwen21-bfs": "Qwen 2.1", "photo-editor": "Photo retouch", "video-editor": "Video retouch", "grid-cut": "Grid cut", upload: "Upload" };
 /** The model fact: a model run's catalog name, else the column's id in product words, else the column as is. */
 export function modelNameOf(j: Pick<Job, "model" | "params">): string {
   const run = readRunParams(j.params);

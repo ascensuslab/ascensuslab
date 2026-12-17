@@ -21,6 +21,8 @@
 // SG2 (2026-12-14, Adam): outputs of several models → one row above the folders, "Each model's folder": each output goes
 // to the default folder of the model it was made for (lib/saved/saveSplit.ts), no question asked; picked from the start
 // when it is there, until the user picks another row.
+// SU1 (2026-12-17): "upload" — files from the computer dropped where no folder is open (All saved, Trash): the picker
+// only picks the folder ("Upload to…" · Upload here); the caller sends the files there (savedUpload.ts).
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -33,6 +35,7 @@ import SaveGuardDialog, { type GuardAnswer } from "@/components/saved/SaveGuardD
 import { useGuardFacts, type GuardFacts } from "@/components/saved/useSaveGuard";
 import { moveGuardItems, saveGuardOf, type GuardItem, type SaveGuard } from "@/lib/saved/saveGuard";
 import { SAVE_SPLIT_COPY, saveSplitOf, splitNamed, type SaveSplit, type SplitDone } from "@/lib/saved/saveSplit";
+import { UPLOAD_COPY } from "@/lib/saved/upload";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
 *  `ids`); `slide` = a save from a post's slide (post id + 0-based picture index) — the switch decides the ids (`ids` is
@@ -41,7 +44,8 @@ import { SAVE_SPLIT_COPY, saveSplitOf, splitNamed, type SaveSplit, type SplitDon
 export type PickerMode =
   | { kind: "save"; ids: string[]; characterId: string | null; outputs?: string[]; slide?: { post: string; index: number }; home?: string; needAll?: boolean }
   | { kind: "move"; groups: MoveGroup[] }
-  | { kind: "folder"; id: string };
+  | { kind: "folder"; id: string }
+  | { kind: "upload"; n: number };
 /** `saved` (a save): the new saves the route answered (the rest were already there); `already` (a move, SV3a): the
  *  items the target already held — kept there once; `split` (SG2, "Each model's folder"): what went where, most outputs
  *  first — `folder` is then no one folder (id null, "3 models’ folders") — and `leftOut` = the outputs that stayed out;
@@ -126,9 +130,9 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   // This picture (the default) · Whole post
   const [whole, setWhole] = useState(false);
   const slide = mode.kind === "save" ? (mode.slide ?? null) : null;
-  const ids = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.ids))] : slide ? [whole ? slide.post : pictureRef(slide.post, slide.index)] : mode.ids;
-  const outs = mode.kind === "folder" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.outputs ?? []))] : (mode.outputs ?? []);
-  const n = ids.length + outs.length;
+  const ids = mode.kind === "folder" || mode.kind === "upload" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.ids))] : slide ? [whole ? slide.post : pictureRef(slide.post, slide.index)] : mode.ids;
+  const outs = mode.kind === "folder" || mode.kind === "upload" ? [] : mode.kind === "move" ? [...new Set(mode.groups.flatMap((g) => g.outputs ?? []))] : (mode.outputs ?? []);
+  const n = mode.kind === "upload" ? mode.n : ids.length + outs.length;
   const idsKey = `${ids.join(",")}|${outs.join(",")}`;
   const [q, setQ] = useState("");
   // null / undefined = as the picker opened: the start folder's branch open, the start folder picked
@@ -225,6 +229,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
         const b = outs.length ? await saveOutputsToFolder(to, outs) : null;
         const folder = (a ?? b)?.folder ?? { id: to, path: pathOf(to) };
         onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0), saved: (a?.saved ?? 0) + (b?.saved ?? 0) });
+      } else if (mode.kind === "upload") {
+        onDone({ folder: { id: to, path: pathOf(to) }, n: mode.n });
       } else if (mode.kind === "move") {
         const r = await moveSavedGroups(mode.groups, to);
         onDone({ folder: r.folder ?? { id: to, path: pathOf(to) }, n: r.moved + r.already, already: r.already, back: r.back });
@@ -262,7 +268,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
 
   /** SG1: the question to ask before writing into `to`, or null (no output made for another character goes there) */
   const guardOf = async (to: string): Promise<SaveGuard | null> => {
-    if (mode.kind === "folder" || !outs.length) return null;
+    if (mode.kind === "folder" || mode.kind === "upload" || !outs.length) return null;
     const facts = await guardFacts();
     if (!facts) return null;
     const items: GuardItem[] = mode.kind === "move" ? moveGuardItems(mode.groups, facts.items) : facts.items;
@@ -292,8 +298,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     void write(a === "instead" && g.instead ? g.instead.folderId : guardTo);
   };
 
-  const title = mode.kind === "save" ? SAVED_COPY.pickerTitle : SAVED_COPY.pickerMoveTitle;
-  const verb = mode.kind === "save" ? SAVED_COPY.save : SAVED_COPY.moveHere;
+  const title = mode.kind === "upload" ? UPLOAD_COPY.pickerTitle : mode.kind === "save" ? SAVED_COPY.pickerTitle : SAVED_COPY.pickerMoveTitle;
+  const verb = mode.kind === "upload" ? UPLOAD_COPY.pickerVerb : mode.kind === "save" ? SAVED_COPY.save : SAVED_COPY.moveHere;
   // the switch on a post's slide (the Type filter's seg)
   const sw = slide && (
     <Seg
@@ -309,7 +315,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       {!phone && (
         <div className="hd">
           <span className="t">{title}</span>
-          {n > 1 && <span className="n">{SAVED_COPY.countLine(ids.length, outs.length)}</span>}
+          {n > 1 && <span className="n">{mode.kind === "upload" ? UPLOAD_COPY.files(n) : SAVED_COPY.countLine(ids.length, outs.length)}</span>}
           {sw}
         </div>
       )}

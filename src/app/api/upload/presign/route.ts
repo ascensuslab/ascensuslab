@@ -3,7 +3,7 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createAdminClient } from "@/lib/supabase/server";
 import { failed, requireActiveUser } from "@/lib/apiRoute";
-import { bareType, mediaExt, mediaFamilyOf, mediaTypeRefusal, type MediaFamily } from "@/lib/mediaTypes";
+import { UPLOAD_MAX_BYTES, bareType, mediaExt, mediaFamilyOf, mediaTypeRefusal, type MediaFamily } from "@/lib/mediaTypes";
 import { presignSigning, R2_BUCKET, R2_PUBLIC, r2Client } from "@/lib/r2";
 import { characterPrefix, ownsCharacter, readUuid } from "@/lib/charactersServer";
 import { readPosterFor } from "@/lib/posterServer";
@@ -42,9 +42,6 @@ const WARDROBE_FOLDER: Record<Exclude<PresignScope["kind"], "refs">, string> = {
 /** what this route takes. AU1 (2026-12-12): sounds too (the Studio's bar on a model with an audio input — a voice, a
  *  song), unscoped only (uploads/{user}/); the Playground still sends its audio as a data: URI */
 const PRESIGN_FAMILIES: readonly MediaFamily[] = ["image", "video", "audio"];
-const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
-const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
-const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 
 export async function POST(req: NextRequest) {
   try {
@@ -72,7 +69,7 @@ export async function POST(req: NextRequest) {
     const bytes = Number(size);
     const isVideo = mediaFamilyOf(contentType) === "video";
     const isImage = mediaFamilyOf(contentType) === "image";
-    const cap = isVideo ? MAX_VIDEO_BYTES : isImage ? MAX_IMAGE_BYTES : MAX_AUDIO_BYTES;
+    const cap = UPLOAD_MAX_BYTES[isVideo ? "video" : isImage ? "image" : "audio"];
     if (!Number.isFinite(bytes) || bytes <= 0 || bytes > cap) {
       return NextResponse.json(
         { error: `file must be 1 byte – ${Math.round(cap / 1024 / 1024)} MB` },

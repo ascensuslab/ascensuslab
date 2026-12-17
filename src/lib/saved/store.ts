@@ -271,8 +271,8 @@ export async function tree(db: SavedDb, userId: string): Promise<SavedTree> {
   return { folders: buildTree(rows, saves, new Set(names.keys())), reels: m.reels, outputs: m.outputs, folder_count: m.folders };
 }
 
-/** a folder of the user's by id — or the refusal */
-async function folderOf(db: SavedDb, userId: string, id: string, rows?: SavedFolderRow[]): Promise<{ row: SavedFolderRow; rows: SavedFolderRow[] }> {
+/** a folder of the user's by id — or the refusal (SavedRefusal 404); `rows` = every folder of theirs */
+export async function folderOf(db: SavedDb, userId: string, id: string, rows?: SavedFolderRow[]): Promise<{ row: SavedFolderRow; rows: SavedFolderRow[] }> {
   const all = rows ?? (await db.folders(userId));
   const row = all.find((r) => r.id === id);
   if (!row) throw new SavedRefusal(SAVED_ERR.noFolder, 404);
