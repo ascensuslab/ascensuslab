@@ -26,6 +26,8 @@ export type TreeState = {
   reels: number;
   /** the distinct outputs saved across the tree (none in Trash) */
   outputs: number;
+  /** SL6: how many of `outputs` are uploaded files (To copy, not Generated) */
+  uploads: number;
   folderCount: number;
   /** "Saved is being set up" (the tables are not there yet — the routes' 503 { setup: true }) */
   setup: boolean;
@@ -34,7 +36,7 @@ export type TreeState = {
   trash: TrashState;
 };
 
-let state: TreeState = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+let state: TreeState = { folders: null, reels: 0, outputs: 0, uploads: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
 const subs = new Set<(s: TreeState) => void>();
 let inflight: Promise<void> | null = null;
 /** SV1 audit (2026-12-05): the one read queued behind a running one (a write landed while it ran) */
@@ -74,11 +76,11 @@ const dropEarly = () => {
 };
 
 function readTree(): Promise<void> {
-  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState };
+  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; uploads?: number; folder_count: number; trash?: TrashState };
   // SP-W5 16: the document's early tree once, when it answered a clean one (lib/early/savedEarly.ts); else the read
   inflight = savedEarlyOr(takeSavedTreeEarly(), isSavedTreeAnswer, () => call<TreeAnswer>(SAVED_FOLDERS_URL))
     .then((b) => {
-      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
+      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, uploads: b.uploads ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
     })
     .catch((e: unknown) => {
       const setup = e instanceof SavedApiError && e.setup;
@@ -115,7 +117,7 @@ export function freshSavedTree(): Promise<void> {
 /** scripts/feed-early-golden.mts (F2b) only: the tree store emptied, as a new document finds it; never used by the app */
 export const savedTreeTest = {
   reset(): void {
-    state = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+    state = { folders: null, reels: 0, outputs: 0, uploads: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
     inflight = null;
     queued = null;
     readAt = 0;

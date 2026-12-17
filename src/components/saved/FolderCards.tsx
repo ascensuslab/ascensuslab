@@ -78,7 +78,7 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
               type="button"
               className={`svd-card${over === n.id ? " over" : ""}`}
               onClick={() => onOpen(n.id)}
-              title={SAVED_COPY.cardTip(n.total, n.outputs)}
+              title={SAVED_COPY.cardTip(n.total, n.outputs, n.uploads ?? 0)}
               data-folder-card={n.id}
               onDragOver={
                 onDrop
@@ -119,7 +119,7 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
                 {Glyph.folder(14)}
                 <span className="n">{n.name}</span>
                 {gen && !compact && <span className="lands">{SAVED_COPY.studioLands}</span>}
-                <span className="k">{SAVED_COPY.cardWords(n.total, n.outputs)}</span>
+                <span className="k">{SAVED_COPY.cardWords(n.total, n.outputs, n.uploads ?? 0)}</span>
               </span>
             </button>
           );
