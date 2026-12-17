@@ -218,6 +218,26 @@ const tilesOf = (list: readonly StudioTry[], partsOf: (t: StudioTry) => number):
     const n = t.tool ? 1 : partsOf(t);
     return n > 1 ? Array.from({ length: n }, (_, k) => ({ ...t, key: `${t.id}:${k + 1}`, take: null, part: k + 1, parts: n })).reverse() : [{ ...t, key: t.id, take: null }];
   });
+/** PS2: the strip's tiles in runs — the pictures / slides of one try (side by side, newest first) together, every other
+ *  tile alone */
+const groupsOfParts = (tiles: readonly Tile[]): Tile[][] => {
+  const out: Tile[][] = [];
+  for (const t of tiles) {
+    const last = out[out.length - 1];
+    if (t.parts && last?.[0].parts && last[0].id === t.id) last.push(t);
+    else out.push([t]);
+  }
+  return out;
+};
+/** PS2 (2026-12-17 — the owner: "there should be a visual indicator that the N is equal to five tries are all from the
+ *  same tries"): a picture's place in its try, bottom right of its tile ("2/5") */
+function PartMark({ t }: { t: Tile }) {
+  return t.part && t.parts ? (
+    <span className="st-tpart" aria-label={`picture ${t.part} of ${t.parts} of one try`}>
+      {t.part}/{t.parts}
+    </span>
+  ) : null;
+}
 /** PS1: the pictures a press of N asks for (its inputs' `n`, 2…10), 1 otherwise */
 const askedNOf = (inputs: unknown): number => {
   const n = Number((inputs as { n?: unknown } | null | undefined)?.n);
@@ -1563,6 +1583,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const edOnly = (templates.list ?? []).filter((x) => (editedBy[x.id] ?? 0) > 0 && !counted.by.some((g) => g.id === x.id));
   const tplOn = tplShow && (tplShow === "none" ? byTpl.none > 0 : byTpl.by.some((g) => g.id === tplShow) || (editedBy[tplShow] ?? 0) > 0) ? tplShow : null;
   const strip = tplOn ? list.filter((t) => (tplOn === "none" ? !templateGroupOf(t, tplRules, showEd) : templateGroupOf(t, tplRules, showEd)?.id === tplOn)) : list;
+  const stripGroups = groupsOfParts(strip);
   /** TPR1: a try's template as its line reads it — the name when it counts, "based on <name>" when edited from it */
   const tplLabel = (t: StudioTry): string | null => {
     const s = templateStanding(t, tplRules);
@@ -2659,7 +2680,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                 {/* SS3: the session in full has ~175-wide tiles — their previews at 400 */}
                 <ThumbWidthContext.Provider value={sessFull ? 400 : 200}>
                 {!list.length && runs.loaded ? <p className="st-sessempty">{SESSION_WORDS.empty}</p> : null}
-                {strip.map((t) => {
+                {stripGroups.map((g) => {
+                  const els = g.map((t) => {
                   const no = list.length - list.indexOf(t);
                   const on = shown?.key === t.key;
                   const title = `Try ${no} · ${engineLabel(t.model)}${tplLine(t)}`;
@@ -2696,6 +2718,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                         ) : (
                           <span className="rs-skel" />
                         )}
+                        <PartMark t={t} />
                         <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                       </button>
                       </DragTile>
@@ -2744,9 +2767,19 @@ function StudioPage({ studio, videoModels }: StudioProps) {
                     <DragTile key={t.key} k={`try:${t.key}`} still={done ? (done.kind === "image" ? thumbUrl(done.url, 400) : posterUrlOf(done.url)) : null} item={done ? { from: "pic", pic: { url: done.url, kind: done.kind, label: `Try ${no}`, from: engineLabel(t.model) } } : null}>
                     <button type="button" className={`bp-try ${state}${on ? " on" : ""}`} onClick={() => backTo(t)} title={t.part && t.parts ? `${title} · ${t.part}/${t.parts}` : title}>
                       {done ? <Media url={done.url} kind={done.kind} /> : state === "working" ? <span className="rs-skel" /> : <span className="x">Didn’t work</span>}
+                      <PartMark t={t} />
                         <TileMarks k={t.key} maker={makerOf(t)} picked={picked ? picked.has(t.key) : null} saved={savedOf(t)} />
                     </button>
                     </DragTile>
+                  );
+                  });
+                  // PS2: the tiles of one press of N (one Carousel) side by side, close together, one line under them
+                  return g[0].parts ? (
+                    <span key={`grp:${g[0].id}`} className="st-grp" role="group" aria-label={`Tries ${list.length - list.indexOf(g[g.length - 1])}–${list.length - list.indexOf(g[0])}: one ${isCarouselEngine(g[0].model) ? "carousel" : "press"}, ${g[0].parts} pictures`}>
+                      {els}
+                    </span>
+                  ) : (
+                    els[0]
                   );
                 })}
                 {/* BK1: older tries, a page at a time (any stopped, failed or cancelled one can be reached and continued) */}
