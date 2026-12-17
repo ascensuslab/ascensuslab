@@ -322,7 +322,7 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
   Generations tagged `studioLands`), then the saves in the folder itself under "In {name} itself". A card opens the
   folder; a desktop drag onto a card moves there (the tree's drop). "Include subfolders" (`rs.saved.subfolders`) is gone.
 - **Row 2**: Kind (All · Videos · Photos — both kinds, by the item's own media: `entryKindOf`) · From (All · Trending ·
-  Our generations; URL `from=trending|ours`) · Sort · search · Filters (Saved by, Content Tracker, Remade, When;
+  Our generations; URL `from=trending|ours` — SL6: the words are now All · Generated · To copy, uploads are To copy) · Sort · search · Filters (Saved by, Content Tracker, Remade, When;
   `popoverCount`). Remade → From Trending; Content Tracker or a "Made" person → From Our generations (`withFromOf`);
   turned off again (or the popover's Clear) → From back to All.
   Old `type=` links read as Kind + From (`pageUrlOf`). `character=` is ignored: the girl is the folder (`herOfFolder`).
@@ -345,6 +345,38 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
 - **Her Generations folder** is made with her folder (`store.ensureGenerations`, from `characterFolder`); the six missing
   ones + the move of the 148 loose outputs (to the Generations of the girl each was made for):
   `supabase/saved-folders-2026-12/02-generations-folders.sql`.
+
+## Upload from the computer (SU1, 2026-12-17 — `docs/changes/2026-12-17-saved-upload-su1.md`)
+The owner: "upload content directly to saved locally it should be as easy as drag and drop" · "also multiple content" ·
+"it should look nice and be fast".
+- **Drop files** anywhere on the page: the open folder's grid is ringed + the chip « Drop to upload to {path} »; over a
+  folder card or a pane row that folder lights and is named; on All saved / Trash the drop opens the Save picker's
+  `upload` mode. **Upload** button in the title row (phone: 44 px icon). Off in the Studio's embed
+  (`useSavedUpload({ on: !embed })`), paused while the lightbox / a picker / Compare / a drop question is open.
+- **The file** goes browser → R2 (`uploadClient.uploadFile`, `library: false`; never re-encoded), 4 at a time; finished
+  files are filed by `POST /api/saved/uploads` one request at a time (≤ 50 each). Each = one completed `generations` row
+  (`model` "upload", `endpoint`/`mode` "edit", `params.edit` + `params.upload`; `uploadRowOf`), saved by
+  `store.saveOutputs`: an output in Saved, tagged « Upload » in All generations; $0 for money readers.
+- **Takes** JPEG / PNG / WebP / GIF / AVIF ≤ 32 MB, MP4 / WebM ≤ 500 MB (`UPLOAD_MAX_BYTES`, shared with the presign),
+  500 a drop; HEIC / MOV / other types / too big are named with the reason on the tray row (or a toast if nothing is taken).
+- **Progress** = a running-jobs tray row (`lib/uploads/`, `runTray/UploadRow.tsx`), by the bytes; the row opens the folder.
+- Golden `npm run saved-upload:golden`; walk `scripts/saved-upload-walk.mts` (fake data, synthetic file drags).
+
+## Two shelves: Generated · To copy (SL6, 2026-12-17 — `docs/changes/2026-12-17-saved-shelves-sl6.md`)
+The owner: "When we save content, we want to save it to that exact folder, except that exact folder already has videos
+that are not generated that we just want to copy" · "we need to be clearly able to distinguish between generated content
+and content that needs to be copied or is imported or saved from trending"; his pick: "Same folder, two shelves".
+- **Every folder** = **Generated · N** on top (outputs made in the app), then **To copy · N** (uploaded files, then the
+  Trending reels, posts and pictures). One sentinel under everything; the list is still cut at one offset for both kinds.
+- **From** = All · Generated (`ours`) · To copy (`trending`): an upload is To copy (`outputPasses`, `isUploadRow`).
+- **All generations** — the pane's row under All saved (`SavedTree generated`): All saved + From Generated; the count =
+  outputs − uploads (`SavedTree.uploads`, `SavedDb.uploadIds`). Leaving it for a folder / the Trash sets From back to All.
+- **Every output tile** carries its foot tag (no longer team mode only): a spark + who made it (« Generated »), or an
+  arrow + who uploaded it (« Uploaded ») — `TileTag` `mark`. Cards: « N generated · M to copy » (`cardWords`).
+- **Save starts in the content folder** — `store.homeInside` (inside her folders): the folder holding most of the reels
+  the outputs were made from (`params.originals`, `SavedDb.sourcesOfRows`), else the one this person last saved an output
+  into, else her Generations. The Studio's Save and the Feed tile's quick Save (`findSavedOutputs` → `home`).
+- Golden `saved:golden` section `(sl6)`; walk `scripts/saved-cards-walk.mts` section 9.
 
 ## Save to… (Trending and Saved)
 The lightbox rail's `Save to…` (outline, the bookmark) under Do manually; the phone's details sheet the same; Trending's set
@@ -369,7 +401,7 @@ tile counts the folders holding the post or any picture of it.
 The owner: "in saved you have all these models, and then each model should have … a generations folder … we just put the
 outputs in there" — then: "you should be able to save wherever you want to". The Image / Video Studio's `Save` (a try's
 header; `Save {n}` in Sessions' set bar) opens **the Feed's folder picker** (`SavePicker`: Find a folder, the tree, New
-folder…) on the outputs' rows, starting on **`<her folder>/Generations`** — her folder is the one linked to her (CF1,
+folder…) on the outputs' rows, starting on **`<her folder>/Generations`** (SL6: on her content folder first — « Two shelves » above) — her folder is the one linked to her (CF1,
 "Her folder" below; made and linked by the lookup when she has none), shown first in the tree; no character (or a deleted
 one) → `Generations` at the top; several characters → the one most of them are of. Picked as it opens, its branch open;
 not there yet, it shows where it would go marked **New** and is made on Save (each missing name, `createSavedFolder`). Any

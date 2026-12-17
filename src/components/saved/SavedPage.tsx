@@ -34,14 +34,22 @@
 // SV1 (2026-12-14): Sort also ranks as the Trending Hub does (model isRankSort). SV3: the server makes that order
 // (useSavedRank) and the next pages are read by its ids; the grid shows its skeleton until the order is in, and a write's
 // re-read brings the whole loaded window back before it shows.
+// SU1 (2026-12-17 — the owner: "upload content directly to saved locally … as easy as drag and drop", "also multiple
+// content", "it should look nice and be fast"): files from the computer dropped anywhere on the page go into the open
+// folder — or onto a folder card / a pane folder, into that one; where no folder is open the picker asks where. The
+// title row's Upload button opens the chooser. useSavedUpload.tsx (the drop, the chip), savedUpload.ts (the runner;
+// the progress is a row of the running-jobs tray). Not in the Studio's embed (its bar takes files).
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import CompareLightbox, { type CompareKind } from "@/components/lightbox/CompareLightbox";
+import type { LbContent } from "@/components/contentMenu/registry";
+import { barOfEntry, barOfItem, barOfOutput } from "@/components/studio/play/source/trending/model";
 import { UNDO_MS, toast } from "@/components/ui/feedback";
 import { dragStackOf, showDragStack } from "@/components/ui/dragGhost";
 import { tileStillOf } from "@/lib/tileStill";
+import { posterUrlOf } from "@/lib/poster";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
@@ -57,6 +65,10 @@ import { useDoneMarksRead, useOurCharacters } from "@/components/trending/useTre
 import { useProfiles } from "@/components/trending/TrendingProfiles";
 import { TR_COLS, TR_COLS_DEFAULT, entryOfLbKey, lbItemsOfEntry, lbKeyOfEntry, reelRowsOf, selectAllOf, selectable, setBarOf, setIdsText, setPickOf, savedAddedTagOf, savedTagOf, isDoneFor, tileFlagOf, tileOf, toggleOf, withOfmTile, type OurCharacter, type ReelRow } from "@/components/trending/trendingModel";
 import { selectModeOn } from "@/lib/ui/useHold";
+import { useSavedUpload } from "@/components/saved/useSavedUpload";
+import { uploadToSaved } from "@/components/saved/savedUpload";
+import { UploadGlyph } from "@/components/runTray/UploadRow";
+import { UPLOAD_COPY, isUploadRow } from "@/lib/saved/upload";
 import { type SaveRef, LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, popoverCount, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type OutputKind, type SavedEntry, type SavedEntryFile, type SavedFrom, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
 import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, withFromOf, type DragItems, type OutTile } from "@/components/saved/savedView";
@@ -83,7 +95,7 @@ import { runsFor } from "@/lib/originals";
 import { ChipFilter, DateFilter, FiltersButton, InlinePick, NothingMatches, PersonFilter, FILTERS_COPY } from "@/components/ui/filters/Filters";
 import { useDayStart } from "@/components/ui/filters/useDayStart";
 import { peopleRowsOf } from "@/lib/filters/people";
-import { byTagOf, lightboxItemsOf, makerOf, rowIdOf, withByTags, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
+import { lightboxItemsOf, makerOf, rowIdOf, withByTags, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
 import { runUnread, useFeedRuns } from "@/components/feed/useFeedRuns";
 import { saverName, saverRowOf, savedMetaOf, savedOnDate, whoRowOf } from "@/lib/team";
 import SavedWhere, { type WhereRow } from "@/components/saved/SavedWhere";
@@ -352,9 +364,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   }, []);
   /** the lightbox's meta line: the folder line + " · Saved by Daniel · 4 Nov" (team mode; else the line as it was) */
   const metaOf = (sub: string | null, s: { saved_by?: string | null; saved_at?: string } | undefined): string | null => savedMetaOf(sub, saverOf(s), s?.saved_at);
-  // more pages to read (either list); `reelsMore` = the reels' own list goes on (the sentinel sits under the reels)
+  // more pages to read (either list) — SL6: the sentinel sits under everything
   const hasMore = !!data?.has_more;
-  const reelsMore = !!data && data.offset + data.limit < data.entry_total;
   // SV3: nothing to show yet and a sort asked for it (also the way back to Saved newest from a ranked view)
   const waiting = !trashView && !data && !listError && (ranked || rank.seen.length > 0);
   // the folder's own outputs (none in Trash — the server leaves them out)
@@ -492,7 +503,15 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   }, [outputs, url, fromList, charNames, moreOn, moreCtx]);
   const ctStateOf = ct.stateOfTile;
   const keptTiles = useMemo(() => (flt.ct ? keepPassing(keptOutputs.tiles, (it) => ctPasses(flt.ct, ctStateOf(it.key))) : { kept: keptOutputs.tiles, unread: 0 }), [keptOutputs, flt.ct, ctStateOf]);
-  const outItems = keptTiles.kept;
+  // SL6 (the owner 12-17: "clearly able to distinguish between generated content and content that needs to be copied or
+  // is imported or saved from trending"): an uploaded file is To copy — the outputs in their shelves' order, Generated
+  // first, then the uploads (the lightbox walks them as they are drawn)
+  const upRows = useMemo(() => new Set(known.outputs.filter((o) => isUploadRow(o.row)).map((o) => o.row.id)), [known]);
+  const outItems = useMemo(() => {
+    const gen: FeedItem[] = [], up: FeedItem[] = [];
+    for (const it of keptTiles.kept) (upRows.has(rowIdOf(it)) ? up : gen).push(it);
+    return up.length ? [...gen, ...up] : keptTiles.kept;
+  }, [keptTiles.kept, upRows]);
   /** the items a filter could not answer yet: left out, and said beside the count */
   const unread = keptEntries.unread + keptOutputs.unread + keptTiles.unread;
   /** SV4: the output rows (saves) the grid shows — the Outputs heading's and the count line's number */
@@ -788,20 +807,32 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     setQDraft(v);
     nav.replace(savedSearch({ ...url, q: v }));
   };
+  /** SL6: the view is All generations (below: goAllGenerated) */
+  const allGenOn = !url.folder && !trashView && flt.from === "ours" && !q.trim() && popoverCount(flt) === 0;
   const goFolder = (id: string | null) => {
     setOpenKey(null);
     endSelect();
     setFolderSheet(false);
     // SL3: a folder opened shows its subfolders in the pane too (Generations first — model.buildTree), kept open
     if (id && !openSet.has(id) && findNode(folders, id)?.children.length) toggleOpen(id);
-    nav.push(savedSearch({ ...url, q, folder: id, trash: false }));
+    // SL6: out of All generations, From goes back to All (Kind stays)
+    nav.push(savedSearch({ ...url, q, folder: id, trash: false, ...(allGenOn ? { more: { ...MORE_NONE, kind: flt.kind } } : {}) }));
+  };
+  /** SL6: All generations — every generation wherever it is filed: All saved, From = Generated (the search and the
+   *  other filters off; Kind and the sort stay) */
+  const goAllGenerated = () => {
+    setOpenKey(null);
+    endSelect();
+    setFolderSheet(false);
+    setQDraft("");
+    nav.push(savedSearch({ ...url, q: "", folder: null, trash: false, type: null, character: null, more: { ...MORE_NONE, kind: flt.kind, from: "ours" } }));
   };
   /** Saved › Trash */
   const goTrash = () => {
     setOpenKey(null);
     endSelect();
     setFolderSheet(false);
-    nav.push(savedSearch({ ...url, q, folder: null, trash: true }));
+    nav.push(savedSearch({ ...url, q, folder: null, trash: true, ...(allGenOn ? { more: { ...MORE_NONE, kind: flt.kind } } : {}) }));
   };
 
   // ── the folders ──
@@ -967,6 +998,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     }
   };
   const onDrop = (folderId: string, e: React.DragEvent) => {
+    if (upload.takeDrop(folderId, e)) return;
     const items = readDragData(e.dataTransfer.getData(DRAG_TYPE));
     if (items.ids.length || items.outputs.length) void dropOn(folderId, items);
   };
@@ -1018,10 +1050,24 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     if (!n || whereRows.some((r) => r.folderId === w.folder_id)) continue;
     whereRows.push({ folderId: w.folder_id, path: n.path, who: saverOf(w), date: savedOnDate(w.saved_at) });
   }
-  // SL5: who generated it, on every finished output (the Feed's FT1 tag, bottom left — team mode, the maker's name and day)
+  // SL5: who generated it, on every finished output (the Feed's FT1 tag, bottom left — the maker's name and day).
+  // SL6: with its mark — a spark (made in the app) or an arrow up (an uploaded file); no name known (one person on the
+  // account, a maker not recorded) → "Generated" / "Uploaded"
   const madeByOf = (it: FeedItem) => saverName(team.mode, makers.get(rowIdOf(it)), people);
   const madeAtOf = (it: FeedItem) => (Number.isFinite(it.job.startedAt) ? new Date(it.job.startedAt).toISOString() : null);
-  const outGrid = team.mode ? withByTags(outItems, (it) => byTagOf(madeByOf(it), madeAtOf(it))) : outItems;
+  const madeTagOf = (it: FeedItem): TileTagValue => {
+    const up = upRows.has(rowIdOf(it));
+    const who = madeByOf(it);
+    const date = savedOnDate(madeAtOf(it));
+    const name = who ?? (up ? SAVED_COPY.uploadTag : SAVED_COPY.madeTag);
+    const tip = who ? (up ? SAVED_COPY.uploadTip : SAVED_COPY.madeTip)(date ? `${who} · ${date}` : who) : date ? `${name} · ${date}` : name;
+    return { name, date, tip, mark: up ? "upload" : "made" };
+  };
+  const outGrid = withByTags(outItems, madeTagOf);
+  const genGrid = upRows.size ? outGrid.filter((it) => !upRows.has(rowIdOf(it))) : outGrid;
+  const upGrid = upRows.size ? outGrid.filter((it) => upRows.has(rowIdOf(it))) : [];
+  const genRows = new Set(genGrid.map(rowIdOf)).size;
+  const upRowsShown = new Set(upGrid.map(rowIdOf)).size;
   const outLb = lightboxItemsOf(withRunFrom(outItems.filter((it) => it.status === "done" && it.url), outRuns), outItems, (it) => whoRowOf(team.mode, makers.get(rowIdOf(it)), people, madeAtOf(it))).map((x) => {
     const s0 = signedOf(outByRow.get(x.key.split("#")[0])?.saves);
     // the folder + " · Saved by Daniel · 4 Nov" in team mode (metaOf)
@@ -1032,6 +1078,19 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // kind's Lightbox: a reel as Trending's, an output as the Feed's)
   const [comparing, setComparing] = useState(false);
   if (comparing && !selOn) setComparing(false);
+  // SU1: files from the computer — the drop anywhere on the page, the Upload button; no folder open → the picker asks
+  // where (`pendingFiles` until it answers)
+  const pendingFiles = useRef<File[]>([]);
+  const upload = useSavedUpload({
+    on: !embed,
+    blocked: openKey !== null || !!picker || comparing || !!dropAsk,
+    folder: trashView ? null : node,
+    folders,
+    onPick: (files) => {
+      pendingFiles.current = files;
+      setPicker({ mode: { kind: "upload", n: files.length }, anchor: null });
+    },
+  });
   // OP8 D6: nothing selected = nothing walked; the outputs picked by key once (each key's first row, as before), not a
   // find per output (O(outputs²) on every render)
   const outPicked = new Set<string>();
@@ -1283,6 +1342,27 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       onDone={endSelect}
     />
   );
+  // CX1: the right-click menu's Copy / Put in the bar — a reel or post brought over as the Studio's Saved does (a whole
+  // post: the slide on show), and Select mode's picks (reels and outputs, in the grid's order)
+  const lbContent: LbContent = {
+    barOf: (it) => {
+      const e = byId.get(entryOfLbKey(it.key));
+      return !e ? null : e.slide === null ? barOfItem(e.item, it.post?.index ?? 0) : barOfEntry(e);
+    },
+    picked: () => {
+      if (!selOn) return null;
+      const es = bar.rows.flatMap((r) => byId.get(r.item.id) ?? []).flatMap((e) => {
+        const b = barOfEntry(e);
+        const m = entryMedia(e);
+        return b ? [{ bar: b, still: m ? (m.kind === "video" ? m.poster_url || null : m.url) : null, label: e.item.author_handle }] : [];
+      });
+      const os = outItems.filter((it) => outSel.has(rowIdOf(it))).flatMap((it) => {
+        const b = barOfOutput(it, SAVED_COPY.title);
+        return b && it.url ? [{ bar: b, still: it.video ? posterUrlOf(it.url) : it.url, label: it.name }] : [];
+      });
+      return [...es, ...os];
+    },
+  };
   // SL2: the Studio's Select mode — the picked reels and outputs, in the grid's order, into its bar
   const putAll = embed?.putAll;
   const putPicked = () => {
@@ -1298,8 +1378,15 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     </button>
   );
 
-  const crumb = trashView ? [TRASH_COPY.trash] : node ? node.path.split(" / ") : [];
-  const up = trashView || !!node;
+  // SU1: Upload — into the open folder (none open: the picker asks where); not while selecting, not in the Studio
+  const uploadBtn = !embed && !selOn && !trashView && (
+    <button type="button" className={phone ? "svd-upbtn ph" : "tr-addbtn svd-upbtn"} title={node ? UPLOAD_COPY.buttonTip : UPLOAD_COPY.buttonTipAll} aria-label={phone ? UPLOAD_COPY.button : undefined} onClick={upload.choose} data-saved-upload>
+      <UploadGlyph size={phone ? 18 : 15} />
+      {!phone && UPLOAD_COPY.button}
+    </button>
+  );
+  const crumb = trashView ? [TRASH_COPY.trash] : node ? node.path.split(" / ") : allGenOn ? [SAVED_COPY.allGenerated] : [];
+  const up = trashView || !!node || allGenOn;
   const row1 = (
     <>
       <nav className="svd-crumb" aria-label="Where">
@@ -1316,6 +1403,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       <span className="tr-meta">{trashView ? (tree.trash.ready ? TRASH_COPY.meta(tree.trash.count) : "") : meta}</span>
       {trashView ? trash.setBar : setBar}
       {!trashView && putBtn}
+      {uploadBtn}
     </>
   );
   const row2 = trashView ? (
@@ -1343,7 +1431,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // SL1: the open folder's folders as cards (not while a filter or a search looks through everything inside), then what
   // sits in it itself; a card takes a drag as the pane's row does
   const kids = !trashView && node && !narrowing ? node.children : [];
-  const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} her={!!node?.character_id} onOpen={goFolder} onDrop={phone ? undefined : onDrop} /> : null;
+  const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} her={!!node?.character_id} onOpen={goFolder} onDrop={phone ? undefined : onDrop} files={!embed} /> : null;
   const inside =
     narrowing && node ? (
       <div className="svd-inside" data-saved-inside>
@@ -1412,6 +1500,64 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           <span className="t">{SAVED_COPY.hereHead(node.name)}</span>
         </div>
       )}
+      {/* SL6 (the owner 12-17): two shelves — what we made on top (Generated), then what is there to copy (To copy: the
+          files uploaded, then the reels, posts and pictures saved from Trending); each says how many */}
+      {genGrid.length > 0 && (
+        <div className="svd-outs" data-saved-outputs data-shelf="generated">
+          <div className="fd-head svd-outh">
+            <span className="t" title={SAVED_COPY.genTip}>{SAVED_COPY.genHead}</span>{" "}
+            <span className="f" title={genRows !== genGrid.length ? SAVED_COPY.filesTip : undefined}>{`· ${SAVED_COPY.outputsHeadN(genRows, genGrid.length)}`}</span>
+          </div>
+          <FeedGrid
+            sections={[{ key: "generated", title: "", facts: "", items: genGrid }]}
+            shape={gridShape}
+            size={outSizeOf(prefs.zoom)}
+            phone={phone}
+            openKey={openKey}
+            onOpen={setOpenKey}
+            select={selOn}
+            selectedRows={outSel}
+            onToggle={onOutToggle}
+            onHold={onOutHold}
+            canPick={selectableItem}
+            onPaint={embed && !selOn ? undefined : onOutPaint}
+            onDragStart={phone || embed ? undefined : onOutDrag}
+            ctMarks={ct.connected ? ct.marks : undefined}
+            savedTags={outSavedTags}
+            onSavedTag={onOutSavedTag}
+            wrapMedia={embed?.wrapOutput}
+          />
+        </div>
+      )}
+      {(upGrid.length > 0 || shown.length > 0) && (
+        <div className="fd-head svd-outh svd-copyh" data-shelf="copy">
+          <span className="t" title={SAVED_COPY.copyTip}>{SAVED_COPY.copyHead}</span>{" "}
+          <span className="f">{`· ${(shown.length + upRowsShown).toLocaleString("en-US")}`}</span>
+        </div>
+      )}
+      {upGrid.length > 0 && (
+        <div className="svd-outs" data-saved-uploads>
+          <FeedGrid
+            sections={[{ key: "uploads", title: "", facts: "", items: upGrid }]}
+            shape={gridShape}
+            size={outSizeOf(prefs.zoom)}
+            phone={phone}
+            openKey={openKey}
+            onOpen={setOpenKey}
+            select={selOn}
+            selectedRows={outSel}
+            onToggle={onOutToggle}
+            onHold={onOutHold}
+            canPick={selectableItem}
+            onPaint={embed && !selOn ? undefined : onOutPaint}
+            onDragStart={phone || embed ? undefined : onOutDrag}
+            ctMarks={ct.connected ? ct.marks : undefined}
+            savedTags={outSavedTags}
+            onSavedTag={onOutSavedTag}
+            wrapMedia={embed?.wrapOutput}
+          />
+        </div>
+      )}
       {shown.length > 0 && (
         <TrendingReels
           rows={tiles}
@@ -1441,37 +1587,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
         />
       )}
       {ogBox.node}
-      {/* the next page's sentinel — under the reels while their list goes on, else under the outputs */}
-      {hasMore && reelsMore && sentinelEl}
-      {/* the folder's own outputs, under its reels (the Feed's tiles; skipped when none) */}
-      {outItems.length > 0 && (
-        <div className="svd-outs" data-saved-outputs>
-          <div className="fd-head svd-outh">
-            <span className="t">{SAVED_COPY.outputsHead}</span>{" "}
-            <span className="f" title={outRowsShown !== outItems.length ? SAVED_COPY.filesTip : undefined}>{`· ${SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)}`}</span>
-          </div>
-          <FeedGrid
-            sections={[{ key: "outputs", title: "", facts: "", items: outGrid }]}
-            shape={gridShape}
-            size={outSizeOf(prefs.zoom)}
-            phone={phone}
-            openKey={openKey}
-            onOpen={setOpenKey}
-            select={selOn}
-            selectedRows={outSel}
-            onToggle={onOutToggle}
-            onHold={onOutHold}
-            canPick={selectableItem}
-            onPaint={embed && !selOn ? undefined : onOutPaint}
-            onDragStart={phone || embed ? undefined : onOutDrag}
-            ctMarks={ct.connected ? ct.marks : undefined}
-            savedTags={outSavedTags}
-            onSavedTag={onOutSavedTag}
-            wrapMedia={embed?.wrapOutput}
-          />
-        </div>
-      )}
-      {hasMore && !reelsMore && sentinelEl}
+      {/* the next page's sentinel: under everything (the shelves fill from the top as the pages come) */}
+      {hasMore && sentinelEl}
     </>
   ) : null;
 
@@ -1485,9 +1602,11 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       onSelect={goFolder}
       edit={{ onCreate, onRename, onMoveFolder: (id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor }), onDelete }}
       onDrop={onDrop}
+      files={!embed}
       trash={tree.folders ? tree.trash : null}
       trashOn={trashView}
       onTrash={goTrash}
+      generated={tree.folders ? { count: Math.max(0, tree.outputs - tree.uploads), on: allGenOn, onPick: goAllGenerated } : null}
     />
   );
 
@@ -1504,6 +1623,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           </button>
           <span className="sp" />
           {embed && !trashView && filterBtn}
+          {uploadBtn}
         </div>
       ) : (
         <div className="tr-heads">
@@ -1562,9 +1682,19 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           mode={picker.mode}
           anchor={picker.anchor}
           phone={phone}
-          onClose={() => setPicker(null)}
+          onClose={() => {
+            pendingFiles.current = [];
+            setPicker(null);
+          }}
           onDone={(d) => {
             setPicker(null);
+            if (picker.mode.kind === "upload") {
+              // SU1: the folder picked for the files dropped where none was open
+              const files = pendingFiles.current;
+              pendingFiles.current = [];
+              if (d.folder.id) void uploadToSaved(files, { id: d.folder.id, path: d.folder.path });
+              return;
+            }
             if (picker.mode.kind === "folder") toast({ kind: "ok", title: SAVED_COPY.movedTo(d.folder.path) });
             else {
               moveToast({ n: d.n, already: d.already ?? 0, folder: d.folder, back: d.back }, picker.notSent ?? 0);
@@ -1586,11 +1716,13 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           }}
         />
       )}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} actions={lbEntryAction} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} actions={lbEntryAction} content={lbContent} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
       <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={lbOutAction} />
       {ct.ui}
       <SavedWhere anchor={whereAnchor} open={!!where} rows={whereRows} reading={!!where && !where.read} onOpen={goFolder} onClose={closeWhere} />
+      {upload.overlay}
+      {upload.chooser}
       {/* (the Studio's own HoverTips covers the embedded view) */}
       {!phone && !embed && <HoverTips />}
       {!embed && <SavedShell tools={viewTools} hideTabBar={hideTabBar} />}

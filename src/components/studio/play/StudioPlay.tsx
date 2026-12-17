@@ -121,7 +121,7 @@ import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, isQwen21Engine } from "@/lib/
 import { useQwen21Press } from "./qwen21/useQwen21Press";
 import { Qwen21Block, Qwen21Foot } from "./qwen21/Qwen21Bar";
 // VE1: the Voice engine (dub + lip-sync, Make her say)
-import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
+import { VOICE_ENGINE, VOICE_NAME, isVoiceEngine, voiceTryRows } from "@/lib/studio/voiceEngine";
 import { useVoiceEngine } from "./voice/useVoiceEngine";
 import { useVoiceResume } from "./voice/useVoiceResume";
 import { VoiceRelip, VoiceResume } from "./voice/VoiceResume";
@@ -180,6 +180,7 @@ import { SWAP_VIDEO_MAX_SECONDS } from "@/lib/characterSwap/videoDefinition";
 import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
 import { BarProvider, SOUNDS_SPOT, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
+import ClipPaste from "@/components/contentMenu/ClipPaste";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { MediaDrags } from "./source/dragMedia";
@@ -1825,6 +1826,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             template: tplLabel(t),
             prompt: mine?.prompt ?? null,
             inputs: inputsOf(t.id),
+            // VX2: Dubbing + Lip-sync words its own rows (an old run's `veed: false` never reads "Veed: Off")
+            ...(isVoiceEngine(t.model) ? { settings: voiceTryRows(inputsOf(t.id)) } : {}),
             sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
           }];
         }),
@@ -1962,7 +1965,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </div>
         <div className="bp-next">
           {/* CSW2: what the right side shows, at its left edge, wide (the owner, 12-01 14:23Z: "a lot more width"); then
-              Carousel / Prime | Normal. Upload is gone ("useless"): a file dropped on the bar still lands */}
+              Carousel / Prime | Normal. Upload is gone ("useless"): a file dropped on the bar still lands. CX1: the clip
+              (what the right-click menu's Copy holds) first, with Paste */}
+          <ClipPaste />
           <SourceSwitch
             value={sessFull ? null : side.on}
             onPick={(k) => {

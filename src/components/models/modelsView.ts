@@ -80,7 +80,6 @@ export const VENDOR: Record<string, string> = {
   sync: "Sync.so",
   tencent: "Tencent",
   "tripo-h3.1": "Tripo",
-  veed: "VEED",
   vidu: "Vidu",
   xai: "xAI",
   youchuan: "Youchuan",

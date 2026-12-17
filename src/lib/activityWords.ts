@@ -46,6 +46,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "PATCH /api/saved/items": "Moved a save",
   "DELETE /api/saved/items": "Unsaved",
   "POST /api/edits": "Saved an edit as a new output",
+  "POST /api/saved/uploads": "Uploaded files into Saved", // SU1 (2026-12-17)
   "POST /api/saved/folders": "Made a Saved folder",
   "PATCH /api/saved/folders": "Renamed a Saved folder",
   "DELETE /api/saved/folders": "Deleted a Saved folder",
@@ -96,7 +97,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/agency/raw-outfits": "Added a raw outfit from the agency",
   "POST /api/characters/sheet-builds": "Hid or showed a generation on a character's page",
   "POST /api/models/updates": "Started the new-models sync",
-  "POST /api/saved/outputs": "Opened Save in the Studio",
+  "POST /api/saved/outputs": "Opened Save on a generation",
   "POST /api/studio/carousel-templates": "Saved a carousel template",
   "PATCH /api/studio/carousel-templates": "Changed a carousel template",
   "DELETE /api/studio/carousel-templates": "Deleted a carousel template",

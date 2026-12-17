@@ -8,15 +8,29 @@
 
 import type { KeyboardEvent, ReactNode } from "react";
 
-/** a tag's words: the name, the day ("28 Nov"; "" = not known) and the tooltip */
-export type TileTagValue = { name: string; date: string; tip: string };
+/** a tag's words: the name, the day ("28 Nov"; "" = not known) and the tooltip. SL6: `mark` = what the tile is — made
+ *  in the app (a spark) or an uploaded file (an arrow up); drawn before the name when no `icon` is given */
+export type TileTagValue = { name: string; date: string; tip: string; mark?: "made" | "upload" };
+
+const MARKS: Record<NonNullable<TileTagValue["mark"]>, ReactNode> = {
+  made: (
+    <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-mark="made">
+      <path d="M12 2.5l2.3 6.2 6.2 2.3-6.2 2.3L12 19.5l-2.3-6.2L3.5 11l6.2-2.3L12 2.5z" />
+    </svg>
+  ),
+  upload: (
+    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-mark="upload">
+      <path d="M8 10.5V2.5M4.8 5.7L8 2.5l3.2 3.2M2.8 10.5v2.2c0 .5.4.8.8.8h8.8c.4 0 .8-.3.8-.8v-2.2" />
+    </svg>
+  ),
+};
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
 
 export default function TileTag({ tag, className, icon, onPress, inside = false }: { tag: TileTagValue; className: string; icon?: ReactNode; onPress?: (e: { currentTarget: HTMLElement }) => void; inside?: boolean }) {
   const words = (
     <>
-      {icon}
+      {icon ?? (tag.mark ? MARKS[tag.mark] : null)}
       <span className="nm">{tag.name}</span>
       {tag.date && <span className="dt">· {tag.date}</span>}
     </>

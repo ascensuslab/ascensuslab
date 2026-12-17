@@ -72,7 +72,9 @@ eq("lipsync on Wan: audio false", (() => { const w = withHerVoice(WAN, { prompt:
 eq("the input object is not changed", base.prompt, "She walks in the park");
 
 // ── the lip-sync models ──
-eq("engines: VEED veed/lipsync, Sync v3 sync/lipsync-v3", LIPSYNC_ENGINES.map((e) => [e.id, e.model, lipSyncModelOf(e.id)]), [["veed", "veed/lipsync", "veed/lipsync"], ["sync3", "sync/lipsync-v3", "sync/lipsync-v3"]]);
+// VX2 (2026-12-17, Bartolic: "remove vid from everywhere"; repinned — was VEED veed/lipsync + Sync v3): Sync v3 alone
+eq("engines: Sync v3 sync/lipsync-v3 alone (VEED removed, VX2)", LIPSYNC_ENGINES.map((e) => [e.id, e.model, lipSyncModelOf(e.id)]), [["sync3", "sync/lipsync-v3", "sync/lipsync-v3"]]);
+eq("VX2: an old draft or stamp that says veed reads as Sync v3", [readHerVoiceDraft({ engine: "veed" })?.engine, readHerVoiceStamp({ herVoice: { ...{ lineId: "a", method: "lipsync", audioUrl: URL }, engine: "veed" } })?.engine], ["sync3", "sync3"]);
 eq("VEED inputs: video_url + audio_url", lipSyncInputsOf(VEED, "https://v/1.mp4", URL), { ok: true, inputs: { video_url: "https://v/1.mp4", audio_url: URL } });
 eq("Sync v3 inputs: + sync_mode cut_off (its default)", lipSyncInputsOf(SYNC, "https://v/1.mp4", URL), { ok: true, inputs: { video_url: "https://v/1.mp4", audio_url: URL, sync_mode: "cut_off" } });
 eq("a model without video + audio → refused", lipSyncInputsOf(SD20I, "a", "b").ok, false);
@@ -88,8 +90,8 @@ eq("pass stamp: page voice, voiceOf the try", [pass.page, voiceOfStamp(pass), vo
 // ── the draft ──
 eq("draft: absent → no herVoice key (the default draft is unchanged)", "herVoice" in readDraft({ v: 1, model: "m", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null }), false);
 eq("draft: read back, clamped", readDraft({ v: 1, model: "m", herVoice: { on: true, text: "x".repeat(500), spoken: false, place: "", method: "audioref", engine: "sync3" } }).herVoice, { on: true, text: "x".repeat(400), spoken: false, place: "auto", method: "audioref", engine: "sync3" });
-eq("draft: start values", HER_VOICE_START, { on: false, text: "", spoken: true, place: "auto", method: "lipsync", engine: "veed" });
-eq("draft: junk → defaults", readHerVoiceDraft({ method: "x", engine: 3 }), { on: false, text: "", spoken: true, place: "auto", method: "lipsync", engine: "veed" });
+eq("draft: start values (VX2: Sync v3)", HER_VOICE_START, { on: false, text: "", spoken: true, place: "auto", method: "lipsync", engine: "sync3" });
+eq("draft: junk → defaults (VX2: Sync v3)", readHerVoiceDraft({ method: "x", engine: 3 }), { on: false, text: "", spoken: true, place: "auto", method: "lipsync", engine: "sync3" });
 
 // ── the public URL ──
 eq("public URL: r2 → base/key, local → null", [voicePublicUrl("r2", "https://storage.ascensuslab.com/", "generations/u/voice/a.mp3"), voicePublicUrl("local", "https://storage.ascensuslab.com", "k")], ["https://storage.ascensuslab.com/generations/u/voice/a.mp3", null]);

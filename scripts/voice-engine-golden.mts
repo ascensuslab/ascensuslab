@@ -5,11 +5,12 @@
 // `npm run voice-engine:golden`.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
-import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
-import { languageBodyOf, languageLookOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
+import { DEFAULT_DUB, DUB_MODELS, dubInfo, dubModelOf, isDubModel } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, isLipModel, lipUsdOf, modeOf, readVoiceAsk, similarityOf, voiceDefinition } from "@/lib/voiceEngine/model";
+import { PROJECT_FAILED, dubErrorOf, languageBodyOf, languageLookOf, projectFailureOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
-import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, withReel, withoutReel } from "@/lib/studio/voiceEngine";
+import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, voiceTryRows, withReel, withoutReel } from "@/lib/studio/voiceEngine";
 import { studioKindOf, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import { TURN_MAX_MS, isBusyRefusal, turnDelayMs } from "@/lib/voiceEngine/turn";
 import { lipsyncNode, voiceNode } from "@/lib/workflows/nodes/voice";
@@ -63,23 +64,27 @@ ok("the bar: settings read back, LatentSync the default, blocked words", () => {
   assert.match(voiceBlocked({ mode: "sayOn", characterId: null, hasVoice: true }) ?? "", /character/);
   assert.equal(voiceBlocked({ mode: "dub", characterId: null, hasVoice: false }), null);
 });
-ok("the run's inputs: a dub sends the language, a line sends her voice; VEED only when picked", () => {
+ok("the run's inputs: a dub sends the language, a line sends her voice; VX1: no lip-sync pick (LatentSync is the one)", () => {
   const dub = voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ target: "es" }), herVoiceId: "v1" });
-  assert.deepEqual(dub, { video: VID, target: "es", similarity: 10, veed: false });
+  assert.deepEqual(dub, { video: VID, target: "es", similarity: 10 });
   assert.equal(voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ similarity: 4 }), herVoiceId: null }).similarity, 4);
   const line = voiceRunInputs({ video: VID, characterId: HER, s: readVoiceSettings({ text: " hi ", lip: "veed" }), herVoiceId: "v1" });
   assert.equal(line.text, "hi");
   assert.equal(line.voiceId, "v1");
   assert.equal(line.preset, "video");
-  assert.equal(line.veed, true);
+  assert.ok(!("veed" in line), "VX1: no VEED pick is sent");
   assert.equal(line.similarity, undefined);
+  assert.equal(readVoiceSettings({ lip: "veed" }).lip, "latentsync", "a draft saved with VEED (before VX1) reads as LatentSync");
 });
-ok("the system workflow is valid, its recipe runs it, and only VEED asks for the Atlas key", () => {
+ok("the system workflow is valid, its recipe runs it; VX1: LatentSync is its one lip-sync, no step asks for the Atlas key", () => {
   const wf = systemWorkflow(voiceDefinition);
   assert.equal(wf.slug, VOICE_SLUG);
   assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, VOICE_SLUG);
-  assert.deepEqual(providersOfRun(wf.definition.steps, { video: VID, veed: false }), []);
-  assert.deepEqual(providersOfRun(wf.definition.steps, { video: VID, veed: true }), ["atlas"]);
+  assert.deepEqual(providersOfRun(wf.definition.steps, { video: VID }), []);
+  assert.deepEqual(wf.definition.steps.map((x) => x.key), [VOICE_STEP.voice, VOICE_STEP.latentsync]);
+  assert.ok(!wf.definition.inputs.some((i) => i.key === "veed"));
+  assert.deepEqual(LIP_MODELS.map((m) => m.id), ["latentsync"]);
+  assert.ok(!isLipModel("veed"));
 });
 ok("the step ask: a foreign reel, a bad language, a line without her → refused", () => {
   assert.ok("error" in readVoiceAsk({ video: "https://evil.example/a.mp4" }, own));
@@ -93,11 +98,11 @@ ok("the step ask: a foreign reel, a bad language, a line without her → refused
   assert.ok(!("error" in s) && s.mode === "sayOn" && s.preset === "video");
 });
 ok("the price: the lip-sync per second", () => {
-  assert.equal(lipUsdOf("veed", 10), 0.13);
+  assert.equal(lipUsdOf("latentsync", 10), 0.1);
   assert.equal(lipUsdOf("latentsync", null), null);
   // VE4 repin: dub mode's price is the TOTAL now (the dub's credits + the lip-sync), no longer the lip-sync alone
   assert.equal(voicePriceOf("dub", "latentsync", 37).usd, Math.round((dubPriceOf(37).usd + 0.37) * 10000) / 10000);
-  assert.equal(voicePriceOf(null, "veed", 10).usd, null);
+  assert.equal(voicePriceOf(null, "latentsync", 10).usd, null);
   assert.ok(LIP_MODELS.find((m) => m.id === "latentsync")?.temporary);
   // VE6: the Engine menu chip = dub + the cheapest lip-sync per second, from the constants (225 × $22/121,000 + $0.01)
   const m = voiceMenuPrice();
@@ -133,6 +138,41 @@ ok("the dub: ElevenLabs Dubbing v2, Speaker similarity 10 by default, clamped 0�
   assert.deepEqual(languageBodyOf("en", 10), { target_language: "en", voice_settings: { cloning_strength: 10 } });
   assert.deepEqual(languageBodyOf("fr", 99).voice_settings, { cloning_strength: 10 });
 });
+// VX2 (2026-12-17, Bartolic: "I want v2.5 added as an option"): Dubbing v2.5 beside v2, v2 the default
+ok("VX2 · Dub model: v2 (default) or v2.5 → its model_id; anything else = v2; sent only when v2.5", () => {
+  assert.deepEqual(DUB_MODELS.map((m) => [m.id, m.model, m.short, m.tag ?? null]), [["v2", "dubbing_v2", "Dubbing v2", null], ["v2.5", "dubbing_v2.5", "Dubbing v2.5", "New"]]);
+  assert.equal(DEFAULT_DUB, "v2");
+  assert.deepEqual([isDubModel("v2.5"), isDubModel("v2"), isDubModel("v3"), isDubModel(2.5)], [true, true, false, false]);
+  assert.deepEqual([dubModelOf(undefined), dubModelOf("v2.5"), dubModelOf("dubbing_v2.5")], ["v2", "v2.5", "v2"]);
+  assert.equal(dubInfo(null).name, "ElevenLabs Dubbing v2");
+  assert.equal(dubInfo("v2.5").name, "ElevenLabs Dubbing v2.5");
+  assert.deepEqual(projectFormOf({ sourceUrl: VID, reference: "r", model: "v2.5" }), [["source_url", VID], ["model_id", "dubbing_v2.5"], ["reference", "r"]]);
+  assert.deepEqual(projectFormOf({ sourceUrl: VID, reference: "r", model: null })[1], ["model_id", "dubbing_v2"]);
+  assert.equal(readVoiceSettings({}).dubModel, "v2");
+  assert.equal(readVoiceSettings({ dubModel: "v2.5" }).dubModel, "v2.5");
+  assert.equal(readVoiceSettings({ dubModel: "v9" }).dubModel, "v2");
+  const v25 = voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ dubModel: "v2.5" }), herVoiceId: null });
+  assert.equal(v25.dubModel, "v2.5");
+  assert.equal("dubModel" in voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({}), herVoiceId: null }), false, "v2 sends what it always sent");
+  assert.equal("dubModel" in voiceRunInputs({ video: VID, characterId: HER, s: readVoiceSettings({ text: "hi", dubModel: "v2.5" }), herVoiceId: "v1" }), false, "a line has no dub");
+  assert.ok(voiceDefinition.inputs.some((i) => i.key === "dubModel"), "the press may send it (runSystemRoute refuses an undeclared key)");
+  const own = (u: unknown) => u === VID;
+  const ask = readVoiceAsk({ video: VID, target: "en", dubModel: "v2.5" }, own);
+  assert.equal("error" in ask ? null : ask.dubModel, "v2.5");
+  const old = readVoiceAsk({ video: VID, target: "en" }, own);
+  assert.equal("error" in old ? null : old.dubModel, "v2", "a run made before VX2 dubs on v2");
+  assert.ok(voiceNode.inputs.some((f) => f.name === "dubModel"));
+});
+ok("VX2 · a try's Lightbox rows: never \"Veed\"; the dub model, the language, the similarity, LatentSync", () => {
+  assert.deepEqual(voiceTryRows({ veed: false, target: "en-US", similarity: 10, characterId: HER }), [
+    { label: "Dub model", value: "Dubbing v2" }, { label: "Dub into", value: "American English" }, { label: "Speaker similarity", value: "10" }, { label: "Lip-sync", value: "LatentSync" },
+  ]);
+  assert.deepEqual(voiceTryRows({ target: "es", similarity: 7, dubModel: "v2.5" }).map((r) => r.value).slice(0, 1), ["Dubbing v2.5"]);
+  assert.deepEqual(voiceTryRows({ veed: false, audio: `${VID}.mp3`, characterId: HER }), [{ label: "Dub", value: "Kept from the try it resumed" }, { label: "Lip-sync", value: "LatentSync" }]);
+  assert.deepEqual(voiceTryRows({ text: "hi", characterId: HER }), [{ label: "Lip-sync", value: "LatentSync" }], "her line is the Prompt row");
+  assert.deepEqual(voiceTryRows({ veed: true, audio: `${VID}.mp3` }).at(-1), { label: "Lip-sync", value: "VEED" }, "an old try VEED really made says so");
+  assert.ok(voiceTryRows(null).every((r) => !/veed/i.test(r.label)));
+});
 ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its output)", () => {
   assert.equal(languageLookOf({ status: "queued" }).state, "working");
   assert.equal(languageLookOf({ status: "processing", outputs: null }).state, "working");
@@ -141,15 +181,26 @@ ok("Dubbing v2's language answer read (FLAC once completed, stale keeps its outp
   assert.equal(languageLookOf({ status: "completed", outputs: {} }).state, "working");
   // repinned wave 4 A5 (12-12): ElevenLabs answers a failed target's error as DubbingError { code, message, retryable }
   // (OpenAPI DubbingLanguageResponse.error) — the old pin's { error } shape was never sent, so the real reason was lost
-  assert.deepEqual(languageLookOf({ status: "failed", error: { code: "dubbing_failed", message: "no speech", retryable: false } }), { state: "failed", audioUrl: null, error: "no speech" });
+  // repinned DF1 (12-17): the failed look also carries the error's code and retryable (the project read, the one retry)
+  assert.deepEqual(languageLookOf({ status: "failed", error: { code: "dubbing_failed", message: "no speech", retryable: false } }), { state: "failed", audioUrl: null, error: "no speech", code: "dubbing_failed", retryable: false });
   assert.equal(languageLookOf({ status: "failed", error: { code: "x", message: "  ", retryable: false } }).error, "ElevenLabs couldn't dub it.");
-  assert.equal(languageLookOf({ status: "failed", error: null }).error, "ElevenLabs couldn't dub it.");
+  assert.deepEqual(languageLookOf({ status: "failed", error: null }), { state: "failed", audioUrl: null, error: "ElevenLabs couldn't dub it.", code: null, retryable: false });
+});
+ok("DF1 · a language whose PROJECT failed: the project's own reason and its retryable; the language's words when it gives none", () => {
+  const PARENT = "The parent project failed, so this language could not be dubbed. See the project for the underlying cause.";
+  const lang = languageLookOf({ status: "failed", error: { code: PROJECT_FAILED, message: PARENT, retryable: false } });
+  assert.deepEqual([lang.code, lang.error], [PROJECT_FAILED, PARENT]);
+  assert.deepEqual(projectFailureOf(lang, { status: "failed", error: { code: "no_speech_detected", message: "No speech was found in the source.", retryable: false } }), { ...lang, error: "ElevenLabs couldn't prepare the reel: No speech was found in the source.", code: "no_speech_detected", retryable: false });
+  assert.equal(projectFailureOf(lang, { status: "failed", error: { code: "internal_error", message: "Something went wrong.", retryable: true } }).retryable, true);
+  for (const p of [null, {}, { status: "failed", error: null }, { status: "failed", error: { code: "x", message: " " } }, { status: "ready", error: { code: "x", message: "y", retryable: true } }]) assert.deepEqual(projectFailureOf(lang, p), lang, JSON.stringify(p));
+  assert.deepEqual(dubErrorOf({ code: " c ", message: "a\n b", retryable: "yes" }), { code: "c", message: "a b", retryable: false }, "only a real true is retryable");
+  assert.equal(dubErrorOf("nope"), null);
 });
 
 // ── VE4 · the true cost (Adam 12-12): the dub's credits + the lip-sync on Generate, the agency's credits counter ──
 /** the Studio's money formatter (components/studio/play/shared.tsx money), as the bar passes it */
 const money = (usd: number) => `$${usd < 1 ? usd.toFixed(3).replace(/0$/, "") : usd.toFixed(2)}`;
-ok("VE4 · Generate's total: dub credits at the plan's value + the lip-sync, for each lip-sync model (17.5 s)", () => {
+ok("VE4 · Generate's total: dub credits at the plan's value + the lip-sync (17.5 s)", () => {
   const lat = voicePriceOf("dub", "latentsync", 17.5, money);
   console.log("    latentsync:", JSON.stringify(lat), "button ≈", lat.usd === null ? "" : money(lat.usd));
   assert.equal(lat.credits, 3938);
@@ -157,11 +208,6 @@ ok("VE4 · Generate's total: dub credits at the plan's value + the lip-sync, for
   assert.equal(lat.usd, Math.round((dubPriceOf(17.5).usd + 0.175) * 10000) / 10000);
   assert.equal(money(lat.usd!), "$0.891");
   assert.equal(lat.tip, "Dub ≈ 3,938 credits ($0.716) + lip-sync $0.175 (LatentSync) = ≈ $0.891.");
-  const veed = voicePriceOf("dub", "veed", 17.5, money);
-  console.log("    veed:", JSON.stringify(veed), "button ≈", veed.usd === null ? "" : money(veed.usd));
-  assert.equal(veed.credits, 3938);
-  assert.equal(veed.usd, Math.round((dubPriceOf(17.5).usd + 0.2275) * 10000) / 10000);
-  assert.equal(veed.tip, "Dub ≈ 3,938 credits ($0.716) + lip-sync $0.228 (VEED) = ≈ $0.944.");
 });
 ok("VE4 · unknown length: no number, the per-second rates in the tip", () => {
   const p = voicePriceOf("dub", "latentsync", null, money);
@@ -284,7 +330,7 @@ ok("VE7 · n reels → n runs: their own ids, each stamp holds its own reel alon
   const bodies = voicePressBodies({ draft: draftOf([...reels, pic(9, "image")], { target: "es-MX" }), reels, s: readVoiceSettings({ target: "es-MX", similarity: 8 }), herVoiceId: null }, () => `run-${++id}`);
   assert.deepEqual(bodies.map((b) => b.id), ["run-1", "run-2", "run-3"]);
   bodies.forEach((b, i) => {
-    assert.deepEqual(b.inputs, { video: reels[i].url, target: "es-MX", similarity: 8, veed: false });
+    assert.deepEqual(b.inputs, { video: reels[i].url, target: "es-MX", similarity: 8 });
     assert.deepEqual((b.studio.pictures as StudioPic[]).map((p) => p.url), [reels[i].url]);
     assert.equal(b.studio.model, VOICE_ENGINE);
     assert.ok(!("characterId" in b));
@@ -513,6 +559,42 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
         assert.deepEqual([calls, waits], [["lip"], []]);
       }
     });
+    await okA("DF1 · the project failed: its reason read and shown; retryable = ONE new project (marked first), never a third", async () => {
+      const PARENT: Ans = [200, { status: "failed", error: { code: "project_failed", message: "The parent project failed, so this language could not be dubbed. See the project for the underlying cause.", retryable: false } }];
+      const P_RETRY: Ans = [200, { project_id: "proj-1", status: "failed", error: { code: "internal_error", message: "Something went wrong preparing the source.", retryable: true } }];
+      const P_FINAL: Ans = [200, { project_id: "proj-1", status: "failed", error: { code: "unsupported_source", message: "The source could not be decoded.", retryable: false } }];
+      // not retryable: the project's words, one project
+      given({ project: [PROJECT, PROJECT], language: [LANG, LANG], look: [PARENT], read: [P_FINAL] });
+      const r1 = errOf(await voiceNode.start(ctxOf(), dubIn));
+      assert.equal(r1, "Dub (ElevenLabs Dubbing v2): ElevenLabs couldn't prepare the reel: The source could not be decoded.");
+      assert.deepEqual(calls, ["project", "language:proj-1", "look", "read"]);
+      // retryable: a second project, the mark written before it is asked, the job kept as the second sending
+      given({ project: [PROJECT, PROJECT, PROJECT], language: [LANG, LANG, LANG], look: [PARENT, PARENT, PARENT], read: [P_RETRY, P_RETRY, P_RETRY] });
+      const r2 = errOf(await voiceNode.start(ctxOf(), dubIn));
+      assert.deepEqual(calls, ["project", "language:proj-1", "look", "read", "project", "language:proj-1", "look", "read"], "two projects, never three");
+      assert.deepEqual(saved.map((j) => j.turn ?? "job"), ["job", "asking", "job"]);
+      assert.deepEqual([saved[1].again, saved[2]], [1, { projectId: "proj-1", languageId: "lang-1", again: 1 }]);
+      assert.equal(r2, "Dub (ElevenLabs Dubbing v2): ElevenLabs couldn't prepare the reel: Something went wrong preparing the source. It was sent twice.");
+      // a task that stopped while the second was asked never asks a third; one that stopped while it ran looks at it, no third
+      given({ project: [PROJECT] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { turn: "asking", since: clock, n: 0, again: 1 })), /not started a second time/);
+      assert.deepEqual(calls, []);
+      given({ project: [PROJECT], language: [LANG], look: [PARENT], read: [P_RETRY] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { projectId: "proj-1", languageId: "lang-1", again: 1 })), /It was sent twice\.$/);
+      assert.deepEqual(calls, ["look", "read"]);
+      // the first sending resumed after a stop: a retryable failure is still sent once more
+      given({ project: [PROJECT], language: [LANG], look: [PARENT, LOOK], read: [P_RETRY] });
+      assert.match(errOf(await voiceNode.resume!(ctxOf(), dubIn, { projectId: "proj-1", languageId: "lang-1" })), /golden end/);
+      assert.deepEqual(calls, ["look", "read", "project", "language:proj-1", "look"]);
+      // the project can't be read: the language's own words, no retry
+      given({ project: [PROJECT, PROJECT], language: [LANG, LANG], look: [PARENT], read: [[404, { detail: "not found" }]] });
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /parent project failed/);
+      assert.equal(count("project"), 1);
+      // a language that fails retryable on its own is sent again too
+      given({ project: [PROJECT, PROJECT], language: [LANG, LANG], look: [[200, { status: "failed", error: { code: "internal_error", message: "Try again.", retryable: true } }], LOOK] });
+      assert.match(errOf(await voiceNode.start(ctxOf(), dubIn)), /golden end/);
+      assert.equal(count("project"), 2);
+    });
     await okA("SV9 · LatentSync's row carries the whole params.run (its endpoint, the rate and no made-up figure): the Feed and Saved show it", async () => {
       const { readWholeRun } = await import("@/lib/models/types");
       const { mergeRows } = await import("@/lib/jobs");
@@ -563,6 +645,8 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
   const DUB = `${storageBase()}/generations/u/voice-engine/r/dub-1.mp3`;
   // production's words, 2026-12-14
   const SPENT = 'Step "lipsync": Lip-sync (LatentSync · WaveSpeed): WaveSpeed 400: Insufficient credits. Please top up your account to continue.';
+  // VX1: a run made before VEED was removed has its VEED step's row too (skipped); the fixtures keep it, so old runs are read as before
+  const OLD_VEED_STEP = "lipsyncVeed";
   const REEL = `${storageBase()}/uploads/a.mp4`;
   type Row = Record<string, unknown>;
   const runOf = (o: Row = {}) =>
@@ -576,21 +660,21 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     [
       { key: VOICE_STEP.voice, status: "done", outputs: { audio: DUB }, error: null, ...voice },
       { key: VOICE_STEP.latentsync, status: "failed", outputs: null, error: SPENT, ...lip },
-      { key: VOICE_STEP.veed, status: "skipped", outputs: null, error: null },
+      { key: OLD_VEED_STEP, status: "skipped", outputs: null, error: null },
     ] as unknown as WorkflowStepRow[];
   const reads = (run: WorkflowRunRow | null, steps: WorkflowStepRow[] = stepsOf(), resumes: ResumeRunOf[] = []): ResumeReads => ({
     run: async (userId, id) => (run && userId === ME && id === run.id ? run : null),
     steps: async () => steps,
     resumes: async () => resumes,
   });
-  const ask = { resume: RUN, lip: "veed", id: NEXT };
+  const ask = { resume: RUN, lip: "latentsync", id: NEXT };
   const doneSteps = stepsOf({}, { status: "done", outputs: { video: REEL }, error: null });
 
   // ── the Studio's reading ──
   const rowsOf = (voice: Partial<ResumeRow> = {}, lip: Partial<ResumeRow> = {}): ResumeRow[] => [
     { run_id: RUN, key: VOICE_STEP.voice, status: "done", error: null, audio: DUB, ...voice },
     { run_id: RUN, key: VOICE_STEP.latentsync, status: "failed", error: SPENT, audio: null, ...lip },
-    { run_id: RUN, key: VOICE_STEP.veed, status: "skipped", error: null, audio: null },
+    { run_id: RUN, key: OLD_VEED_STEP, status: "skipped", error: null, audio: null },
   ];
   const seen = { id: RUN, error: SPENT, given: null, reel: REEL };
   ok("VE8 · a failed try reads as resumable only when its dub is kept and no lip-sync worked", () => {
@@ -603,30 +687,29 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     assert.equal(resumableOf(seen, rowsOf({}, { status: "done" })), null, "a lip-sync done");
     assert.ok(resumableOf({ ...seen, given: DUB }, rowsOf({ status: "failed", audio: null }, { status: "pending", error: null })), "a resumed run an older worker stopped at its first step");
     const stopped = resumableOf({ ...seen, error: null }, [rowsOf()[0], { ...rowsOf()[1], status: "skipped", error: null }, { ...rowsOf()[2], status: "cancelled" }]);
-    assert.deepEqual([stopped?.lip, stopped?.meant, stopped?.why], [null, "veed", ""], "cancelled before the lip-sync: no failure is claimed");
+    assert.deepEqual([stopped?.lip, stopped?.meant, stopped?.why], [null, "latentsync", ""], "cancelled before the lip-sync: no failure is claimed");
+    const oldVeed = resumableOf(seen, [rowsOf()[0], { ...rowsOf()[1], status: "skipped", error: null }, { ...rowsOf()[2], status: "failed", error: "VEED: bad audio" }]);
+    assert.deepEqual([oldVeed?.lip, oldVeed?.meant], [null, "latentsync"], "VX1: a try whose VEED lip-sync failed (before VX1) is offered LatentSync");
   });
   ok("VE9 · the model offered: the one the try was meant for, out of credits or not; the panel says what to do", () => {
     assert.equal(resumeLipOf({ meant: "latentsync", spent: false }), "latentsync");
-    assert.equal(resumeLipOf({ meant: "veed", spent: false }), "veed");
     assert.equal(resumeLipOf({ meant: "latentsync", spent: true }), "latentsync");
-    assert.equal(resumeLipOf({ meant: "veed", spent: true }), "veed");
-    assert.equal(spentHint({ meant: "latentsync", spent: true }, "latentsync"), "Top it up, or pick VEED.");
-    assert.equal(spentHint({ meant: "latentsync", spent: true }, "veed"), null, "the other one is picked");
+    assert.equal(spentHint({ meant: "latentsync", spent: true }, "latentsync"), "Top up WaveSpeed, then resume.");
     assert.equal(spentHint({ meant: "latentsync", spent: false }, "latentsync"), null);
     assert.ok(isSpent(SPENT) && !isSpent("WaveSpeed 500: the model crashed"));
     assert.equal(lipWhy('Step "lipsync": Lip-sync (LatentSync · WaveSpeed): No face was found.', "latentsync"), "LatentSync: No face was found.");
-    assert.match(lipWhy("", "veed"), /gave no reason/);
+    assert.match(lipWhy("", "latentsync"), /gave no reason/);
   });
   ok("VE8 · the price is the lip-sync's alone; a length not known gives no figure", () => {
     assert.equal(resumeUsd("latentsync", [20]), lipUsdOf("latentsync", 20));
-    assert.equal(resumeUsd("veed", [20, 30]), Math.round((lipUsdOf("veed", 20)! + lipUsdOf("veed", 30)!) * 10000) / 10000);
-    assert.equal(resumeUsd("veed", [20, null]), null);
-    assert.equal(resumeUsd("veed", []), null);
+    assert.equal(resumeUsd("latentsync", [20, 30]), Math.round((lipUsdOf("latentsync", 20)! + lipUsdOf("latentsync", 30)!) * 10000) / 10000);
+    assert.equal(resumeUsd("latentsync", [20, null]), null);
+    assert.equal(resumeUsd("latentsync", []), null);
   });
   ok("VE8 · Resume all: one body per failed try, each its own run id, the same model, no file address", () => {
     let i = 0;
-    const bodies = voiceResumeBodies([RUN, NEXT, RUN], "veed", SESSION, () => `new-${++i}`);
-    assert.deepEqual(bodies, [{ id: "new-1", resume: RUN, lip: "veed", session: SESSION }, { id: "new-2", resume: NEXT, lip: "veed", session: SESSION }]);
+    const bodies = voiceResumeBodies([RUN, NEXT, RUN], "latentsync", SESSION, () => `new-${++i}`);
+    assert.deepEqual(bodies, [{ id: "new-1", resume: RUN, lip: "latentsync", session: SESSION }, { id: "new-2", resume: NEXT, lip: "latentsync", session: SESSION }]);
     assert.ok(!JSON.stringify(bodies).includes("http"));
   });
   ok("VE8 · the strip knows what a try resumed, and a failed try its latest resume", () => {
@@ -643,16 +726,16 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
 
   // ── the server ──
   ok("VE8 · the new run's body comes from the failed run's own rows: its reel, its dub, its stamp, the model picked", () => {
-    const b = resumeBodyOf(runOf(), stepsOf(), { lip: "veed", id: NEXT, session: undefined }) as Row & { studio: Row };
-    assert.deepEqual(b.inputs, { video: REEL, audio: DUB, characterId: CHAR, veed: true });
+    const b = resumeBodyOf(runOf(), stepsOf(), { lip: "latentsync", id: NEXT, session: undefined }) as Row & { studio: Row };
+    assert.deepEqual(b.inputs, { video: REEL, audio: DUB, characterId: CHAR });
     assert.equal(b.id, NEXT);
     assert.equal(b.studio.resumeOf, RUN);
     assert.equal(b.studio.session, SESSION);
-    assert.deepEqual(b.studio.settings, { target: "es", lip: "veed" });
+    assert.deepEqual(b.studio.settings, { target: "es", lip: "latentsync" });
     assert.deepEqual(b.studio.pictures, [{ url: REEL, kind: "video", label: "Reel" }]);
   });
   ok("VE8 · a resumed run that fails is resumable too, even one an older worker stopped at its first step", () => {
-    const given = { definition: voiceResumeDefinition, inputs: { video: REEL, audio: DUB, veed: true } };
+    const given = { definition: voiceResumeDefinition, inputs: { video: REEL, audio: DUB } };
     assert.equal(keptAudioOf(runOf(given), stepsOf()), DUB);
     assert.equal(keptAudioOf(runOf(given), stepsOf({ status: "failed", outputs: null })), DUB);
     assert.equal(keptAudioOf(runOf({ inputs: { video: REEL, audio: DUB } }), stepsOf({ status: "failed", outputs: null })), null, "an `audio` in a plain run's inputs is nothing");
@@ -661,8 +744,8 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
   ok("VE8 · the resumed run's outline: valid, the same recipe, the plain outline has no `audio`", () => {
     const wf = systemWorkflow(voiceResumeDefinition);
     assert.equal(recipeForNewRun({ id: null, slug: wf.slug, version: wf.version, definition: wf.definition })?.slug, VOICE_SLUG);
-    assert.deepEqual(providersOfRun(wf.definition.steps, { video: REEL, audio: DUB, veed: false }), []);
-    assert.deepEqual(providersOfRun(wf.definition.steps, { video: REEL, audio: DUB, veed: true }), ["atlas"]);
+    assert.deepEqual(providersOfRun(wf.definition.steps, { video: REEL, audio: DUB }), []);
+    assert.ok(!voiceResumeDefinition.inputs.some((i) => i.key === "veed"));
     assert.ok(!voiceDefinition.inputs.some((i) => i.key === "audio"));
     assert.deepEqual(voiceResumeDefinition.steps.map((x) => x.key), voiceDefinition.steps.map((x) => x.key));
     assert.equal(voiceResumeDefinition.steps[0].kind, "script", "a worker that does not know `audio` refuses this step, free");
@@ -676,6 +759,7 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     };
     assert.deepEqual(await no(reads(runOf()), { ...ask, resume: "nope" }), [400, RESUME_WORDS.ask]);
     assert.deepEqual(await no(reads(runOf()), { ...ask, lip: "sora" }), [400, RESUME_WORDS.ask]);
+    assert.deepEqual(await no(reads(runOf()), { ...ask, lip: "veed" }), [400, RESUME_WORDS.gone], "VX1: a tab from before still offering VEED");
     assert.deepEqual(await no(reads(null), ask), [404, RESUME_WORDS.none]);
     assert.deepEqual(await no(reads(runOf()), ask, "99999999-9999-4999-8999-999999999999"), [404, RESUME_WORDS.none], "another account's run");
     assert.deepEqual(await no(reads(runOf({ workflow_slug: "character-swap" })), ask), [400, RESUME_WORDS.other]);
@@ -684,34 +768,34 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     assert.deepEqual(await no(reads(runOf(), stepsOf({ status: "failed", outputs: null })), ask), [400, RESUME_WORDS.noDub]);
     assert.deepEqual(await no(reads(runOf(), stepsOf({ outputs: {} })), ask), [400, RESUME_WORDS.noDub]);
     assert.deepEqual(await no(reads(runOf({ inputs: { target: "es" } })), ask), [400, RESUME_WORDS.noReel]);
-    assert.deepEqual(await no(reads(runOf(), stepsOf(), [{ status: "done", lip: "veed" }]), ask), [409, RESUME_WORDS.twice("veed")]);
-    assert.deepEqual(await no(reads(runOf({ status: "done" }), doneSteps, [{ status: "running", lip: "veed" }]), ask), [409, RESUME_WORDS.onItsWay("veed")]);
+    assert.deepEqual(await no(reads(runOf(), stepsOf(), [{ status: "done", lip: "latentsync" }]), ask), [409, RESUME_WORDS.twice("latentsync")]);
+    assert.deepEqual(await no(reads(runOf({ status: "done" }), doneSteps, [{ status: "running", lip: "latentsync" }]), ask), [409, RESUME_WORDS.onItsWay("latentsync")]);
   });
 
   // ── VE9 (2026-12-14, docs/changes/2026-12-14-lip-sync-again-ve9.md): a finished try lip-synced again ──
   ok("VE9 · a finished try's body: its reel, its kept dub, the model picked, nothing else changed", () => {
-    const b = resumeBodyOf(runOf({ status: "done", error: null }), doneSteps, { lip: "veed", id: NEXT, session: undefined }) as Row & { studio: Row };
+    const b = resumeBodyOf(runOf({ status: "done", error: null }), doneSteps, { lip: "latentsync", id: NEXT, session: undefined }) as Row & { studio: Row };
     assert.ok(!isRefusal(b));
-    assert.deepEqual(b.inputs, { video: REEL, audio: DUB, characterId: CHAR, veed: true });
-    assert.deepEqual([b.studio.resumeOf, b.studio.settings], [RUN, { target: "es", lip: "veed" }]);
+    assert.deepEqual(b.inputs, { video: REEL, audio: DUB, characterId: CHAR });
+    assert.deepEqual([b.studio.resumeOf, b.studio.settings], [RUN, { target: "es", lip: "latentsync" }]);
   });
   ok("VE9 · a resumed try that finished: its given audio, and the new try names IT, not the first one", () => {
     const first = { v: 1, model: VOICE_ENGINE, settings: { lip: "veed" }, resumeOf: SESSION };
     const b = resumeBodyOf(runOf({ status: "done", definition: voiceResumeDefinition, inputs: { video: REEL, audio: DUB, veed: true }, params: { studio: first } }), stepsOf({ outputs: null }), { lip: "latentsync", id: NEXT, session: undefined }) as Row & { studio: Row };
-    assert.deepEqual(b.inputs, { video: REEL, audio: DUB, veed: false });
+    assert.deepEqual(b.inputs, { video: REEL, audio: DUB }, "VX1: an old resumed run's `veed` is not carried on");
     assert.deepEqual([b.studio.resumeOf, b.studio.settings], [RUN, { lip: "latentsync" }]);
   });
-  ok("VE9 · the same model never twice at once; done: a failed try no, a finished one yes; the other model always", () => {
+  ok("VE9 · the same model never twice at once; done: a failed try no, a finished one yes; another model's resume never clashes", () => {
     for (const status of ["queued", "running", "paused"] as const)
       for (const of of ["done", "failed", "cancelled"] as const) {
-        assert.equal(clashOf(of, "veed", [{ status, lip: "veed" }]), RESUME_WORDS.onItsWay("veed"));
-        assert.equal(clashOf(of, "latentsync", [{ status, lip: "veed" }]), null);
+        assert.equal(clashOf(of, "latentsync", [{ status, lip: "latentsync" }]), RESUME_WORDS.onItsWay("latentsync"));
+        assert.equal(clashOf(of, "latentsync", [{ status, lip: "veed" }]), null, "an old VEED resume (before VX1)");
       }
-    const made: ResumeRunOf[] = [{ status: "failed", lip: "veed" }, { status: "done", lip: "veed" }];
-    assert.equal(clashOf("failed", "veed", made), RESUME_WORDS.twice("veed"));
-    assert.equal(clashOf("failed", "latentsync", made), null);
-    assert.equal(clashOf("done", "veed", made), null);
-    assert.equal(clashOf("failed", "veed", made.slice(0, 1)), null, "a resume that failed is no resume");
+    const made: ResumeRunOf[] = [{ status: "failed", lip: "latentsync" }, { status: "done", lip: "latentsync" }];
+    assert.equal(clashOf("failed", "latentsync", made), RESUME_WORDS.twice("latentsync"));
+    assert.equal(clashOf("failed", "latentsync", [{ status: "done", lip: "veed" }]), null, "a VEED video made before VX1 is no LatentSync one");
+    assert.equal(clashOf("done", "latentsync", made), null);
+    assert.equal(clashOf("failed", "latentsync", made.slice(0, 1)), null, "a resume that failed is no resume");
   });
   ok("VE9 · the Studio reads a finished try: the model that made it, and if its dub is kept; never as a failed one", () => {
     const run = { ...seen, error: null };
@@ -721,6 +805,7 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
     assert.equal(relipOf({ ...run, given: DUB }, rowsOf({ audio: null }, { status: "done" }))?.again, true);
     assert.equal(relipOf({ ...run, reel: null }, rows)?.again, false);
     assert.equal(relipOf(run, rowsOf()), null, "no lip-sync done");
+    assert.equal(relipOf(run, [rowsOf()[0], { ...rowsOf()[1], status: "skipped", error: null }, { ...rowsOf()[2], status: "done" }]), null, "VX1: a video VEED made (before VX1) is not offered again");
     assert.equal(resumableOf(run, rows), null, "so Resume all never takes it");
   });
   await okA("VE8 · the route: file addresses sent by the client are never used, for a resume or a plain press", async () => {
@@ -738,12 +823,12 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
       await press({ ...ask, audio: EVIL, video: EVIL, inputs: { video: EVIL, audio: EVIL }, studio: { resumeOf: NEXT } }, reads(runOf()));
       assert.equal(made.length, 1, "the resume reached createRun");
       const r = made[0] as { inputs: Row; workflow: { definition: unknown; slug: string }; params: { studio: Row } };
-      assert.deepEqual([r.inputs.video, r.inputs.audio, r.inputs.veed], [REEL, DUB, true]);
+      assert.deepEqual([r.inputs.video, r.inputs.audio, "veed" in r.inputs], [REEL, DUB, false]);
       assert.equal(r.workflow.slug, VOICE_SLUG);
       assert.equal((r.workflow.definition as typeof voiceResumeDefinition).steps[0].kind, "script");
       assert.equal(r.params.studio.resumeOf, RUN);
       assert.ok(!JSON.stringify(r).includes("someone-else"));
-      assert.equal((r.params.studio.settings as Row).lip, "veed", "what resumesOf reads to know its model");
+      assert.equal((r.params.studio.settings as Row).lip, "latentsync", "what resumesOf reads to know its model");
       const refused = await press({ ...ask }, reads(runOf({ status: "running" })));
       assert.deepEqual([refused.status, ((await refused.json()) as Row).error], [409, RESUME_WORDS.going]);
       assert.equal(made.length, 1);
@@ -752,6 +837,9 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
       const p = made[1] as { inputs: Row; workflow: { definition: typeof voiceDefinition } };
       assert.ok(!("audio" in p.inputs));
       assert.equal(p.workflow.definition.steps[0].kind, voiceDefinition.steps[0].kind);
+      await press({ inputs: { video: REEL, target: "es", veed: true } });
+      assert.equal(made.length, 3, "VX1: a tab from before VEED was removed still runs, on LatentSync");
+      assert.ok(!("veed" in (made[2] as { inputs: Row }).inputs));
     } finally {
       console.error = log;
     }

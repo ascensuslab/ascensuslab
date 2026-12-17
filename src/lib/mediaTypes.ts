@@ -54,6 +54,14 @@ const APP_TYPES: ReadonlySet<string> = new Set(["application/zip", "application/
 /** "Image/PNG; charset=binary" → "image/png" (the bare type, lower case) */
 export const bareType = (type: unknown): string => (typeof type === "string" ? type.split(";")[0].trim().toLowerCase() : "");
 
+/** the most bytes one uploaded file may be, per family — the presign's caps (POST /api/upload/presign), and what the
+ *  browser checks first where it says so before sending (Saved's upload, SU1) */
+export const UPLOAD_MAX_BYTES: Readonly<Record<MediaFamily, number>> = Object.freeze({
+  image: 32 * 1024 * 1024,
+  video: 500 * 1024 * 1024,
+  audio: 50 * 1024 * 1024,
+});
+
 /** the bare type when it is a taken media type (optionally of one of `families`), else null */
 export function mediaType(type: unknown, families: readonly MediaFamily[] = MEDIA_FAMILIES): string | null {
   const t = bareType(type);

@@ -9,34 +9,65 @@
 // Speaker similarity = cloning_strength, 0–10 (ElevenLabs' default 7; ours 10, as he sets it). The project API answers
 // the dubbed AUDIO only (no video) — all the lip-sync needs. The key (ELEVENLABS_API_KEY) never leaves the server.
 // Refusals are thrown as "ElevenLabs <http>[ [<code>]]: <message>", so dubFailureOf (lib/dubbing/model.ts) reads them.
+// DF1 (2026-12-17, docs/changes/2026-12-17-dub-failure-df1.md): a language that failed with `project_failed` only says
+// "the parent project failed … see the project": the project is read for the real reason, and both say whether
+// ElevenLabs thinks the same reel could work when sent again (DubbingError.retryable — the node sends it once more).
+// VX2 (2026-12-17): Dubbing v2.5 is the same API with model_id "dubbing_v2.5" (the start's `model`; none = v2).
 // SERVER ONLY (the pure parts are exported for the golden).
 import { elProjectOf, elRefusalText } from "@/lib/dubbing/eleven";
-import { DUB_V2_MODEL, similarityOf } from "@/lib/voiceEngine/model";
+import { dubInfo, similarityOf, type DubModel } from "@/lib/voiceEngine/model";
 import { BusyError, isBusyRefusal } from "@/lib/voiceEngine/turn";
 
-/** the project's multipart fields, in a fixed order (no target: the language is added with its voice settings) */
-export function projectFormOf(o: { sourceUrl: string; reference: string }): [string, string][] {
+/** the project's multipart fields, in a fixed order (no target: the language is added with its voice settings).
+ *  VX2: `model` = v2 (none) or v2.5 → its model_id */
+export function projectFormOf(o: { sourceUrl: string; reference: string; model?: DubModel | null }): [string, string][] {
   return [
     ["source_url", o.sourceUrl],
-    ["model_id", DUB_V2_MODEL],
+    ["model_id", dubInfo(o.model).model],
     ["reference", o.reference.slice(0, 500)],
   ];
 }
 /** the language target's JSON body */
 export const languageBodyOf = (target: string, similarity: number) => ({ target_language: target, voice_settings: { cloning_strength: similarityOf(similarity) } });
 
-export type DubV2Look = { state: "working" | "done" | "failed"; audioUrl: string | null; error: string | null };
+export type DubV2Look = {
+  state: "working" | "done" | "failed";
+  audioUrl: string | null;
+  error: string | null;
+  /** failed only: ElevenLabs' DubbingError.code ("project_failed" = read the project for the cause), null = none given */
+  code?: string | null;
+  /** failed only: ElevenLabs says the same reel sent again could work (false = the reel or the account is the cause) */
+  retryable?: boolean;
+};
+/** a DubbingError { code, message, retryable } (OpenAPI; on a language or a project) → its parts; null = none */
+export function dubErrorOf(v: unknown): { code: string | null; message: string; retryable: boolean } | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as { code?: unknown; message?: unknown; retryable?: unknown };
+  return { code: typeof o.code === "string" && o.code.trim() ? o.code.trim() : null, message: typeof o.message === "string" ? o.message.replace(/\s+/g, " ").trim() : "", retryable: o.retryable === true };
+}
+/** the language code that means "the project failed, the cause is on the project" */
+export const PROJECT_FAILED = "project_failed";
 /** GET …/language/{id}'s answer → ours: completed (or stale, its output kept) with a lossless_audio = done. A failed
  *  target's `error` is ElevenLabs' DubbingError { code, message, retryable } (OpenAPI DubbingLanguageResponse; wave 4
  *  A5, 12-12: its `message` is the reason — the `error.error` read before never existed, so the reason was lost). */
 export function languageLookOf(j: unknown): DubV2Look {
-  const o = (j && typeof j === "object" ? j : {}) as { status?: unknown; outputs?: { lossless_audio?: unknown } | null; error?: { message?: unknown } | null };
+  const o = (j && typeof j === "object" ? j : {}) as { status?: unknown; outputs?: { lossless_audio?: unknown } | null; error?: unknown };
   const status = typeof o.status === "string" ? o.status : "";
   const audio = typeof o.outputs?.lossless_audio === "string" && /^https:\/\//i.test(o.outputs.lossless_audio) ? o.outputs.lossless_audio : null;
-  const why = typeof o.error?.message === "string" ? o.error.message.trim() : "";
-  if (status === "failed") return { state: "failed", audioUrl: null, error: why ? why.slice(0, 300) : "ElevenLabs couldn't dub it." };
+  if (status === "failed") {
+    const e = dubErrorOf(o.error);
+    return { state: "failed", audioUrl: null, error: e?.message ? e.message.slice(0, 300) : "ElevenLabs couldn't dub it.", code: e?.code ?? null, retryable: e?.retryable ?? false };
+  }
   if ((status === "completed" || status === "stale") && audio) return { state: "done", audioUrl: audio, error: null };
   return { state: "working", audioUrl: null, error: null };
+}
+/** DF1: a failed language whose project failed + GET …/project/{id}'s answer → the look with the PROJECT's reason (the
+ *  language's words only when the project gives none). Pure. */
+export function projectFailureOf(lang: DubV2Look, project: unknown): DubV2Look {
+  const p = (project && typeof project === "object" ? project : {}) as { status?: unknown; error?: unknown };
+  const e = p.status === "failed" ? dubErrorOf(p.error) : null;
+  if (!e?.message) return lang;
+  return { ...lang, error: `ElevenLabs couldn't prepare the reel: ${e.message}`.slice(0, 300), code: e.code, retryable: e.retryable };
 }
 
 /** an HTTP answer that is a refusal; `busy` = only "not now" (turn.ts): nothing was started */
@@ -110,7 +141,7 @@ class DubV2 {
     return p.language_ids[0] ?? null;
   }
   /** the project (billed), then its one language; `projectId` (VE7) = the project is there already: its language only */
-  async start(o: { sourceUrl: string; reference: string; target: string; similarity: number; projectId?: string | null }): Promise<{ projectId: string; languageId: string }> {
+  async start(o: { sourceUrl: string; reference: string; target: string; similarity: number; model?: DubModel | null; projectId?: string | null }): Promise<{ projectId: string; languageId: string }> {
     let projectId = o.projectId ?? "";
     if (projectId) {
       const there = await this.languageOn(projectId);
@@ -128,12 +159,23 @@ class DubV2 {
     return { projectId, languageId };
   }
   async look(projectId: string, languageId: string): Promise<DubV2Look> {
-    return languageLookOf(await this.send(`/v1/dubbing/project/${encodeURIComponent(projectId)}/language/${encodeURIComponent(languageId)}`, { method: "GET" }, READ_TIMEOUT_MS));
+    const look = languageLookOf(await this.send(`/v1/dubbing/project/${encodeURIComponent(projectId)}/language/${encodeURIComponent(languageId)}`, { method: "GET" }, READ_TIMEOUT_MS));
+    if (look.state !== "failed" || look.code !== PROJECT_FAILED) return look;
+    // DF1: the cause is on the project. A read that fails keeps the language's own words (the dub has failed either way)
+    let project: unknown = null;
+    try {
+      project = await this.send(`/v1/dubbing/project/${encodeURIComponent(projectId)}`, { method: "GET" }, READ_TIMEOUT_MS);
+    } catch (e) {
+      console.error(`voice/engine dub: project ${projectId} failed and could not be read: ${e instanceof Error ? e.message.slice(0, 200) : String(e).slice(0, 200)}`);
+    }
+    const out = projectFailureOf(look, project);
+    console.error(`voice/engine dub: project ${projectId} failed [${out.code ?? "no code"}${out.retryable ? ", retryable" : ""}]: ${out.error ?? ""}`);
+    return out;
   }
 }
 
 type Env = Record<string, string | undefined>;
-export const startDubV2 = (o: { sourceUrl: string; reference: string; target: string; similarity: number; projectId?: string | null }, env?: Env) => new DubV2(env).start(o);
+export const startDubV2 = (o: { sourceUrl: string; reference: string; target: string; similarity: number; model?: DubModel | null; projectId?: string | null }, env?: Env) => new DubV2(env).start(o);
 /** a look ElevenLabs is too busy for is a BusyError too (the worker looks again, not counted as a miss) */
 export const lookDubV2 = async (projectId: string, languageId: string, env?: Env): Promise<DubV2Look> => {
   try {

@@ -921,19 +921,23 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
 }
 
 // ── K4 · PV1 step 4: the one catalogue ────────────────────────────────────────────────────────────────────────────────────
+// VX2 (2026-12-17; repinned — was 883 rows · 507 media · Others 874 · curated media 100): the catalog leaves VEED's three
+// models out (catalog.ts isRemovedModel; the frozen snapshot still holds them, as the live one does) → 880 · 504 · 871,
+// and veed/lipsync left curated.json → the media curation is counted, not typed
 {
   const uni = await import("@/lib/models/unified");
   const ALL = uni.listUnified({ all: true });
   const CUR = uni.listUnified();
   const UROWS = cat.catalogRows(ALL, { curatedOrder: CUR.map((e) => e.id) });
   const byKind = (k: string) => UROWS.filter((r) => r.kind === k).length;
-  check("K4 rows over the one catalog: 883 — 507 media (Atlas Cloud) + 375 chat models (OpenRouter) + the worker (RunPod), each its provider",
+  check("K4 rows over the one catalog: 880 — 504 media (Atlas Cloud) + 375 chat models (OpenRouter) + the worker (RunPod), each its provider",
     [UROWS.length, UROWS.filter((r) => r.provider === "atlas").length, UROWS.filter((r) => r.provider === "openrouter").length, UROWS.filter((r) => r.provider === "runpod").length, byKind("llm"), byKind("gpu"), new Set(UROWS.map((r) => r.id)).size],
-    [883, 507, 375, 1, 375, 1, 883]);
-  check("K4 the curated order: the media curation (100), then the seven chat models, then the worker; then the rest",
+    [880, 504, 375, 1, 375, 1, 880]);
+  const NM = CUR.filter((e) => e.kind !== "llm" && e.kind !== "gpu").length;
+  check("K4 the curated order: the media curation (99 since VX2), then the seven chat models, then the worker; then the rest",
     // MU1: the chat rows counted from the curated list (the frozen LLM snapshot lacks one curated id — DeepSeek, 12-03)
-    [UROWS.slice(0, 100).every((r) => r.provider === "atlas"), UROWS.slice(100, 100 + CUR.filter((e) => e.kind === "llm").length).map((r) => r.id), UROWS[100 + CUR.filter((e) => e.kind === "llm").length].id, UROWS[101 + CUR.filter((e) => e.kind === "llm").length].provider],
-    [true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
+    [NM, UROWS.slice(0, NM).every((r) => r.provider === "atlas"), UROWS.slice(NM, NM + CUR.filter((e) => e.kind === "llm").length).map((r) => r.id), UROWS[NM + CUR.filter((e) => e.kind === "llm").length].id, UROWS[NM + 1 + CUR.filter((e) => e.kind === "llm").length].provider],
+    [99, true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
   const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
   // PC1 (2026-10-31; repinned — was "…, the text glyph (no picture)" with picture null): its developer's chat picture (part 2)
   check("K4 a text-only chat model's row: Text to text, per 1M in / out, its developer, its own page, its facts, PC1 its developer's chat picture",
@@ -949,17 +953,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const n = (f: Partial<typeof cat.NO_FILTERS>) => UROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...f })).length;
   check("K4 filters: a provider (none = every one) · two · JSON answers · Free · JSON + Free · Text out",
     [n({}), n({ providers: ["openrouter"] }), n({ providers: ["runpod"] }), n({ providers: ["atlas", "runpod"] }), n({ json: true }), n({ free: true }), n({ json: true, free: true }) <= 19, n({ outs: ["Text"] })],
-    [883, 375, 1, 508, 330, 19, true, 378]);
+    [880, 375, 1, 505, 330, 19, true, 378]);
   const q = (s: string, more: Partial<typeof cat.NO_FILTERS> = {}) => UROWS.filter((r) => cat.matchesFilters(r, { ...cat.NO_FILTERS, ...more, q: s }));
   check("K4 search: every word in the name / id / developer / what it does — any case; with a provider",
     [q("gemini flash").some((r) => r.id === "llm:google/gemini-3.8-flash"), q("GEMINI FLASH").length === q("gemini flash").length, q("qwen").some((r) => r.id === "worker:qwen21-bfs"), q("qwen", { providers: ["runpod"] }).map((r) => r.id), q("zzz-none").length],
     [true, true, true, ["worker:qwen21-bfs"], 0]);
   const counts = cat.filterCounts(UROWS);
   check("K4 the counts over the one catalog: + the providers, Text out, JSON answers, Free", counts,
-    { ins: { Text: 565, Image: 495, Video: 145, Audio: 40 }, outs: { Image: 174, Video: 278, Audio: 33, Text: 378 }, providers: { atlas: 507, openrouter: 375, runpod: 1 }, json: 330, free: 19 });
+    { ins: { Text: 565, Image: 493, Video: 144, Audio: 38 }, outs: { Image: 174, Video: 275, Audio: 33, Text: 378 }, providers: { atlas: 504, openrouter: 375, runpod: 1 }, json: 330, free: 19 });
 
   const secs = cat.catalogSections(UROWS, { favourites: null });
-  check("K4 sections: the important nine (the worker and the writer among them), Others the other 874", [secs.important.length, secs.important.some((r) => r.id === "worker:qwen21-bfs"), secs.important.some((r) => r.id === "llm:google/gemini-3.8-flash"), secs.others.length], [9, true, true, 874]);
+  check("K4 sections: the important nine (the worker and the writer among them), Others the other 871", [secs.important.length, secs.important.some((r) => r.id === "worker:qwen21-bfs"), secs.important.some((r) => r.id === "llm:google/gemini-3.8-flash"), secs.others.length], [9, true, true, 871]);
   // PG1 (2026-11-29; repinned — the Others fold, its search box, the tiles and the list went: the search sits on the title
   // row beside the view switch, the families of the 883 rows — the chat models by maker, newest release first)
   const UF = fam.groupFamilies(UROWS);
@@ -971,10 +975,10 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const rail = g.split('<aside class="pg-filters"')[1]?.split("</aside>")[0] ?? "";
   check("K4 the rail: the Provider group — one row per provider with its count (data-provider, \"Served by …\")",
     [...rail.matchAll(/data-provider="([a-z]+)" title="Served by ([^"]+)"[^>]*>(?:<[^>]+>)*?<span class="nm">([^<]+)<\/span><span class="n">(\d+)<\/span>/g)].map((m) => [m[1], m[2], m[3], m[4]]),
-    [["atlas", "Atlas Cloud", "Atlas Cloud", "507"], ["openrouter", "OpenRouter", "OpenRouter", "375"], ["runpod", "RunPod", "RunPod", "1"]]);
+    [["atlas", "Atlas Cloud", "Atlas Cloud", "504"], ["openrouter", "OpenRouter", "OpenRouter", "375"], ["runpod", "RunPod", "RunPod", "1"]]);
   check("K4 the rail: \"Language models\" — JSON answers 330 · Free 19 (shown while a chat model is in play)", [text(rail).includes("Language modelsJSON answers330Free19"), text(rail).includes("Provider")], [true, true]);
   const atlasOnly = render("Catalog one catalog, Atlas Cloud only", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, providers: ["atlas"] } }));
-  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows; no chat family", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("883 models · showing 507 in "), count(atlasOnly, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter</span>')], [false, true, 0]);
+  check("K4 the rail: the Provider filter on Atlas Cloud alone → \"Language models\" hides; the meta counts what shows; no chat family", [text(atlasOnly).includes("Language models"), text(atlasOnly).includes("880 models · showing 504 in "), count(atlasOnly, 'data-provider="openrouter" title="Served by OpenRouter">OpenRouter</span>')], [false, true, 0]);
   check("PG1 K4 the title row: the switch, then the search box (desktop) — \"Search models\"", [
     /<span class="sp"><\/span><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw" role="group" aria-label="View">[\s\S]*?<\/div><label class="pg-search"><svg[^>]*><path[^>]*><\/path><\/svg><input type="search" placeholder="Search models" title="Name, id or developer" aria-label="Search models"[^>]*value=""\/><\/label><\/div>/.test(g),
     count(g, '<input type="search"'),
@@ -993,17 +997,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   const searched = render("Catalog one catalog, searched", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "claude" } }));
   const claude = UF.find((f) => f.family.name === "Claude")!;
   check("PG1 K4 a family's name searched: that family alone, closed, every version kept (\"N versions\"); the box keeps the word", [
-    count(searched, 'value="claude"'), count(searched, 'class="pg-fhead"'), count(searched, /class="pg-fhead" aria-expanded="false"/), text(searched).includes(`${claude.family.maker} · ${claude.versions.length} versions`), text(searched).includes(`883 models · showing ${claude.versions.length} in 1 family`),
+    count(searched, 'value="claude"'), count(searched, 'class="pg-fhead"'), count(searched, /class="pg-fhead" aria-expanded="false"/), text(searched).includes(`${claude.family.maker} · ${claude.versions.length} versions`), text(searched).includes(`880 models · showing ${claude.versions.length} in 1 family`),
   ], [1, 1, 1, true, true]);
   const sonnet = render("Catalog one catalog, searched a version", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "sonnet" } }));
   check("PG1 K4 a version's word searched: its families opened on the matching versions alone", [
-    count(sonnet, 'class="pg-vrow"') === q("sonnet").length, q("sonnet").length > 0, count(sonnet, /class="pg-fhead" aria-expanded="true"/) === count(sonnet, 'class="pg-fhead"'), text(sonnet).includes(`883 models · showing ${q("sonnet").length} in `),
+    count(sonnet, 'class="pg-vrow"') === q("sonnet").length, q("sonnet").length > 0, count(sonnet, /class="pg-fhead" aria-expanded="true"/) === count(sonnet, 'class="pg-fhead"'), text(sonnet).includes(`880 models · showing ${q("sonnet").length} in `),
   ], [true, true, true, true]);
   const nothingQ = render("Catalog one catalog, no match", el(CatalogView, { ...ub, filters: { ...cat.NO_FILTERS, q: "zzz-none" } }));
   check("K4 a word that matches nothing: the box stays (the word can be taken back), no family, Clear", [count(nothingQ, 'class="pg-search"'), count(nothingQ, 'class="pg-fhead"'), count(nothingQ, 'class="pg-qbtn"')], [1, 0, 1]);
   const ph = render("Catalog one catalog phone", el(CatalogView, { ...ub, phone: true }));
   check("K4 phone: the toggles row adds the providers and the language models' two; PG1 the search + the switch under the meta",
-    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud507OpenRouter375RunPod1Language modelsJSON answers330Free19"), /<div class="pg-ptools"><label class="pg-search">[\s\S]*?<\/label><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw s36"/.test(ph)], [3, true, true]);
+    [count(ph, /<button type="button" aria-pressed="false" data-provider="(atlas|openrouter|runpod)">/), text(ph).includes("ProviderAtlas Cloud504OpenRouter375RunPod1Language modelsJSON answers330Free19"), /<div class="pg-ptools"><label class="pg-search">[\s\S]*?<\/label><a class="pg-qbtn pg-runsl" href="\/playground\/runs">Your runs<\/a><div class="hl-segc pg-vsw s36"/.test(ph)], [3, true, true]);
   check("K4 the copy (PV1)", [cat.CAT_COPY.provider, cat.CAT_COPY.providerTitle("OpenRouter"), cat.CAT_COPY.llms, cat.CAT_COPY.json, cat.CAT_COPY.free, cat.CAT_COPY.search, cat.CAT_COPY.searchHint],
     ["Provider", "Served by OpenRouter", "Language models", "JSON answers", "Free", "Search models", "Name, id or developer"]);
 }
@@ -1195,7 +1199,7 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     "/models/wan__image-to-video.webp", "/models/wan__text-to-video.webp", "/models/wan__reference-to-video.webp",
   ]);
 
-  // the one catalog (883 rows) on the real manifest
+  // the one catalog (880 rows since VX2 — VEED's three left out; was 883) on the real manifest
   const UROWS = cat.catalogRows(uni.listUnified({ all: true }), { curatedOrder: uni.listUnified().map((e) => e.id) });
   // BRIEF-2's table: the 54 developers with a logo (ascensus-lab = the app's own mark) and the 26 drawn as a monogram (2026-11-27:
   // + bria, depth-anything, heygen, midjourney, mirelo, sand-ai, sonilo, video-rebirth — no logo file, the generator's monogram;
@@ -1210,16 +1214,17 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   ];
   const MONOGRAM_DEVS = [
     "anthracite-org", "apodex", "gryphe", "hi3d", "hidream", "inference-net", "mancer", "meituan", "nex-agi", "prismml", "sao10k", "thedrummer",
-    "thinking-machines", "undi95", "unbiased", "veed", "writer", "z-image",
+    "thinking-machines", "undi95", "unbiased", "writer", "z-image", // VX2: veed left (its models are out of the catalog)
     "bria", "depth-anything", "heygen", "midjourney", "mirelo", "sand-ai", "sonilo", "video-rebirth",
   ];
   const devs = [...new Set(UROWS.map((r) => cat.developerSlugOf(r.developer)))].sort();
-  check("PC1 every one of the 883 rows lands on a developer slug of BRIEF-2's table — the 54 with a logo, the 26 monograms; none else", [
+  check("PC1 every one of the 880 rows lands on a developer slug of BRIEF-2's table — the 54 with a logo, the 25 monograms; none else", [
     devs.filter((d) => !LOGO_DEVS.includes(d) && !MONOGRAM_DEVS.includes(d)), LOGO_DEVS.filter((d) => !devs.includes(d)), MONOGRAM_DEVS.filter((d) => !devs.includes(d)), devs.length,
-  ], [[], [], [], 80]);
+  ], [[], [], [], 79]);
   const PAIRS = [...new Set(UROWS.map((r) => cat.vendorFamilySlugOf(r)))].sort();
   // 2026-11-27: 183 = the Meshy v7.1 rows on meshy__… (they read "meshy-v7-1" until developerSlugOf aliases it — see the table check above)
-  check("PC1 the developer × family pairs the two catalogs contain: 183 — 177 + Wan's 6 (the generator makes one file each)", PAIRS.length, 183);
+  // VX2: 181 — veed__audio-to-video and veed__video-to-video left with VEED's models
+  check("PC1 the developer × family pairs the two catalogs contain: 181 — 175 + Wan's 6 (the generator makes one file each)", PAIRS.length, 181);
   // the Wan models (Daniel, 2026-10-31, on the live cards — Fable's option (b)): Wan's mark through the developer slug "wan"
   // (isWanId on the shown id) — their developer WORD stays Alibaba / the brand, so the alias table cannot carry it; no per-model
   // file (that step stays for Daniel's own), no served path names a provider
@@ -1233,25 +1238,26 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
   check("PC1 the Wan rows resolve to wan__<family> — the exact set (6 files) and their sizes", [Object.fromEntries([...wanFam].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))), WAN_ROWS.filter((r) => r.picture !== `/models/${cat.vendorFamilySlugOf(r)}.webp`).map((r) => r.id)], [
     { "wan__image-to-video": 14, "wan__text-to-video": 7, "wan__image-to-image": 4, "wan__text-to-image": 4, "wan__reference-to-video": 3, "wan__video-to-video": 2 }, [],
   ]);
-  check("PC1 every one of the 883 rows resolves to its developer × family file (the real manifest) — none to an own file, none to a plain family file; no still, no cover, no hotlink", [
+  check("PC1 every one of the 880 rows resolves to its developer × family file (the real manifest) — none to an own file, none to a plain family file; no still, no cover, no hotlink", [
     UROWS.length, UROWS.filter((r) => r.designed && r.picture === `/models/${cat.vendorFamilySlugOf(r)}.webp` && !r.own && !r.video).length,
-  ], [883, 883]);
+  ], [880, 880]);
   check("PC1 the own files: none today — no row's model slug is in the manifest (the per-model step is for Daniel's files)", UROWS.filter((r) => cat.hasModelPicture(cat.modelSlugOf(r.id))).map((r) => r.id), []);
   const fam = new Map<string, number>();
   for (const r of UROWS) fam.set(cat.familySlugOf(r), (fam.get(cat.familySlugOf(r)) ?? 0) + 1);
-  check("PC1 the 17 family slugs = the families of the 507 media models (15) + chat + face-swap", [...fam.keys()].sort(), FAMILIES);
-  check("PC1 the families' sizes over the one catalog (507 media in 15 · 375 chat · 1 face swap)", Object.fromEntries([...fam].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))), {
-    chat: 375, "image-to-video": 117, "image-to-image": 94, "text-to-image": 77, "text-to-video": 76, "reference-to-video": 44, "text-to-audio": 32, "video-to-video": 29,
-    "image-to-3d": 15, "audio-to-video": 8, "text-to-3d": 5, "upscale-video": 4, "audio-to-text": 2, "upscale-image": 2, "audio-to-audio": 1, "face-swap": 1, "video-to-text": 1,
+  check("PC1 the 17 family slugs = the families of the 504 media models (15) + chat + face-swap", [...fam.keys()].sort(), FAMILIES);
+  check("PC1 the families' sizes over the one catalog (504 media in 15 · 375 chat · 1 face swap)", Object.fromEntries([...fam].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))), {
+    chat: 375, "image-to-video": 117, "image-to-image": 94, "text-to-image": 77, "text-to-video": 76, "reference-to-video": 44, "text-to-audio": 32, "video-to-video": 28,
+    "image-to-3d": 15, "audio-to-video": 6, "text-to-3d": 5, "upscale-video": 4, "audio-to-text": 2, "upscale-image": 2, "audio-to-audio": 1, "face-swap": 1, "video-to-text": 1,
   });
   const mslugs = UROWS.map((r) => cat.modelSlugOf(r.id));
-  check("PC1 the model slugs: one per row (883 distinct — two models never share a file), none a family's, none with \"__\" (a model's file never stands in for a family or a developer × family)", [new Set(mslugs).size, mslugs.filter((m) => FAMILIES.includes(m)), mslugs.filter((m) => m.includes("__"))], [883, [], []]);
+  check("PC1 the model slugs: one per row (880 distinct — two models never share a file), none a family's, none with \"__\" (a model's file never stands in for a family or a developer × family)", [new Set(mslugs).size, mslugs.filter((m) => FAMILIES.includes(m)), mslugs.filter((m) => m.includes("__"))], [880, [], []]);
 
   // the manifest (decision 4) and the folder it lists (Agent B's generated files; Daniel's replace them under the same names)
   const LIST = [...mp.MODEL_PICTURES];
   check("PC1 the manifest (modelPictures.ts): sorted (plain string order), unique, the set = the list; every family kept (the fallback for a new developer) and every developer × family pair (Wan's six among them) in it — nothing else", [
     LIST.join(" ") === [...LIST].sort().join(" "), new Set(LIST).size === LIST.length, [...mp.MODEL_PICTURE_SET].join(" ") === LIST.join(" "), FAMILIES.filter((f) => !mp.MODEL_PICTURE_SET.has(f)), PAIRS.filter((p) => !mp.MODEL_PICTURE_SET.has(p)),
-    LIST.filter((x) => !FAMILIES.includes(x) && !PAIRS.includes(x)), LIST.length,
+    // VX2: VEED's two pair files stay in public/models/ (generated art; no model of VEED's is listed any more)
+    LIST.filter((x) => !FAMILIES.includes(x) && !PAIRS.includes(x) && !x.startsWith("veed__")), LIST.length,
   ], [true, true, true, [], [], [], 200]);
   const MANIFEST_SRC = [
     "// GENERATED by scripts/models-pictures.mts (`npm run models:pictures`) — do not edit. The pictures under public/models/",

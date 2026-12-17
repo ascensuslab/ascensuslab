@@ -36,6 +36,8 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
+import type { LbContent } from "@/components/contentMenu/registry";
+import { barOfItem, stillOf } from "@/components/studio/play/source/trending/model";
 import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
@@ -1054,21 +1056,41 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         return item ? embed.lbAction?.(item, k.slide) : null;
       }
     : undefined;
+  // the picked tiles in the grid's order, then the picked ones the grid does not show now
+  const pickedPictures = () => {
+    const inGrid = gridRows.filter((r) => selected.has(r.item.id));
+    const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById.has(r.item.id));
+    return [...inGrid, ...hidden].map(pictureOf).filter((p) => p !== null);
+  };
   const putAll = embed?.putAll;
   const putBtn = putAll && selOn && !phone && (
     <button
       type="button"
       className="tr-quiet sth-putall"
       onClick={() => {
-        const inGrid = gridRows.filter((r) => selected.has(r.item.id));
-        const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById.has(r.item.id));
-        putAll([...inGrid, ...hidden].map(pictureOf).filter((p) => p !== null));
+        putAll(pickedPictures());
         endSelect();
       }}
     >
       {ST_PUT(bar.rows.length)}
     </button>
   );
+  // CX1: the right-click menu's Copy / Put in the bar — a post's slide as the Studio's Trending brings it over, and Select
+  // mode's picks (the page and the Studio's Trending alike)
+  const lbContent: LbContent = {
+    barOf: (it) => {
+      const { id, slide } = keyParts(it.key);
+      const post = postOf.get(id);
+      return post ? barOfItem(post, slide) : null;
+    },
+    picked: () =>
+      selOn
+        ? pickedPictures().flatMap((p) => {
+            const bar = barOfItem(p.item, p.slide);
+            return bar ? [{ bar, still: stillOf(p.item, p.slide), label: p.item.author_handle }] : [];
+          })
+        : null,
+  };
   const setBar = selOn && !phone && (
     <ActionSetBar
       n={bar.rows.length}
@@ -1453,7 +1475,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       )}
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
       {ogBox.node}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} content={lbContent} />
       {comparing && compareItems.length > 0 && (
         <CompareLightbox items={compareItems} onClose={() => setComparing(false)} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
       )}
