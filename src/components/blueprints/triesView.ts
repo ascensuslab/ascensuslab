@@ -18,18 +18,29 @@ const viewOf = (id: string, r: TryRow): TryView => {
 };
 
 /** runs first (a run that failed before making a row), then a try that is a row of its own (OS2), then the rows of
- *  each run — a step's row (FG1 `final: false`) stands in only until the result's row exists */
+ *  each run — a step's row (FG1 `final: false`) stands in for the result only when its run is done (or was not read)
+ *  and no result row of the run is there.
+ *  MS1 (2026-12-17, Adam: "generated a video with skeleton and it stopped"): before, a step's row stood in while its run
+ *  still went on — Motion control's SAM 3 mask (Skeleton) made the try "done" with the mask as its video, its later
+ *  steps read "Stopped", and useTries stopped reading it, so the real video (made 10 minutes later) never showed until
+ *  a reload. A run that failed after a step's row stays failed (before, it showed the step's file as done). */
 export function tryViewsOf(runs: readonly TryRunRow[], own: readonly TryRow[], rows: readonly TryRow[]): Record<string, TryView> {
   const out: Record<string, TryView> = {};
+  const runStatus = new Map<string, string>();
   for (const r of runs) {
+    runStatus.set(r.id, r.status);
     const ended = r.status === "failed" || r.status === "cancelled";
     out[r.id] = { id: r.id, status: ended ? "failed" : "working", url: null, kind: "image", error: ended ? (r.error ?? "The run failed.") : null };
   }
   for (const r of own) out[r.id] = viewOf(r.id, r);
+  const withResult = new Set(rows.flatMap((r) => (r.run_id && r.final !== false ? [r.run_id] : [])));
   for (const r of rows) {
     const id = r.run_id;
     if (!id) continue;
-    if (r.final === false && out[id]?.url) continue;
+    if (r.final === false) {
+      const run = runStatus.get(id);
+      if (withResult.has(id) || out[id]?.url || (run !== undefined && run !== "done")) continue;
+    }
     out[id] = viewOf(id, r);
   }
   return out;
