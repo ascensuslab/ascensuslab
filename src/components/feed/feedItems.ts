@@ -240,11 +240,12 @@ function workflowRefOf(j: Job, runs: FeedRuns, runKey: string | null): string | 
   return null;
 }
 
-/** A row's outputs: a finished row's files (a swap's pictures, a run's outputs), else its placeholders (a swap ×n
- *  while it runs; one for anything else, and one for a failed row). */
+/** A row's outputs: a finished row's files (a swap's pictures; PN1 2026-12-17: a model run's every picture — GPT Image's
+ *  N from one press; any other row its first), else its placeholders (a swap ×n while it runs; one for anything else,
+ *  and one for a failed row). */
 function outputsOf(j: Job): string[] | null[] {
   const files = (j.images ?? []).filter((u) => typeof u === "string" && !!u);
-  if (j.status === "done" && files.length) return isSwapJob(j) ? files : [files[0]];
+  if (j.status === "done" && files.length) return isSwapJob(j) || isModelRunRow(j) ? files : [files[0]];
   if (j.status === "error") return [null];
   const n = isSwapJob(j) ? Math.min(8, Math.max(1, Math.floor(swapOf(j)?.batch ?? 1))) : 1;
   return Array.from({ length: n }, () => null);

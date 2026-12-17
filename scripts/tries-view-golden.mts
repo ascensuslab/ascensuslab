@@ -1,7 +1,7 @@
 // useTries' row mapping (OP8, 2026-12-07): tryViewsOf over the three reads, which carry `run_id` / `final` instead of
 // the whole params. `npm run tries-view:golden`.
 import { readFileSync } from "node:fs";
-import { tryViewsOf, type TryRow } from "../src/components/blueprints/triesView";
+import { tryFilesOf, tryViewsOf, type TryRow } from "../src/components/blueprints/triesView";
 
 let pass = 0, fail = 0;
 const check = (name: string, got: unknown, want: unknown) => {
@@ -50,6 +50,24 @@ check("completed without a url = working; first non-empty url", [
   tryViewsOf([], [], [{ id: "g", status: "completed", image_urls: null, error: null, run_id: "r" }]).r.status,
 ], ["working", `${S}/b.png`, "working"]);
 check("a row without a run id is skipped", tryViewsOf([], [], [row("g", "completed", `${S}/c.png`, { run_id: null })]), {});
+// PN1 (2026-12-17, Adam's GPT Image try with N = 5 showed one picture): a run's result row → every file, in order; a row
+// of its own (a swap's graded + raw pair) and a step standing in → their first, as before
+{
+  const five = [0, 1, 2, 3, 4].map((k) => `${S}/output_${k}.png`);
+  const n5 = tryViewsOf([{ id: "r", status: "done", error: null }], [], [{ id: "g", status: "completed", image_urls: ["", ...five], error: null, run_id: "r", final: true }]).r;
+  check("a result row of N pictures: url = the first, urls = all N", n5, { id: "r", status: "done", url: five[0], urls: five, kind: "image", error: null });
+  check("one file: no urls (the view as before)", Object.keys(tryViewsOf([], [], [row("g", "completed", `${S}/a.png`, { run_id: "r" })]).r), ["id", "status", "url", "kind", "error"]);
+  check("still working with files: no urls", tryViewsOf([], [], [{ id: "g", status: "processing", image_urls: five, error: null, run_id: "r", final: true }]).r.urls, undefined);
+  check("own row of two (graded + raw): its first only", tryViewsOf([], [{ id: "o", status: "completed", image_urls: [`${S}/output_0.png`, `${S}/raw_0.png`], error: null }], []).o.urls, undefined);
+  check("a step row standing in: its first only", tryViewsOf([{ id: "r", status: "done", error: null }], [], [{ id: "g", status: "completed", image_urls: five, error: null, run_id: "r", final: false }]).r.urls, undefined);
+  check("tryFilesOf: N · one · working · failed · nothing", [
+    tryFilesOf(n5),
+    tryFilesOf({ status: "done", url: `${S}/a.png` }),
+    tryFilesOf({ status: "working", url: null }),
+    tryFilesOf({ status: "failed", url: null }),
+    tryFilesOf(undefined),
+  ], [five, [`${S}/a.png`], [], [], []]);
+}
 // the reads: no whole params
 {
   // OP9 A2 repin: the three reads moved into triesView.ts readTryViews (the browser's and the server's open read)

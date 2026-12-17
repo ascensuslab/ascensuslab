@@ -74,6 +74,8 @@ export function outSized(items: readonly LbItem[], sizeOf: (url: string) => OutS
 export type PlainTry = {
   no: number;
   url: string;
+  /** PN1: one of a try's N pictures (GPT Image's N): its place, from 1, and the count ("Try 4 · 2/5") */
+  part?: { k: number; of: number };
   video: boolean;
   /** the model's label ("Nano Banana 2") */
   model: string;
@@ -106,9 +108,9 @@ export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
         url: t.url,
         video: t.video,
         made: true,
-        id: `Try ${t.no}`,
+        id: `Try ${t.no}${t.part ? ` · ${t.part.k}/${t.part.of}` : ""}`,
         name: t.model,
-        sub: `Try ${t.no}${t.template ? ` · ${t.template}` : ""}`,
+        sub: `Try ${t.no}${t.part ? ` · ${t.part.k}/${t.part.of}` : ""}${t.template ? ` · ${t.template}` : ""}`,
         info: [
           { label: "Model", value: t.model },
           ...(t.settings ?? settingRowsOf(t.inputs)),
