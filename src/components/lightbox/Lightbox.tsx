@@ -826,7 +826,7 @@ export default function Lightbox({
           {/* Do manually in the Studio — the clip and the For character, nothing asked, nothing spent */}
           {trend && manualTarget && <DoManuallyRow target={manualTarget} forChar={making.forChar} />}
           {/* Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
-          {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
+          {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} onUnsaved={saved.onUnsaved} unsave={!saved.inOf} />}
           {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}
           {/* Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent. LD1 (2026-12-17,
               Adam: "we should have open in studio in first imo instead of download"): the panel's first action and its black
@@ -854,7 +854,7 @@ export default function Lightbox({
             </button>
           )}
           {/* Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
-          {outRow && outSave && <SaveToRow key={`so:${outRow}`} itemId={outRow} characterId={null} target="output" onSaved={outSave.onSaved} />}
+          {outRow && outSave && <SaveToRow key={`so:${outRow}`} itemId={outRow} characterId={null} target="output" onSaved={outSave.onSaved} onUnsaved={outSave.onUnsaved} unsave={!outSave.inOf} />}
           {outRow && outSave?.inOf && <SavedInRows key={`soin:${outRow}`} itemId={outRow} ctx={outSave} />}
           {item.link &&
             (item.link.external ? (

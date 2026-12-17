@@ -508,7 +508,8 @@ const runPolls = async () => {
   let files: string[] = [];
   let seed: ReturnType<typeof RF.savedSeedOf> = null;
   function Tags() {
-    const of = useSavedFiles(files, seed);
+    // UN1 REPIN (2026-12-17): useSavedFiles answers { pathsOf, rowsOf } (rowsOf = the one-click Unsave's rows)
+    const of = useSavedFiles(files, seed).pathsOf;
     frames.push(Object.fromEntries(files.map((f) => [f, of([f])])));
     return null;
   }
@@ -595,7 +596,7 @@ const runPolls = async () => {
   const play = src("src/components/studio/play/StudioPlay.tsx");
   check("(e) StudioPlay: the three views hooks' seeds joined → useSavedFiles(stripFiles, savedSeed)", [
     /const savedSeed = useMemo\(\(\) => joinSavedSeeds\(swapRuns\.saved, carouselRuns\.saved, vswap\.views\.saved\), \[swapRuns\.saved, carouselRuns\.saved, vswap\.views\.saved\]\);/.test(play),
-    /const savedOfFiles = useSavedFiles\(stripFiles, savedSeed\);/.test(play),
+    /const savedFiles = useSavedFiles\(stripFiles, savedSeed\);/.test(play), // UN1 REPIN (2026-12-17): { pathsOf, rowsOf } — the tags and the one-click Unsave
   ], [true, true]);
   const sv = src("src/components/studio/play/swap/useSwapViews.ts");
   const vv = src("src/components/studio/play/swapVideo/useSwapVideo.ts");
