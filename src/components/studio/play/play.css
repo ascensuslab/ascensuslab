@@ -514,6 +514,15 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-play .bp-try{height:100%}
 .st-play .bp-try>.tr-sv{left:6px;bottom:6px;max-width:calc(100% - 12px)}
 .st-play .bp-try>.tr-chk{left:6px;top:6px}
+/* PS2 (2026-12-17): the tiles of one try of N (one Carousel) — close together (2 px), one line under them across the
+   group, each tile's place in it bottom right ("2/5", the maker's tag kept clear of it). The session in full (a grid):
+   the group's tiles are grid tiles as any (display: contents), the place marks stay */
+.st-play .bp-strip .st-grp{position:relative;flex:none;display:flex;gap:2px;height:100%}
+.st-play .bp-strip .st-grp::after{content:"";position:absolute;left:1px;right:1px;bottom:-7px;height:2px;border-radius:1px;background:var(--m-mute);opacity:.55;pointer-events:none}
+.st-play .bp-strip .st-grp:has(.bp-try.on)::after{background:var(--m-ink);opacity:1}
+.st-play .bp-try>.st-tpart{position:absolute;right:6px;bottom:6px;z-index:2;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);
+  color:#fff;font-size:10px;font-weight:600;line-height:16px;font-variant-numeric:tabular-nums;pointer-events:none}
+.st-play .bp-try:has(>.st-tpart)>.tr-sv:not(.st-svd){max-width:calc(100% - 44px)}
 /* SV2 · saved: All generations' saved tag (feed.css .fd-svd) — the filled bookmark, top right, clear of the tick box */
 .st-play .bp-try>.tr-sv.st-svd{left:auto;bottom:auto;top:6px;right:6px;max-width:calc(100% - 36px)}
 .st-play .bp-try>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
@@ -550,6 +559,9 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
      aspect-ratio tiles inside a scrolling grid), Show older's too — as tall as a try */
   .st-play .bp-main.st-sessfull .bp-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-auto-rows:max-content;align-content:start;overflow:hidden auto;gap:8px;padding:12px 16px 16px}
   .st-play .bp-main.st-sessfull .bp-try{height:auto;width:auto;aspect-ratio:auto}
+  /* PS2: a group's tiles are grid tiles as any; each keeps its place mark and a short line under it */
+  .st-play .bp-main.st-sessfull .bp-strip .st-grp{display:contents}
+  .st-play .bp-main.st-sessfull .bp-strip .st-grp>.bp-try,.st-play .bp-main.st-sessfull .bp-strip .st-grp>.src-dragw>.bp-try{box-shadow:inset 0 0 0 1px var(--m-edge),0 6px 0 -4px var(--m-mute)}
   .st-play .bp-main.st-sessfull .bp-try::before{content:"";display:block;padding-top:133.333%}
   .st-play .bp-main.st-sessfull[data-studio="video"] .bp-try::before{padding-top:177.778%}
   .st-play .bp-main.st-sessfull .st-sessempty{grid-column:1/-1;margin:24px 0}

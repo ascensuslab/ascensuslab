@@ -843,6 +843,12 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
       /return askedN\[t\.id\] \?\? askedNOf\(usedViewOf\(t\)\?\.inputs\);/.test(pageL), /if \(isCarouselEngine\(t\.model\)\) return carouselSlidesOf\(carouselRuns\.byId\[t\.id\]\);/.test(pageL),
       /list\.find\(\(t\) => t\.id === selBase && \(t\.take \?\? 1\) === 1 && \(t\.part \?\? 1\) === 1\)/.test(pageL), /st-many|st-tcount|shownMany/.test(pageL)],
     [true, true, true, true, true, false]);
+  // PS2 (12-17, the owner: "there should be a visual indicator that the N is equal to five tries are all from the same
+  // tries"): the tiles of one try in one group (close together, a line under them) and each its place ("2/5")
+  check("PS2 one try's tiles grouped (.st-grp, by run id, only tiles of N) and each marked k/N",
+    [/const stripGroups = groupsOfParts\(strip\);/.test(pageL), /if \(t\.parts && last\?\.\[0\]\.parts && last\[0\]\.id === t\.id\) last\.push\(t\);/.test(pageL),
+      /className="st-grp" role="group"/.test(pageL), (pageL.match(/<PartMark t=\{t\} \/>/g) ?? []).length, /\{t\.part\}\/\{t\.parts\}/.test(pageL)],
+    [true, true, true, 2, true]);
   check("PS1 a tile's picture: its part's file (stage, strip, Save, Download, the lightbox's \"Try 4 · 2/5\")",
     [/const plainFileOf = \(t: Tile\): string \| null => tryFilesOf\(tries\.byId\[t\.id\]\)\[\(t\.part \?\? 1\) - 1\] \?\? null;/.test(pageL),
       /const shownUrl = v\?\.status === "done" && shown \? \(plainFileOf\(shown\) \?\? v\.url\) : null;/.test(pageL), /return one\(plainFileOf\(t\)\);/.test(pageL),
