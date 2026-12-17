@@ -295,7 +295,9 @@ export default function Lightbox({
   // open = an item drawn — not openKey alone, which can name an item that left the set (a removed picture) while the page
   // still holds its key; the lightbox then draws nothing and counts as closed
   const drawn = !!item;
-  // the panel: open on open (as drawn); i / Details / Hide toggle it
+  // the panel: open on every open (as drawn); i / Details / Hide toggle it while the lightbox stays open. LD1 (2026-12-17,
+  // Adam: "when we click on a content we should have the informations that shows automatically"): a Hide used to last
+  // for the page's life, so every later open came up without Details (and without Open in Studio) — reset on close below
   const [panel, setPanel] = useState(!compare);
   // Compare's grid: per row (null = Fit), the videos playing, a restart (bumped), the count the grid used
   const gridOn = !!compare?.grid;
@@ -330,6 +332,7 @@ export default function Lightbox({
       setCompareWanted(null);
       setRawWanted(false);
       setOrigWanted(false);
+      setPanel(!compare);
     }
   }
   // closed: no line (the retouch mode ends by itself — useLightboxRetouch's `open`)
@@ -590,6 +593,8 @@ export default function Lightbox({
   // the feed variant's Save to… — a finished output's ROW (the key's row id), only with the page's `saved`
   const outSave = variant === "feed" && saved ? saved : null;
   const outRow = outSave && item.url && isUuid(item.key.split("#")[0]) ? item.key.split("#")[0].toLowerCase() : null;
+  // Open in the Studio (not on Trending's items: Do manually is theirs) — when there is one, the panel's first action
+  const studio = !trend ? (item.studio ?? null) : null;
   const h = mediaHeightOf(item.ar);
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
   // Download no background — the copy itself (a PNG on our storage), never re-encoded
@@ -823,7 +828,19 @@ export default function Lightbox({
           {/* Save to… (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove from folder */}
           {trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={making.forChar?.id ?? characterHint} onSaved={saved.onSaved} />}
           {trend && saved?.inOf && <SavedInRows key={`in:${item.id}`} itemId={item.id} ctx={saved} />}
-          <button type="button" className="dl" onClick={download}>
+          {/* Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent. LD1 (2026-12-17,
+              Adam: "we should have open in studio in first imo instead of download"): the panel's first action and its black
+              one; Download original goes under it, outlined */}
+          {studio && (
+            <>
+              <Link href={studio.href} className="dl mk-man main" title={studio.hint} prefetch={false} data-open-studio>
+                <SlidersGlyph size={13} />
+                {studio.label ?? OPEN_COPY.row}
+              </Link>
+              <span className="mk-man-hint">{studio.hint}</span>
+            </>
+          )}
+          <button type="button" className={studio ? "dl ol" : "dl"} onClick={download}>
             <Svg size={12} d={I_DOWN} sw={2.2} />
             {LB_COPY.download}
             <span className="m">{fileMetaOf(view.file)}</span>
@@ -851,16 +868,6 @@ export default function Lightbox({
                 {LB_COPY.openWorkflow}
               </Link>
             ))}
-          {/* Open in the Studio — the references, the settings and the prompt exactly as sent; nothing spent */}
-          {!trend && item.studio && (
-            <>
-              <Link href={item.studio.href} className="dl ol mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
-                <SlidersGlyph size={13} />
-                {item.studio.label ?? OPEN_COPY.row}
-              </Link>
-              <span className="mk-man-hint">{item.studio.hint}</span>
-            </>
-          )}
           {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
           {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} />}
           <button type="button" className="row" onClick={(e) => lid.copy(e.currentTarget)} title={lid.id ?? undefined} data-copy>

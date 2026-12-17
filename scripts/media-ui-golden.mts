@@ -485,13 +485,16 @@ check("probe: a blob: preview as it is", probeSrc(BLOB), BLOB);
   const withS = panel(renderToStaticMarkup(h(Lightbox, { items: [v(1, { studio: STUDIO })], openKey: "k1", onOpen: () => {} })));
   const without = panel(renderToStaticMarkup(h(Lightbox, { items: [v(1)], openKey: "k1", onOpen: () => {} })));
   const trend = panel(renderToStaticMarkup(h(Lightbox, { items: [v(1, { studio: STUDIO, link: { href: "https://www.instagram.com/reel/abc/", external: true } })], openKey: "k1", onOpen: () => {}, variant: "trending" })));
-  check("(o) the panel: … Download original · Open workflow · Open in the Studio (its hint kept in the markup, never shown) · Copy id; the link to the Studio's address", [
-    words(withS).slice(-5), count(withS, `href="${STUDIO.href.replace(/&/g, "&amp;")}"`), count(withS, 'class="dl ol mk-man"'),
-  ], [["Download originalMP4", "Open workflow", "Open in the Studio", STUDIO.hint, "Copy id"], 1, 1]);
+  // LD1 REPIN (2026-12-17, Adam: "open in studio in first imo instead of download"): Open in the Studio is the panel's
+  // first action and its black one (dl mk-man main); Download original outlined under it
+  check("(o) the panel: … Open in the Studio (black; its hint kept in the markup, never shown) · Download original (outlined) · Open workflow · Copy id; the link to the Studio's address", [
+    words(withS).slice(-5), count(withS, `href="${STUDIO.href.replace(/&/g, "&amp;")}"`), count(withS, 'class="dl mk-man main"'), count(withS, 'class="dl ol"'), count(without, '<button type="button" class="dl">'),
+  ], [["Open in the Studio", STUDIO.hint, "Download originalMP4", "Open workflow", "Copy id"], 1, 1, 1, 1]);
   check("(o) none without it; never on Trending", [count(without, "data-open-studio"), count(trend, "data-open-studio")], [0, 0]);
   const ph = renderToStaticMarkup(h(PhoneLightbox, { items: [v(1, { studio: STUDIO })], index: 0, onOpen: () => {}, infoOpen: true }));
   const sheet = ph.slice(ph.indexOf('<div class="plb-sheet"'));
-  check("(o) phone: the details sheet — Download original · Open in the Studio (48 px outline) · Copy id · Open workflow", [words(sheet), count(sheet, 'class="ol big mk-man"')], [["Video · Wan 3.0", "18 Oct · Video · Wan 3.0", "Download original", "Open in the Studio", "Copy id", "Open workflow"], 1]);
+  // LD1 REPIN (2026-12-17): the sheet in the desktop panel's order — Open in the Studio the black 48 px first action
+  check("(o) phone: the details sheet — Open in the Studio (black 48 px) · Download original (outlined) · Copy id · Open workflow", [words(sheet), count(sheet, 'class="dl mk-man"'), count(sheet, 'class="dl ol"')], [["Video · Wan 3.0", "18 Oct · Video · Wan 3.0", "Open in the Studio", "Download original", "Copy id", "Open workflow"], 1, 1]);
 }
 
 // ── the inventory: no <video> at rest anywhere in src/components ─────────────────────────────────

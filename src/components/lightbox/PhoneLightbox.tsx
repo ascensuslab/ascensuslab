@@ -443,20 +443,21 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               </span>
             ))}
           </div>
-          <button type="button" className="dl" onClick={download}>
+          {/* Open in the Studio — exactly as sent; nothing spent. LD1 (2026-12-17, Adam): the sheet's first action and its
+              black one (the desktop panel's order); Download original under it, outlined */}
+          {item.studio && (
+            <Link href={item.studio.href} className="dl mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
+              <SlidersGlyph size={16} />
+              {item.studio.label ?? OPEN_COPY.row}
+            </Link>
+          )}
+          <button type="button" className={item.studio ? "dl ol" : "dl"} onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />
             {LB_COPY.download}
           </button>
           {/* Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
           {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} />}
           {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
-          {/* Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
-          {item.studio && (
-            <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
-              <SlidersGlyph size={16} />
-              {item.studio.label ?? OPEN_COPY.row}
-            </Link>
-          )}
           {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
           {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} phone />}
           <div className={`two${item.link ? "" : " one"}`}>
