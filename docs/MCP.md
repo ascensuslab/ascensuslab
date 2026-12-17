@@ -1,4 +1,4 @@
-# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16)
+# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17)
 
 **What it is.** `POST https://www.ascensuslab.com/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless,
 JSON answers). The owner adds it to the Claude they already use — claude.ai (Settings › Connectors › Add custom
@@ -79,6 +79,34 @@ does not poll: a reload or a session switch shows it). `get_studio`'s state now 
 **Not yet (AG2 and later).** The custom engines run only from the Studio for now (each needs its own body builder:
 `swapBody`, `describeBody`, `krea2Body`, `qwen21Body`, `hwRunInputs`, the Carousel's, Seedance creative's, Voice behind
 its gate). Then: the strip picking up a connector's run live, MCP Apps cards, OAuth (ChatGPT / Gemini), a Claude skill.
+
+## AO1 · work made outside the app (`src/lib/mcp/appAdd.ts`)
+Bartolic, 2026-12-17: "when we use the mcp we need to be able to have it be registered as the user generated it and it
+should display in all generartions … even when we use some custom stuff on our own if we are connected it should show up
+in the ascensuslab … ig we can just show the last prompt that was given to the generational model".
+
+| tool | what it does |
+|---|---|
+| `upload_file { type, bytes }` | A signed PUT (600 s) for one file from the agent's own machine, the app's upload rules (`/api/upload/presign`: the types, 32 / 500 / 50 MB, `uploads/<account>/<ms>-<8hex>.<ext>`). Only for an agent that sends HTTP itself (Claude Code, a script): a picture dropped in a claude.ai chat cannot reach the app. |
+| `add_generation { files, model, prompt?, request?, provider?, character?, note?, cost_usd? }` | ONE completed `generations` row of the account, `started_by` = the token's person: a row of its own in History, a tile in All generations, under her on her page when `character` is given. |
+
+**The row** is a model run's (`mode "model"`, `params.run` with `inputs` = `sent` = the request), so the Lightbox shows
+the model, every setting, the prompt and the request's pictures (Made from), and History's Reuse works as for a run. Its
+extras: `params.outside` { model, provider, request exactly as given, copied [{ from, to }], costUsd, added { token,
+tokenName, at } } (the Info panel's **Made · Outside the app**), `params.atlasUsd` = `cost_usd` (the Cost row, "your
+key"), `endpoint` = the provider when it is atlas / wavespeed, else `outside`. No `params.via`: it was spent outside, so
+no token's daily cap counts it.
+
+**Files.** The account's own files on our storage stay where they are (a HEAD checks the upload landed; an MP4 with its
+index at the end gets a copy with it moved to the front, in the row's folder — lossless). Any other http(s) file — an
+output, or a file the request names (Atlas's `atlas-img` copies of the inputs) — is copied to our storage first,
+`<the row's folder>/output_<i>.<ext>` / `input_<i>.<ext>` (runPrefix: under her folder when it is hers), byte for byte,
+through the Trending copier's guarded GET (`trending/copy.ts safeGet`: public addresses only, every resolved address
+checked, redirects by hand); the request in `params.run` then names only our files. A video gets its poster. An output
+must be a type every tile shows (Saved's upload list: no HEIC / HEIF, no MOV / M4V) or a sound.
+
+**First use:** the Elena biker Motion control video made on Atlas that morning (HappyWan, the team key, $1.62) —
+generation `43c2009c`, all 8 request files and the output byte for byte on our storage.
 
 ## Kept from before
 The route (`app/api/mcp/[token]/route.ts`), the token check (`auth.ts`), the stateless transport (`http.ts`), the guard
