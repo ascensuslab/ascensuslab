@@ -14,6 +14,11 @@
 //   E  no host name in any row's words ("Atlas key" aside)
 //   UI4 (2026-11-11 — reference slots): a character's avatar = slot 01's original, else avatar_url, else none (1 repin, named
 //      "UI4 REPIN" where it stands: Aria's face sits in 01; 2 new checks after "aria")
+//   FI1 (2026-12-17 — find a file by its copied id, lib/findById.ts): readMediaRef (a row's uuid, "<uuid>#2", the Trending
+//      ids; a time, a word, a short id, a storage key are none), parseQuery's `ref`, the Pictures and videos row for each
+//      kind (a generation's n-th file, a step's file, her reference, a Library picture, a Trending picture; another
+//      account's id → nothing; "<uuid>#2" asks nothing else), lbItemOfHit (Made from = a step's files, Open workflow = its
+//      run), looksLikeId — 1 repin named "FI1 REPIN" (the fixed order)
 //   INT1 (2026-11-11 — the reference slots wired): a character with no avatar leads with her 01 figure (`figure: true`; a man has
 //      none — the row reads her gender) — 1 repin, named "INT1 REPIN" where it stands, 1 new check after it; the view and its CSS
 //      are pinned in scripts/slots-cards-golden.mts I
@@ -38,6 +43,8 @@ import {
   type SearchRow,
 } from "@/lib/search/model";
 import { searchAll, suggestions, type SearchDeps } from "@/lib/search/server";
+import { fileOfHit, lbItemOfHit, readMediaRef } from "@/lib/findById";
+import { findMediaById } from "@/lib/findByIdServer";
 import { listCatalog } from "@/lib/models/catalog";
 
 globalThis.fetch = (async (input: RequestInfo | URL) => {
@@ -337,7 +344,8 @@ const L = (a: SearchAnswer, k: string) => rowsOf(a, k).map((r) => r.label);
 // ── D · searchAll against the fake ──────────────────────────────────────────────────────────────────────────────────
 const fde5 = await S("fde5");
 check("fde5: the groups, in the fixed order", G(fde5), ["runs", "outputs"]);
-check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "models", "trending", "text"]);
+// FI1 REPIN (2026-12-17): "media" (Pictures and videos — the file a copied id names) leads; was the same list without it
+check("the fixed order itself", GROUP_ORDER, ["media", "runs", "outputs", "characters", "models", "trending", "text"]);
 {
   const run = rowsOf(fde5, "runs")[0];
   check("fde5: its run alone (the other user's fde5… never)", [L(fde5, "runs"), run.href, run.mono, run.failed], [["fde5"], `/history/${R1}`, true, false]);
@@ -468,6 +476,80 @@ check("the fixed order itself", GROUP_ORDER, ["runs", "outputs", "characters", "
   const e = await S("elena");
   check("LT1 the group's name: Trending Hub (the palette's words; its rows unchanged)", [GROUP_LABEL.trending, e.groups.find((g) => g.key === "trending")?.label], ["Trending Hub", "Trending Hub"]);
   check("LT1 the runs' columns: item_count (phase-bx's computed field), never the items array — in step with History's", [server.includes("item_count"), server.includes("items"), hist.includes("item_count"), hist.includes("items")], [true, false, true, false]);
+}
+
+// ── FI1 (2026-12-17): a file found by the id Copy ID wrote ─────────────────────────────────────────────────────────
+{
+  const GEN = "a9358a4c-2a7e-8c09-a53b-cba8dde5a1ff"; // two files, a workflow's (a step's own file is the other table's)
+  const STEP = "cc023cc9-236a-85d3-b240-e457b3ab9770";
+  const REF = "5e5e0000-0000-4000-8000-0000000000aa";
+  const LIB = "11b00000-0000-4000-8000-0000000000bb";
+  const OTHER = "0aa00000-0000-4000-8000-0000000000cc"; // the other user's generation
+  const fi: Record<string, Row[]> = {
+    ...tables,
+    generations: [
+      ...tables.generations,
+      { id: GEN, user_id: U, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: ARIA, image_urls: [`${ST}/g-1.png`, `${ST}/g-2.png`], error: null, created_at: "2026-12-17T15:26:22Z", completed_at: "2026-12-17T15:27:00Z", provider_job_id: null, prompt: "on the balcony", mode: "model", model: "bytedance/seedream-5.5/edit", params: { workflow: { runId: R2 }, width: 1536, height: 2048 } },
+      { id: OTHER, user_id: O, status: "completed", batch_id: null, archived_at: null, dismissed_at: null, character_id: null, image_urls: [`${ST}/o.png`], error: null, created_at: "2026-12-17T15:00:00Z", provider_job_id: null, prompt: "", mode: "model", model: "m", params: {} },
+    ],
+    workflow_steps: [
+      { id: STEP, user_id: U, run_id: R2, key: "depth", kind: "depth", status: "done", inputs: { video: `${ST}/clip-1.mp4`, images: [`${ST}/her.png`], seconds: 5 }, outputs: { url: `${ST}/depth.mp4`, width: 720, height: 1280, seconds: 5.97 }, usd: "0", created_at: "2026-12-17T15:20:00Z" },
+    ],
+    character_assets: [...tables.character_assets, { id: REF, character_id: ARIA, user_id: U, role: "extra", url: `${ST}/aria-knee.jpg`, nobg_url: null, name: "knee.jpg", label: "Knee-up", slot: null, width: 896, height: 1200, is_default: false, sort: 3, created_at: "2026-12-01T10:00:00Z" }],
+    wardrobe_items: [{ id: LIB, user_id: U, url: `${ST}/red-dress.png`, kind: "outfit", folder: "outfits", name: "red dress.png", width: 1024, height: 1536, created_at: "2026-12-02T10:00:00Z", description: null }],
+    trending_items: [
+      {
+        id: "profile:instagram:Dd4asdTjS9w", network: "instagram", profile_handle: "lyliaa_off_", author_handle: null, original_url: "https://www.instagram.com/p/Dd4asdTjS9w/", caption: "sun", agency_created_at: "2026-12-10T10:00:00Z",
+        media: [{ url: `${ST}/o/trends/a_1.jpg`, kind: "image" }, { url: `${ST}/o/trends/a_2.jpg`, kind: "image" }],
+        files: [{ n: 1, url: `${ST}/trending/instagram/x/1.jpg` }],
+      },
+    ],
+    trending_highlights: [],
+  };
+  const F = (q: string) => searchAll(new FakeAdmin(fi) as never, U, parseQuery(q), { tzo: -120, group: null }, deps);
+  check("FI1 readMediaRef: a row's uuid (lower case), its n-th file, the Trending ids", [
+    readMediaRef(GEN.toUpperCase()), readMediaRef(`${GEN}#2`), readMediaRef("profile:instagram:Dd4asdTjS9w#2"), readMediaRef("manual:FR:121bfa92a924"), readMediaRef("-1004285810078:1819"), readMediaRef("highlight:instagram:17963358560060376"),
+  ], [
+    { kind: "row", id: GEN, n: null }, { kind: "row", id: GEN, n: 2 }, { kind: "trending", id: "profile:instagram:Dd4asdTjS9w", n: 2 }, { kind: "trending", id: "manual:FR:121bfa92a924", n: null }, { kind: "trending", id: "-1004285810078:1819", n: null }, { kind: "trending", id: "highlight:instagram:17963358560060376", n: null },
+  ]);
+  check("FI1 readMediaRef: no id — a time, a word, a short id, a storage key, a uuid#0", ["13:54", "elena", "fde5", "fde5/c-002", "1790123.png", `${GEN}#0`, "red dress"].map(readMediaRef), [null, null, null, null, null, null, null]);
+  check("FI1 parseQuery: a bare uuid is a ref AND a hex (a run's / a character's too); <uuid>#2 is a ref only", [!!parseQuery(GEN).ref, parseQuery(GEN).hex, parseQuery(`${GEN}#2`).ref?.n, parseQuery(`${GEN}#2`).hex], [true, GEN.replace(/-/g, ""), 2, null]);
+  check("FI1 looksLikeId: a copied id is mono on the phone", [looksLikeId(`${GEN}#2`), looksLikeId("profile:instagram:Dd4asdTjS9w"), looksLikeId("elena")], [true, true, false]);
+
+  const g2 = await F(`${GEN}#2`);
+  const r = rowsOf(g2, "media")[0];
+  check("FI1 <uuid>#2: the Pictures and videos group alone, its row (the id, what it is, its run, her name; opens the file)", [G(g2), g2.groups[0]?.label, r?.label, r?.kind, r?.mono, r?.sub, r?.href, r?.media, r?.lead], [
+    ["media"], "Pictures and videos", `${GEN}#2`, "media", true, "Picture · Video · Wan 3.0 · Aria", `/history/${R2}`, `${GEN}#2`, { type: "still", src: `${ST}/g-2.png`, ar: 0.75, failed: false },
+  ]);
+  const bare = await F(GEN);
+  check("FI1 a bare generation id: the file first (its 1st), the other groups still asked", [G(bare)[0], rowsOf(bare, "media")[0]?.lead], ["media", { type: "still", src: `${ST}/g-1.png`, ar: 0.75, failed: false }]);
+  const st = await F(STEP);
+  check("FI1 a step's id: its own file, the run it belongs to", [rowsOf(st, "media")[0]?.sub, rowsOf(st, "media")[0]?.href, rowsOf(st, "media")[0]?.lead], ["Step · depth · Video · Wan 3.0 · Video", `/history/${R2}`, { type: "still", src: `${ST}/depth.mp4.poster.jpg`, ar: 720 / 1280, failed: false }]);
+  const rf = await F(REF);
+  check("FI1 her reference's id: hers, → her page", [rowsOf(rf, "media")[0]?.sub, rowsOf(rf, "media")[0]?.href], ["Reference · Aria · Knee-up", `/characters/${ARIA}`]);
+  const lb = await F(LIB);
+  check("FI1 a Library picture's id", [rowsOf(lb, "media")[0]?.sub, rowsOf(lb, "media")[0]?.href], ["Library · outfits · red dress.png", "/library"]);
+  const tr = await F("profile:instagram:Dd4asdTjS9w#2");
+  check("FI1 a Trending picture's id: our copy first, its profile", [G(tr), rowsOf(tr, "media")[0]?.sub, rowsOf(tr, "media")[0]?.href, rowsOf(tr, "media")[0]?.lead.type === "still" && rowsOf(tr, "media")[0]?.lead], [
+    ["media"], "On Trending · @lyliaa_off_ · 2 / 2 · Picture", "/trending?profile=lyliaa_off_&network=instagram", { type: "still", src: `${ST}/trending/instagram/x/1.jpg`, ar: 9 / 16, failed: false },
+  ]);
+  check("FI1 another account's id, a missing one: nothing", [(await F(OTHER)).groups.filter((g) => g.key === "media"), (await F(`${OTHER}#1`)).groups, (await F("profile:instagram:nope")).groups], [[], [], []]);
+
+  // the Lightbox items (lbItemOfHit) — read by the open route's own function
+  const hitOf = (q: string) => findMediaById(new FakeAdmin(fi) as never, U, readMediaRef(q)!);
+  const sh = await hitOf(STEP);
+  const si = sh ? lbItemOfHit(sh, Date.parse("2026-12-17T16:00:00Z")) : null;
+  check("FI1 a step's Lightbox: Made from = the files it was sent, Open workflow = its run, its id", [si?.video, si?.name, si?.sources.map((x) => [x.label, x.url]), si?.link, si?.dbId, si?.info.map((x) => `${x.label}=${x.value}`)], [
+    true, "Video · Wan 3.0", [["video", `${ST}/clip-1.mp4`], ["images 1", `${ST}/her.png`]], { href: `/history/${R2}` }, STEP, ["Run=c1e4", "Step=depth", "Date=17 Dec", "Output=720p · 9:16", "Length=6.0 s", "File=depth.mp4"],
+  ]);
+  const gh = await hitOf(`${GEN}#2`);
+  check("FI1 a generation's hit: the whole row, its 2nd file, her name, its run (the opener draws it as the Feed does)", [gh?.kind, gh && fileOfHit(gh), gh?.kind === "generation" && gh.character, gh?.kind === "generation" && gh.run?.id, gh && lbItemOfHit(gh)], ["generation", `${ST}/g-2.png`, "Aria", R2, null]);
+  const ti = await hitOf("profile:instagram:Dd4asdTjS9w");
+  const tl = ti ? lbItemOfHit(ti, Date.parse("2026-12-17T16:00:00Z")) : null;
+  check("FI1 a Trending post's Lightbox: the 1st picture (the agency's file, no copy of it), Open original", [tl?.url, tl?.link, tl?.info.map((x) => `${x.label}=${x.value}`)], [`${ST}/o/trends/a_1.jpg`, { href: "https://www.instagram.com/p/Dd4asdTjS9w/", external: true }, ["Platform=Instagram", "Profile=@lyliaa_off_", "Posted=10 Dec", "Picture=1 / 2", "Caption=sun"]]);
+  const rh = await hitOf(REF);
+  const ri = rh ? lbItemOfHit(rh, Date.parse("2026-12-17T16:00:00Z")) : null;
+  check("FI1 her reference's Lightbox: a reference (Copy id = the asset)", [ri?.reference?.copyId, ri?.reference?.card, ri?.name], [REF, { a: "Aria · Reference", b: "Knee-up" }, "Aria"]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

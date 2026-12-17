@@ -3,11 +3,15 @@
 //   - the copy and the groups in their fixed order (Runs · Outputs · Characters · Models · Trending ·
 //     notes / prompts);
 //   - parseQuery: what a typed query asks for — an id prefix (the 4-hex short id, a whole uuid, "fde5/c-008",
-//     a character's 8-hex id), a state word, a day, and the words (the ilike pattern, escaped);
+//     a character's 8-hex id), a state word, a day, and the words (the ilike pattern, escaped); FI1 (2026-12-17) the id
+//     Copy ID wrote (lib/findById.ts readMediaRef: a row's uuid, "<uuid>#2", a Trending post) → the Pictures and videos
+//     group, whose row opens the file in the Lightbox where you are (SearchRow.media);
 //   - idRange: a hex prefix as a range on the uuid primary key (no id::text index — the pk btree serves it);
 //   - the routes per kind (Enter opens the thing), the context chip, the id grammar (mono), the stops for ↑ / ↓;
 //   - the words that depend on the viewer's clock — computed in the browser from the ISO the route sends, so the
 //     server's time zone never shows.
+
+import { FIND_COPY, readMediaRef, type MediaRef } from "@/lib/findById";
 
 // ── the copy ──
 export const SEARCH_COPY = {
@@ -28,10 +32,11 @@ export const SEARCH_COPY = {
 } as const;
 
 // ── the groups ──
-export type GroupKey = "runs" | "outputs" | "characters" | "models" | "trending" | "text";
-/** The fixed order. */
-export const GROUP_ORDER: readonly GroupKey[] = ["runs", "outputs", "characters", "models", "trending", "text"];
+export type GroupKey = "media" | "runs" | "outputs" | "characters" | "models" | "trending" | "text";
+/** The fixed order (FI1: the file a copied id names first — it is the exact answer) */
+export const GROUP_ORDER: readonly GroupKey[] = ["media", "runs", "outputs", "characters", "models", "trending", "text"];
 export const GROUP_LABEL: Record<GroupKey | "recent" | "suggest", string> = {
+  media: FIND_COPY.group,
   runs: "Runs",
   outputs: "Outputs",
   characters: "Characters",
@@ -53,7 +58,7 @@ export const MIN_QUERY = 2;
 export const DEBOUNCE_MS = 150;
 
 // ── the rows ──
-export type SearchKind = "run" | "output" | "character" | "model" | "profile" | "tag" | "text";
+export type SearchKind = "media" | "run" | "output" | "character" | "model" | "profile" | "tag" | "text";
 export type Lead =
   /** a still: its real shape (width ÷ height) — the phone draws it, the desktop keeps the 18 × 32 crop */
   | { type: "still"; src: string | null; ar: number; failed: boolean }
@@ -84,6 +89,9 @@ export type SearchRow = {
   lead: Lead;
   /** the context chip when this row is selected */
   chip: string;
+  /** FI1: the copied id this row names — opening it shows the file in the Lightbox where you are (components/mediaOpen),
+   *  not `href` (its home: the run, her page, the Library, the profile) */
+  media?: string;
 };
 export type SearchGroup = { key: GroupKey | "recent" | "suggest"; label: string; rows: SearchRow[]; more: boolean };
 export type SearchAnswer = { q: string; groups: SearchGroup[] };
@@ -105,6 +113,8 @@ export type Parsed = {
   /** the ilike pattern for the words ("%elena%", the LIKE wildcards escaped; PostgREST's reserved , ( ) as one-char
    *  wildcards so an or() filter never breaks) */
   like: string;
+  /** FI1: the id Copy ID wrote (a row's uuid, "<uuid>#2", a Trending post) — null when the text is no such id */
+  ref: MediaRef | null;
 };
 
 const HEX_RE = /^[0-9a-f]{4,32}$/;
@@ -135,8 +145,11 @@ export function likeOf(text: string): string {
 export function parseQuery(raw: string): Parsed {
   const text = String(raw ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
   const t = text.toLowerCase();
-  const out: Parsed = { text, empty: text.length < MIN_QUERY, hex: null, item: null, status: null, day: null, like: likeOf(text) };
+  const out: Parsed = { text, empty: text.length < MIN_QUERY, hex: null, item: null, status: null, day: null, like: likeOf(text), ref: null };
   if (out.empty) return out;
+  // FI1: a copied id ("<uuid>#2" and a Trending id are nothing else; a bare uuid is still a run's / a character's too)
+  out.ref = readMediaRef(text);
+  if (out.ref && (out.ref.kind === "trending" || out.ref.n)) return out;
   const item = ITEM_RE.exec(t);
   if (item) {
     out.hex = item[1];
@@ -214,7 +227,8 @@ export const HREF = {
 /** The app's id grammar: a run "fde5", an output "fde5/c-008" / "41d2/p-1000", a character
  *  "57ca70db", a whole uuid. */
 export const ID_RE = /^([0-9a-f]{4}(\/[cp]-\d{3,4})?|[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-export const looksLikeId = (s: string): boolean => ID_RE.test(s.trim());
+/** FI1: a copied id (lib/findById.ts) reads as an id too */
+export const looksLikeId = (s: string): boolean => ID_RE.test(s.trim()) || readMediaRef(s) !== null;
 
 /** The phone chip: the trimmed query, mono when it is an id; hidden when empty. */
 export function phoneChip(typed: string): { text: string; mono: boolean } | null {

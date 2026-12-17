@@ -332,6 +332,9 @@ export function withRunFrom(items: readonly FeedItem[], runs: FeedRuns): FeedIte
 
 /** SV9: the outputs of Saved's rows (Saved › Trash too): every one of savedSetOf, no runs read — each output its own. */
 export const savedItemsOf = (jobs: readonly Job[]): FeedItem[] => feedItemsOf(jobs, new Map(), [], [], undefined, savedSetOf);
+/** FI1: the outputs of a row opened by its copied id (Search's Pictures and videos — components/mediaOpen): Saved's set
+ *  (any finished row with a file, a step's row too), named by its run as the Feed names it */
+export const openedItemsOf = (jobs: readonly Job[], runs: FeedRuns): FeedItem[] => feedItemsOf(jobs, runs, [], [], undefined, savedSetOf);
 
 /** Every output of the feed, in the page's order (see the header); `queued` = the runs that draw a queued card
  *  (queuedRuns.ts shownQueued); `knownParents` = the batch of every child the open runs know (queuedParentsOf); `setOf` =
