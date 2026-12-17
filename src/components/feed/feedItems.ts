@@ -167,7 +167,27 @@ export type FeedItem = {
   from?: ItemFrom;
 };
 /** SB2: an output's original as its run names it — the lightbox's Made from row (Side by side plays it) */
-export type ItemFrom = { url: string; video: boolean; label: string; meta: string };
+export type ItemFrom = { url: string; video: boolean; label: string; meta: string; exact?: true };
+
+/** AO1: work made through the connector — added from outside the app (params.outside, lib/mcp/appAdd.ts) or run by it
+ *  (params.via: the token's stamp) → the token's name and whether it was made outside; null = made in the app. Pure. */
+export function mcpOf(params: unknown): { token: string; outside: boolean; engine: string | null; source: string | null } | null {
+  const p = obj(params);
+  const out = obj(p.outside);
+  if (Object.keys(out).length) {
+    return { token: str(obj(out.added).tokenName), outside: true, engine: str(out.engine) || null, source: str(out.source) || null };
+  }
+  const via = obj(p.via);
+  return str(via.token) ? { token: str(via.tokenName), outside: false, engine: null, source: null } : null;
+}
+
+/** AO1: the original an outside generation was made from (params.outside.source) — that exact file, not its Clip (the
+ *  request's first video may be a control video: a depth map). Pure. */
+export function fromOfOutside(params: unknown): ItemFrom | null {
+  const src = mcpOf(params)?.source;
+  const f = src ? fromOfRun({ from: src, slug: "" }) : null;
+  return f ? { ...f, exact: true } : null;
+}
 
 /** The Feed's set: galleryOf + the upscales + the carousel slides. */
 export function feedSetOf(jobs: readonly Job[]): Job[] {
@@ -202,7 +222,7 @@ function nameOf(j: Job, runs: FeedRuns, runKey: string | null): string {
   const own = feedRunOf(j);
   const child = own ? runs.get(own.runId) : undefined;
   if (child?.name) return child.name;
-  if (isModelRunRow(j)) return readRunParams(j.params)?.name || modelNameOf(j);
+  if (isModelRunRow(j)) return mcpOf(j.params)?.engine || readRunParams(j.params)?.name || modelNameOf(j);
   const m = str(j.model);
   if (m && OLD_MODELS[m]) return OLD_MODELS[m];
   if (isUpscaleRow(j)) return BAR_NAMES.upscale;
@@ -302,10 +322,9 @@ export function fromOfRun(info: Pick<FeedRunInfo, "from" | "slug"> | undefined):
 /** SB2: the items' run originals, for a page that keeps its tiles the rows' own (Saved: feedItemsOf without the runs) and
  *  reads the runs for this alone; an item that has one keeps it. Pure. */
 export function withRunFrom(items: readonly FeedItem[], runs: FeedRuns): FeedItem[] {
-  if (!runs.size) return [...items];
   return items.map((it) => {
     if (it.from) return it;
-    const f = fromOfRun(runs.get(feedRunOf(it.job)?.runId ?? ""));
+    const f = fromOfRun(runs.get(feedRunOf(it.job)?.runId ?? "")) ?? fromOfOutside(it.job.params);
     return f ? { ...it, from: f } : it;
   });
 }
@@ -405,7 +424,7 @@ export function feedItemsOf(
         return;
       }
       const rk = k === 0 ? rowRunKeyOf(j) : null;
-      const from = fromOfRun(runs.get(feedRunOf(j)?.runId ?? ""));
+      const from = fromOfRun(runs.get(feedRunOf(j)?.runId ?? "")) ?? fromOfOutside(j.params);
       out.push({
         key: `${j.id}#${k}`,
         job: j,
@@ -642,7 +661,7 @@ export function withOriginal(it: Pick<FeedItem, "video" | "from">, list: LbSourc
   const mark = (i: number) => list.map((x, k) => (k === i ? { ...x, original: true as const } : x));
   const f = it.from;
   if (f) {
-    const clip = it.video && f.video ? list.findIndex((x) => x.label === "Clip" && ofKind(x)) : -1;
+    const clip = it.video && f.video && !f.exact ? list.findIndex((x) => x.label === "Clip" && ofKind(x)) : -1;
     if (clip >= 0) return mark(clip);
     const at = list.findIndex((x) => x.url === f.url);
     if (at >= 0) return mark(at);
@@ -747,9 +766,15 @@ export function infoOf(it: FeedItem): LbRow[] {
   // OP8 D1: a row read lite (the Feed's list) carries only ratio and duration of what was sent — its settings are left out
   // until the whole row is read (on open), never shown cut as if complete
   if (sent) rows.push({ label: "Model", value: sent.name || sent.model, title: sent.model }, ...(isLiteParams(j.params) ? [] : settingRowsOf(sent.sent ?? sent.inputs)));
-  // AO1: work made outside the app, added through the connector (lib/mcp/appAdd.ts params.outside)
-  const outside = obj(p.outside);
-  if (Object.keys(outside).length) rows.push({ label: "Made", value: "Outside the app", title: `Added through the connector${str(obj(outside.added).tokenName) ? ` (${str(obj(outside.added).tokenName)})` : ""}` });
+  // AO1: work made through the connector (MCP): added from outside the app (lib/mcp/appAdd.ts params.outside — its engine
+  // when it was said) or run by it (params.via)
+  const mcp = mcpOf(j.params);
+  if (mcp) {
+    // MCP right after the engine (the Info value ellipsises at the panel's width: "Motion control · MCP · outside the app")
+    const value = mcp.outside ? [mcp.engine, "MCP", "outside the app"].filter(Boolean).join(" · ") : "MCP";
+    const how = mcp.outside ? "Made outside the app, added through the connector (MCP)" : "Run through the connector (MCP)";
+    rows.push({ label: "Made", value: value.charAt(0).toUpperCase() + value.slice(1), title: `${how}${mcp.token ? ` · token ${mcp.token}` : ""}` });
+  }
   const row = { mode: j.mode ?? null, prompt: j.prompt, params: j.params ?? null, image_urls: j.images ?? null };
   const outputs = Math.max(1, (j.images ?? []).length);
   const key = isWanRow(row) ? wanAtlasUsd(row) / (isSwapJob(j) ? outputs : 1) : 0;
@@ -803,7 +828,9 @@ export function byTagOf(name: string | null, at: string | null | undefined): Til
 export function withByTags(items: readonly FeedItem[], tagOf: (it: FeedItem) => TileTagValue | null): FeedItem[] {
   return items.map((it) => {
     const by = it.status === "done" && it.url ? tagOf(it) : null;
-    return by ? { ...it, by } : it;
+    // AO1: made through the connector → the MCP mark before the name
+    const mcp = by ? mcpOf(it.job.params) : null;
+    return by ? { ...it, by: mcp ? { ...by, mark: "mcp" as const, tip: `${by.tip} · ${mcp.outside ? "made outside the app, added through MCP" : "through MCP"}` } : by } : it;
   });
 }
 

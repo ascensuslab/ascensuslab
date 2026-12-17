@@ -1477,7 +1477,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const off = lbShownOf(lb0, false);
   const on = lbShownOf(lb0, true);
   check("(t) lbShownOf off: the graded file, the LUT row before File (\"0.3\"), the rest as built", [off.url, off.thumb, kv(off.info).slice(-2), off.info.map((r) => r.label), off.file], [
-    o0, o0, ["LUT: 0.3", "File: output_0.png"], ["Run", "Date", "Output", "Length", "Cost", "LUT", "File"], lb0.file,
+    // AO2 REPIN (2026-12-17): this fixture's row was run through the connector (params.via) — its Details now say so ("Made · MCP")
+    o0, o0, ["LUT: 0.3", "File: output_0.png"], ["Run", "Date", "Output", "Length", "Made", "Cost", "LUT", "File"], lb0.file,
   ]);
   check("(t) lbShownOf on: the raw file (stage, Download, the current row's thumb), File names it, \"off (raw) · graded 0.3\", PNG with no size; the id and the sources kept", [
     on.url, on.thumb, kv(on.info).slice(-2), on.file, on.id, on.sources.map((x) => x.label), on.key,
@@ -2491,6 +2492,45 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone or in the Studio)", [uses.slice(0, 2).flat().includes(true), uses[2] /* SL6 REPIN: two grids — the Generated shelf's and the uploads' */, /onDragStart=\{phone \|\| embed \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")) /* SL2 REPIN: none in the Studio either */, /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true, true], true, true]);
   const css = readFileSync("src/components/trending/trending.css", "utf8");
   check("(sd1) trending.css: the 20 px checkbox's hit zone grows 4 px each side (28), its look untouched", [/\.tr-chk\[data-selbox\]\{pointer-events:auto;cursor:pointer\}/.test(css), /\.tr-chk\[data-selbox\]::after\{content:"";position:absolute;inset:-4px\}/.test(css)], [true, true]);
+}
+
+// ── AO2 (2026-12-17): work made through the connector — the original it was made from (params.outside.source, that
+//    exact file: never the request's first video, which may be a depth map), its engine, the MCP mark (tile, Details) ──
+{
+  const FI = await import("@/components/feed/feedItems");
+  const REEL = `${S}/trends/profiles/instagram_x/DeaHQ-gSCSV.mp4`;
+  const DEPTH = `${S}/generations/${USER}/a0a0/input_3.mp4`;
+  const sent = { reference_videos: [DEPTH], images: [`${S}/characters/${USER}/c/face.jpg`], duration: 9 };
+  const outside = (o: Record<string, unknown>) => ({
+    run: { model: "atlascloud/happywan/reference-to-video", name: "HappyWan Reference-to-video", kind: "video", inputs: sent, sent },
+    outside: { model: "atlascloud/happywan/reference-to-video", provider: "atlas", request: sent, copied: [], added: { token: "t1", tokenName: "Agent", at: "2026-12-17T11:15:00.000Z" }, ...o },
+    atlasUsd: 1.62,
+  });
+  const ao = row("a0a0a0a0-0000-4000-8000-000000000001", 100, outside({ engine: "Motion control", source: REEL }), { mode: "model", model: "atlas" });
+  const bare = row("a0a0a0a0-0000-4000-8000-000000000002", 90, outside({}), { mode: "model", model: "atlas" });
+  const viaRow = row("a0a0a0a0-0000-4000-8000-000000000003", 80, { via: VIA("Agent") });
+  check("AO2 mcpOf: an outside row (its engine, its source), a connector run (params.via), an app row (null)", [FI.mcpOf(ao.params), FI.mcpOf(bare.params), FI.mcpOf(viaRow.params), FI.mcpOf({ wan: true })], [
+    { token: "Agent", outside: true, engine: "Motion control", source: REEL }, { token: "Agent", outside: true, engine: null, source: null }, { token: "Agent", outside: false, engine: null, source: null }, null,
+  ]);
+  const items = FI.feedItemsOf([ao, bare, viaRow], new Map());
+  const it = (id: string) => items.find((x) => x.job.id === id)!;
+  check("AO2 the outside row's original: its source, exact (no run read); none without a source", [it(ao.id).from, it(bare.id).from ?? null, FI.withRunFrom([{ ...it(ao.id), from: undefined }], new Map())[0].from?.url], [
+    { url: REEL, video: true, label: "Original", meta: "The reel it was made from", exact: true }, null, REEL,
+  ]);
+  const lb = FI.lightboxItemOf(it(ao.id));
+  const orig = lb.sources.find((x) => x.original);
+  check("AO2 Side by side's Original = the reel itself (a row of its own first), not the request's video (the depth map's Clip stays listed)", [orig?.url, lb.sources[0].url, lb.sources.some((x) => x.url === DEPTH && !x.original)], [REEL, REEL, true]);
+  const made = (id: string) => FI.infoOf(it(id)).find((r) => r.label === "Made");
+  check("AO2 Details' Made row: the engine, MCP, outside the app (MCP before the cut); a connector run: MCP; an app row: none", [made(ao.id)?.value, made(bare.id)?.value, made(viaRow.id)?.value, made(viaRow.id)?.title, FI.infoOf(FI.feedItemsOf([row("a0a0a0a0-0000-4000-8000-000000000004", 70)], new Map())[0]).some((r) => r.label === "Made")], [
+    "Motion control · MCP · outside the app", "MCP · outside the app", "MCP", "Run through the connector (MCP) · token Agent", false,
+  ]);
+  check("AO2 the tile's name: the engine said (Motion control), else the run's model name", [it(ao.id).name, it(bare.id).name], ["Motion control", "HappyWan Reference-to-video"]);
+  const tagged = FI.withByTags([it(ao.id), it(viaRow.id)], () => FI.byTagOf("daniel", "2026-12-17T11:15:00.000Z"));
+  check("AO2 withByTags: the MCP mark and the tooltip's words (outside / a connector run)", tagged.map((x) => [x.by?.mark, x.by?.tip]), [
+    ["mcp", "By daniel · 17 Dec · made outside the app, added through MCP"], ["mcp", "By daniel · 17 Dec · through MCP"],
+  ]);
+  const html = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(tagged, "all", NOW), shape: "rows", size: 2 }));
+  check("AO2 the tile draws the MCP mark first in Saved's tag", [count(html, '<span class="mcp" data-mark="mcp">MCP</span><span class="nm">daniel</span>')], [2]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
