@@ -103,3 +103,27 @@ export const cut = (s: unknown, n: number): string | null => {
   if (typeof s !== "string" || !s) return null;
   return s.length > n ? `${s.slice(0, n)}… (+${s.length - n} chars)` : s;
 };
+
+// ── a character by her id or her name ────────────────────────────────────────────────────────────────────────────
+const CHAR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** the zod words every tool's `character` takes */
+export const CHARACTER_ARG = "her name (e.g. \"Elena\") or her id from characters";
+/** AO3 (12-18, his blank-chat test: Claude typed Elena's id with the first 8 characters right and the rest made up):
+ *  a character the agent names — her id, or her name (any case; a name that starts hers when only one does) — → her
+ *  id on this account (retired ones left out). Anything else is refused with the account's characters by name and id,
+ *  so the next call is right. One read of the account's characters. */
+export async function characterRef(ctx: McpCtx, ref: string): Promise<{ id: string; name: string }> {
+  const want = String(ref ?? "").trim();
+  const { data, error } = await ctx.admin.from("characters").select("id, name, settings").eq("user_id", ctx.userId).limit(200);
+  if (error) throw new Error(`characters read: ${error.message}`);
+  const rows = ((data ?? []) as { id: string; name: unknown; settings: unknown }[])
+    .filter((r) => !(r.settings && typeof r.settings === "object" && (r.settings as Record<string, unknown>).retired === true))
+    .map((r) => ({ id: r.id, name: typeof r.name === "string" ? r.name.trim() : "" }));
+  const key = want.toLowerCase();
+  const hit = CHAR_UUID_RE.test(want)
+    ? rows.filter((r) => r.id.toLowerCase() === key)
+    : ((exact) => (exact.length ? exact : rows.filter((r) => r.name.toLowerCase().startsWith(key))))(rows.filter((r) => r.name.toLowerCase() === key));
+  if (hit.length === 1) return hit[0];
+  const names = rows.map((r) => `${r.name} (${r.id})`).join(", ");
+  throw new McpRefusal(`${hit.length > 1 ? `"${want}" names more than one character` : `No character "${want}" on this account`}. Give her name or her id: ${names}. Nothing was done.`);
+}

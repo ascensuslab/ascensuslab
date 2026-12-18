@@ -51,8 +51,20 @@ Connectors. claude.ai does not tell a server whether a connector is added, so "c
 ## AG1 · running (`src/lib/mcp/appRun.ts`)
 | tool | what it does |
 |---|---|
-| `run { engine, prompt?, pictures?, settings?, inputs?, character?, tries?, dry_run?, wait_seconds? }` | A plain model or `tool:cutout`. `pictures` are our own storage urls or Trending refs (a Trending file is copied to our storage first, as the Studio's drop does). `dry_run` answers the estimate on the owner's key, the missing keys, what would be sent and the token's budget left today. A real run makes 1–4 tries (`tries`: separate runs, as calling run again — the Studio itself has no Tries since TR1, 2026-12-17), each a run with the Studio's stamp (`params.studio`, session = the Studio session open in the app) and `params.via` = the token; answers the run ids and their `open_in_app` links, or waits up to `wait_seconds` (≤ 50) and shows the results. |
+| `run { engine, prompt?, pictures?, settings?, inputs?, character?, source?, recipe?, tries?, dry_run?, confirm?, wait_seconds? }` | A plain model, Qwen 2.1 (`custom:qwen21`, AO4) or `tool:cutout`; a real run needs `confirm` (AO4, below). `pictures` are our own storage urls or Trending refs (a Trending file is copied to our storage first, as the Studio's drop does). `dry_run` answers the estimate on the owner's key, the missing keys, what would be sent and the token's budget left today. A real run makes 1–4 tries (`tries`: separate runs, as calling run again — the Studio itself has no Tries since TR1, 2026-12-17), each a run with the Studio's stamp (`params.studio`, session = the Studio session open in the app) and `params.via` = the token; answers the run ids and their `open_in_app` links, or waits up to `wait_seconds` (≤ 50) and shows the results. |
 | `get_run { run_id, wait_seconds?, show?, detail? }` | A run's status, its original, its final model call (`made`), steps, cost and files (previews of up to 4); waits like `run`. `detail` (AO3) = every step's inputs and outputs. |
+
+**The person's yes (AO4, 2026-12-18 — Bartolic: "it just started the video on its own that should never happen … i need
+to always see the inputs and confirm before").** A real `run` needs `confirm`: the code its dry run of the SAME request
+gave (`src/lib/mcp/confirm.ts`: an HMAC of the token, the account, the time and the request as sent — the engine, the
+inputs the model gets, her id, the tries; valid 60 min). No code, a changed request, another token's code or an old one is
+refused before anything is written or claimed. The dry run's `show_the_person` (the model, the price, the files, the
+prompt, the settings) is what Claude shows before asking. claude.ai shows no elicitation form, so the yes is asked in the
+chat; the code makes skipping the dry run impossible and binds the yes to what was shown. **Qwen 2.1** (`custom:qwen21`,
+AO4) runs as the Studio's Generate builds it (`qwen21Body`: the photo = `pictures[0]`, her picks for Qwen 2.1,
+`inputs.outfit`, `inputs.steps` 20 / 40 / 60 / 80, `prompt` = a finished swap prompt that skips Gemini). `get_run` marks a
+run still queued and never started 2 min after it was made `stalled` and stops waiting (12-18: Trigger.dev took no run
+19:44Z–07:00Z and Claude polled for 4½ min).
 
 **Settings, as the Studio sends them** (`prepare` in appRun.ts follows StudioPlay's order): the Studio's starting values
 (`studioStarts`: quality ladders at the top step, 1 picture per request, PNG, no watermark, random seed), what Claude set
@@ -109,6 +121,8 @@ model that is being used and ofc the original video". So:
   only the top-level folders came (the tree's children were left out), so his blank-chat test found no subfolders.
   `folder_name` opens a folder by its name or path (any case; several matches → the list to pick from); an open folder
   shows its `subfolders`.
+- **A character by name.** Every `character` argument (and `characters { id }`) takes her name ("Elena") or her id.
+  A wrong one is refused with the account's characters listed (`appMedia.ts characterRef`).
 - **`guide`** (`src/lib/mcp/guide.ts`, free, read-only; Bartolic 12-18: "a file that gives sufficient context on
   everything without giving away ascensuslab source files"): the app, the tools in order, what each of her pictures is
   for, every engine as a recipe, the money, the agency's rules. No code, paths or keys. The instructions tell a new
