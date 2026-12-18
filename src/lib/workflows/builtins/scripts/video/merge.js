@@ -4,7 +4,7 @@
 // from the body picture — they are inputs (`sizes` "use sizes" with bust / waist / hips / butt, or "picture only" = no
 // size words), set from the character's saved look (characters.settings.body) wherever a run starts with a character.
 // Gemini only fills slots: each character's target (unless it has one), the keep / notes / changes / description —
-// never prompt wording. The standard lines (fitLine · naturalButt · clingyFabric · skinLine · handsLine, switches) go
+// never prompt wording. The standard lines (fitLine · clingyFabric · skinLine · handsLine, switches) go
 // into the extra instruction verbatim, before the user's own. The analysis off (its steps skipped) → the sizes and the
 // lines still apply, $0. Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
 export default (inputs) => {
@@ -74,11 +74,8 @@ export default (inputs) => {
     if (inputs.fitLine !== false && t.outfit && t.body) {
       lines.push(`${t.outfit} is a flat product photo: take only the garments' design, colour and fabric from it, never their narrow cut or shape; the garments fit over ${L}'s body from ${t.body} and never make her look smaller.`);
     }
-    if (inputs.naturalButt !== false && c.gender === "woman" && hasPic(c.body)) {
-      lines.push(`${L}'s butt is big and round but natural and in proportion with her figure — never exaggerated, never oversized.`);
-    }
     if (inputs.clingyFabric === true && c.gender === "woman") {
-      lines.push(`The fabric of ${L}'s clothes follows her natural curves: no exaggerated hip shelf and no lifted, padded-looking butt.`);
+      lines.push(`The fabric of ${L}'s clothes follows her natural curves: no hip shelf and no lifted, padded-looking butt.`);
     }
     if (inputs.skinLine !== false) {
       lines.push(`${L}'s skin is smooth, firm and clear — even tone, fine natural texture and a healthy glow — with no wrinkles, creases, sagging, dimpling or crepey, aged-looking skin anywhere: face, neck, chest, belly, arms, hands, thighs and legs.`);

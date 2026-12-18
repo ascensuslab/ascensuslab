@@ -692,8 +692,8 @@ Misc (`props`) stays the default; any clip may carry its OWN list instead. No mi
   cases, which are unchanged: "7/7 prompts byte for byte · 7/7 upload orders" then "41/41 bulk per-clip checks".
 
 ## The saved look (V1, 2026-10-14)
-A character's `settings` (jsonb, no migration) gains `body?: { sizes, bust, waist, hips, butt, fitLine, naturalButt,
-clingyFabric, skinLine, handsLine }` — the one-call Video's body inputs (docs/WAN30_PORT.md "One call (V1)";
+A character's `settings` (jsonb, no migration) gains `body?: { sizes, bust, waist, hips, butt, fitLine,
+clingyFabric, skinLine, handsLine }` (`naturalButt` removed 2026-12-18, NE1; a stored look's old key is dropped) — the one-call Video's body inputs (docs/WAN30_PORT.md "One call (V1)";
 `src/lib/bodyLook.ts`). Edited in the settings sheet ("…" on the character page, the **Body** group: Body sizes
 Use sizes / Picture only, the four size selects — off while Picture only —, the five lines), saved with her other
 defaults. Writers: `settings.body` given = checked whole (`checkBodyLook`; missing keys take the defaults); `null` = cleared;

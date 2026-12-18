@@ -327,7 +327,7 @@ const ITEMS = [
   check("C16 Retry 2 failed → the shared inputs + the failed items' own values", sheetValuesFor(m, "failed"), { values: SHARED, items: [{ clip: CLIP(2) }] });
   check("C17 Run again → every item", sheetValuesFor(m, "all").items?.length, 4);
   const p = presetValuesOf(m);
-  check("C18 Save as preset: the shared values, the clip stays empty", [p.saved, p.of, p.empty.slice(0, 3)], [7, 25, ["clip", "background", "props"]]);
+  check("C18 Save as preset: the shared values, the clip stays empty", [p.saved, p.of, p.empty.slice(0, 3)], [7, 24, ["clip", "background", "props"]]); // NE1: 24 inputs (the butt switch gone)
   check("C19 the detail's step cards: one per step that costs — the free ones (helpers, scripts) none (FR); the one call", stepCards(m.items[0], m.def, { now: NOW, names: NAMES }).map((x) => [x.name, x.time, x.out]), [
     ["Who is who · Gemini 3.8 Flash", "✓ 0:06", "people · notes · $0.010 · your key"],
     ["Wan 3.0 Prime", "✓ 2:26", "video · 0:13 · 480p · $0.80 · your key"],
@@ -363,9 +363,9 @@ const ITEMS = [
 {
   check("E1 the who-line", [whoLine("Elena", 12, "clip"), whoLine("Elena", 1, "clip"), whoLine(null, 3, "photo")], ["Elena · 12 clips", "Elena · 1 clip", "3 photos"]);
   check("E2 the state line", stateLine({ id: RUN, status: "running", startedAt: at(0), createdAt: at(0) }), "run 7af6 · running · started 21:13");
-  check("E3 the settings line: the choices, then the switches (an off switch said only when on by default), the analysis switch by its own label, last", settingsLine(VIDEO, SHARED), "picture only · medium · average · average · medium · 480p · auto · 9:16 · outfit picture = design only on · butt natural, never exaggerated on · smooth, clear skin on · hands keep what they hold on · sound off · Analyze the clip with Gemini on");
-  check("E4 defaults fill what the run did not send", settingsLine(VIDEO, {}), "picture only · medium · average · average · medium · 480p · auto · adaptive · outfit picture = design only on · butt natural, never exaggerated on · smooth, clear skin on · hands keep what they hold on · sound on · Analyze the clip with Gemini on");
-  check("E4b the switch off (on by default) is said", settingsLine(VIDEO, { ...SHARED, analyze: false }), "picture only · medium · average · average · medium · 480p · auto · 9:16 · outfit picture = design only on · butt natural, never exaggerated on · smooth, clear skin on · hands keep what they hold on · sound off · Analyze the clip with Gemini off");
+  check("E3 the settings line: the choices, then the switches (an off switch said only when on by default), the analysis switch by its own label, last", settingsLine(VIDEO, SHARED), "picture only · medium · average · average · medium · 480p · auto · 9:16 · outfit picture = design only on · smooth, clear skin on · hands keep what they hold on · sound off · Analyze the clip with Gemini on");
+  check("E4 defaults fill what the run did not send", settingsLine(VIDEO, {}), "picture only · medium · average · average · medium · 480p · auto · adaptive · outfit picture = design only on · smooth, clear skin on · hands keep what they hold on · sound on · Analyze the clip with Gemini on");
+  check("E4b the switch off (on by default) is said", settingsLine(VIDEO, { ...SHARED, analyze: false }), "picture only · medium · average · average · medium · 480p · auto · 9:16 · outfit picture = design only on · smooth, clear skin on · hands keep what they hold on · sound off · Analyze the clip with Gemini off");
   check("E5 the roles line + ★ default", [rolesOf({ characters: [{ name: "Elena", face: { url: "x" }, body: { url: "y" }, expressions: { url: "z" } }] }, SHARED), rolesOf(null, { characters: [{ characterId: "c1", refAssets: { face: "a1" } }] })], [{ roles: "face · body · expressions", isDefault: true }, { roles: "face · body · expressions", isDefault: false }]);
   check("E6 money words", [usd(0.7956), usd(0.00964), usd(0), usd(6.61)], ["$0.80", "$0.010", "$0.00", "$6.61"]);
   check("E6b FR: a tiny call keeps its first significant digit — never \"$0.000\"", [usd(0.0002), usd(0.000031), usd(0.0009), usd(0.004)], ["$0.0002", "$0.00003", "$0.0009", "$0.004"]);

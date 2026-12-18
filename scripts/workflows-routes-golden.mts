@@ -1051,7 +1051,7 @@ const runReq = (ref: string, body: unknown) => R.run.POST(req(`/api/workflows/${
       { key: "waist", type: "select", options: ["tiny", "thin", "average", "thick"], default: "average", widget: "cells" },
       { key: "hips", type: "select", options: ["narrow", "average", "wide"], default: "average", widget: "cells" },
       { key: "butt", type: "select", options: ["small", "medium", "big", "huge"], default: "medium", widget: "cells" },
-      ...(["fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"] as const).map((k) => ({ key: k, type: "boolean" as const, default: BODY_DEFAULTS[k], widget: "checkbox" as const })),
+      ...(["fitLine", "clingyFabric", "skinLine", "handsLine"] as const).map((k) => ({ key: k, type: "boolean" as const, default: BODY_DEFAULTS[k], widget: "checkbox" as const })),
       { key: "resolution", type: "select", options: ["480p", "720p"], default: "480p", widget: "cells" },
     ],
   };
