@@ -8,6 +8,8 @@
 // AM2 (2026-12-14 — Adam judges here what is good and what to make again): an output in a folder of her tree says
 // "Saved" (savedMarks.ts) and the header counts them; a tile says who, then what made it on its own line, whole (the
 // Studio's engine when the run came from the Studio: OriginalBox.tsx MadeItem).
+// BY1 (2026-12-18 — the owner: "we dont see who made the reel in lightbox"): an opened generation's last Info row says who
+// made it, "By | Simon · 17 Dec" (team mode only, as the Feed's — rowMakers.ts useByOf).
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
@@ -15,6 +17,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { Icon } from "@/components/blueprints/bits";
 import VideoStill from "@/components/ui/VideoStill";
 import { lightboxItemsOf, rowIdOf } from "@/components/feed/feedItems";
+import { useByOf } from "@/components/feed/rowMakers";
 import { displayUrl, thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { MadeItem } from "./OriginalBox";
 import { useSavedOutputs } from "./savedMarks";
@@ -34,6 +37,7 @@ export const MF_COPY = {
   slides: (n: number) => `The first of ${n} pictures · open to see all`,
 };
 
+const NO_OUTS: MadeItem[] = [];
 const dayOf = (at: number) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /** what made it: the Studio's engine ("Krea 2"), else the workflow's or the model's name */
@@ -57,7 +61,8 @@ export default function OriginalFamily({
 }) {
   // the Lightbox over this view: which set it walks, and the open item
   const [lb, setLb] = useState<{ set: "original" | "made"; key: string } | null>(null);
-  const made = useMemo(() => (outs ? lightboxItemsOf(outs, outs).map((x) => (x.sources.length ? { ...x, pair: true as const } : x)) : []), [outs]);
+  const byOf = useByOf(outs ?? NO_OUTS);
+  const made = useMemo(() => (outs ? lightboxItemsOf(outs, outs, byOf).map((x) => (x.sources.length ? { ...x, pair: true as const } : x)) : []), [outs, byOf]);
   const saved = useSavedOutputs(outs);
   const head = original[0];
   const rootRef = useRef<HTMLDivElement | null>(null);

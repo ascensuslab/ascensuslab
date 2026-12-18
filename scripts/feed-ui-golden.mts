@@ -847,7 +847,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m2) the wiring: the runs read takes place / photo / reel (inputs->>…) as `from`; Saved's lightbox and Made with read the runs; an original's box marks what was made from it", [
     /place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel/.test(runCols) && /const \[id, info\] = runInfoOf\(r\);/.test(runsRead), /from: runFromOf\(r\),/.test(runCols),
     /const outRuns = useFeedRuns\(outJobs\);/.test(saved), /lightboxItemsOf\(withRunFrom\(outItems\.filter\(/.test(saved), /from "@\/components\/feed\/useFeedRuns"/.test(made),
-    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made\)/.test(ogView),
+    // BY1 (2026-12-18) REPIN: By original's walk takes the By row too (rowMakers.ts useByOf)
+    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made, byOf\)/.test(ogView),
   ], [true, true, true, true, true, true, true]);
   // the lightbox: Side by side plays the marked original even when it is not the first of its kind
   const marked = { video: false, sources: [{ label: "Face", meta: "", thumb: P("f.jpg"), url: P("f.jpg") }, { label: "Original", meta: "", thumb: place, url: place, original: true as const }] };
@@ -2128,7 +2129,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /const cols = flags\.byCol \? RUN_COLS_BY : RUN_COLS_BASE;/.test(sharedRead) && /read\(colsOf\(embed\)\)/.test(sharedRead),
     /if \(error && flags\.byCol && missingColumn\(error, "started_by"\)\) \{\s*flags\.byCol = false;/.test(sharedRead) && /const flags: RunsReadFlags = \{ byCol: true, embed: true \};/.test(runsRead) && /await readRunRounds\(runsClient\(\), ids, asked, flags, /.test(runsRead),
     /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
-    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
+    // BY1 (2026-12-18) REPIN: the rows' read moved unchanged to rowMakers.ts (one store, shared with the other Lightboxes)
+    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(readFileSync("src/components/feed/rowMakers.ts", "utf8")) && /return useRowMakers\(ids, on\);/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
   ], [true, true, true, true, true, true, true]);
 }

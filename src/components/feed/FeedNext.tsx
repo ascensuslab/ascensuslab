@@ -114,12 +114,13 @@ import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { isLiteParams, type Job } from "@/lib/jobs";
-import { missingColumn, peopleNames, saverName, whoRowOf } from "@/lib/team";
+import { peopleNames, saverName, whoRowOf } from "@/lib/team";
 import { peopleRowsOf } from "@/lib/filters/people";
 import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
 import { offerUndo } from "@/lib/trash/undo";
 import { RUNS_READ_MAX, useFeedRuns } from "@/components/feed/useFeedRuns";
+import { useRowMakers } from "@/components/feed/rowMakers";
 import { useCleanKept } from "@/components/feed/useCleanKept";
 import { KEPT_TAG_COPY } from "@/lib/outfitClean/keptTag";
 import { useCtGate } from "@/components/ctExport/useCtStatus";
@@ -132,48 +133,13 @@ import { rowCharacterOf } from "@/lib/saved/model";
 // ── the runs read: useFeedRuns.ts (SB2 — shared with Made with and Saved) ──
 export { useFeedRuns };
 
-// ── who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once ──
-const rowStarters = new Map<string, string>();
-const rowsAsked = new Set<string>();
-/** false once the database answered that generations.started_by is not there (the page's life) */
-let rowsByCol = true;
-/** → whether anyone new was found */
-async function readRowStarters(ids: readonly string[]): Promise<boolean> {
-  const todo = ids.filter((id) => !rowsAsked.has(id));
-  if (!todo.length || !rowsByCol) return false;
-  todo.forEach((id) => rowsAsked.add(id));
-  let found = false;
-  try {
-    for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
-      const { data, error } = await createClient().from("generations").select("id, started_by").in("id", todo.slice(i, i + RUNS_READ_MAX)).not("started_by", "is", null);
-      if (error) {
-        if (missingColumn(error, "started_by")) rowsByCol = false;
-        break;
-      }
-      for (const r of (data ?? []) as { id: string; started_by: string | null }[]) {
-        if (typeof r.started_by === "string" && r.started_by) {
-          rowStarters.set(r.id, r.started_by);
-          found = true;
-        }
-      }
-    }
-  } catch {
-    // a failed read: those rows show no By row
-  }
-  return found;
-}
-
+// ── who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once: the shared
+// store rowMakers.ts (BY1 — the other Lightboxes of our outputs read it for all their rows) ──
 /** the finished rows with no workflow run (feedRunOf null) → who started them, read once each — `on` = team mode (an
  *  individual account reads nothing). Only the rows that carry a started_by come back. */
 export function useFeedRowStarters(jobs: readonly Job[], on: boolean): ReadonlyMap<string, string> {
-  const [snap, setSnap] = useState<ReadonlyMap<string, string>>(() => new Map(rowStarters));
-  const want = on
-    ? [...new Set(jobs.filter((j) => j.status === "done" && !!j.dbId && !feedRunOf(j) && !rowsAsked.has(j.dbId)).map((j) => j.dbId as string))].sort().join(",")
-    : "";
-  useEffect(() => {
-    if (want) void readRowStarters(want.split(",")).then((found) => found && setSnap(new Map(rowStarters)));
-  }, [want]);
-  return snap;
+  const ids = useMemo(() => jobs.filter((j) => j.status === "done" && !!j.dbId && !feedRunOf(j)).map((j) => j.dbId as string), [jobs]);
+  return useRowMakers(ids, on);
 }
 
 // ── CT2b: the finished rows' image_urls (the CT's media_index is the file's place THERE — a swap row's Job shows its
