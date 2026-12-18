@@ -97,6 +97,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { mediaReads, useMediaSize } from "./useMediaSize";
 import { usePromptGrow } from "./usePromptGrow";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf, picturesOf } from "@/lib/studio/settingsLayout";
 import { useTeam } from "@/lib/useTeam";
 import { peopleNames, saverName } from "@/lib/team";
 import { TileMarks } from "./session/TileMarks";
@@ -1917,7 +1918,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const me = team.actor.id;
   const s3 = usePromptGrow({ on: !phone && !!draft, studio: VIEW_KEY, who: me });
   // SF1 (12-07, Bartolic: "I can't see the inputs"): the model's settings fold to one line, as left (shared by every engine)
-  const setsLine = panel ? settingsLineOf(panel.settings, formValues, sent.settings) : "";
+  const setsLine = panel ? settingsLineOf(lineRowsOf(panel.settings), formValues, sent.settings) : "";
+  const picsPerPress = picturesOf(sent.settings);
   // EP1: what every pinned foot gets alike — the plain model's and the engines' that write a prompt (composer/PromptFoot)
   const foot: FootShared = {
     footRef: s3.ref,
@@ -2258,6 +2260,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               disabled: !model,
               title: herText ? herText.tip : perTry !== null ? `${upTo || "≈ "}${money(perTry)} a try${upTo ? " (Smart length: at most this)" : ""}, on your Atlas key` : "On your Atlas key",
               price: perTry !== null ? `${upTo}${money(perTry)}` : null,
+              // LY1: a press that makes several pictures says so (GPT Image's n, Grok's num_images …)
+              label: picsPerPress > 1 ? `Generate ${picsPerPress}` : undefined,
               lines: priceLines,
             }}
             sent={plainSent}

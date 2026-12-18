@@ -23,6 +23,7 @@
 
 import { Menu } from "@/components/blueprints/bits";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf } from "@/lib/studio/settingsLayout";
 import { appTagOf } from "@/lib/studio/tags";
 import { HelpTip } from "@/components/playground/SettingHelp";
 import { HW_CONTROLS, HW_MODELS, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_PROPS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwMaxSecondsOf, hwModelName, hwModelOf, hwModelTip, outfitWordsOf } from "@/lib/happywan/model";
@@ -292,7 +293,7 @@ export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
         </div>
         </>
       }
-      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: `${hwModelName(c.settings.model)} settings` }}
+      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(lineRowsOf(c.panel.settings), c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: `${hwModelName(c.settings.model)} settings` }}
       blocked={c.blocked}
       left={null}
       gen={{

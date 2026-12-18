@@ -108,7 +108,7 @@ export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt
 // number i put in N. this can be an issue and make multiple photos by mistake") ──────────────────────────────────────────
 /** a model's pictures-per-request setting (GPT Image's N; the other names the schemas use for it) */
 const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
-const isCountSetting = (name: string): boolean => COUNT_NAMES.test(name);
+export const isCountSetting = (name: string): boolean => COUNT_NAMES.test(name);
 /** one model's settings without its N (→ the Studio's start, 1); the same object when it has none. Pure. */
 function withoutCount(s: Record<string, StudioValue>): Record<string, StudioValue> {
   if (!Object.keys(s).some(isCountSetting)) return s;

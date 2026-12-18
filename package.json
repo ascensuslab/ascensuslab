@@ -37,6 +37,7 @@
     "session-user:golden": "tsx scripts/session-user-golden.mts",
     "studio-open-session:golden": "tsx scripts/studio-open-session-golden.mts",
     "settings-line:golden": "tsx scripts/settings-line-golden.mts",
+    "settings-layout:golden": "tsx scripts/settings-layout-golden.mts",
     "voice:golden": "tsx scripts/voice-golden.mts",
     "voice:her-golden": "tsx scripts/her-voice-golden.mts",
     "voice:preview-golden": "tsx scripts/voice-preview-golden.mts",

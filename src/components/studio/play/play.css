@@ -436,7 +436,9 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-info{width:auto;padding:12px;gap:12px;box-shadow:inset 0 1px 0 var(--m-edge)}
   .st-info>.st-infoprsec{min-height:0}
   .st-infoprompt{max-height:min(220px,32vh)}
-  .bp-foot.st-s3{padding:10px 12px 12px;gap:8px}
+  /* LY1: one column that never wraps — a wrapped column is as wide as its widest row's content (GPT Image's Quality and
+     shape row pushed the foot past the screen) */
+  .bp-foot.st-s3{padding:10px 12px 12px;gap:8px;flex-wrap:nowrap}
   /* the pinned step stays short: the pictures sent as small faces in its title row, no @ hint, a 3-line prompt */
   .st-s3pics{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden}
   .st-s3pics .c{display:none}
