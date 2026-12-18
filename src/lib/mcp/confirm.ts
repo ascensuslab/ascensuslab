@@ -4,7 +4,7 @@
 //
 // The dry run answers with `confirm` = <seconds since 1970, base 36>.<HMAC-SHA256, 24 hex> over the token, the account,
 // the time and the request as it would be SENT (the engine, the inputs the model gets, her id, the tries): what costs
-// money and what the person was shown. run without it, with a changed request or after CONFIRM_TTL_MIN is refused
+// money and what the person was shown (AO4c: and the original it is made from, or "none"). run without it, with a changed request or after CONFIRM_TTL_MIN is refused
 // before anything is written. claude.ai shows no elicitation form (the server cannot ask the person itself), so the
 // dry run's answer and the tool's words tell the agent to show the person the request and wait for a yes in the chat;
 // the code makes skipping the dry run impossible and binds the yes to what was shown.
@@ -39,7 +39,7 @@ export function canonical(v: unknown): string {
 
 export type ConfirmScope = { tokenId: string; userId: string };
 /** what a confirm code stands for: the request as it would be sent */
-export type ConfirmRequest = { engine: string; inputs: unknown; characterId: string | null; tries: number };
+export type ConfirmRequest = { engine: string; inputs: unknown; characterId: string | null; tries: number; /** AO4c: the original (or "none") */ source?: string | null };
 
 const macOf = (scope: ConfirmScope, at: number, req: ConfirmRequest): string =>
   createHmac("sha256", keyOf()).update(`${scope.tokenId}|${scope.userId}|${at}|${canonical(req)}`).digest("hex").slice(0, 24);
@@ -74,5 +74,5 @@ export function confirmRefusal(why: "missing" | "changed" | "expired"): string {
     "settings and the price — and wait for their yes in the chat. Then call run again with the same request and confirm = the dry run's code.";
   if (why === "missing") return `A run spends money only after the person has seen it and said yes. ${how} Nothing was run.`;
   if (why === "expired") return `That confirm code is older than ${CONFIRM_TTL_MIN} minutes. ${how} Nothing was run.`;
-  return `The request is not the one the person saw (the engine, the files, the prompt, the settings, her or the tries changed), or the code is not a dry run's. ${how} Nothing was run.`;
+  return `The request is not the one the person saw (the engine, the files, the prompt, the settings, her, the original or the tries changed), or the code is not a dry run's. ${how} Nothing was run.`;
 }
