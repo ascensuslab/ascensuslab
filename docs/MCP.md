@@ -1,4 +1,4 @@
-# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17)
+# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17, AO3 2026-12-18)
 
 **What it is.** `POST https://www.ascensuslab.com/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless,
 JSON answers). The owner adds it to the Claude they already use — claude.ai (Settings › Connectors › Add custom
@@ -42,8 +42,8 @@ Connectors. claude.ai does not tell a server whether a connector is added, so "c
 ## AG1 · reading the app (`src/lib/mcp/appRead.ts`, all read-only and free)
 | tool | what it does |
 |---|---|
-| `find_engines { query?, kind?, limit? }` | The models (the Studio's main list, or a search over the whole catalog), the custom engines (Pose control, Describe, Krea 2, Qwen 2.1, Carousel, Motion control, Seedance creative, Voice — `runs_here: false` until AG2) and the tools (Cut-out · SAM 3 runs; Bria RMBG and Depth Anything V2 are plain models). `lib/mcp/appEngines.ts` is the list. |
-| `engine_info { engine }` | A model: its price rows, the prompt's tag words, its file fields and settings as the Studio shows them. An engine: what it does, its inputs and steps. |
+| `find_engines { query?, kind?, limit? }` | The models (the Studio's main list, or a search over the whole catalog), the custom engines (Pose control, Describe, Krea 2, Qwen 2.1, Carousel, Motion control, Seedance creative, Voice — `connector: "recipe"`, never run by the connector since AO3) and the tools (Cut-out · SAM 3 runs; Bria RMBG and Depth Anything V2 are plain models). `lib/mcp/appEngines.ts` is the list. |
+| `engine_info { engine }` | A model: its price rows, the prompt's tag words, its file fields and settings as the Studio shows them. A custom engine: its **recipe** (AO3, below). |
 | `characters { id?, show? }` | The list (retired ones left out); one character: her description, the three pictures the Studio uses (face, bust, body) and every reference picture with slot, role, star and url; `show` adds previews. |
 | `find_media { source, … }` | `trending` (the agency feed: query, type, tag, sort, cursor; each post's files come as refs `trending:<post id>#<n>`), `saved` (folders, a folder's posts and outputs), `generations` (the Feed: prompt search, model, character, kind, `before` cursor). |
 | `view_media { files ≤ 6 }` | Previews of any of those (a picture ≤ 1280 px, a video as 4 frames). |
@@ -52,7 +52,7 @@ Connectors. claude.ai does not tell a server whether a connector is added, so "c
 | tool | what it does |
 |---|---|
 | `run { engine, prompt?, pictures?, settings?, inputs?, character?, tries?, dry_run?, wait_seconds? }` | A plain model or `tool:cutout`. `pictures` are our own storage urls or Trending refs (a Trending file is copied to our storage first, as the Studio's drop does). `dry_run` answers the estimate on the owner's key, the missing keys, what would be sent and the token's budget left today. A real run makes 1–4 tries (`tries`: separate runs, as calling run again — the Studio itself has no Tries since TR1, 2026-12-17), each a run with the Studio's stamp (`params.studio`, session = the Studio session open in the app) and `params.via` = the token; answers the run ids and their `open_in_app` links, or waits up to `wait_seconds` (≤ 50) and shows the results. |
-| `get_run { run_id, wait_seconds?, show? }` | A run's status, steps, cost and files (previews of up to 4); waits like `run`. |
+| `get_run { run_id, wait_seconds?, show?, detail? }` | A run's status, its original, its final model call (`made`), steps, cost and files (previews of up to 4); waits like `run`. `detail` (AO3) = every step's inputs and outputs. |
 
 **Settings, as the Studio sends them** (`prepare` in appRun.ts follows StudioPlay's order): the Studio's starting values
 (`studioStarts`: quality ladders at the top step, 1 picture per request, PNG, no watermark, random seed), what Claude set
@@ -62,9 +62,11 @@ over them kept to the model's options (`fittingSettings`), the Duration's Auto (
 seconds (a Smart Wan 3.0 1080p text-to-video quotes $4.80, past the default $2 cap). A model whose prompt is optional
 (Bria RMBG) runs with none.
 
-**The token's "jobs at a time" counts the whole account** (`guard_in_flight`, phase-aw): every pending / processing
-generation of the account in the last 24 h, anyone's. At 1, Claude's run is refused (429, its words say so) while any
-other job of the team runs, and a run's paid step waits in line (it defers until a slot is free).
+**The token's "jobs at a time" counts the token's own jobs** (AO3, 2026-12-18; before, `guard_in_flight` counted the
+whole account's pending / processing generations, anyone's, so at 1 Claude waited for the team): the generations whose
+`params.via.token` is the token, plus its own open claims (`guard_in_flight_token`, `supabase/phase-ao3-token-in-flight.sql`;
+the TS early read `countInFlight(…, tokenId)` the same). Not workflow_runs: a run's paid step claims under the token while
+its run is open, so counting runs would count the run against itself.
 
 **The order a connector run takes** — the Studio's own: `runDefinitionFor` / `runSystemFor` (handlers.ts) → values
 checked → estimate on the owner's key → (dry run answers here) → missing key 428 → member cap → worker ready → **the gate**
@@ -76,9 +78,41 @@ Connections; the claim of a try is released once its run row holds it.
 **Where the run shows.** In the Feed and History at once; in the Studio's strip of the session that was open (the strip
 does not poll: a reload or a session switch shows it). `get_studio`'s state now carries `session` (`lib/studio/live.ts`).
 
-**Not yet (AG2 and later).** The custom engines run only from the Studio for now (each needs its own body builder:
-`swapBody`, `describeBody`, `krea2Body`, `qwen21Body`, `hwRunInputs`, the Carousel's, Seedance creative's, Voice behind
-its gate). Then: the strip picking up a connector's run live, MCP Apps cards, OAuth (ChatGPT / Gemini), a Claude skill.
+**Not planned: AG2.** The custom engines are not run through the connector (Bartolic 2026-12-18, AO3 below). Later:
+the move to the MCP SDK v2 with background tasks (his "yes focus on this", 12-18), the strip picking up a connector's run
+live, MCP Apps cards, OAuth (ChatGPT / Gemini).
+
+## AO3 · the custom engines are recipes (`src/lib/mcp/appRecipe.ts`)
+Bartolic, 2026-12-18: "i think we should not have custom engines in the mcp we should have the custom engine RECEPE
+visible so we can reproduce it but in the end we should know mostly the final generational model prompt and inputs, the
+model that is being used and ofc the original video". So:
+- **`engine_info { engine: "custom:…" }`** = the recipe: `recipe` (the steps in order: `by` `run` = a catalog model the
+  connector's run makes, with its id or the input that picks it (`model_from`, e.g. Motion control's HappyWan / Prime);
+  `you` = an LLM step Claude does itself; `app` = the app's own step (media, script, the depth V3 map, a RunPod worker,
+  the dub) — not a connector tool, its output file is reused from a run; `characters` = her pictures), and `last_run` =
+  the account's latest finished run of it: `original` (`runFromOf` of its inputs: the reel or picture) and `made`.
+- **`made`** (also on `get_run`) = each final model call: `model`, `name`, `prompt` and `settings` as sent
+  (`params.run.sent`), `files` by field from `params.run.inputs` (our storage's copies, same order — `sent` holds
+  Atlas's own atlas-img… copies, which `run` does not take), the `outputs`. An SP1 split try is one entry with every
+  picture. Krea 2 and Qwen 2.1 have none (their final step is a RunPod worker, not a model call).
+- **`get_run { detail: true | [step keys] }`** = every step as the run kept it (`workflow_steps` through the run view:
+  the LLM steps' system / user prompts and answers, the media steps' files), strings over 12 000 characters cut,
+  `data:` files left out, ≤ 90 000 characters in all (the rest named in `left_out`). Its `open_in_app` now opens the
+  engine's own Studio (a `custom:*` stamp is no catalog model: a Motion control run opened the Image Studio).
+- **`run { …, source?, recipe? }`**: `source` = the original (ours, HEAD-checked, or a Trending ref, copied), `recipe` =
+  the engine's name (≤ 60). Both go on `params.via` (the run's and each row's — `rows.ts` copies via) and `source` on the
+  Studio stamp (the originals stamp reads it: "Made from this" counts the try). The Feed reads them as an outside row's
+  (`mcpOf`): Side by side shows that exact original, the tile and Lightbox are named by the engine, Details "Motion
+  control · MCP". History keeps the run's model name (its slim read drops `via`). A `custom:*` engine in `run` is refused
+  with the way to its recipe.
+- **`guide`** (`src/lib/mcp/guide.ts`, free, read-only; Bartolic 12-18: "a file that gives sufficient context on
+  everything without giving away ascensuslab source files"): the app, the tools in order, what each of her pictures is
+  for, every engine as a recipe, the money, the agency's rules. No code, paths or keys. The instructions tell a new
+  Claude to read it first. The same text is the file a manager gives their Claude (`guideText()`, written out to the
+  project files).
+- Checked on the live account (writes refused): Motion control run `5b7c9064` → its recipe, original (the Trending reel)
+  and HappyWan call; a `run` dry run with that model, its prompt (the `@Image1` tags read back as `@img1`), its files and
+  settings quoted the same $1.26 the run cost.
 
 ## AO1 · work made outside the app (`src/lib/mcp/appAdd.ts`)
 Bartolic, 2026-12-17: "when we use the mcp we need to be able to have it be registered as the user generated it and it

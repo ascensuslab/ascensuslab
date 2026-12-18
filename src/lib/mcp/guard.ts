@@ -10,9 +10,11 @@
 //   swap        gpuUsd(params.gpuSeconds) once the settle captured it (RunPod bills a failed run's GPU
 //               time too), else estSwapUsd(steps, batch) while in flight (0 once failed without one)
 //               + params.promptMeta.usd (the one-click Gemini prompt)
-// In flight = this user's rows (ANY origin) with status pending / processing, created in the last 24 h (a ghost row
-// never blocks forever; no Atlas or RunPod job lives that long) — except carousel slides: every slide row sharing one
-// params.carousel.id is ONE job.
+// In flight = this TOKEN's rows (params.via.token — its runs' paid steps) with status pending / processing, created in
+// the last 24 h (a ghost row never blocks forever; no Atlas or RunPod job lives that long) — except carousel slides:
+// every slide row sharing one params.carousel.id is ONE job. AO3 (2026-12-18): it was the whole account's rows, so on a
+// team account every job of the team took the agent's slots (1 job at once = refused whenever anyone generated);
+// supabase/phase-ao3-token-in-flight.sql counts the same way in claim_spend.
 // ATOMIC: the decision is ONE call of the database function claim_spend(user, token, usd, in-flight delta) — it locks
 // the user + the token row, recounts spent today / in flight with the SAME rules (guard_row_usd = rowSpendUsd, ported;
 // scripts/guard-golden.mts pins the prices) plus the OPEN claims, refuses or records a claim. assertSlot() only marks
@@ -236,29 +238,21 @@ export function inFlightJobs(rows: number, carouselIds: readonly (string | null 
   return Math.max(0, rows - ids.length) + new Set(ids).size;
 }
 
-/** This user's jobs in flight: rows of ANY origin with status pending / processing, created in the last
- *  24 h (head count), a carousel's slide rows counted once (inFlightJobs). A read error throws (as a
- *  refusal: nothing is sent). */
-export async function countInFlight(db: SupabaseClient, userId: string, now = new Date()): Promise<number> {
+/** This user's jobs in flight: rows with status pending / processing, created in the last 24 h (head count), a
+ *  carousel's slide rows counted once (inFlightJobs) — of ANY origin, or only one token's (`tokenId`: rows whose
+ *  params.via.token is it — AO3, the guard's count). A read error throws (as a refusal: nothing is sent). */
+export async function countInFlight(db: SupabaseClient, userId: string, now = new Date(), tokenId?: string): Promise<number> {
   const since = new Date(now.getTime() - IN_FLIGHT_WINDOW_MS).toISOString();
-  const { count, error } = await db
-    .from("generations")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .in("status", [...IN_FLIGHT_STATUSES])
-    .gte("created_at", since);
+  let head = db.from("generations").select("id", { count: "exact", head: true }).eq("user_id", userId).in("status", [...IN_FLIGHT_STATUSES]).gte("created_at", since);
+  if (tokenId) head = head.eq("params->via->>token", tokenId);
+  const { count, error } = await head;
   if (error) throw new McpRefusal(`The jobs in flight could not be counted (${error.message}), so nothing was sent.`);
   const rows = count ?? 0;
   if (!rows) return 0;
   // the in-flight carousel slides' ids (a carousel has ≤ 20 slides; 1000 rows = PostgREST's clamp)
-  const { data, error: cErr } = await db
-    .from("generations")
-    .select("cid:params->carousel->>id")
-    .eq("user_id", userId)
-    .eq("mode", "carousel")
-    .in("status", [...IN_FLIGHT_STATUSES])
-    .gte("created_at", since)
-    .range(0, PAGE - 1);
+  let slides = db.from("generations").select("cid:params->carousel->>id").eq("user_id", userId).eq("mode", "carousel").in("status", [...IN_FLIGHT_STATUSES]).gte("created_at", since);
+  if (tokenId) slides = slides.eq("params->via->>token", tokenId);
+  const { data, error: cErr } = await slides.range(0, PAGE - 1);
   if (cErr) throw new McpRefusal(`The jobs in flight could not be counted (${cErr.message}), so nothing was sent.`);
   return inFlightJobs(rows, ((data ?? []) as { cid?: string | null }[]).map((r) => r.cid));
 }
@@ -431,7 +425,7 @@ export const openClaims = (guard: Guard): readonly string[] => CLAIMS.get(guard)
 /** The Guard over one resolved token (its caps as read at the start of this request; the claim re-reads them). */
 export function createGuard(db: SupabaseClient, t: GuardToken, now: () => Date = () => new Date()): Guard {
   const spentToday = async () => sumSpend(await readSpendRows(db, t.userId, utcDayStart(now()), t.tokenId));
-  const inFlight = () => countInFlight(db, t.userId, now());
+  const inFlight = () => countInFlight(db, t.userId, now(), t.tokenId);
   let wantSlot = false; // assertSlot() ran since the last claim: the next claim takes one job
   let lastClaim: string | null = null;
   const open: string[] = [];

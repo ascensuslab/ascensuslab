@@ -337,7 +337,7 @@ export function ConnectCard({ st, notSetUp, take, defaultOpen = false }: { st: C
             <span className="se-num" data-agent-status="today">
               {fmtUsd(token.spentTodayUsd)}{" "}
               <span className="se-mute">
-                {token.dailyUsdCap === null ? "· no cap" : `of ${fmtUsd(token.dailyUsdCap)}`} · {st ? st.inFlight : 0}
+                {token.dailyUsdCap === null ? "· no cap" : `of ${fmtUsd(token.dailyUsdCap)}`} · {token.inFlight ?? (st ? st.inFlight : 0)}
                 {token.maxInFlight == null ? "" : ` of ${token.maxInFlight}`} running
               </span>
             </span>
