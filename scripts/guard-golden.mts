@@ -13,7 +13,8 @@
 //   F  AO3 (2026-12-18): a token counts ITS OWN jobs in flight (countInFlight's token filter; the SQL's
 //      guard_in_flight_token, claim_spend's one changed line) — the account's other jobs never block it
 //   G  AO4 (2026-12-18): run spends only with the confirm code of a dry run of the SAME request (confirm.ts) — no code,
-//      another request, another token or an old code is refused before anything is written; get_run's stall line
+//      another request, another token or an old code is refused before anything is written; get_run's stall line;
+//      AO4c the original (named, the engine's own, or "none") is part of the yes — none named = no code, refused
 //   npm run guard:golden
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -316,7 +317,17 @@ const settle = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e insta
   check("G the refusals tell the agent to dry run, show the person, wait for the yes; nothing was run", words.every((w) => /dry_run: true/.test(w) && /wait for their yes/.test(w) && /confirm = the dry run's code/.test(w) && w.endsWith("Nothing was run.")));
   const run = readFileSync(join(ROOT, "src", "lib", "mcp", "appRun.ts"), "utf8");
   check("G run checks the code before it starts anything (the check sits before the first start call)", run.indexOf("checkConfirm(scope, asked, a.confirm)") > 0 && run.indexOf("checkConfirm(scope, asked, a.confirm)") < run.indexOf("p.start({ ...p.body, id: randomUUID() }"));
-  const { stalledOf, STALL_S } = await import("@/lib/mcp/appRun");
+  check("G AO4c: the original is part of the yes — another original (or none for one) → changed", why(C.checkConfirm(scope, { ...req, source: "https://a/reel.mp4" }, C.confirmCodeOf(scope, { ...req, source: "https://a/other.mp4" }, t0), t0)) === "changed" && why(C.checkConfirm(scope, { ...req, source: "none" }, C.confirmCodeOf(scope, { ...req, source: "https://a/reel.mp4" }, t0), t0)) === "changed");
+  const { stalledOf, STALL_S, originalOfPrepared, NO_ORIGINAL } = await import("@/lib/mcp/appRun");
+  check("G AO4c: the original = the source named, else the engine's own (Qwen 2.1's place, the cut-out's picture), else none", [
+    originalOfPrepared({ engine: "m", told: { source: "https://s/reel.mp4" }, body: { inputs: { reference_videos: ["https://s/depth.mp4"] } } }),
+    originalOfPrepared({ engine: "custom:qwen21", told: {}, body: { inputs: { place: "https://s/photo.jpg" } } }),
+    originalOfPrepared({ engine: "tool:cutout", told: {}, body: { inputs: { image: "https://s/pic.png" } } }),
+    originalOfPrepared({ engine: "alibaba/happywan/reference-to-video", told: {}, body: { inputs: { reference_videos: ["https://s/depth.mp4"] } } }),
+  ].join() === "https://s/reel.mp4,https://s/photo.jpg,https://s/pic.png,");
+  check("G AO4c: no original → the run is refused and the dry run gives no code (the words name source and \"none\")", /source = what this remakes/.test(NO_ORIGINAL) && /source: "none"/.test(NO_ORIGINAL) &&
+    run.indexOf("if (!original && !p.told?.none) throw new McpRefusal(") > 0 && run.indexOf("if (!original && !p.told?.none) throw new McpRefusal(") < run.indexOf("checkConfirm(scope, asked, a.confirm)") &&
+    /missing\.length \|\| \(!original && !p\.told\?\.none\) \? \{\} : \{ confirm: confirmCodeOf/.test(run));
   const at = "2026-12-18T06:49:35.073Z";
   const n = Date.parse(at);
   check("G get_run: queued and never started past the stall line → stalled; before it, running or started → not", !!stalledOf({ status: "queued", createdAt: at, startedAt: null }, n + (STALL_S + 1) * 1000) &&

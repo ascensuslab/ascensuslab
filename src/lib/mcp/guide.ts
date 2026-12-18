@@ -33,7 +33,10 @@ everything you need to start; the tools give the live details (the models, her p
    settings and price, or a custom engine's recipe.
 3. **Price it and ask.** \`run\` with \`dry_run: true\`: the exact price on the account's key and what the model would
    get. Nothing is spent. Show the person its \`show_the_person\`: the model, the files (as pictures, with
-   \`view_media\`), the prompt, the settings and the price. Then wait for their yes in the chat.
+   \`view_media\`), the prompt, the settings, the price and the original. Then wait for their yes in the chat.
+   Always pass \`source\` = the original you worked from (the reel or picture from Trending or Saved that you remake),
+   so Side by side shows it beside the result; \`source: "none"\` only for something made from scratch. Without
+   one the dry run gives no confirm code.
 4. **Run it, only after that yes.** \`run\` again with the same request and \`confirm\` = the dry run's code (the
    connector refuses a run without it, and a changed request needs a new dry run and a new yes). Never start a run
    on your own, not to test and not to compare versions: dry runs price them. Then \`get_run\` with

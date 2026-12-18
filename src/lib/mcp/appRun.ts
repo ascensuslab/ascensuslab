@@ -80,13 +80,15 @@ export function tokenGate(ctx: McpCtx, what: string, told?: Told): NonNullable<R
       if (e instanceof McpRefusal) return { refuse: e.message, status: isSlotRefusal(e.message) ? 429 : 402 };
       throw e;
     }
-    return { params: { via: { ...ctx.guard.stamp().via, ...(told ?? {}) } } };
+    const { none: _none, ...kept } = told ?? {};
+    void _none;
+    return { params: { via: { ...ctx.guard.stamp().via, ...kept } } };
   };
 }
 /** AO3: what the connector's run was told besides the request — the original it is made from and the custom engine's
  *  recipe it reproduces — kept on params.via (the run's and each of its rows': rows.ts stepCtx copies via), so the Feed
  *  shows the original in Side by side and names the try by the engine (feedItems.ts mcpOf) */
-export type Told = { source?: string; recipe?: string };
+export type Told = { source?: string; recipe?: string; /** AO4c: source "none" — made from scratch, on purpose (never on params.via) */ none?: true };
 
 /** the settings as the Studio keeps them: words, numbers and switches by the field's name */
 function cleanSettings(v: Record<string, unknown> | undefined): Record<string, StudioValue> {
@@ -285,7 +287,9 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
         "SPENDS MONEY ONLY ON THE PERSON'S YES: first call it with dry_run: true (free) and show the person what it returns — the model, the " +
         "files (view_media shows them as pictures), the prompt, the settings and the price — then wait for their yes in the chat. Only then call " +
         "run again with the same request and confirm = the dry run's code (a changed request needs a new dry run and a new yes). Never start a " +
-        "run the person has not confirmed, not even to test or to compare versions: dry runs price them. " +
+        "run the person has not confirmed, not even to test or to compare versions: dry runs price them. Name what it is made from: " +
+        'source = the original reel or picture it remakes (Side by side shows it beside the result), or "none" for something made from ' +
+        "scratch — a dry run without one gives no confirm code. " +
         "Runs a model (any catalog id from find_engines), Qwen 2.1 (custom:qwen21) or a tool through the app, on the account's own key, exactly as the Studio's Generate: " +
         "the try shows in the Image / Video Studio's Output (the session open there), in History and the Feed, and its files are kept on our " +
         "storage. prompt = the words with @img1, @img2, @vid1 for the pictures; pictures = files in order (URLs from find_media / characters / " +
@@ -303,7 +307,12 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
         settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe("the model's settings by field name (size, resolution, duration …); left out = the Studio's defaults"),
         inputs: z.record(z.string(), z.unknown()).optional().describe("a tool's own inputs (engine_info lists them), e.g. tool:cutout { samPrompt }"),
         character: z.string().min(1).max(80).optional().describe(`the character this is of (${CHARACTER_ARG}): the try is hers in the Feed`),
-        source: z.string().min(1).max(1000).optional().describe("the original this is made from (the reel or picture it reproduces — not a control video such as a depth map): a URL on our storage or trending:<post id>#<n>. Side by side shows it as the Original"),
+        source: z
+          .string()
+          .min(1)
+          .max(1000)
+          .optional()
+          .describe('the original this is made from (the reel or picture it remakes, from Trending, Saved, … — never a control video such as a depth map): a URL on our storage or trending:<post id>#<n>; Side by side shows it beside the result. "none" = made from scratch. Needed unless the engine takes the original itself (Qwen 2.1\'s photo, the cut-out\'s picture)'),
         recipe: z.string().min(1).max(60).optional().describe('the custom engine this run reproduces, by its name (e.g. "Motion control"): the try is named by it, marked MCP'),
         tries: z.number().int().min(1).max(TRIES_MAX).optional().describe("separate runs of the same request, as calling run again (default 1)"),
         dry_run: z.boolean().optional().describe("true = the price and the inputs only, and the confirm code; nothing is run or spent. Always first"),
@@ -397,7 +406,9 @@ type Prepared = {
 async function toldOf(ctx: McpCtx, a: Pick<RunArgs, "source" | "recipe">): Promise<Told> {
   const told: Told = {};
   const src = a.source?.trim();
-  if (src) {
+  // AO4c: "none" = made from scratch, said on purpose (no original: Side by side has nothing to show)
+  if (src && src.toLowerCase() === "none") told.none = true;
+  else if (src) {
     const [f] = await resolveFiles(ctx, [src]).catch((e: unknown) => {
       throw new McpRefusal(`source: ${e instanceof Error ? e.message : String(e)}`);
     });
@@ -583,13 +594,36 @@ function askOf(name: string, estimate: unknown, inputs: unknown, tries: number):
   return { model: name, price, files, ...(prompt ? { prompt } : {}), settings };
 }
 
+/** AO4c (2026-12-18 — Bartolic, 08:56Z: "in the app i still cant see side by side with the original why do i need to
+ *  repeat myself": a run from a Saved reel went without its original): what the run is made from — the source named,
+ *  else what the engine takes as its original (Qwen 2.1's photo: runFromOf; the cut-out's picture); null = none named */
+export function originalOfPrepared(p: Pick<Prepared, "told" | "body" | "engine">): string | null {
+  if (p.told?.source) return p.told.source;
+  const inputs = isObj(p.body.inputs) ? p.body.inputs : {};
+  const own = runFromOf(inputs);
+  if (own) return own;
+  return p.engine === "tool:cutout" && typeof inputs.image === "string" ? inputs.image : null;
+}
+export const NO_ORIGINAL =
+  "No original is named, so Side by side would show nothing beside the result. Pass source = what this remakes (the reel or " +
+  'picture you worked from — its trending:<post>#<n> ref or its URL on our storage, never a control video), or source: "none" ' +
+  "when it is made from scratch.";
+
 async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }> {
   const p = await prepare(ctx, a);
   const tries = a.tries ?? 1;
-  // AO4: the request the person says yes to — what is sent, not how the agent spelled it
+  const original = originalOfPrepared(p);
+  // AO4: the request the person says yes to — what is sent, not how the agent spelled it (AO4c: and its original)
   const scope = { tokenId: ctx.tokenId, userId: ctx.userId };
-  const asked: ConfirmRequest = { engine: p.engine, inputs: p.body.inputs ?? null, characterId: typeof p.body.characterId === "string" ? p.body.characterId : null, tries };
+  const asked: ConfirmRequest = {
+    engine: p.engine,
+    inputs: p.body.inputs ?? null,
+    characterId: typeof p.body.characterId === "string" ? p.body.characterId : null,
+    tries,
+    source: original ?? (p.told?.none ? "none" : null),
+  };
   if (!a.dry_run) {
+    if (!original && !p.told?.none) throw new McpRefusal(`${NO_ORIGINAL} Nothing was run.`);
     const ok = checkConfirm(scope, asked, a.confirm);
     if (!ok.ok) throw new McpRefusal(confirmRefusal(ok.why));
   }
@@ -606,16 +640,19 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
           estimate: estimateView(res.body.estimate),
           ...(missing.length ? { missing_keys: missing, ready: false, fix: KEY_WORDS } : { ready: true }),
           sends: res.body.inputs,
-          ...(p.told && Object.keys(p.told).length ? { records: p.told } : {}),
+          ...(p.told?.source || p.told?.recipe ? { records: { ...(p.told.source ? { source: p.told.source } : {}), ...(p.told.recipe ? { recipe: p.told.recipe } : {}) } } : {}),
           ...(p.notes ? { notes: p.notes } : {}),
           ...(budget ? { token_today: { cap_usd: budget.capUsd, spent_usd: budget.spentTodayUsd, in_flight: budget.inFlight, max_in_flight: budget.maxInFlight, ...(budget.paused ? { paused: true } : {}) } } : {}),
           note: "Nothing was run.",
           // AO4: what the person sees and the code their yes unlocks
-          show_the_person: askOf(p.name, res.body.estimate, res.body.inputs, tries),
-          ...(missing.length ? {} : { confirm: confirmCodeOf(scope, asked), confirm_valid_min: CONFIRM_TTL_MIN }),
+          show_the_person: { ...askOf(p.name, res.body.estimate, res.body.inputs, tries), original: original ?? (p.told?.none ? "none: made from scratch" : "NOT SET") },
+          ...(missing.length || (!original && !p.told?.none) ? {} : { confirm: confirmCodeOf(scope, asked), confirm_valid_min: CONFIRM_TTL_MIN }),
+          ...(!original && !p.told?.none ? { missing_original: NO_ORIGINAL } : {}),
           next:
-            "Show the person show_the_person (the files as pictures with view_media) and ask whether to run it. Only after their yes: run " +
-            "again with the same request and confirm. Do not run it on your own.",
+            !original && !p.told?.none
+              ? "Name the original first (missing_original), then dry run again: no confirm code until it is set."
+              : "Show the person show_the_person (the files as pictures with view_media, and the original) and ask whether to run it. Only " +
+                "after their yes: run again with the same request and confirm. Do not run it on your own.",
         }),
       ],
     };
