@@ -10,6 +10,8 @@
 //   D  claimRefusal / readClaimAnswer / isSlotRefusal; the fallback (no rpc · PGRST202 → the best-effort path; another
 //      error → refused, nothing sent)
 //   E  claimForWorkflowStep + withClaim (the engine's paid starts)
+//   F  AO3 (2026-12-18): a token counts ITS OWN jobs in flight (countInFlight's token filter; the SQL's
+//      guard_in_flight_token, claim_spend's one changed line) — the account's other jobs never block it
 //   npm run guard:golden
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -255,6 +257,37 @@ const settle = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e insta
   check("E withClaim: the claim on via, everything else kept; no claim / no via → unchanged",
     (wc as Any).via.claim === "c1" && (wc as Any).via.token === TOK && (wc as Any).note === "n" &&
       guard.withClaim({ workflow: WF }, "c1")?.via === undefined && (guard.withClaim({ via: VIA }, null) as Any).via.claim === undefined);
+}
+
+// ── F. a token counts its own jobs in flight (AO3) ──────────────────────────────────────────────────────────────────
+{
+  const seen: string[][] = [];
+  const counting = (rows: number, slides: unknown[]): Any => ({
+    from() {
+      const filters: string[] = [];
+      seen.push(filters);
+      const q: Any = {
+        select: () => q, in: () => q, gte: () => q, range: () => q,
+        eq: (col: string, v: unknown) => { filters.push(`${col}=${v}`); return q; },
+        then: (ok: Any) => Promise.resolve({ data: slides, count: rows, error: null }).then(ok),
+      };
+      return q;
+    },
+  });
+  const n = await guard.countInFlight(counting(3, [{ cid: "a" }, { cid: "a" }]), UID, new Date(), TOK);
+  const byToken = seen.length === 2 && seen.every((f) => f.includes(`params->via->>token=${TOK}`) && f.includes(`user_id=${UID}`));
+  check("F countInFlight with a token: both reads keep to the token's own rows (params.via.token), the carousel dedupe kept", byToken && n === 2, { n, seen });
+  seen.length = 0;
+  await guard.countInFlight(counting(1, []), UID, new Date());
+  check("F countInFlight without a token: the account's count (the Connectors panel's whole-account line)", seen.length === 2 && seen.every((f) => !f.some((x) => x.startsWith("params->via->>token"))), seen);
+  const ao3 = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "supabase", "phase-ao3-token-in-flight.sql"), "utf8");
+  check("F the SQL: guard_in_flight_token counts the token's generations (via.token) and its own open claims",
+    /create or replace function public\.guard_in_flight_token\(p_user uuid, p_token uuid, p_now timestamptz\)/.test(ao3) &&
+      /g\.params -> 'via' ->> 'token' = p_token::text/.test(ao3) && /c\.token_id = p_token/.test(ao3));
+  check("F the SQL: claim_spend counts with guard_in_flight_token, never the account's guard_in_flight",
+    /flying := public\.guard_in_flight_token\(p_user, p_token, ts\);/.test(ao3) && !/flying := public\.guard_in_flight\(/.test(ao3));
+  check("F the SQL: for Daniel to review and run, the function the service role's only",
+    /FOR DANIEL TO REVIEW AND RUN/.test(ao3) && /revoke all on function public\.guard_in_flight_token\(uuid, uuid, timestamptz\) from public, anon, authenticated/.test(ao3));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

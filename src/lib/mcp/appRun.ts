@@ -39,8 +39,11 @@ import { CUTOUT, toolStampOf } from "@/lib/studio/helperTools";
 import { SAM_CUTOUT_MODEL } from "@/lib/studio/samCutout";
 import { probePicture } from "@/lib/picturePreflight";
 import { BRAND } from "@/lib/brand";
+import { headR2, R2_PUBLIC } from "@/lib/r2";
 import { appEngineOf } from "@/lib/mcp/appEngines";
 import { cut, jsonText, previewOf, resolveFiles, type Content, type UsedFile } from "@/lib/mcp/appMedia";
+import { finalsOf, stepsOf } from "@/lib/mcp/appRecipe";
+import { runFromOf } from "@/lib/feedRunRows";
 import { isSlotRefusal, releaseClaims } from "@/lib/mcp/guard";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import type { RunStartMeta } from "@/app/api/workflows/_lib/handlers";
@@ -65,7 +68,7 @@ export function routeDepsOf(ctx: McpCtx) {
 }
 
 /** the run route's gate: the token's slot + the quoted price, claimed at once; the guard's stamp goes on the run */
-export function tokenGate(ctx: McpCtx, what: string): NonNullable<RunStartMeta["gate"]> {
+export function tokenGate(ctx: McpCtx, what: string, told?: Told): NonNullable<RunStartMeta["gate"]> {
   return async (est) => {
     try {
       await ctx.guard.assertSlot();
@@ -74,9 +77,13 @@ export function tokenGate(ctx: McpCtx, what: string): NonNullable<RunStartMeta["
       if (e instanceof McpRefusal) return { refuse: e.message, status: isSlotRefusal(e.message) ? 429 : 402 };
       throw e;
     }
-    return { params: { via: ctx.guard.stamp().via } };
+    return { params: { via: { ...ctx.guard.stamp().via, ...(told ?? {}) } } };
   };
 }
+/** AO3: what the connector's run was told besides the request — the original it is made from and the custom engine's
+ *  recipe it reproduces — kept on params.via (the run's and each of its rows': rows.ts stepCtx copies via), so the Feed
+ *  shows the original in Side by side and names the try by the engine (feedItems.ts mcpOf) */
+export type Told = { source?: string; recipe?: string };
 
 /** the settings as the Studio keeps them: words, numbers and switches by the field's name */
 function cleanSettings(v: Record<string, unknown> | undefined): Record<string, StudioValue> {
@@ -168,18 +175,38 @@ async function readRun(ctx: McpCtx, id: string): Promise<ReadRun> {
   return a.ok ? { ok: true, view: a.body as unknown as RunView } : { ok: false, error: refusalOf(a) };
 }
 
-/** a run as the agent reads it (the steps in one line each; the files the run made) */
-async function runView(ctx: McpCtx, v: RunView): Promise<Obj & { files: OutFile[] }> {
+/** the Studio a run opens in: a custom engine's own (custom:* is no catalog model — AO3: a Motion control run opened the
+ *  Image Studio), else its model's kind */
+async function studioOfRun(st: Obj | null): Promise<"image" | "video"> {
+  const model = st && typeof st.model === "string" ? st.model : null;
+  if (!model) return "image";
+  const app = appEngineOf(model);
+  if (app) return app.studio;
+  return (await getModel(model).catch(() => null))?.kind === "video" ? "video" : "image";
+}
+/** what a run was made from: its inputs' original (the reel / the picture — runFromOf), else what the connector's run
+ *  was told (params.via.source, AO3) */
+const originalOfRun = (v: RunView, via: Obj | null): string | null => runFromOf(isObj(v.inputs) ? v.inputs : {}) ?? (via && typeof via.source === "string" ? via.source : null);
+
+/** a run as the agent reads it (the steps in one line each; the final model call; the files the run made) */
+async function runView(ctx: McpCtx, v: RunView, detail?: { only?: string[] }): Promise<Obj & { files: OutFile[] }> {
   const ids = [v.id, ...(v.children ?? []).map((c) => c.id)];
-  const files = await runOutputs(ctx, ids);
+  const [files, made, via] = await Promise.all([runOutputs(ctx, ids), finalsOf(ctx, ids), viaOfRun(ctx, v.id)]);
   const st = isObj(v.studio) ? v.studio : null;
-  const studio = st && typeof st.model === "string" ? ((await getModel(st.model).catch(() => null))?.kind === "video" ? "video" : "image") : "image";
+  const studio = await studioOfRun(st);
+  const original = originalOfRun(v, via);
+  const recipe = via && typeof via.recipe === "string" ? via.recipe : null;
   return {
     run_id: v.id,
     status: v.status,
     engine: v.workflow.name,
+    ...(recipe ? { recipe } : {}),
     ...(v.error ? { error: v.error } : {}),
-    steps: v.steps.map((s) => ({ step: s.key, ...(s.title ? { title: s.title } : {}), status: s.status, ...(s.error ? { error: cut(s.error, 300) } : {}), ...(s.usd ? { usd: s.usd } : {}) })),
+    ...(original ? { original } : {}),
+    ...(made.length ? { made } : {}),
+    ...(detail
+      ? stepsOf(v.steps, detail.only)
+      : { steps: v.steps.map((s) => ({ step: s.key, ...(s.title ? { title: s.title } : {}), status: s.status, ...(s.error ? { error: cut(s.error, 300) } : {}), ...(s.usd ? { usd: s.usd } : {}) })) }),
     ...(v.children?.length ? { children: v.children.map((c) => ({ run_id: c.id, item: c.itemIndex, status: c.status, ...(c.error ? { error: c.error } : {}) })) } : {}),
     cost: v.cost,
     created: v.createdAt,
@@ -187,6 +214,13 @@ async function runView(ctx: McpCtx, v: RunView): Promise<Obj & { files: OutFile[
     ...(st ? { open_in_app: openLink(studio, v.id) } : {}),
     files,
   };
+}
+
+/** the run's connector stamp (params.via: the token, and what the run was told — source, recipe) */
+async function viaOfRun(ctx: McpCtx, id: string): Promise<Obj | null> {
+  const { data } = await ctx.admin.from("workflow_runs").select("via:params->via").eq("user_id", ctx.userId).eq("id", id).maybeSingle();
+  const via = (data as { via?: unknown } | null)?.via;
+  return isObj(via) ? via : null;
 }
 
 /** re-read a run until it is over or the wait is up (each read nudges a live run — getRunRoute's look) */
@@ -219,14 +253,18 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
         "storage. prompt = the words with @img1, @img2, @vid1 for the pictures; pictures = files in order (URLs from find_media / characters / " +
         "get_run, or trending:<post>#<n>); settings = the model's settings by name (engine_info lists them), the Studio's own starting values " +
         "otherwise (a video's duration starts on Smart: priced at the most it can be, so set duration in seconds). dry_run: true = the price and what " +
-        "the model would get, nothing spent. It spends: the token's daily cap and jobs-in-flight limit apply (Settings › Connectors).",
+        "the model would get, nothing spent. It spends: the token's daily cap and jobs-in-flight limit apply (Settings › Connectors). " +
+        "The custom engines (Motion control, Pose control, …) are not run here: engine_info gives their recipe; make the same thing with the " +
+        "model of its final call, and pass source (the original) and recipe (the engine's name) so the app records what it was made from.",
       inputSchema: {
-        engine: z.string().min(1).max(200).describe('a model id (e.g. "bytedance/seedream-v5.5/edit") or "tool:cutout"'),
+        engine: z.string().min(1).max(200).describe('a model id (e.g. "bytedance/seedream-v5.5/edit") or "tool:cutout"; a custom engine (custom:…) is not run here — engine_info gives its recipe'),
         prompt: z.string().max(20_000).optional().describe("the prompt; refer to the pictures as @img1, @img2 and to a video as @vid1"),
         pictures: z.array(z.string().min(1).max(1000)).max(FILES_MAX).optional().describe("the input files, in order: @img1 is the first picture, @vid1 the first video"),
         settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe("the model's settings by field name (size, resolution, duration …); left out = the Studio's defaults"),
         inputs: z.record(z.string(), z.unknown()).optional().describe("a tool's own inputs (engine_info lists them), e.g. tool:cutout { samPrompt }"),
         character: z.string().regex(UUID_RE).optional().describe("the character this is of (her id from characters): the try is hers in the Feed"),
+        source: z.string().min(1).max(1000).optional().describe("the original this is made from (the reel or picture it reproduces — not a control video such as a depth map): a URL on our storage or trending:<post id>#<n>. Side by side shows it as the Original"),
+        recipe: z.string().min(1).max(60).optional().describe('the custom engine this run reproduces, by its name (e.g. "Motion control"): the try is named by it, marked MCP'),
         tries: z.number().int().min(1).max(TRIES_MAX).optional().describe("separate runs of the same request, as calling run again (default 1)"),
         dry_run: z.boolean().optional().describe("true = the price and the inputs only; nothing is run or spent"),
         wait_seconds: z.number().int().min(0).max(WAIT_MAX_S).optional().describe(`wait for the result in this call, up to ${WAIT_MAX_S} s (default 0: answer at once, then get_run)`),
@@ -248,19 +286,26 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
     {
       title: "A run's result",
       description:
-        "One run: its status, its steps, what it cost and the files it made (URLs on our storage). wait_seconds = wait until it is over (up to " +
-        `${WAIT_MAX_S} s). show (default true) = its first pictures, or a video's frames, as pictures you can see. Free.`,
+        "One run (any run of the account: the Studio's, a custom engine's, the connector's): its status, the original it was made from, the " +
+        "final model call (made: the model, the prompt as sent, the files by field, the settings), its steps, what it cost and the files it " +
+        `made (URLs on our storage). detail: true = every step's exact inputs and outputs (an engine's LLM prompts and answers, the files each ` +
+        `step made) — the recipe as it ran. wait_seconds = wait until it is over (up to ${WAIT_MAX_S} s). show (default true) = its first ` +
+        "pictures, or a video's frames, as pictures you can see. Free.",
       inputSchema: {
         run_id: z.string().regex(UUID_RE),
         wait_seconds: z.number().int().min(0).max(WAIT_MAX_S).optional().describe("wait for it to finish, up to this long (default 0)"),
         show: z.boolean().optional().describe("show the finished pictures / a video's frames (default true)"),
+        detail: z
+          .union([z.boolean(), z.array(z.string().min(1).max(40)).max(20)])
+          .optional()
+          .describe("true = every step's inputs and outputs as the run kept them; a list of step keys = only those steps"),
       },
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
-    async ({ run_id, wait_seconds, show }) => {
+    async ({ run_id, wait_seconds, show, detail }) => {
       const got = await waitFor(ctx, run_id.toLowerCase(), wait_seconds ?? 0);
       if (!got.ok) throw new McpRefusal(got.error);
-      const view = await runView(ctx, got.view);
+      const view = await runView(ctx, got.view, detail ? { ...(Array.isArray(detail) ? { only: detail } : {}) } : undefined);
       const over = isTerminalRun(got.view.status);
       return {
         content: [
@@ -279,6 +324,8 @@ type RunArgs = {
   settings?: Record<string, string | number | boolean>;
   inputs?: Record<string, unknown>;
   character?: string;
+  source?: string;
+  recipe?: string;
   tries?: number;
   dry_run?: boolean;
   wait_seconds?: number;
@@ -293,10 +340,35 @@ type Prepared = {
   start: (body: Obj, gate: RunStartMeta["gate"] | undefined) => Promise<Response>;
   /** what the agent should know about the price or the inputs (e.g. a Smart duration) */
   notes?: string[];
+  /** AO3: the original and the recipe the agent named (params.via) */
+  told?: Told;
 };
+
+/** AO3: the original the agent named → our storage's URL (a Trending file copied, as a drop in the Studio does; ours must
+ *  be there — a mistyped key would show a black Original) and the recipe's name, trimmed */
+async function toldOf(ctx: McpCtx, a: Pick<RunArgs, "source" | "recipe">): Promise<Told> {
+  const told: Told = {};
+  const src = a.source?.trim();
+  if (src) {
+    const [f] = await resolveFiles(ctx, [src]).catch((e: unknown) => {
+      throw new McpRefusal(`source: ${e instanceof Error ? e.message : String(e)}`);
+    });
+    if (f.url.startsWith(`${R2_PUBLIC()}/`) && !(await headR2(f.url.slice(R2_PUBLIC().length + 1)).catch(() => false))) {
+      throw new McpRefusal("source: that file is not on our storage. Nothing was run.");
+    }
+    told.source = f.url;
+  }
+  const recipe = a.recipe?.replace(/\s+/g, " ").trim().slice(0, 60);
+  if (recipe) told.recipe = recipe;
+  return told;
+}
 
 async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
   const files = await resolveFiles(ctx, a.pictures ?? []);
+  const told = await toldOf(ctx, a);
+  // the original goes on the Studio's page too: the run route's originals stamp reads it there (lib/originals.ts) —
+  // "Made from this" counts the try
+  const sourceStamp = told.source ? { source: told.source } : {};
   const settings = cleanSettings(a.settings);
   const characterId = a.character?.toLowerCase() ?? null;
   const live = (studio: "image" | "video") => readLive(ctx.admin, ctx.userId, ctx.actorId ?? ctx.userId, studio).catch(() => null);
@@ -305,7 +377,12 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
   // ── a tool of the Studio's ──
   const app = appEngineOf(a.engine);
   if (app) {
-    if (!app.runs) throw new McpRefusal(`${app.name} starts from the Studio for now: the connector runs it in the next update. Nothing was run.`);
+    if (!app.runs) {
+      throw new McpRefusal(
+        `${app.name} is a custom engine: the connector does not run it. engine_info { engine: "${app.id}" } gives its recipe and its last run's final ` +
+          `model call (the model, the prompt, the files, the settings): run that model, with source = the original and recipe = "${app.name}". Nothing was run.`,
+      );
+    }
     // tool:cutout — SAM 3 (the Studio's /api/studio/cutout)
     const image = typeof a.inputs?.image === "string" ? (await resolveFiles(ctx, [a.inputs.image]))[0] : files.find((f) => f.kind === "image");
     if (!image || image.kind !== "image") throw new McpRefusal("tool:cutout takes one picture: pictures: [<its URL>]. Nothing was run.");
@@ -320,9 +397,10 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
         inputs: { image: image.url, ...(samPrompt ? { samPrompt } : {}) },
         ...(characterId ? { characterId } : {}),
         note: "Studio · Cut-out · SAM 3",
-        studio: { ...toolStampOf(CUTOUT, SAM_CUTOUT_MODEL, image.url, samPrompt || undefined), ...(session ? { session } : {}) },
+        studio: { ...toolStampOf(CUTOUT, SAM_CUTOUT_MODEL, image.url, samPrompt || undefined), ...(session ? { session } : {}), ...sourceStamp },
       },
       start: (body, gate) => H.runSystemFor(systemWorkflow(samCutoutDefinition), SAM_CUTOUT_MODEL, body, gate ? { gate } : {}, routeDepsOf(ctx)),
+      told,
     };
   }
 
@@ -360,6 +438,7 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
     ...(session ? { session } : {}),
   };
   return {
+    told,
     studio,
     name: m.name,
     what: `${m.name} run`,
@@ -369,7 +448,7 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
       ...(characterId ? { characterId } : {}),
       note: studioNoteOf(m.name),
       stamp: { model: m.id, provider: "atlas" },
-      studio: stamp as unknown as Obj,
+      studio: { ...(stamp as unknown as Obj), ...sourceStamp },
     },
     start: (body, gate) => H.runDefinitionFor(body, gate ? { gate } : {}, routeDepsOf(ctx)),
     ...(notes.length ? { notes } : {}),
@@ -391,6 +470,7 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
           estimate: estimateView(res.body.estimate),
           ...(missing.length ? { missing_keys: missing, ready: false, fix: KEY_WORDS } : { ready: true }),
           sends: res.body.inputs,
+          ...(p.told && Object.keys(p.told).length ? { records: p.told } : {}),
           ...(p.notes ? { notes: p.notes } : {}),
           ...(budget ? { token_today: { cap_usd: budget.capUsd, spent_usd: budget.spentTodayUsd, in_flight: budget.inFlight, max_in_flight: budget.maxInFlight, ...(budget.paused ? { paused: true } : {}) } } : {}),
           note: "Nothing was run.",
@@ -403,7 +483,7 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
   let estimate: unknown = null;
   let stopped: string | null = null;
   for (let i = 0; i < tries; i++) {
-    const res = await answerOf(await p.start({ ...p.body, id: randomUUID() }, tokenGate(ctx, p.what)));
+    const res = await answerOf(await p.start({ ...p.body, id: randomUUID() }, tokenGate(ctx, p.what, p.told)));
     if (!res.ok) {
       if (!started.length) throw new McpRefusal(refusalOf(res));
       stopped = refusalOf(res);
