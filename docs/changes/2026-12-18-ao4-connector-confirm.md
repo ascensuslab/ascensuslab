@@ -95,3 +95,20 @@ Smoke run with writes blocked:
 - Qwen 2.1: the original is its photo, with no source needed.
 
 guard-golden 53/53 (3 new G checks). Server 2.6.0 (brand-golden AO4c REPIN, after LT2's 2.5.1).
+
+**AO4d · the Video Studio's Side by side shows the run's original.** After AO4c the connector's HappyWan run f6794e5c
+recorded its reel (`params.studio.source`, `params.via.source`, `params.originals`), and the Feed and Saved Lightbox
+already showed it (`feedItems.ts fromOfOutside`). The Video Studio's Lightbox did not. Bartolic, 12:43Z: "i still cant
+see the compare video in ascensuslab". The Studio built a try's Made from rows only from the pictures it sent
+(`originalIndexOf`), and a HappyWan try sends her references, never the reel. So no video was there and Side by side
+had nothing to play.
+
+Now `outputLightbox.ts recordedOriginalOf` reads the stamp's `source` (an https URL on our storage), and
+`withRecordedOriginal` puts it first as "Original · The reel it was made from" (or "The picture it was made from").
+It is the only one marked, and it has no number, so the pictures sent keep 1, 2, … for their @img tags. When the
+original was among the pictures sent, that one is marked where it is. With no recorded original, nothing changes.
+`StudioPlay.tsx` passes each plain try's stamp (`studioOf`) when it builds the items.
+
+Checked on f6794e5c's real stamp: before, `originalIndexOf` was -1 and Side by side had nothing; after, it plays
+`trends/profiles/instagram_ameliolivera/Da820HxyPj5.mp4`. studio-play golden 150/150 (1 new AO4d check, 1 extended
+SB2 source check), feed-light 40/40.

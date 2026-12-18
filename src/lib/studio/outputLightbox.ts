@@ -88,9 +88,34 @@ export type PlainTry = {
   /** VX2: the rows an engine words itself (Dubbing + Lip-sync: voiceTryRows), in place of the inputs' rows */
   settings?: SettingRow[];
   /** the pictures it was sent with, when the page has read them (its run's stamp); `original` = the content it was made
-   *  from (SB2: a Trending picture or reel among them) */
-  sources?: { url: string; video: boolean; label: string; from: string; original?: boolean }[];
+   *  from (SB2: a Trending picture or reel among them); `recorded` = AO4d's original the run names that it was not sent
+   *  (first, unnumbered: the pictures keep their numbers) */
+  sources?: PlainSource[];
 };
+export type PlainSource = { url: string; video: boolean; label: string; from: string; original?: boolean; recorded?: true };
+
+/** AO4d (2026-12-18, the owner: "i still cant see the compare video in ascensuslab"): the original a try's run names in
+ *  its stamp (params.studio.source — a connector run's reel or picture, on our storage) — often not one of the pictures
+ *  it sent (a HappyWan try sends her references, never the reel). null = none. Pure. */
+export function recordedOriginalOf(studio: unknown): { url: string; video: boolean } | null {
+  const src = studio && typeof studio === "object" && !Array.isArray(studio) ? (studio as { source?: unknown }).source : null;
+  if (typeof src !== "string" || !/^https:\/\//.test(src)) return null;
+  return { url: src, video: /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src) };
+}
+/** AO4d: a plain try's sources with the original its run recorded — that picture marked when it was sent, else the
+ *  original first ("Original" · "The reel it was made from"), the only one marked; none recorded → as they were. Pure. */
+export function withRecordedOriginal(sources: readonly PlainSource[], rec: { url: string; video: boolean } | null): PlainSource[] {
+  if (!rec) return [...sources];
+  const at = sources.findIndex((s) => s.url === rec.url);
+  const plain = sources.map((s, i): PlainSource => {
+    const { original: _o, ...rest } = s;
+    void _o;
+    return i === at ? { ...rest, original: true } : rest;
+  });
+  if (at >= 0) return plain;
+  const meta = rec.video ? "The reel it was made from" : "The picture it was made from";
+  return [{ url: rec.url, video: rec.video, label: "Original", from: meta, original: true, recorded: true }, ...plain];
+}
 /** SB2: which of a try's pictures is the content it was made from — of the output's kind (a video → a reel), a Trending
  *  one first (its origin, its file, where it came from), else the first that is not one of her own references; -1 =
  *  none (Side by side then takes the first of the output's kind, as before) */
@@ -103,8 +128,10 @@ export function originalIndexOf(pics: readonly { url: string; kind: "image" | "v
 /** the strip's plain tries (made ones, in strip order) → "Try n" · the model; Model · Template · Made · Prompt */
 export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
   return once(
-    tries.map((t) =>
-      itemOf({
+    tries.map((t) => {
+      // AO4d: the recorded original is unnumbered; the pictures sent keep 1, 2, … (their @img tags)
+      let n = 0;
+      return itemOf({
         url: t.url,
         video: t.video,
         made: true,
@@ -118,9 +145,9 @@ export function plainTryItems(tries: readonly PlainTry[]): LbItem[] {
           { label: "Made", value: madeAt(t.at) },
           ...(t.prompt?.trim() ? [{ label: "Prompt", value: t.prompt.trim() }] : []),
         ],
-        sources: (t.sources ?? []).map((p, i) => ({ label: `${i + 1} · ${p.label || p.from || "Picture"}`, meta: p.from, thumb: p.url, video: p.video, url: p.url, ...(p.original ? { original: true as const } : {}) })),
-      }),
-    ),
+        sources: (t.sources ?? []).map((p) => ({ label: p.recorded ? p.label : `${++n} · ${p.label || p.from || "Picture"}`, meta: p.from, thumb: p.url, video: p.video, url: p.url, ...(p.original ? { original: true as const } : {}) })),
+      });
+    }),
   );
 }
 
