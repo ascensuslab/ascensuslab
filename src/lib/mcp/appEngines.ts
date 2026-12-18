@@ -1,6 +1,6 @@
 // AG1 (2026-12-16): the Studio's custom engines and tools as the connector names them — the Engine menu's own ids
 // (components/studio/play/engineCustom.tsx customRows / toolRows), each with the workflow it runs (loaded only when
-// asked: engine_info, run). `runs` = the connector's run tool starts it today; the others are listed with their inputs
+// asked: engine_info, run). `runs` = the connector's run tool starts it today (the SAM 3 cut-out; Qwen 2.1 since AO4); the others are listed with their inputs
 // (engine_info) and start from the Studio until their slice lands (docs/MCP.md "What the connector runs"). The plain
 // models are the catalog's (lib/models/catalog.ts) — every one of them runs.
 // SERVER ONLY (the definitions pull their recipes' modules).
@@ -28,13 +28,17 @@ export type AppEngine = {
   /** the id the run is stamped with (params.model) — the Studio route's own */
   stampModel: string;
   definition: () => Promise<WorkflowDefinition>;
+  /** how the connector's run takes it (engine_info), when not just "engine + inputs" */
+  how?: string;
 };
 
 export const APP_ENGINES: readonly AppEngine[] = [
   { id: CHARACTER_SWAP, name: SWAP_NAME, studio: "image", group: "engine", what: "Her, in your picture: a Control map of the picture (depth, skeleton or previs), Gemini writes the swap prompt, Seedream 5.5 Edit (or a picked model) makes her in it", runs: false, stampModel: CHARACTER_SWAP, definition: async () => (await import("@/lib/characterSwap/definition")).definition },
   { id: DESCRIBE_ENGINE, name: DESCRIBE_NAME, studio: "image", group: "engine", what: "A new picture of her from yours: a picture reader describes the original, Seedream 5.5 Edit (or a picked model) makes her from her references", runs: false, stampModel: DESCRIBE_ENGINE, definition: async () => (await import("@/lib/describeGenerate/definition")).definition },
   { id: KREA2_ENGINE, name: KREA2_NAME, studio: "image", group: "engine", what: "Self-hosted Krea 2 i2i with her LoRAs (RunPod RTX 5090); Qwen 3.8 Flash describes the photo first", runs: false, stampModel: KREA2_ENGINE, definition: async () => (await import("@/lib/krea2/definition")).definition },
-  { id: QWEN21_ENGINE, name: QWEN21_NAME, studio: "image", group: "engine", what: "Self-hosted Qwen 2.1 BFS head swap (RunPod): Gemini writes the swap prompt, the worker puts her in the photo", runs: false, stampModel: QWEN21_ENGINE, definition: async () => (await import("@/lib/qwen21/definition")).definition },
+  // AO4 (2026-12-18, Bartolic: "also has no access to qwen 2.1"): one GPU call, not a recipe of catalog models — the connector runs it
+  { id: QWEN21_ENGINE, name: QWEN21_NAME, studio: "image", group: "engine", what: "Self-hosted Qwen 2.1 BFS head swap (RunPod): Gemini writes the swap prompt, the worker puts her in the photo", runs: true, stampModel: QWEN21_ENGINE, definition: async () => (await import("@/lib/qwen21/definition")).definition,
+    how: 'run { engine: "custom:qwen21", pictures: [the photo], character: her name, inputs: { outfit?: a picture of clothes she wears instead of the photo\'s, steps?: 20 | 40 | 60 | 80 (default 80) }, prompt?: a finished swap prompt (skips the writer) }. Her pictures are her picks for Qwen 2.1 (face, knee-up body, expressions), as the Studio\'s bar. One picture per run. dry_run first, then confirm after the person\'s yes.' },
   { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, studio: "image", group: "engine", what: "One picture of her → the slides of a carousel (Nano Banana), from the picked positions and templates", runs: false, stampModel: CAROUSEL_ENGINE, definition: async () => (await import("@/lib/workflows/builtins")).BUILTINS.carousel },
   { id: HW_ENGINE, name: HW_NAME, studio: "video", group: "engine", what: "Her, moving like the reel: HappyWan from her pictures, driven by a skeleton, a depth map, a 3D previs or the reel itself", runs: false, stampModel: HW_ENGINE, definition: async () => (await import("@/lib/happywan/model")).hwDefinition },
   { id: SC_ENGINE, name: SC_NAME, studio: "video", group: "engine", what: "Gemini 4 Neon watches a clip and writes the Seedance 2.5 prompt from her references and labelled pictures, then Seedance 2.5 Reference-to-video", runs: false, stampModel: SC_ENGINE, definition: async () => (await import("@/lib/seedanceCreative/model")).scVideoDefinition },

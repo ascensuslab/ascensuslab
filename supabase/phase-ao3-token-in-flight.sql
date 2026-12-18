@@ -1,6 +1,10 @@
 -- FOR DANIEL TO REVIEW AND RUN — phase-ao3 (2026-12-18): a connector token's "jobs at once" counts ITS OWN jobs, not the
--- whole account's. NOT APPLIED YET: applied on Daniel's "apply", on the production project (ufjvirqpzggpmxshkssd), after
--- confirming a daily backup (PITR is off). The applying commit adds the APPLIED line here.
+-- whole account's. Applied on Daniel's "apply", on the production project (ufjvirqpzggpmxshkssd), after confirming a
+-- daily backup (PITR is off).
+-- APPLIED 2026-12-18 06:50Z on the production project (his card tap "Apply it" 06:48Z; the 2026-12-18 01:22Z backup
+-- COMPLETED). Before: the live claim_spend differed from this file's by the one `flying :=` line only. After: claim_spend
+-- calls guard_in_flight_token; anon cannot execute it; a claim_spend on Adam's token inside a rolled-back transaction
+-- answered ok (in_flight 1 of 3), no claim kept.
 -- Idempotent: safe to run twice (create or replace). Rollback: re-run claim_spend from supabase/phase-by-team-accounts.sql
 -- (section 7, the live body before this) — the new function below can stay, nothing else reads it.
 --

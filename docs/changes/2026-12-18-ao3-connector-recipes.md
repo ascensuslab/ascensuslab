@@ -26,7 +26,8 @@ know mostly the final generational model prompt and inputs, the model that is be
   - TS: `countInFlight(db, user, now, tokenId)`, used by the guard's early read and the Connections panel's per-token
     "running" line.
   - SQL: `supabase/phase-ao3-token-in-flight.sql`, a new `guard_in_flight_token`. It is `claim_spend`'s live body (with
-    phase-by's widened token lookup) with one line changed. **Not applied: it waits for Daniel's "apply".**
+    phase-by's widened token lookup) with one line changed. **APPLIED 2026-12-18 06:50Z** on his card tap (backup
+    checked; a rolled-back test claim answered ok).
 - Bartolic 06:11Z, "raise the limit for owner account to unlimited": his two tokens ("Agent", "In-app agent") were set
   to no daily cap and no jobs limit (`null`) in the database. Adam's stays at $10 a day and 3 jobs.
 - Bartolic 06:14Z, "ig we can have a file that gives sufficient context on everything without giving away ascensuslab
@@ -62,3 +63,9 @@ marks) and the RunPod workers (Krea 2, Qwen 2.1) are made only by the app. A rem
 - feed-finals 70/71: the voice-engine check, already red on main.
 - team-golden 308/310: E and I, both already red on main.
 - Lint, build and the walk are in the PR.
+
+**After the merge (PR 517 live 06:40Z).**
+- Bartolic 06:48Z, from his blank-chat test, "something failed?": Claude called `characters` with Elena's id, the first
+  8 characters right and the rest made up. Every tool's `character` (`characters`, `run`, `find_media`,
+  `add_generation`) now takes her name or her id (`appMedia.ts characterRef`: an exact name, or the start of exactly
+  one name). A wrong one is refused with the account's characters by name and id. The guide says so.

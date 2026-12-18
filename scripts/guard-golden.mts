@@ -12,6 +12,8 @@
 //   E  claimForWorkflowStep + withClaim (the engine's paid starts)
 //   F  AO3 (2026-12-18): a token counts ITS OWN jobs in flight (countInFlight's token filter; the SQL's
 //      guard_in_flight_token, claim_spend's one changed line) — the account's other jobs never block it
+//   G  AO4 (2026-12-18): run spends only with the confirm code of a dry run of the SAME request (confirm.ts) — no code,
+//      another request, another token or an old code is refused before anything is written; get_run's stall line
 //   npm run guard:golden
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -288,6 +290,39 @@ const settle = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e insta
     /flying := public\.guard_in_flight_token\(p_user, p_token, ts\);/.test(ao3) && !/flying := public\.guard_in_flight\(/.test(ao3));
   check("F the SQL: for Daniel to review and run, the function the service role's only",
     /FOR DANIEL TO REVIEW AND RUN/.test(ao3) && /revoke all on function public\.guard_in_flight_token\(uuid, uuid, timestamptz\) from public, anon, authenticated/.test(ao3));
+}
+
+// ── G. the person's yes: the dry run's confirm code (AO4) ─────────────────────────────────────────────────────────────
+{
+  const C = await import("@/lib/mcp/confirm");
+  const scope = { tokenId: TOK, userId: UID };
+  const req = { engine: "alibaba/happywan/reference-to-video", inputs: { prompt: "p", duration: 14, resolution: "480p", reference_images: ["https://a/1.jpg", "https://a/2.jpg"] }, characterId: "c1", tries: 1 };
+  const t0 = Date.parse("2026-12-18T07:00:00Z");
+  const code = C.confirmCodeOf(scope, req, t0);
+  check("G a dry run's code confirms the same request (keys in any order) within the hour", C.checkConfirm(scope, { tries: 1, characterId: "c1", inputs: { resolution: "480p", reference_images: ["https://a/1.jpg", "https://a/2.jpg"], duration: 14, prompt: "p" }, engine: req.engine }, code, t0 + 59 * 60_000).ok === true);
+  const why = (r: { ok: boolean; why?: string }) => (r.ok ? "ok" : r.why);
+  check("G no code → missing; an empty code → missing", [why(C.checkConfirm(scope, req, undefined, t0)), why(C.checkConfirm(scope, req, "  ", t0))].join() === "missing,missing");
+  check("G a changed request → changed: the prompt, a setting, the files' order, her, the tries, the engine", [
+    { ...req, inputs: { ...req.inputs, prompt: "q" } },
+    { ...req, inputs: { ...req.inputs, resolution: "720p" } },
+    { ...req, inputs: { ...req.inputs, reference_images: ["https://a/2.jpg", "https://a/1.jpg"] } },
+    { ...req, characterId: "c2" },
+    { ...req, tries: 2 },
+    { ...req, engine: "bytedance/seedance-v2.5/reference-to-video" },
+  ].every((r) => why(C.checkConfirm(scope, r, code, t0)) === "changed"));
+  check("G another token's or account's code → changed; a made-up code → changed", [why(C.checkConfirm({ ...scope, tokenId: UID }, req, code, t0)), why(C.checkConfirm({ ...scope, userId: TOK }, req, code, t0)), why(C.checkConfirm(scope, req, "mj1x2k.000000000000000000000000", t0)), why(C.checkConfirm(scope, req, "yes", t0))].join() === "changed,changed,changed,changed");
+  check(`G a code older than ${C.CONFIRM_TTL_MIN} min → expired`, why(C.checkConfirm(scope, req, code, t0 + (C.CONFIRM_TTL_MIN * 60 + 5) * 1000)) === "expired");
+  const words = ["missing", "changed", "expired"].map((w) => C.confirmRefusal(w as "missing"));
+  check("G the refusals tell the agent to dry run, show the person, wait for the yes; nothing was run", words.every((w) => /dry_run: true/.test(w) && /wait for their yes/.test(w) && /confirm = the dry run's code/.test(w) && w.endsWith("Nothing was run.")));
+  const run = readFileSync(join(ROOT, "src", "lib", "mcp", "appRun.ts"), "utf8");
+  check("G run checks the code before it starts anything (the check sits before the first start call)", run.indexOf("checkConfirm(scope, asked, a.confirm)") > 0 && run.indexOf("checkConfirm(scope, asked, a.confirm)") < run.indexOf("p.start({ ...p.body, id: randomUUID() }"));
+  const { stalledOf, STALL_S } = await import("@/lib/mcp/appRun");
+  const at = "2026-12-18T06:49:35.073Z";
+  const n = Date.parse(at);
+  check("G get_run: queued and never started past the stall line → stalled; before it, running or started → not", !!stalledOf({ status: "queued", createdAt: at, startedAt: null }, n + (STALL_S + 1) * 1000) &&
+    stalledOf({ status: "queued", createdAt: at, startedAt: null }, n + 30_000) === null &&
+    stalledOf({ status: "running", createdAt: at, startedAt: at }, n + 600_000) === null &&
+    stalledOf({ status: "queued", createdAt: at, startedAt: at }, n + 600_000) === null);
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

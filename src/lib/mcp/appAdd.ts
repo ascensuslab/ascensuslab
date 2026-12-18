@@ -37,7 +37,7 @@ import { ensurePoster } from "@/lib/posterServer";
 import { safeGet, streamToR2 } from "@/lib/trending/copy";
 import { ownerSetOf } from "@/lib/storageOwners";
 import { readable } from "@/lib/mcp/studioMedia";
-import { jsonText, readTrendingRef, resolveFiles } from "@/lib/mcp/appMedia";
+import { CHARACTER_ARG, characterRef, jsonText, readTrendingRef, resolveFiles } from "@/lib/mcp/appMedia";
 import { actorOf } from "@/lib/team";
 import { UPLOAD_TYPES } from "@/lib/saved/upload";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
@@ -300,7 +300,7 @@ async function addGeneration(ctx: McpCtx, a: AddArgs) {
   if (a.request !== undefined && !request) throw new McpRefusal(ADD_WORDS.request);
   const extIn = request ? outsideUrlsOf(request, isOurs) : [];
   if (extIn.length > ADD_INPUTS_MAX) throw new McpRefusal(ADD_WORDS.input(extIn[ADD_INPUTS_MAX], ADD_WORDS.tooManyInputs));
-  const character = a.character ? await characterOf(ctx, a.character) : null;
+  const character = a.character ? await characterOf(ctx, (await characterRef(ctx, a.character)).id) : null;
   if (a.character && !character) throw new McpRefusal(ADD_WORDS.character);
 
   const entry = getCatalogEntry(a.model.trim());
@@ -462,7 +462,7 @@ export function registerAppAdd(server: McpServer, ctx: McpCtx): void {
         prompt: z.string().max(20_000).optional().describe("the last prompt the model was given (left out = request.prompt)"),
         request: z.record(z.string(), z.unknown()).optional().describe("the exact JSON body sent to the model (prompt, settings, input files)"),
         provider: z.enum(OUTSIDE_PROVIDERS).optional().describe("where it was made (default: atlas for a catalog model)"),
-        character: z.string().regex(/^[0-9a-f-]{36}$/i).optional().describe("the character it is of (her id from characters)"),
+        character: z.string().min(1).max(80).optional().describe(`the character it is of (${CHARACTER_ARG})`),
         engine: z.string().max(ENGINE_MAX).optional().describe('the app\'s engine it was made the way of, e.g. "Motion control", "Character swap" (find_engines names them): its name in the Feed and History'),
         source: z.string().max(2000).optional().describe("the original it was made from (the reel or picture it reproduces): a URL from find_media, trending:<post id>#<n>, or another https file. Side by side shows it as the Original"),
         note: z.string().max(NOTE_MAX).optional().describe('a short line on how it was made (default "Made outside the app")'),
