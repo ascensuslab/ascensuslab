@@ -9,7 +9,8 @@
 //   E  contentOfItem / contentOfFile — Trending posts, our outputs, references, a file alone
 //   F  menuPlanOf — the rows per case, the separators
 //   G  the wiring: every Lightbox registers, AppShell mounts the menu, the layout loads its CSS, the Studio pastes,
-//      Trending / Saved / All generations hand their picks, no native menu suppressed outside content
+//      Trending / Saved / All generations hand their picks, no native menu suppressed outside content; VC1 Cut video on
+//      the Studio bar's videos
 //                                                                     npm run content-menu:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -127,6 +128,8 @@ check("F4 a Trending post in the Studio: Put in the bar before Copy, the post's 
 check("F5 Select mode on the Trending page: the selection first", M.menuPlanOf({ ...M.factsOf(cPost, false, 0), picked: 4 }).slice(0, 2), ["copy-picked", "sep"]);
 check("F6 Select mode in the Studio: Put N and Copy N", M.menuPlanOf({ ...M.factsOf(cPost, true, 0), picked: 4 }).slice(0, 3), ["put-picked", "copy-picked", "sep"]);
 check("F7 no empty group, no separator at the ends", M.menuPlanOf({ ...base, edit: true }), ["edit", "sep", "download", "copy-id", "copy-link", "new-tab"]);
+check("F8 VC1: a video in the Studio's bar: Cut video right after Edit, in its group", M.menuPlanOf({ ...M.factsOf(cOut, true, 0), cut: true }).slice(0, 3), ["edit", "cut", "sep"]);
+check("F9 VC1: no cut fact → no Cut video", M.menuPlanOf(M.factsOf(cOut, true, 0)).includes("cut"), false);
 
 section("G  the wiring");
 const lb = src("src/components/lightbox/Lightbox.tsx");
@@ -147,6 +150,11 @@ check("G8 the Studio pastes the clip and is the menu's Put target", (() => {
 check("G9 Trending, Saved and All generations hand their picks and drops", ["src/components/trending/TrendingPage.tsx", "src/components/saved/SavedPage.tsx", "src/components/feed/FeedNext.tsx"].map((f) => src(f).includes("content={lbContent}")), [true, true, true]);
 check("G10 the Studio's sources and the pages share one bar item rule", ["src/components/studio/play/source/trending/TrendingSource.tsx", "src/components/studio/play/source/saved/SavedSource.tsx", "src/components/trending/TrendingPage.tsx", "src/components/saved/SavedPage.tsx"].map((f) => /barOf(Item|Entry)\(/.test(src(f))), [true, true, true, true]);
 check("G11 no native dialog in the menu", /\b(alert|confirm|prompt)\(/.test(menu), false);
+check("G12 VC1: Cut video only on a video right-clicked inside the Studio's bar, which the Studio registers", (() => {
+  const s = src("src/components/studio/play/StudioPlay.tsx");
+  const h = src("src/components/studio/play/cut/useCutInputs.tsx");
+  return menu.includes('c.kind === "video" && t.closest(STUDIO_INPUTS) ? inputCutOf(c.url) : null') && s.includes('aria-label="What to make" data-studio-inputs=""') && s.includes("useCutInputs(cutInputs)") && s.includes("{cutting}") && h.includes("useInputCut(");
+})(), true);
 
 console.log(`\n${pass}/${pass + fail} OK`);
 process.exit(fail ? 1 : 0);

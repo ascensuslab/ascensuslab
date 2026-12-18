@@ -94,6 +94,15 @@ export function useSeedanceCreative(opts: {
     [setSettings, characterId],
   );
   const removeItem = useCallback((url: string, role: ScItem["role"]) => setSettings((s) => ({ ...s, items: s.items.filter((i) => !(i.url === url && i.role === role)) })), [setSettings]);
+  /** VC1: a reference video cut in the bar — the cut takes its place (its role kept; the same cut twice is kept once) */
+  const replaceItem = useCallback(
+    (from: string, to: string) =>
+      setSettings((s) => {
+        const items = s.items.map((i) => (i.url === from ? { ...i, url: to } : i));
+        return { ...s, items: items.filter((i, k) => items.findIndex((j) => j.url === i.url && j.role === i.role) === k) };
+      }),
+    [setSettings],
+  );
   /** the place a click on an empty tile asked for: the next + on the right lands there */
   const [pickFor, setPickFor] = useState<ScPickFor | null>(null);
   /** a file let go over a place (`spot` = its tile's: "face" … or "extra", the list's add place), else the clicked
@@ -279,7 +288,7 @@ export function useSeedanceCreative(opts: {
   );
 
   return {
-    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, pickFor, setPickFor, put, sounds, videosTimed,
+    settings, setSettings, clip, setClip, clipMax: SC_CLIP_MAX_S, own, her, items, setHer, picked, removedOwn, restoreOwn, addItem, removeItem, replaceItem, pickFor, setPickFor, put, sounds, videosTimed,
     manifest, tagOf, images, model, panel, formValues, sent, set, setParam, length, lengthField, condensed,
     sentView, writeUsd, videoUsd, blocked, usd, priceLines, smart, generate, lbExtra,
   };

@@ -133,7 +133,7 @@ import { SC_ENGINE, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { HW_ENGINE, HW_NAME, hwIsOutfitPic, isHwEngine } from "@/lib/studio/happywanEngine";
-import { HW_REEL_MAX_S } from "@/lib/happywan/model";
+import { HW_REEL_MAX_S, hwMaxSecondsOf } from "@/lib/happywan/model";
 import { useHappyWan } from "./happywan/useHappyWan";
 import { HW_PICS_PLACE, HW_REEL_PLACE, HwBlock, HwFoot, hwSpotOf } from "./happywan/HappyWanBar";
 import { useSwapViews } from "./swap/useSwapViews";
@@ -186,6 +186,9 @@ import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
 import { BarProvider, SOUNDS_SPOT, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import ClipPaste from "@/components/contentMenu/ClipPaste";
+import { useCutInputs, type CutInput } from "./cut/useCutInputs";
+import { withCut } from "@/lib/studio/cut";
+import { SC_CLIP_MAX_S } from "@/lib/seedanceCreative/model";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { MediaDrags } from "./source/dragMedia";
@@ -806,6 +809,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselPics ?? pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselPics, pics, character]);
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
+  // VC1: the bar's videos a right-click can cut (the content menu's Cut video): its own pictures in every engine (a plain
+  // model's, Character swap's reels, Motion control's reel, Seedance creative's clip, the Voice engine's reels) and
+  // Seedance creative's reference videos; each with its place's limit (the editor opens on the first seconds it takes)
+  const hwControl = hw.settings.control;
+  const { items: scItems, replaceItem: scReplace } = sc;
+  const cutInputs = useMemo<CutInput[]>(() => {
+    const limit = toolOn || voiceOn ? null : hwOn ? hwMaxSecondsOf(hwControl) : scOn ? SC_CLIP_MAX_S : videoSwapOn ? SWAP_VIDEO_MAX_SECONDS : REF_VIDEO_MAX_S;
+    const own = pics
+      .filter((p) => p.kind === "video")
+      .map((p): CutInput => ({ pic: p, limit, put: (cut) => setDraft((d) => ({ ...d, pictures: withCut(d.pictures, p.url, cut) })) }));
+    const scRefs = scOn
+      ? scItems
+          .filter((i) => i.kind === "video" && !pics.some((p) => p.url === i.url))
+          .map((i): CutInput => ({ pic: { url: i.url, kind: "video", label: "Reference", from: "Reference" }, limit: SEEDANCE_REF_MAX_S, put: (cut) => scReplace(i.url, cut.url) }))
+      : [];
+    return [...own, ...scRefs];
+  }, [pics, toolOn, voiceOn, hwOn, hwControl, scOn, videoSwapOn, setDraft, scItems, scReplace]);
+  const cutting = useCutInputs(cutInputs);
   // HC1: the files this press sends that may be another character's (lib/studio/herCheck.ts) — a plain model's pictures,
   // each engine's pictures / reels / references (its Inputs list where it has one); the tools make no try of hers
   const herCheckPics: readonly HerCheckPic[] = toolOn
@@ -2046,7 +2067,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </div>
       </header>
       <div className="bp-body">
-        <aside className="bp-side" aria-label="What to make" {...bar.barProps}>
+        <aside className="bp-side" aria-label="What to make" data-studio-inputs="" {...bar.barProps}>
           <span className="bp-glass side" aria-hidden />
           <div className="bp-scroll" {...kv.bar}>
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
@@ -2836,6 +2857,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       />
       {picked && compareItems.length > 0 ? <CompareLightbox items={compareItems} onClose={() => setComparing(false)} /> : null}
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
+      {cutting}
     </div>
     </SentZoomProvider>
     </InputsPickerProvider>

@@ -149,6 +149,7 @@
     "model-list:golden": "tsx scripts/model-list-golden.mts",
     "context-menu:golden": "tsx scripts/context-menu-golden.mts",
     "content-menu:golden": "tsx --require ./scripts/lib/css-stub.cjs scripts/content-menu-golden.mts",
+    "video-cut:golden": "tsx scripts/video-cut-golden.mts",
     "pair-view:golden": "tsx scripts/pair-view-golden.mts",
     "detail-extras:golden": "tsx scripts/detail-extras-golden.mts",
     "done-sync:golden": "tsx scripts/done-sync-golden.mts",

@@ -70,6 +70,11 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   `npm run content-menu:golden`), `registry.ts` (every Lightbox registers its items: `Lightbox` prop `content` = a page's
   bar items + Select picks), `clip.ts` + `ClipPaste.tsx` (Copy → the Studio's ⌘V / Paste), `editAsk.ts` (Edit). A page's own
   `onContextMenu` + `preventDefault` keeps its menu; `data-no-content-menu` opts an element out.
+- **Cut video** on the Studio bar's videos (VC1 2026-12-18, `docs/changes/2026-12-18-video-cut-vc1.md`): the menu's row =
+  `contentMenu/inputCut.ts` (the Studio registers its bar's videos; only inside `[data-studio-inputs]`, the bar's aside);
+  the editor = `studio/play/cut/CutPick.tsx` + `cut.css`, the Studio's side = `cut/useCutInputs.tsx` (StudioPlay
+  `cutInputs`: `draft.pictures` in every engine + Seedance creative's reference videos `replaceItem`); pure rules
+  `lib/studio/cut.ts` (`npm run video-cut:golden`); the cut itself = `/api/video/trim` (`lib/trimServer.ts`).
 - **One-click Unsave** (UN1 2026-12-17, `docs/changes/2026-12-17-unsave-un1.md`): `components/saved/unsave.tsx` —
   `unsaveNow` (out of every folder, Undo in the toast), `UnsaveMark` (the hover square on Feed / Studio / Trending tiles),
   `savedCountOf`; the Lightbox's Unsave = `SaveRows.tsx SaveToRow`; the right-click row = `contentModel.ts` `unsave`.

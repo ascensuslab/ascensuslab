@@ -304,6 +304,9 @@ export const CM_WORDS = {
   candidFailed: "Not added to candid photos",
   open2: "Open",
   editNotHere: "Edit is not offered on this one.",
+  // VC1: a video in the Studio's bar
+  cut: "Cut video",
+  cutTip: "Keep only a part of it: pick the start and the end on its timeline. The cut takes its place in the bar; the original is kept.",
 } as const;
 
 /** what the menu shows, from what is known about the content (pure — the golden checks every case) */
@@ -322,15 +325,17 @@ export type MenuFacts = {
   candid: boolean;
   link: "post" | "run" | null;
   openInStudio: boolean;
+  /** VC1: a video in the Studio's bar (contentMenu/inputCut.ts) — Cut video after Edit */
+  cut?: boolean;
 };
 export type MenuRowKey =
-  | "put-picked" | "copy-picked" | "open" | "edit" | "put" | "copy" | "save" | "unsave" | "candid" | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
+  | "put-picked" | "copy-picked" | "open" | "edit" | "cut" | "put" | "copy" | "save" | "unsave" | "candid" | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
 export type MenuPlanRow = MenuRowKey | "sep";
 
 export function menuPlanOf(f: MenuFacts): MenuPlanRow[] {
   const groups: MenuRowKey[][] = [
     f.picked > 0 ? [...(f.studio ? (["put-picked"] as const) : []), "copy-picked"] : [],
-    [...(f.open && !f.shown ? (["open"] as const) : []), ...(f.edit ? (["edit"] as const) : [])],
+    [...(f.open && !f.shown ? (["open"] as const) : []), ...(f.edit ? (["edit"] as const) : []), ...(f.cut ? (["cut"] as const) : [])],
     [...(f.bar && f.studio ? (["put"] as const) : []), ...(f.bar ? (["copy"] as const) : []), ...(f.save ? (["save"] as const) : []), ...(f.save && f.unsave ? (["unsave"] as const) : []), ...(f.candid ? (["candid"] as const) : [])],
     ["download", "copy-id", "copy-link", "new-tab", ...(f.link === "post" ? (["post"] as const) : f.link === "run" ? (["run"] as const) : []), ...(f.openInStudio ? (["studio"] as const) : [])],
   ];
