@@ -179,6 +179,9 @@ export function stepItems(steps: readonly OutStep[], head: { no: number; engine:
   );
 }
 
+/** LT2: a Qwen 2.1 picture's two versions, as the Studio and its Lightbox name them */
+export const LUT_WORDS = { with: "With LUT", without: "No LUT" } as const;
+
 /** the pictures a swap's models were sent that are not step pictures of their own (her face, bust, body): after the
  *  steps, so the Meta prompt's "Looks at" and the Swap's "Sent with it" open in the same lightbox (MP1) */
 const sentSteps = (sent: readonly string[], labels: readonly string[]): OutStep[] =>
@@ -187,11 +190,18 @@ const HER_SENT = ["", "Her face", "Her bust", "Her body"];
 
 /** a Character swap try's step pictures in step order (the Meta prompt is words: left out), then her pictures sent; the
  *  made ones (Depth map, Room only, Swap — Describe & generate's Generate) "Made from" the picture to reproduce (SB2) */
-export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw"> & { kind?: SwapTryView["kind"] }): OutStep[] => {
+export const swapSteps = (t: Pick<SwapTryView, "steps" | "sent" | "neonSaw" | "noLut"> & { kind?: SwapTryView["kind"] }): OutStep[] => {
   const place = t.steps.find((s) => s.key === "source")?.url ?? null;
   const from = t.kind === "describe" ? FROM_WORDS.described : FROM_WORDS.reproduce;
+  const madeFrom = (s: { key: string }) => (s.key !== "source" && place ? { original: place, originalVideo: false, from } : {});
+  // LT2: a Qwen 2.1 try's two pictures — the swap's (with the LUT), then the same one before the LUT, each its own item
+  const lut = t.noLut ? LUT_WORDS : null;
   return [
-    ...t.steps.map((s) => ({ name: s.name, line: s.line, url: s.url, made: s.key !== "source", ...(s.key !== "source" && place ? { original: place, originalVideo: false, from } : {}) })),
+    ...t.steps.flatMap((s) => {
+      const step = { name: s.name, line: s.line, url: s.url, made: s.key !== "source", ...madeFrom(s) };
+      if (!lut || s.key !== "swap" || !s.url) return [step];
+      return [{ ...step, name: `${s.name} · ${lut.with}` }, { ...step, name: `${s.name} · ${lut.without}`, url: t.noLut ?? null }];
+    }),
     ...sentSteps(t.sent, HER_SENT),
     ...sentSteps(t.neonSaw, ["The picture", "Her bust", "Her body"]),
   ];

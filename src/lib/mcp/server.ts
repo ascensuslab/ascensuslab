@@ -17,6 +17,7 @@
 // `guide` tool (src/lib/mcp/guide.ts: the app, the tools, the recipes, the rules — for a Claude new to it). 2.3.0.
 // AO4 (2026-12-18): run spends only with the confirm code of a dry run of the same request (the person's yes; confirm.ts),
 // Qwen 2.1 runs, get_run says when a run is stalled. 2.4.0. AO4b: find_media source library (the Library; her own outfits). 2.5.0.
+// LT2: get_run names a Qwen 2.1 picture's version (with LUT / no LUT), the guide says it makes two. 2.5.1.
 // logToolCalls is the account event log's one MCP choke point (src/lib/accountEvents.ts): it wraps registerTool before the
 // tools register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
 // call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer.
@@ -32,7 +33,7 @@ import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows: the brand's slug */
 export const MCP_SERVER_NAME = BRAND.slug;
-export const MCP_SERVER_VERSION = "2.5.0";
+export const MCP_SERVER_VERSION = "2.5.1";
 
 /** One server per request (the HTTP route). */
 export function buildServer(ctx: McpCtx): McpServer {
