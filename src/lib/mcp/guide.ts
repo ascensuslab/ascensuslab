@@ -29,12 +29,18 @@ everything you need to start; the tools give the live details (the models, her p
    (one character: her description and every picture with its slot), \`view_media\` to look at any file.
 2. **Pick how to make it.** \`find_engines\` lists the models and the custom engines; \`engine_info\` gives a model's
    settings and price, or a custom engine's recipe.
-3. **Price it.** \`run\` with \`dry_run: true\`: the exact price on the account's key and what the model would get.
-   Nothing is spent. Say the price before you run anything that was not asked for.
-4. **Run it.** \`run\`, then \`get_run\` with \`wait_seconds\` until it is done (a picture takes about a minute, a video
-   two to four). The result shows in the Studio, History and All generations.
+3. **Price it and ask.** \`run\` with \`dry_run: true\`: the exact price on the account's key and what the model would
+   get. Nothing is spent. Show the person its \`show_the_person\`: the model, the files (as pictures, with
+   \`view_media\`), the prompt, the settings and the price. Then wait for their yes in the chat.
+4. **Run it, only after that yes.** \`run\` again with the same request and \`confirm\` = the dry run's code (the
+   connector refuses a run without it, and a changed request needs a new dry run and a new yes). Never start a run
+   on your own, not to test and not to compare versions: dry runs price them. Then \`get_run\` with
+   \`wait_seconds\` (a picture takes about a minute, a video two to four). If it says \`stalled\`, tell the person and
+   stop waiting. The result shows in the Studio, History and All generations.
 5. **Show it.** Show every result with the references you used and the exact prompt, at once, without judging it
    first: the people of the agency judge.
+
+A character is named by her name ("Elena") or her id, in every tool that takes one.
 
 In a prompt, name the input files by their tags: \`@img1\` is the first picture you pass, \`@img2\` the second, \`@vid1\`
 the first video. The app writes each tag the model's own way when it sends (Image 1, @Image1, <image1> …).
@@ -83,12 +89,15 @@ The engines:
   its position's template. Every slide is a final call of its own.
 - **Seedance creative** (video): an LLM watches a clip and writes the prompt → **Seedance 2.5 Reference-to-video** with
   her references.
-- **Krea 2** and **Qwen 2.1** (picture): the agency's own GPU workers. Only the app runs them: start them in the Studio.
+- **Qwen 2.1** (picture): the agency's own head swap on its GPU (RunPod). The connector runs it as one call:
+  \`run { engine: "custom:qwen21", pictures: [the photo], character: her }\`, with \`inputs.outfit\` for clothes she
+  wears instead of the photo's. Gemini writes the swap prompt from the photo and her pictures, as in the Studio.
+- **Krea 2** (picture): the agency's own GPU worker with her LoRAs. Only the app runs it: start it in the Studio.
 - **Dubbing + Lip-sync** (video): her voice on a reel. Only the app runs it.
 
 ## Money
-- Every run spends the account's money on its own key. Price with \`dry_run\` first and trust its quote. Run exactly
-  what was asked: one run, unless more were asked for.
+- Every run spends the account's money on its own key. Nothing runs before the person has seen the dry run and said
+  yes. Trust the dry run's quote. Run exactly what was confirmed: one run, unless more were asked for.
 - Tests are made at 480p. Make 720p when it is asked for.
 - For scale: a Seedream 5.5 Edit picture is a few cents, a GPT Image picture at high quality is about $0.20, and a 14 s
   Motion control video at 480p is about $1.30.

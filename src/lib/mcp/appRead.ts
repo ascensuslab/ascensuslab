@@ -23,7 +23,7 @@ import { herPlaces } from "@/lib/studio/herSwitch";
 import { tagStyleOf } from "@/lib/studio/tags";
 import { kindOfUrl } from "@/lib/studio/play";
 import { APP_ENGINES, TOOL_MODELS, appEngineOf } from "@/lib/mcp/appEngines";
-import { cut, jsonText, previewOf, resolveFiles, trendingRef, type Content } from "@/lib/mcp/appMedia";
+import { CHARACTER_ARG, characterRef, cut, jsonText, previewOf, resolveFiles, trendingRef, type Content } from "@/lib/mcp/appMedia";
 import { lastRunOf, recipeOf } from "@/lib/mcp/appRecipe";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import type { FieldSpec } from "@/lib/models/types";
@@ -190,7 +190,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
                 description: cut(def.description, 1200),
                 inputs,
                 steps: def.steps.map((s) => ({ key: s.key, kind: s.kind, ...(s.title ? { title: s.title } : {}) })),
-                how: "run with engine and inputs (the keys above); character for her runs.",
+                how: app.how ?? "run with engine and inputs (the keys above); character for her runs. dry_run first, then confirm after the person's yes.",
               }),
             ],
           };
@@ -253,7 +253,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         "06 bust-up, 07 half body, 08 body front … — then her sheets and extras), each with its URL to use as a reference in a run. show: true = her " +
         "face, bust and body as pictures you can see. Free.",
       inputSchema: {
-        id: z.string().regex(UUID_RE).optional().describe("the character's id (left out = the list)"),
+        id: z.string().min(1).max(80).optional().describe(`the character: ${CHARACTER_ARG} (left out = the list)`),
         show: z.boolean().optional().describe("one character: her face, bust and body as pictures (default false)"),
       },
       annotations: READ,
@@ -271,7 +271,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
           ],
         };
       }
-      const c = await CS.getCharacterForUser(ctx.admin, ctx.userId, id);
+      const c = await CS.getCharacterForUser(ctx.admin, ctx.userId, (await characterRef(ctx, id)).id);
       if (!c) throw new McpRefusal("No such character on this account. characters lists them.");
       const places = herPlaces(c);
       const d = hwHerDefaults(c);
@@ -320,15 +320,16 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         sort: z.enum(["newest", "latest", "trending", "trending_now", "views", "likes"]).optional().describe("trending: the order (default newest)"),
         folder: z.string().regex(UUID_RE).optional().describe("saved: a folder's id (with its subfolders); left out = all saved"),
         folder_name: z.string().min(1).max(200).optional().describe('saved: a folder by its name or path, e.g. "outdoor, lifestyle content" or "Elena / Biker girl" (any case)'),
-        character: z.string().regex(UUID_RE).optional().describe("saved / generations: only this character's"),
+        character: z.string().min(1).max(80).optional().describe(`saved / generations: only this character's (${CHARACTER_ARG})`),
         kind: z.enum(["image", "video"]).optional().describe("generations: only pictures or only videos"),
         cursor: z.string().max(200).optional().describe("the next page: trending's next_cursor, saved's next offset, generations' before"),
         limit: z.number().int().min(1).max(50).optional().describe("how many (default 12)"),
       },
       annotations: READ,
     },
-    async (a) => {
-      const limit = a.limit ?? 12;
+    async (given) => {
+      const limit = given.limit ?? 12;
+      const a = given.character ? { ...given, character: (await characterRef(ctx, given.character)).id } : given;
       if (a.source === "trending") {
         const { getSource } = await import("@/lib/trending/source");
         const page = await getSource(ctx.userId).list({
