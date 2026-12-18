@@ -31,11 +31,17 @@
 // "Drop more · 4 of 20" last), her face and her bust-up below as before; the Positions as before (text rows); the models
 // one row each — Prompts (the reader, ≈ one reading) · Slides · Grid (the Grid on), each model's Quality beside it, so the
 // folded Settings row is gone. The foot: "4 carousels · 48 slides", Generate 4 with the whole press's price.
+// CT1 (2026-12-18 — the owner: "we have the prompt, the method, right? And we assign that prompt a model … whenever we
+// have a prompt template … we have a default model assigned to it. And obviously we should be able to change it"; 05:32Z:
+// "change the … carousel engine"): each position row carries its model under its name — the Engine picker (the model's
+// mark and name) and its Quality, its template's model until one is picked here ("Reset" back to it); a model that goes
+// at another quality, or cannot go, says so under its row. The foot keeps Prompts (the reader) only.
 import { useState } from "react";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import EnginePicker from "../EnginePicker";
 import LlmMenu from "../tools/LlmMenu";
-import { CAROUSEL_MAX, CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_MAX, CAROUSEL_WORDS, faceThumbsOf, isDefaultPlan, modelAt, positionsOf, type PositionView } from "@/lib/studio/carouselEngine";
+import type { SwapQuality } from "@/lib/studio/characterSwap";
 import { CAROUSEL_READ_USD } from "@/lib/carousel/types";
 import { generateWords, usd } from "@/lib/studio/characterSwap";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
@@ -164,6 +170,34 @@ function Stepper({ c, t }: { c: CarouselApi; t: PositionView }) {
   );
 }
 
+/** CT1: a row's model — the picker (its mark and name) and its Quality; "Reset" when it is not its template's */
+function RowModel({ c, t }: { c: CarouselApi; t: PositionView }) {
+  const v = c.views[t.style];
+  if (!v) return null;
+  const changed = v.pick.maker.id !== t.model.id || (v.quality ?? v.asked) !== t.model.quality;
+  const back = modelAt(t.model.id === v.pick.maker.id ? v.name : t.model.name, t.model.quality);
+  return (
+    <>
+      <div className="cb-pm" data-row-model={t.style} data-model-id={v.pick.maker.id}>
+        <span className="cb-eng">
+          <EnginePicker compact kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.positionModel(t.name)} value={v.pick.maker.id} onPick={(id) => c.setRowModel(t, { id })} />
+        </span>
+        <Quality v={v} label={t.name} onPick={(q) => c.setRowModel(t, { quality: q as SwapQuality })} />
+        {changed ? (
+          <button type="button" className="lnk cb-pmback" title={CAROUSEL_WORDS.changedModel(modelAt(v.name, v.quality), back)} onClick={() => c.setRowModel(t, { id: t.model.id, quality: t.model.quality })} data-row-model-reset={t.style}>
+            Reset
+          </button>
+        ) : null}
+      </div>
+      {v.why || v.note ? (
+        <div className={`cb-gnote cb-pmnote${v.why ? " why" : ""}`} data-note={t.style}>
+          {v.why ?? v.note}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /** the positions: her pose (the camera and her place stay), then the Grid on its own row (CB4; without her bust picture,
  *  a line under it says so) */
 function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
@@ -176,12 +210,12 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
       <div className="cb-ghd" title={grid ? CAROUSEL_WORDS.gridTip : CAROUSEL_WORDS.poseTip}>
         {grid ? CAROUSEL_WORDS.gridGroup : CAROUSEL_WORDS.poseGroup}
       </div>
-      <div className={`sc-styles${grid ? " cb-gridrow" : ""}`} data-group={grid ? "grid" : "pose"}>
+      <div className={`sc-styles cb-rows${grid ? " cb-gridrow" : ""}`} data-group={grid ? "grid" : "pose"}>
         {rows
           .filter((t) => t.grid === grid)
           .map((t) => (
-            <div key={t.style} className={`sc-style${t.on ? " on" : " off"}${t.need ? " need" : ""}`} data-tile={t.style} data-on={t.on} title={t.need ?? (t.edited ? CAROUSEL_WORDS.edited(t.name) : t.own ? CAROUSEL_WORDS.own(t.name) : t.meaning)}>
-              <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => c.toggle(t.style)} data-toggle={t.style}>
+            <div key={t.style} className={`sc-style cb-prow${t.on ? " on" : " off"}${t.need ? " need" : ""}`} data-tile={t.style} data-on={t.on}>
+              <button type="button" role="checkbox" aria-checked={t.on} className="sc-check" onClick={() => c.toggle(t.style)} data-toggle={t.style} title={t.need ?? (t.edited ? CAROUSEL_WORDS.edited(t.name) : t.own ? CAROUSEL_WORDS.own(t.name) : t.meaning)}>
                 <span className={`sc-box${t.on ? "" : " off"}`}>{t.on ? Icon.check(10) : null}</span>
                 <span className="n">
                   <span className="nm">{t.name}</span>
@@ -190,6 +224,7 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
                 <span className="h">{t.phone}</span>
               </button>
               <Stepper c={c} t={t} />
+              <RowModel c={c} t={t} />
             </div>
           ))}
       </div>
@@ -208,7 +243,7 @@ function Positions({ c, hasHer }: { c: CarouselApi; hasHer: boolean }) {
           {CAROUSEL_WORDS.countEach(c.n, c.count)}
         </span>
         <span className="sp" />
-        <button type="button" className="lnk" disabled={isDefaultPlan(c.state.plan, c.tpl.defs)} onClick={c.reset} data-plan-reset>
+        <button type="button" className="lnk" disabled={isDefaultPlan(c.state.plan, c.tpl.defs) && !c.state.picks?.pos} onClick={() => (c.reset(), c.resetModels())} data-plan-reset>
           {CAROUSEL_WORDS.reset}
         </button>
         <button type="button" className="lnk cb-tpl" aria-haspopup="dialog" onClick={() => setOpen(rows[0]?.style ?? "now")} title={CAROUSEL_WORDS.templatesTip} data-open-templates>
@@ -235,11 +270,9 @@ function Quality({ v, label, onPick }: { v: CarouselCallView; label: string; onP
   );
 }
 
-/** the models, one row each (CB7, the shorter bar): Prompts (the reader, ≈ one reading) · Slides · Grid (while the Grid is
- *  on), each model's Quality beside it; a model going at another quality than asked says so under its row */
+/** the models, one row each (CB7, the shorter bar): Prompts (the reader, ≈ one reading). CT1: the slides' and the grid's
+ *  models are each position's, on its row */
 function CarouselPicks({ c }: { c: CarouselApi }) {
-  const s = c.slide;
-  const g = c.grid;
   return (
     <div className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models>
       <div className="cs-setr dg-setr cb-mrow" data-pick="reader">
@@ -249,34 +282,6 @@ function CarouselPicks({ c }: { c: CarouselApi }) {
           <span className="dg-usd" title="One reading of her picture; the Grid's is another">≈ {usd(c.readUsd ?? CAROUSEL_READ_USD)}</span>
         </span>
       </div>
-      {c.slides > 0 || c.grids === 0 ? (
-        <>
-          <div className="cs-setr dg-setr cb-mrow" data-pick="slides">
-            <span className="l">{CAROUSEL_WORDS.slidesRow}</span>
-            <span className="dg-ctl">
-              <span className="cb-eng">
-                <EnginePicker compact kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.slidesRow} value={s.pick.maker.id} onPick={(id) => c.setPick("maker", id)} />
-              </span>
-              <Quality v={s} label={CAROUSEL_WORDS.slidesRow} onPick={(q) => c.setPick("quality", q)} />
-            </span>
-          </div>
-          {s.note ? <div className="cb-gnote" data-note="slides">{s.note}</div> : null}
-        </>
-      ) : null}
-      {c.grids > 0 ? (
-        <>
-          <div className="cs-setr dg-setr cb-mrow" data-pick="grid">
-            <span className="l">{CAROUSEL_WORDS.gridRow}</span>
-            <span className="dg-ctl">
-              <span className="cb-eng">
-                <EnginePicker compact kind="image" modelsOnly task="image-to-image" label={CAROUSEL_WORDS.gridRow} value={g.pick.maker.id} onPick={(id) => c.setPick("gridMaker", id)} />
-              </span>
-              <Quality v={g} label={CAROUSEL_WORDS.gridRow} onPick={(q) => c.setPick("gridQuality", q)} />
-            </span>
-          </div>
-          {g.note ? <div className="cb-gnote" data-note="grid">{g.note}</div> : null}
-        </>
-      ) : null}
     </div>
   );
 }
