@@ -116,6 +116,11 @@ account sees exactly what it saw before. Where:
   + its `created_at`: the row's own run, a batch child's batch); a row no run stands for (a Studio carousel's slides —
   `/api/models/run`, a Playground model run) → its own `generations.started_by` (FeedNext's team-mode read
   `useFeedRowStarters`, only the rows that carry one). `feedItems.starterOf` + `lightboxItemsOf(walk, all, byOf)`.
+- **Every other Lightbox of our outputs** (BY1, 2026-12-18 — `docs/changes/2026-12-18-lightbox-by-by1.md`; the owner: "we dont see who
+  made the reel in lightbox"): Made from this (the ✦ use badge on Trending / Saved / the Studio's sources, the Studio's
+  Already made), All generations › By original, her page's Made with, ⌘K's opened id: **By | Simon · 17 Dec** — the row's
+  own `generations.started_by` (since UF1 every row a run makes carries its run's maker) + the row's day, read once per row
+  by `components/feed/rowMakers.ts` (`useByOf` → `lightboxItemsOf`'s `byOf`; one store with the Feed's `useFeedRowStarters`).
 - **History's lightbox** (`/history`): **By | daniel · 5 Nov** — the run's `started_by` (an old bar row's own);
   `useHistoryRuns` reads it beside `RUN_COLS` / `BAR_COLS`, `historyModel.lbItemsOf(r, by)`. The run view
   `/history/<run>/<item>` does not show it yet (its read is `components/runs/useRunData.ts`).

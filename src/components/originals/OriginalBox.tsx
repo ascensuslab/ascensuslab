@@ -27,12 +27,15 @@ import "./originals.css";
 export type MadeItem = FeedItem & { engine?: string };
 
 /** SB2: the original as the Made from row of what was made from it — a reel, or the picture `n` (a whole post: its one
- *  picture, else none — which picture each output took is not known here) */
+ *  picture, else none — which picture each output took is not known here). BY1 (2026-12-18): its line names who posted
+ *  it, "Reel by @handle" (no handle: "The reel it was made from") */
 export function originalFromOf(item: TrendingItem, n: number | null): ItemFrom | null {
   const m = n !== null ? item.media[n] : item.media.length === 1 ? item.media[0] : undefined;
   if (!m?.url) return null;
   const video = m.kind === "video";
-  return { url: m.url, video, label: "Original", meta: video ? "The reel it was made from" : "The picture it was made from" };
+  const handle = item.author_handle?.trim().replace(/^@/, "");
+  const meta = handle ? `${video ? "Reel" : "Picture"} by @${handle}` : video ? "The reel it was made from" : "The picture it was made from";
+  return { url: m.url, video, label: "Original", meta };
 }
 
 /** SB2: outputs made from an original, Made from it — an output of its kind (a video beside the reel, a picture beside
