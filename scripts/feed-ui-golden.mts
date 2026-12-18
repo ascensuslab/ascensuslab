@@ -2537,5 +2537,33 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("AO2 the tile draws the MCP mark first in Saved's tag", [count(html, '<span class="mcp" data-mark="mcp">MCP</span><span class="nm">daniel</span>')], [2]);
 }
 
+// ── AO3 (2026-12-18): a connector run that reproduces a custom engine (run's source + recipe on params.via) shows as
+//    an outside row does: Side by side = that exact original, the tile named by the engine, Details "<engine> · MCP" ──
+{
+  const FI = await import("@/components/feed/feedItems");
+  const REEL = `${S}/trends/media/-1004285810078_8826.mp4`;
+  const RUN = "a0a0a0a0-0000-4000-8000-0000000000a3";
+  const sent = { reference_videos: [`${S}/uploads/${USER}/reel-faceMarks-1.mp4`], reference_images: [`${S}/characters/${USER}/c/face.jpg`], duration: 14 };
+  const stamp = { workflow: { runId: RUN, stepId: "a0a0a0a0-0000-4000-8000-0000000000b3", key: "run", final: true } };
+  const runP = { run: { model: "alibaba/happywan/reference-to-video", name: "HappyWan Reference-to-video", kind: "video", inputs: sent, sent } };
+  const told = row("a0a0a0a0-0000-4000-8000-0000000000c3", 100, { ...stamp, ...runP, via: { ...VIA("Agent"), source: REEL, recipe: "Motion control" } }, { mode: "model", model: "atlas" });
+  const plain = row("a0a0a0a0-0000-4000-8000-0000000000c4", 90, { ...stamp, ...runP, via: VIA("Agent") }, { mode: "model", model: "atlas" });
+  const runs = new Map([[RUN, { parent: null, workflowId: null, slug: null, name: "HappyWan Reference-to-video", from: null }]]);
+  check("AO3 mcpOf: a connector run's recipe and source (via.recipe, via.source); none told → null as before", [FI.mcpOf(told.params), FI.mcpOf(plain.params)], [
+    { token: "Agent", outside: false, engine: "Motion control", source: REEL }, { token: "Agent", outside: false, engine: null, source: null },
+  ]);
+  const items = FI.feedItemsOf([told, plain], runs);
+  const it = (id: string) => items.find((x) => x.job.id === id)!;
+  check("AO3 the told run: named by the engine, its original exact; the plain run: its model's name, no original", [it(told.id).name, it(told.id).from, it(plain.id).name, it(plain.id).from ?? null], [
+    "Motion control", { url: REEL, video: true, label: "Original", meta: "The reel it was made from", exact: true }, "HappyWan Reference-to-video", null,
+  ]);
+  const made = (id: string) => FI.infoOf(it(id)).find((r) => r.label === "Made");
+  check("AO3 Details' Made row: \"Motion control · MCP\" for the told run, \"MCP\" for the plain one", [made(told.id)?.value, made(plain.id)?.value, made(told.id)?.title], [
+    "Motion control · MCP", "MCP", "Run through the connector (MCP) · token Agent",
+  ]);
+  const lb = FI.lightboxItemOf(it(told.id));
+  check("AO3 Side by side's Original = the reel told, not the request's control video", [lb.sources.find((x) => x.original)?.url], [REEL]);
+}
+
 console.log(`${pass}/${pass + fail} OK`);
 if (fail) process.exit(1);

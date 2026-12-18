@@ -170,7 +170,9 @@ export type FeedItem = {
 export type ItemFrom = { url: string; video: boolean; label: string; meta: string; exact?: true };
 
 /** AO1: work made through the connector — added from outside the app (params.outside, lib/mcp/appAdd.ts) or run by it
- *  (params.via: the token's stamp) → the token's name and whether it was made outside; null = made in the app. Pure. */
+ *  (params.via: the token's stamp) → the token's name and whether it was made outside; null = made in the app. AO3: a
+ *  connector run told its original and the custom engine it reproduces (via.source, via.recipe — lib/mcp/appRun.ts)
+ *  gives them as an outside one does. Pure. */
 export function mcpOf(params: unknown): { token: string; outside: boolean; engine: string | null; source: string | null } | null {
   const p = obj(params);
   const out = obj(p.outside);
@@ -178,11 +180,11 @@ export function mcpOf(params: unknown): { token: string; outside: boolean; engin
     return { token: str(obj(out.added).tokenName), outside: true, engine: str(out.engine) || null, source: str(out.source) || null };
   }
   const via = obj(p.via);
-  return str(via.token) ? { token: str(via.tokenName), outside: false, engine: null, source: null } : null;
+  return str(via.token) ? { token: str(via.tokenName), outside: false, engine: str(via.recipe) || null, source: str(via.source) || null } : null;
 }
 
-/** AO1: the original an outside generation was made from (params.outside.source) — that exact file, not its Clip (the
- *  request's first video may be a control video: a depth map). Pure. */
+/** AO1: the original an outside generation was made from (params.outside.source; AO3: a connector run's via.source) —
+ *  that exact file, not its Clip (the request's first video may be a control video: a depth map). Pure. */
 export function fromOfOutside(params: unknown): ItemFrom | null {
   const src = mcpOf(params)?.source;
   const f = src ? fromOfRun({ from: src, slug: "" }) : null;
@@ -218,6 +220,9 @@ function nameOf(j: Job, runs: FeedRuns, runKey: string | null): string {
     const edit = imageEditNameOf(str(j.model));
     if (edit) return edit;
   }
+  // AO3: a connector run that reproduces a custom engine is named by it (its run is the plain model's)
+  const told = mcpOf(j.params);
+  if (told && !told.outside && told.engine) return told.engine;
   if (run?.name) return run.name;
   const own = feedRunOf(j);
   const child = own ? runs.get(own.runId) : undefined;
@@ -775,7 +780,7 @@ export function infoOf(it: FeedItem): LbRow[] {
   const mcp = mcpOf(j.params);
   if (mcp) {
     // MCP right after the engine (the Info value ellipsises at the panel's width: "Motion control · MCP · outside the app")
-    const value = mcp.outside ? [mcp.engine, "MCP", "outside the app"].filter(Boolean).join(" · ") : "MCP";
+    const value = (mcp.outside ? [mcp.engine, "MCP", "outside the app"] : [mcp.engine, "MCP"]).filter(Boolean).join(" · ");
     const how = mcp.outside ? "Made outside the app, added through the connector (MCP)" : "Run through the connector (MCP)";
     rows.push({ label: "Made", value: value.charAt(0).toUpperCase() + value.slice(1), title: `${how}${mcp.token ? ` · token ${mcp.token}` : ""}` });
   }

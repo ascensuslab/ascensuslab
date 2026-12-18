@@ -44,10 +44,11 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const idOf = (v: unknown) => (typeof v === "string" && UUID_RE.test(v) ? v : "");
 
 // a token is a PERSON's (api_tokens.user_id = user.actorId); what its jobs spent and the jobs in flight are the ACCOUNT's
-// rows (user.id)
+// rows (user.id) — AO3: each token's own jobs in flight too (what its limit counts: its rows, params.via.token)
 async function state(db: SupabaseClient, user: { id: string; actorId: string }): Promise<{ tokens: TokenView[]; inFlight: number }> {
   const [tokens, spent, inFlight] = await Promise.all([listTokens(user.actorId, db), spendTodayByToken(db, user.id), countInFlight(db, user.id)]);
-  return { tokens: tokens.map((t) => ({ ...t, spentTodayUsd: spent.get(t.id) ?? 0 })), inFlight };
+  const own = await Promise.all(tokens.map((t) => countInFlight(db, user.id, new Date(), t.id).catch(() => 0)));
+  return { tokens: tokens.map((t, i) => ({ ...t, spentTodayUsd: spent.get(t.id) ?? 0, inFlight: own[i] })), inFlight };
 }
 
 export async function GET() {

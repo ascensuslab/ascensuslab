@@ -2,7 +2,9 @@
 // using atlas also i could be using the app"): the connector's READ tools over the whole app. All free, all read-only:
 //   find_engines  what can make pictures and videos: every catalog model (the Studio's "Show all models"), the Studio's
 //                 custom engines and tools (appEngines.ts)
-//   engine_info   one engine's inputs: a model's fields as the Studio sends them, a custom engine's workflow inputs
+//   engine_info   one engine's inputs: a model's fields as the Studio sends them; a custom engine's RECIPE (AO3, 12-18: the
+//                 connector does not run them — its steps, who does each, its last run's final model call and original:
+//                 appRecipe.ts)
 //   characters    her (or every character): her description and every picture of hers with its slot and kind
 //                 (Her photos' order — studio/herSwitch.ts herPlaces); `show` = her face, bust and body as pictures
 //   find_media    the references: Trending (the agency's feed), Saved (folders and what is in them), the account's own
@@ -22,6 +24,7 @@ import { tagStyleOf } from "@/lib/studio/tags";
 import { kindOfUrl } from "@/lib/studio/play";
 import { APP_ENGINES, TOOL_MODELS, appEngineOf } from "@/lib/mcp/appEngines";
 import { cut, jsonText, previewOf, resolveFiles, trendingRef, type Content } from "@/lib/mcp/appMedia";
+import { lastRunOf, recipeOf } from "@/lib/mcp/appRecipe";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 import type { FieldSpec } from "@/lib/models/types";
 import type { TrendingItem } from "@/lib/trending/types";
@@ -32,6 +35,13 @@ const VIEW_MAX = 6;
 
 // ── find_engines / engine_info ────────────────────────────────────────────────────────────────────────────────────
 const priceLine = (p: { lowestText?: string; label?: string } | null | undefined): string | null => p?.lowestText || p?.label || null;
+/** the Studios' main lists, pictures first: half of `n` each (the other kind fills what one has too few for) */
+function mainLists(n: number) {
+  const images = listCatalog({ kind: "image" });
+  const videos = listCatalog({ kind: "video" });
+  const i = Math.min(images.length, Math.max(n - videos.length, Math.ceil(n / 2)));
+  return [...images.slice(0, i), ...videos.slice(0, n - i)];
+}
 
 /** a model field as the agent reads it (hidden and forced ones are never sent by hand) */
 function fieldView(f: FieldSpec) {
@@ -81,6 +91,22 @@ const postView = (it: TrendingItem) => ({
 });
 const filesOfRow = (urls: unknown): { url: string; kind: "image" | "video" }[] =>
   (Array.isArray(urls) ? urls : []).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).map((url) => ({ url, kind: kindOfUrl(url) }));
+/** Saved's folders at every depth, in the tree's order (a character's folder, then its subfolders) */
+type FolderNode = Awaited<ReturnType<typeof import("@/lib/saved/store").tree>>["folders"][number];
+const FOLDERS_MAX = 200;
+const flatFolders = (nodes: readonly FolderNode[]): FolderNode[] => nodes.flatMap((n) => [n, ...flatFolders(n.children)]);
+const folderView = (f: FolderNode) => ({ id: f.id, path: f.path, total: f.total, ...(f.outputs ? { outputs: f.outputs } : {}), ...(f.children.length ? { subfolders: f.children.length } : {}) });
+/** a name as the agent writes it: any case, spaces and the path's slashes evened out */
+const folderKey = (s: string) => s.toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ").trim();
+/** the folders a name or path names: the exact path, else the exact name, else the ones whose path holds it */
+function foldersNamed(all: readonly FolderNode[], name: string): FolderNode[] {
+  const k = folderKey(name);
+  const byPath = all.filter((f) => folderKey(f.path) === k);
+  if (byPath.length) return byPath;
+  const byName = all.filter((f) => folderKey(f.name) === k);
+  if (byName.length) return byName;
+  return all.filter((f) => folderKey(f.path).includes(k));
+}
 /** a text for PostgREST's ilike: its wildcards and the filter syntax's commas / parentheses taken out */
 const likeText = (q: string) => q.replace(/[%_,()*\\]/g, " ").trim().slice(0, 120);
 
@@ -92,7 +118,8 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       description:
         "Every engine that makes pictures and videos in the app: the model catalog (each id runs with the run tool, on the account's own key, " +
         "the same call as the Studio's Generate), the Studio's custom engines (Pose control, Describe & generate, Krea 2, Qwen 2.1, Carousel, " +
-        "Motion control, Seedance creative, Dubbing) and its tools. Search by words (name, family, vendor, tags). Free.",
+        "Motion control, Seedance creative, Dubbing: their recipes, made with plain models — the connector does not run them) and its tools. " +
+        "Search by words (name, family, vendor, tags). Free.",
       inputSchema: {
         query: z.string().max(120).optional().describe('words to search the catalog, e.g. "seedream edit", "wan 3.0", "kling"; left out = the main list of the Studio'),
         kind: z.enum(["image", "video", "audio"]).optional().describe("only models of this kind"),
@@ -102,22 +129,29 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
     },
     async ({ query, kind, limit }) => {
       const all = listCatalog({ all: true, ...(kind ? { kind } : {}), ...(query ? { query } : {}) });
-      const list = query ? all : listCatalog({ ...(kind ? { kind } : {}) });
       const n = limit ?? 30;
-      const models = list.slice(0, n).map((e) => ({ id: e.id, name: e.name, kind: e.kind, task: e.task, ...(priceLine(e.price) ? { price: priceLine(e.price) } : {}) }));
+      // AO3: the main list without a kind = the Image Studio's and the Video Studio's, half each (the curated list leads
+      // with its videos: 30 of it were all videos, 12-18 live check)
+      const list = query || kind ? (query ? all : listCatalog({ kind })) : mainLists(n);
+      const shown = query || kind ? list.slice(0, n) : list;
+      const total = query || kind ? list.length : listCatalog({ kind: "image" }).length + listCatalog({ kind: "video" }).length;
+      const models = shown.map((e) => ({ id: e.id, name: e.name, kind: e.kind, task: e.task, ...(priceLine(e.price) ? { price: priceLine(e.price) } : {}) }));
       const studio = kind === "audio" ? null : kind;
       return {
         content: [
           jsonText({
             models,
-            ...(list.length > n ? { more_models: list.length - n } : {}),
-            ...(query ? {} : { catalog_size: all.length, note: "These are the Studio's main list. Pass query to search every model." }),
-            engines: APP_ENGINES.filter((e) => e.group === "engine" && (!studio || e.studio === studio)).map((e) => ({ id: e.id, name: e.name, studio: e.studio, what: e.what, ...(e.runs ? {} : { runs_here: false }) })),
+            ...(total > shown.length ? { more_models: total - shown.length } : {}),
+            ...(query ? {} : { catalog_size: all.length, note: kind ? "This is the Studio's main list. Pass query to search every model." : "The Image Studio's and the Video Studio's main lists. Pass kind for one, query to search every model." }),
+            engines: APP_ENGINES.filter((e) => e.group === "engine" && (!studio || e.studio === studio)).map((e) => ({ id: e.id, name: e.name, studio: e.studio, what: e.what, connector: e.runs ? "runs" : "recipe" })),
             tools: [
               ...APP_ENGINES.filter((e) => e.group === "tool" && (!studio || e.studio === studio)).map((e) => ({ id: e.id, name: e.name, what: e.what })),
               ...TOOL_MODELS.filter((t) => !studio || t.studio === studio).map((t) => ({ id: t.model, name: t.name, what: t.what })),
             ],
-            how: "engine_info shows an engine's inputs; run starts it (dry_run: true = the price, nothing spent). runs_here: false = start it from the Studio for now.",
+            how:
+              "engine_info shows a model's inputs and price, or a custom engine's RECIPE (its steps, its last run's final model call and original). " +
+              "The custom engines are not run by the connector (connector: recipe): make the same thing with plain models through run. " +
+              "run starts a model or a tool (dry_run: true = the price, nothing spent).",
           }),
         ],
       };
@@ -130,7 +164,9 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       title: "An engine's inputs",
       description:
         "One engine's inputs and price. A model: its fields as the Studio sends them (settings by name; files go in by kind, in order) and how its " +
-        "prompt reads the picture tags. A custom engine or tool: its workflow's inputs and steps. Free.",
+        "prompt reads the picture tags. A custom engine: its RECIPE — its steps in order and who does each (a model run makes, an LLM step you " +
+        "write yourself, the app's own steps), and its last run on the account: the original it was made from and the final model call (the " +
+        "model, the prompt as sent, the files, the settings) to reproduce with run. A tool: its inputs. Free.",
       inputSchema: { engine: z.string().min(1).max(200).describe('a model id from find_engines, or a custom engine / tool id ("custom:…", "tool:…")') },
       annotations: READ,
     },
@@ -138,6 +174,29 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       const app = appEngineOf(engine);
       if (app) {
         const def = await app.definition();
+        const inputs = def.inputs.map((i) => {
+          const o = i as Record<string, unknown>;
+          return Object.fromEntries(["key", "type", "item", "label", "required", "default", "options", "min", "max", "minItems", "maxItems", "maxLength", "note"].flatMap((k) => (o[k] === undefined ? [] : [[k, o[k]]])));
+        });
+        if (app.runs) {
+          return {
+            content: [
+              jsonText({
+                id: app.id,
+                name: app.name,
+                studio: app.studio,
+                what: app.what,
+                connector: "runs",
+                description: cut(def.description, 1200),
+                inputs,
+                steps: def.steps.map((s) => ({ key: s.key, kind: s.kind, ...(s.title ? { title: s.title } : {}) })),
+                how: "run with engine and inputs (the keys above); character for her runs.",
+              }),
+            ],
+          };
+        }
+        // AO3: a custom engine = its recipe (lib/mcp/appRecipe.ts) — not run by the connector, made with plain models
+        const last = await lastRunOf(ctx, def).catch(() => null);
         return {
           content: [
             jsonText({
@@ -145,14 +204,18 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
               name: app.name,
               studio: app.studio,
               what: app.what,
-              runs_here: app.runs,
+              connector: "recipe",
               description: cut(def.description, 1200),
-              inputs: def.inputs.map((i) => {
-                const o = i as Record<string, unknown>;
-                return Object.fromEntries(["key", "type", "item", "label", "required", "default", "options", "min", "max", "minItems", "maxItems", "maxLength", "note"].flatMap((k) => (o[k] === undefined ? [] : [[k, o[k]]])));
-              }),
-              steps: def.steps.map((s) => ({ key: s.key, kind: s.kind, ...(s.title ? { title: s.title } : {}) })),
-              ...(app.runs ? { how: "run with engine and inputs (the keys above); character for her runs." } : { how: "Start it from the Studio for now: the connector's run for this engine is the next update." }),
+              recipe: recipeOf(def),
+              by: { run: "a catalog model: run makes it", you: "an LLM step: do it yourself", app: "the app's own step: reuse its file from a run", characters: "her pictures: the characters tool" },
+              last_run: last
+                ? { ...last, detail: `get_run { run_id: "${last.run_id}", detail: true } shows every step's exact inputs and outputs (the LLM prompts and answers, the files each made).` }
+                : "No finished run of this engine on the account yet.",
+              inputs,
+              how:
+                `Not run by the connector: make it with plain models. The final call (last_run.made: the model, its prompt as sent, its files, its settings) is what to reproduce: ` +
+                `run with engine = that model, the prompt, pictures = the files in the same order, settings by name. Pass source = the original (the reel or picture it is made from) ` +
+                `and recipe = "${app.name}", so the app records what it was made from and names it. Made outside the app: add_generation with engine "${app.name}" and source.`,
             }),
           ],
         };
@@ -245,7 +308,8 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       title: "Find references",
       description:
         "The app's references: source trending = the agency's Trending feed (reels and carousels, newest first; filter by type, tag, model, sort), " +
-        "saved = the Saved folders and what is in them, generations = the account's own pictures and videos (the Feed). Each file comes as a URL " +
+        "saved = the Saved folders (every folder and subfolder, by its path: \"Elena / outdoor, lifestyle content\") and what is in them — " +
+        "pick one by folder_name or its id; generations = the account's own pictures and videos (the Feed). Each file comes as a URL " +
         "or a trending:<post>#<n> ref: pass either to view_media to see it, or to run as a picture. Free.",
       inputSchema: {
         source: z.enum(["trending", "saved", "generations"]),
@@ -255,6 +319,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         model: z.string().max(120).optional().describe("trending: the agency model (character) it is for; generations: the model id"),
         sort: z.enum(["newest", "latest", "trending", "trending_now", "views", "likes"]).optional().describe("trending: the order (default newest)"),
         folder: z.string().regex(UUID_RE).optional().describe("saved: a folder's id (with its subfolders); left out = all saved"),
+        folder_name: z.string().min(1).max(200).optional().describe('saved: a folder by its name or path, e.g. "outdoor, lifestyle content" or "Elena / Biker girl" (any case)'),
         character: z.string().regex(UUID_RE).optional().describe("saved / generations: only this character's"),
         kind: z.enum(["image", "video"]).optional().describe("generations: only pictures or only videos"),
         cursor: z.string().max(200).optional().describe("the next page: trending's next_cursor, saved's next offset, generations' before"),
@@ -281,19 +346,37 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         const { entryMedia, entryIdOf } = await import("@/lib/saved/model");
         const db = dbSaved(ctx.admin, { columns: !!ctx.actorColumns });
         const offset = a.cursor && /^\d{1,6}$/.test(a.cursor) ? Number(a.cursor) : 0;
-        const [list, folders] = await Promise.all([
-          listSaved(db, ctx.userId, a.folder ?? null, {
-            recursive: true,
-            filters: { type: a.type ?? null, character: a.character ?? null, q: a.query ?? "" },
-            offset,
-            limit,
-          }),
-          offset === 0 && !a.folder && !a.type && !a.query && !a.character ? tree(db, ctx.userId) : Promise.resolve(null), // the folders once, on the plain first page
-        ]);
+        // AO3 (12-18, his blank-chat test: a character's subfolders were not listed — the tree's children were left out):
+        // every folder at any depth, by its path; a folder by its name or path
+        const all = flatFolders((await tree(db, ctx.userId)).folders);
+        let folderId = a.folder ?? null;
+        if (!folderId && a.folder_name) {
+          const hits = foldersNamed(all, a.folder_name);
+          if (hits.length !== 1) {
+            return {
+              content: [
+                jsonText({
+                  ...(hits.length ? { matches: hits.slice(0, 20).map(folderView) } : { folders: all.slice(0, FOLDERS_MAX).map(folderView) }),
+                  note: hits.length ? `${hits.length} folders match "${a.folder_name}": call again with folder = the id of the one meant.` : `No folder is called "${a.folder_name}". These are the folders.`,
+                }),
+              ],
+            };
+          }
+          folderId = hits[0].id;
+        }
+        const list = await listSaved(db, ctx.userId, folderId, {
+          recursive: true,
+          filters: { type: a.type ?? null, character: a.character ?? null, q: a.query ?? "" },
+          offset,
+          limit,
+        });
+        const here = folderId ? all.find((f) => f.id === folderId) : null;
         return {
           content: [
             jsonText({
-              ...(folders ? { folders: folders.folders.slice(0, 60).map((f) => ({ id: f.id, path: f.path, total: f.total })) } : {}),
+              // the folders: all of them on the first page of all saved; a folder's own subfolders when one is open
+              ...(!folderId && offset === 0 ? { folders: all.slice(0, FOLDERS_MAX).map(folderView), ...(all.length > FOLDERS_MAX ? { more_folders: all.length - FOLDERS_MAX } : {}) } : {}),
+              ...(here ? { path: here.path, ...(here.children.length ? { subfolders: here.children.map(folderView) } : {}) } : {}),
               folder: list.folder,
               // a picture saved with its own copy (our storage: saved_items.file) is used by that URL; the rest by its ref
               posts: list.entries.map((e) => {

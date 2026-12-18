@@ -97,8 +97,9 @@ export type TokenInfo = {
   maxInFlight: number | null;
   paused: boolean;
 };
-/** A token as the Claude connector box (Settings) shows it: + what its jobs spent or committed since 00:00 UTC. */
-export type TokenView = TokenInfo & { spentTodayUsd: number };
+/** A token as the Claude connector box (Settings) shows it: + what its jobs spent or committed since 00:00 UTC, and (AO3)
+ *  its own jobs in flight — what its "Jobs at once" limit counts. */
+export type TokenView = TokenInfo & { spentTodayUsd: number; inFlight?: number };
 
 type TokenRow = {
   id: string;
