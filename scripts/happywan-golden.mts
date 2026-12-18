@@ -31,7 +31,7 @@ import {
   HW_NOTES_MAX, HW_PROPS_MAX, hwNotesOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   HW_ADD_MAX, hwAddTo, hwReadAsk, HW_OUTFIT_LINE_MAX,
-  HW_MODELS, HW_PRIME_MODEL, hwInRateOf, hwModelName, hwModelOf, hwModelTip,
+  HW_MODELS, HW_PRIME_MODEL, hwInRateOf, hwModelName, hwModelOf, hwModelTip, hwWatchUsdPerS,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -1434,5 +1434,31 @@ await ok("PB1 Generate's breakdown: the Control, Gemini's reads, the video, the 
   assert.equal(pri[2].times, 2);
   assert.equal(linesTotal(hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, videos: 1, videoSeconds: null })), null);
   assert.equal(linesTotal(hwPriceLines({ seconds: 10, outUsd: null, control: "skeleton", model: HW_MODEL, resolution: "480p" })), null, "the quote not read yet");
+});
+await ok("HP1 a second watched = Atlas's own quotes (video alone vs with the reel), Prime on ESR included", async () => {
+  const { linesTotal } = await import("../src/lib/studio/priceLines");
+  // Atlas's calculate on the team key, 12-18, a 15 s reel: Prime 720p-ESR 15 s alone $1.35, with the reel $1.932692
+  // (the reel at 60 % of 480p's rate, not of 720p-ESR's — inRate × the output rate said $2.16)
+  const w = hwWatchUsdPerS(1.35, 1.932692, 15)!;
+  assert.ok(Math.abs(w - 0.0388461) < 1e-6);
+  const esr = hwPriceLines({ seconds: 15, outUsd: 1.35, control: "none", model: HW_PRIME_MODEL, resolution: "720p-esr", inRate: 0.6, watchUsdPerS: w });
+  assert.equal(linesTotal(esr), 1.9327, "Atlas's own $1.932692");
+  assert.equal(esr[1].model, "HappyWan Prime · 15 s at 43 %");
+  // HappyWan 720p 15 s: $1.35 alone, $2.703 with the reel → the reel at the output rate, no "at …"
+  const hw = hwPriceLines({ seconds: 15, outUsd: 1.35, control: "none", model: HW_MODEL, resolution: "720p", watchUsdPerS: hwWatchUsdPerS(1.35, 2.703, 15.0333) });
+  assert.equal(hw[1].model, "HappyWan · 15 s");
+  assert.ok(Math.abs(linesTotal(hw)! - 2.7) < 0.001);
+  // a longer reel than the clip kept: billed per second watched, the clip's seconds only; her videos at the same rate
+  const long = hwPriceLines({ seconds: 15, outUsd: 0.675, control: "none", model: HW_MODEL, resolution: "480p", watchUsdPerS: hwWatchUsdPerS(0.675, 0.675 + 0.045 * 40, 40), videos: 1, videoSeconds: 8 });
+  assert.equal(long[1].usd, 0.675);
+  assert.equal(long[2].usd, 0.36);
+  // no quote with the reel (not read yet, unreadable, the list's figure): the model's share as before
+  assert.equal(hwWatchUsdPerS(1.35, null, 15), null);
+  assert.equal(hwWatchUsdPerS(1.35, 1.35, 15), null, "a quote that ignored the reel");
+  assert.equal(hwWatchUsdPerS(null, 2, 15), null);
+  assert.equal(hwWatchUsdPerS(1.35, 2.7, null), null);
+  assert.ok(Math.abs(hwWatchUsdPerS(0.675, 0.675 + 0.045 * 45, 60)! - 0.045) < 1e-9, "Atlas measures 45 s at most");
+  const fall = hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, watchUsdPerS: null });
+  assert.equal(linesTotal(fall), hwUsdOf(10, 0.646, "none", 0, 0.6));
 });
 console.log(`happywan:golden ${n}/${n}`);
