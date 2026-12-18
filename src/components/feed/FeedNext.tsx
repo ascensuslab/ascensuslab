@@ -52,6 +52,9 @@
 //   server (generations.started_by, docs/changes/2026-12-14-feed-user-filter-uf1.md).
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { LbContent } from "@/components/contentMenu/registry";
+import { picBarOf } from "@/components/contentMenu/contentModel";
+import { posterUrlOf } from "@/lib/poster";
 import { useRouter } from "next/navigation";
 import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
@@ -91,8 +94,9 @@ import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
 import { PhoneSelBarFrame, SetBarFrame } from "@/components/trending/TrendingSelect";
 import { TR_COPY } from "@/components/trending/trendingModel";
-import { moveToTrash, useSavedTree } from "@/components/saved/useSaved";
+import { findSavedOutputs, moveToTrash, useSavedTree } from "@/components/saved/useSaved";
 import { quickSaveHomeOf, savedFolderOf, savedInOf, useSavedMarks } from "@/components/feed/useSavedMarks";
+import { unsaveNow } from "@/components/saved/unsave";
 import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
 import { PhoneSetCompareButton, PhoneSetDownloadButton, PhoneSetSaveButton, SetCompareButton, SetDownloadButton, SetSaveButton } from "@/components/saved/SetButtons";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
@@ -105,16 +109,18 @@ import { TRASH_COPY, TRASH_ERR } from "@/lib/saved/trashModel";
 import { createClient } from "@/lib/supabase/client";
 import { olderTargetOf, pickedNamesOf } from "@/components/feed/olderRows";
 import { useMoreSentinel } from "@/lib/ui/useMoreSentinel";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { ACT_COPY } from "@/components/history/HistoryViews";
 import { thumbUrl } from "@/lib/thumb";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { isLiteParams, type Job } from "@/lib/jobs";
-import { missingColumn, peopleNames, saverName, whoRowOf } from "@/lib/team";
+import { peopleNames, saverName, whoRowOf } from "@/lib/team";
 import { peopleRowsOf } from "@/lib/filters/people";
 import { useTeam } from "@/lib/useTeam";
 import { feedEntryId } from "@/lib/trash/model";
 import { offerUndo } from "@/lib/trash/undo";
 import { RUNS_READ_MAX, useFeedRuns } from "@/components/feed/useFeedRuns";
+import { useRowMakers } from "@/components/feed/rowMakers";
 import { useCleanKept } from "@/components/feed/useCleanKept";
 import { KEPT_TAG_COPY } from "@/lib/outfitClean/keptTag";
 import { useCtGate } from "@/components/ctExport/useCtStatus";
@@ -127,48 +133,13 @@ import { rowCharacterOf } from "@/lib/saved/model";
 // ── the runs read: useFeedRuns.ts (SB2 — shared with Made with and Saved) ──
 export { useFeedRuns };
 
-// ── who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once ──
-const rowStarters = new Map<string, string>();
-const rowsAsked = new Set<string>();
-/** false once the database answered that generations.started_by is not there (the page's life) */
-let rowsByCol = true;
-/** → whether anyone new was found */
-async function readRowStarters(ids: readonly string[]): Promise<boolean> {
-  const todo = ids.filter((id) => !rowsAsked.has(id));
-  if (!todo.length || !rowsByCol) return false;
-  todo.forEach((id) => rowsAsked.add(id));
-  let found = false;
-  try {
-    for (let i = 0; i < todo.length; i += RUNS_READ_MAX) {
-      const { data, error } = await createClient().from("generations").select("id, started_by").in("id", todo.slice(i, i + RUNS_READ_MAX)).not("started_by", "is", null);
-      if (error) {
-        if (missingColumn(error, "started_by")) rowsByCol = false;
-        break;
-      }
-      for (const r of (data ?? []) as { id: string; started_by: string | null }[]) {
-        if (typeof r.started_by === "string" && r.started_by) {
-          rowStarters.set(r.id, r.started_by);
-          found = true;
-        }
-      }
-    }
-  } catch {
-    // a failed read: those rows show no By row
-  }
-  return found;
-}
-
+// ── who started the rows no run stands for (generations.started_by) — TEAM MODE only, each row asked once: the shared
+// store rowMakers.ts (BY1 — the other Lightboxes of our outputs read it for all their rows) ──
 /** the finished rows with no workflow run (feedRunOf null) → who started them, read once each — `on` = team mode (an
  *  individual account reads nothing). Only the rows that carry a started_by come back. */
 export function useFeedRowStarters(jobs: readonly Job[], on: boolean): ReadonlyMap<string, string> {
-  const [snap, setSnap] = useState<ReadonlyMap<string, string>>(() => new Map(rowStarters));
-  const want = on
-    ? [...new Set(jobs.filter((j) => j.status === "done" && !!j.dbId && !feedRunOf(j) && !rowsAsked.has(j.dbId)).map((j) => j.dbId as string))].sort().join(",")
-    : "";
-  useEffect(() => {
-    if (want) void readRowStarters(want.split(",")).then((found) => found && setSnap(new Map(rowStarters)));
-  }, [want]);
-  return snap;
+  const ids = useMemo(() => jobs.filter((j) => j.status === "done" && !!j.dbId && !feedRunOf(j)).map((j) => j.dbId as string), [jobs]);
+  return useRowMakers(ids, on);
 }
 
 // ── CT2b: the finished rows' image_urls (the CT's media_index is the file's place THERE — a swap row's Job shows its
@@ -268,6 +239,9 @@ const NO_ROWS: ReadonlySet<string> = new Set();
 /** The Feed's empty words. */
 export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours land here", filtered: "Nothing here" } as const;
 
+/** CX1: where a bar picture copied from here says it came from */
+const FEED_FROM = "All generations";
+
 export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
   const router = useRouter();
   // a run whose queued card showed (no row of it here) failed → ONE toast (a batch: one per batch); cancelled: none
@@ -338,6 +312,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const shown = useMemo(() => filterItems(all, pickedNames, statuses, kinds, maker, whoMade), [all, pickedNames, statuses, kinds, maker, whoMade]);
   // OG1: By original draws its own view (the originals, then one's outputs); the grid's sections stay as Everything
   const byOriginal = order === "original";
+  // KS1: Back to All generations lands where it was left (its order is the page's own: each keeps its place)
+  const placeRef = useScrollPlace(`feed:${order}`);
   const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
   // OC3: a Clean outfit's try carries its Kept / Not kept as an Info row after Run (the tile's words, its hover text)
@@ -497,6 +473,16 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       .flatMap((j) => (j?.dbId && isLiteParams(j.params) ? [j.dbId] : []));
     if (ids.length) void wholeRows(ids);
   }, [comparing, compareItems, itemOf, wholeRows]);
+  // CX1: the right-click menu's Copy / Put in the bar in Select mode — the selected outputs, in the page's order
+  const lbContent: LbContent = {
+    picked: () =>
+      selOn
+        ? compareItems.flatMap((x) => {
+            const bar = picBarOf(x.url, x.video ? "video" : "image", x.name, FEED_FROM);
+            return bar ? [{ bar, still: x.video ? (x.poster ?? posterUrlOf(x.url)) : (x.light ?? x.url), label: x.name }] : [];
+          })
+        : null,
+  };
   // Clear empties the set — and the empty set leaves the mode
   const clearSel = endSelect;
   // Esc leaves the mode (the open Filter takes its own Esc first)
@@ -545,7 +531,21 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const it = itemOf(key);
     if (!it || !selectableItem(it)) return;
     setFilterOpen(false);
-    setQuick({ row: rowIdOf(it), at, home: quickSaveHomeOf(it.job, homeCtx.current.characters, homeCtx.current.tops) });
+    const row = rowIdOf(it);
+    setQuick({ row, at, home: quickSaveHomeOf(it.job, homeCtx.current.characters, homeCtx.current.tops) });
+    // SL6 (2026-12-17): then the server's start — the folder of hers holding the reel it was made from, else the one last
+    // saved into (the Studio's Save rule, store.homeInside); her Generations stays when it can't say
+    if (it.url)
+      findSavedOutputs([it.url])
+        .then((f) => f.home && setQuick((q) => (q && q.row === row ? { ...q, home: f.home } : q)))
+        .catch(() => {});
+  }, [itemOf]);
+  // UN1 (2026-12-17): a saved tile's one-click Unsave — its row out of every folder (the tag goes at once; Undo in the
+  // toast)
+  const onUnsave = useCallback((key: string) => {
+    const it = itemOf(key);
+    if (!it || !selectableItem(it)) return;
+    void unsaveNow({ outputs: [rowIdOf(it)] });
   }, [itemOf]);
   const onQuickSaved = (d: { folder: { id: string | null; path: string } }) => {
     const row = quick?.row;
@@ -695,13 +695,13 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
           )}
         </div>
       )}
-      <div className="fd-scroll" data-flush="1" {...pinchHandlers}>
+      <div className="fd-scroll" data-flush="1" ref={placeRef} {...pinchHandlers}>
         {byOriginal ? (
           <OriginalsView shape={shape} size={size} phone={phone} />
         ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
-          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} ctMarks={ct.connected ? ct.marks : undefined} keptTags={keptTags} />
+          <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={open} select={selOn} selectedRows={sel ?? NO_ROWS} onToggle={onToggle} onHold={onHold} onPaint={onPaint} savedIn={savedIn} onQuickSave={onQuickSave} onUnsave={onUnsave} ctMarks={ct.connected ? ct.marks : undefined} keptTags={keptTags} />
         )}
         {all.length > 0 && !byOriginal && (
           <div className="fd-more" data-testid="feed-more" ref={sentinel}>
@@ -764,7 +764,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       {quick && !selOn && (
         <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: [quick.row], home: quick.home }} anchor={quick.at} phone={phone} onClose={() => setQuick(null)} onDone={onQuickSaved} />
       )}
-      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} />
+      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} content={lbContent} />
       {ct.ui}
       {!phone && <HoverTips />}
       {comparing && selOn && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} saved={lbSaved} />}

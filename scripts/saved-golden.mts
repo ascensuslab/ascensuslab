@@ -509,10 +509,19 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], []);
   const noop = async () => null;
   const pane = (trashOn: boolean, count: number) =>
-    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop, trash: { count }, trashOn, onTrash: () => {} }));
+    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }, trash: { count }, trashOn, onTrash: () => {} }));
   const p1 = pane(false, 3);
   const rows = [...p1.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]);
   check("(k) the pane: All saved, the folders, then Trash LAST", rows, ["", "a", "trash"]);
+  // SVS1: without `edit` (the Studio's Saved source) the same rows, nothing to change: no ⋯ menu, no New folder
+  const browse = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: "a", open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, className: "src-srail" }));
+  check("(k) SVS1 browse only: the same rows, no ⋯ menu, no New folder, the caller's class", [
+    [...browse.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]),
+    browse.includes("data-folder-menu"),
+    browse.includes("data-new-folder"),
+    browse.includes('class="svd-tree src-srail"'),
+    /* the editing pane keeps them */ p1.includes("data-folder-menu") && p1.includes("data-new-folder"),
+  ], [["", "a"], false, false, true, true]);
   const trow = p1.slice(p1.indexOf('data-folder="trash"') - 200);
   check("(k) the Trash row: the name, the count, no ⋯ menu, no chevron button", [trow.includes(">Trash<"), trow.includes(`<span class="k" title="${TM.TRASH_COPY.countTip(3)}">3</span>`) /* SV4: its hover says the unit */, trow.includes("data-folder-menu"), trow.includes('<button type="button" class="svd-cv"')], [true, true, false, false]);
   const p2 = pane(true, 0);
@@ -550,7 +559,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // SR3 repin (Studio round 11, 2026-10-31): the set's Copy sheet is retired (BRIEF decision 8) — the way in starts the Studio
   // panel shut instead (setPanel(null))
   check("SP1 Saved: a paint sets entries (setPickOf; PI1: savedPick — a reel, a post, a picture); the grid gets it; the way in (hold, box, a paint's first reel) starts the Studio panel shut", [
-    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !savedPick\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}\s*onPaint=\{paintPick\}/.test(page),
+    /const paintPick = \(id: string, value: boolean\) => \{\s*const r = rowById\.get\(id\);\s*if \(!r \|\| !savedPick\(r\)\) return;\s*setPicks\(\(p\) => \(p \? setPickOf\(p, id, r, value\) : p\)\);/.test(page), /onHold=\{holdSelect\}[\s\S]{0,300}?onPaint=\{embed && !selOn \? undefined : paintPick\}/.test(page) /* SL4 REPIN: in the Studio only once Select mode is on */,
     /const holdSelect = \(id: string\) => \{[\s\S]{0,260}setPanel\(null\);\s*setPicks\(new Map\(\[\[id, r\]\]\)\);/.test(page),
   ], [true, true, true]);
   // the rule on Saved's state (a Map of picks): Remove / Move to… leave `new Map()` behind → out of the mode
@@ -749,15 +758,17 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const lb = src("src/components/lightbox/Lightbox.tsx");
   const plb = src("src/components/lightbox/PhoneLightbox.tsx");
   const at = (s: string, needle: string) => s.indexOf(needle);
-  check("(l) the desktop rail: the feed variant with `saved` → Save to… right after Download original, before Open in the Studio; the row id from the key; Trending's rows as they were", [
+  // LD1 REPIN (2026-12-17, Adam): Open in the Studio moved to the top (the first action), so Save to… now follows Download
+  // original with Open in the Studio above both
+  check("(l) the desktop rail: the feed variant with `saved` → Open in the Studio first, then Download original, then Save to…; the row id from the key; Trending's rows as they were", [
     /const outSave = variant === "feed" && saved \? saved : null;/.test(lb), /isUuid\(item\.key\.split\("#"\)\[0\]\)/.test(lb),
-    at(lb, "{LB_COPY.download}") < at(lb, '<SaveToRow key={`so:${outRow}`}') && at(lb, '<SaveToRow key={`so:${outRow}`}') < at(lb, "data-open-studio"), lb.includes('target="output"'),
+    at(lb, "data-open-studio") < at(lb, "{LB_COPY.download}") && at(lb, "{LB_COPY.download}") < at(lb, '<SaveToRow key={`so:${outRow}`}'), lb.includes('target="output"'),
     // PI1 repin: Trending's row remounts per SLIDE (`sv:${item.key}` — the line belongs to the picture) and hands the post + the picture
     lb.includes("{trend && saved && <SaveToRow key={`sv:${item.key}`} itemId={item.post?.id ?? item.id} picture={item.post ?? null}"), /saved=\{saved\}\s*saveCharacter=/.test(lb),
   ], [true, true, true, true, true, true]);
-  check("(l) the phone's details sheet (feed): Save to… after Download original, before Open in the Studio; Trending's two as they were", [
+  check("(l) the phone's details sheet (feed): Open in the Studio first, then Download original, then Save to… (LD1 REPIN); Trending's two as they were", [
     /const fsaved = variant === "feed" && saved && item\.url && isUuid\(rowKey\) \? saved : null;/.test(plb),
-    at(plb, "{fsave && fsaved && <SaveToRow") > at(plb, "{info && !trend && (") && at(plb, "{fsave && fsaved && <SaveToRow") < at(plb, "{item.studio && ("), (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
+    at(plb, "{item.studio && (") > at(plb, "{info && !trend && (") && at(plb, "{item.studio && (") < at(plb, "{fsave && fsaved && <SaveToRow"), (plb.match(/\{saved && <SaveToRow/g) ?? []).length,
   ], [true, true, 2]);
   const { createElement: h } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
@@ -772,7 +783,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /<SetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(r\) => setSaveAt\(r\)\} \/>\s*\{ctTool\(false\)\}[\s\S]{0,200}<SetDownloadButton n=\{set\.n\} busy=\{dl\.busy\} onClick=\{downloadSet\} \/>\s*<button type="button" className="tr-copyset"[^\n]*data-move-trash[^\n]*>/.test(next),
     /<PhoneSetSaveButton n=\{saveRows\.rows\.length\} onClick=\{\(\) => setSaveAt\(null\)\} \/>\s*\{ctTool\(true\)\}[\s\S]{0,260}<PhoneSetDownloadButton [^\n]*\/>\s*<button type="button" className="pri"[^\n]*data-move-trash>/.test(next),
     /mode=\{\{ kind: "save", ids: \[\], characterId: null, outputs: saveRows\.rows \}\}/.test(next), /const onSetSaved = [\s\S]{0,120}setSaveAt\(undefined\);[\s\S]{0,400}SAVED_COPY\.savedN\(set\.n, d\.folder\.path\)/.test(next),
-    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})? \/>/.test(next), /target: "output"/.test(next),
+    /onSetSaved[\s\S]{0,700}setSel\(/.test(next.slice(next.indexOf("const onSetSaved"), next.indexOf("const move = async"))), /<Lightbox items=\{walk\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbSaved\}( actions=\{ct\.connected \? ctLbAction : undefined\})?( content=\{lbContent\})? \/>/.test(next) /* CX1 REPIN: + the content menu's registration */, /target: "output"/.test(next),
   ], [true, true, true, true, false, true, true]);
   // REPIN (SH1 1ed2f4b8, 2026-12-13): the lightbox also carries SH1's Hide from her page / Show on her page (sheetAction)
   check("(l) Made with: the lightbox gets saved (target output)", /<Lightbox items=\{walk\} openKey=\{openKey\} onOpen=\{setOpenKey\} saved=\{SAVED\}( actions=\{sheetAction\})? \/>/.test(src("src/components/characters/MadeWith.tsx")), true);
@@ -782,10 +793,13 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true]);
   const page = src("src/components/saved/SavedPage.tsx");
   check("(l) the Saved page: the Outputs block (the heading, FeedGrid with a finished output pickable and the paint), its own lightbox (the feed variant, target output), one Select mode, Download in two runs (reels first)", [
-    /<div className="svd-outs" data-saved-outputs>\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{onOutPaint\}/.test(page),
+    // SL6 REPIN: the outputs' block is the Generated shelf (the uploads have their own, under To copy)
+    /<div className="svd-outs" data-saved-outputs data-shelf="generated">\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{embed && !selOn \? undefined : onOutPaint\}/.test(page) /* SL4 REPIN */,
     /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? \/>/.test(page), /target: "output",/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows", "Saved"\)/.test(page),
-    page.indexOf("<TrendingReels") < page.indexOf('<div className="svd-outs"'), /\{ key: "output", label: SAVED_COPY\.typeOutputs \}/.test(page),
+    // REPIN (SL1 2026-12-16): the retired Type's Outputs choice = From's "Our generations" (SAVED_COPY.fromOpts);
+    // SL6 REPIN: the Generated shelf is drawn ABOVE the reels (the owner 12-17: generated content on top, To copy under)
+    page.indexOf("<TrendingReels") > page.indexOf('<div className="svd-outs"'), /const FROM_OPTS = SAVED_COPY\.fromOpts\.map/.test(page) && M.SAVED_COPY.fromOpts.some(([k]) => k === "ours"),
   ], [true, true, true, true, true, true, true, true]);
 }
 
@@ -1134,11 +1148,13 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(early) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(early) && /call<ListAnswer>\(savedListUrl\(folder, recursive, page\)\)/.test(hook),
     page.includes("readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })"),
     page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })") && page.includes("appendSavedPage(l.data, page)"),
-    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scroller\.current, rootMargin: "0px 0px 800px 0px" \}/.test(page),
+    // SL2 REPIN: the scroller is the view's own box on /saved, the Studio's pane when embedded (scrollerEl)
+    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scrollerEl\(\), rootMargin: "0px 0px 800px 0px" \}/.test(page) && /const scrollerEl = useCallback\(\(\): Element \| null => \(embedded \? \(scroller\.current\?\.closest\("\.src-pane"\) \?\? null\) : scroller\.current\), \[embedded\]\);/.test(page),
     /if \(filtering \|\| allPending\) fetchPage\(LIST_MAX\);/.test(page),
-    (page.match(/\{hasMore && (!?)reelsMore && sentinelEl\}/g) ?? []).length,
+    // SL6 REPIN: one sentinel, under everything (the reels are the last shelf now)
+    (page.match(/\{hasMore && sentinelEl\}/g) ?? []).length,
     /data-saved-more/.test(page),
-  ], [true, true, true, true, true, true, 2, true]);
+  ], [true, true, true, true, true, true, 1, true]);
 }
 
 // ── (o) SS3 (2026-12-03): the Studio's Save — the folder picker on the files' rows, starting on "<her folder>/Generations" ──
@@ -1175,7 +1191,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(o) … Anna Lush's → her linked Anna folder; nobody's → Generations; two of Anna's beat one of Aria's; none found → no rows", [
     (await S.findOutputs(m3, U, [url(9)])).home, (await S.findOutputs(m3, U, [url(3)])).home, (await S.findOutputs(m3, U, [url(1), url(2), url(6)])).home, await S.findOutputs(m3, U, [url(5)]),
   ], ["Anna/Generations", "Generations", "Anna/Generations", { rows: [], missing: 1, home: "Generations" }]);
-  check("(o) … only her folder made (Aria's, linked), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA]], 0]);
+  // REPIN (SL1 2026-12-16): her folder is made with its Generations folder (store.ensureGenerations) — the Save's start
+  check("(o) … only her folder made (Aria's, linked, with its Generations), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA], ["Generations", null]], 0]);
 
   // ── CF1 (2026-12-03): every character owns one top-level folder, linked by her id ──
   const cf = (id: string, parent: string | null, name: string, character_id: string | null = null): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort: 0, created_at: "", character_id });
@@ -1226,7 +1243,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   m3.charNames.delete(ISA);
   m3.characters.delete(ISA);
   const gone = await S.deleteFolder(m3, U, isa1.id, true);
-  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 2]);
+  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 3]); // REPIN (SL1 2026-12-16): + the Generations folder made with her folder
 
   // the picker's start folder (savedView: homeAtOf / homeOpenOf)
   const fr = (id: string, parent: string | null, name: string, sort = 0): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort, created_at: "" });
@@ -1344,7 +1361,14 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("SV9 the Feed's set: the lip-sync too, not the unread shapes", of(feedItemsOf(jobs, new Map())).map((t) => t[0]), [lip.id, ids.photo, ids.video].sort());
   const { readFileSync } = await import("node:fs");
   const srcOf = (f: string) => readFileSync(f, "utf8");
-  check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/SavedPage.tsx", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
+  // SVS1: Saved's outputs through savedOutputs.ts (the Saved page and the Studio's Saved source share it)
+  check("SV9 Saved and its Trash draw their tiles with savedItemsOf", ["src/components/saved/savedOutputs.ts", "src/components/saved/TrashView.tsx"].map((f) => [/\bsavedItemsOf\(/.test(srcOf(f)), /\bfeedItemsOf\(/.test(srcOf(f))]), [[true, false], [true, false]]);
+  // SL2 REPIN (2026-12-16): the Studio's Saved source IS the Saved page (SavedView embedded) — one place draws the tiles
+  check("SVS1 the Saved page takes its outputs' tiles from savedOutputTiles; SL2 the Studio's Saved source is the page itself (no tiles of its own)", [
+    [/\bsavedOutputTiles\(/.test(srcOf("src/components/saved/SavedPage.tsx")), /\b(savedItemsOf|feedItemsOf)\(/.test(srcOf("src/components/saved/SavedPage.tsx"))],
+    [/<SavedView nav=\{nav\} embed=\{embed\} \/>/.test(srcOf("src/components/studio/play/source/saved/SavedSource.tsx")), /\b(savedOutputTiles|savedItemsOf|feedItemsOf|readSavedList)\(/.test(srcOf("src/components/studio/play/source/saved/SavedSource.tsx"))],
+    /const SavedSource = dynamic\(\(\) => import\("\.\/saved\/SavedSource"\), \{ ssr: false \}\);/.test(srcOf("src/components/studio/play/source/SourcePane.tsx")) && !/function SavedFeed/.test(srcOf("src/components/studio/play/source/SourcePane.tsx")),
+  ], [[true, false], [true, false], true]);
 }
 
 // ── (p) SV1 audit (2026-12-05 — docs/changes/2026-12-05-sv1-saved-audit-fixes.md): bulk writes in batches of 200 (the
@@ -1829,7 +1853,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 
   // the wiring
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
-  const pane = readFileSync("src/components/studio/play/source/SourcePane.tsx", "utf8");
+  // SL2 REPIN: the Studio's Saved source lives in source/saved/SavedSource.tsx (the Saved page embedded)
+  const pane = readFileSync("src/components/studio/play/source/saved/SavedSource.tsx", "utf8");
+  // CX1 REPIN (2026-12-17): the bar item of a Saved entry moved next to dropOfEntry (trending/model.ts barOfEntry — the
+  // content menu shares it), the pane imports it
+  const paneBar = readFileSync("src/components/studio/play/source/trending/model.ts", "utf8");
   const zip = readFileSync("src/app/api/export/zip/route.ts", "utf8");
   check("(t) SavedPage: the row carries the file; Select, the tiles, the lightbox and Compare read entryMedia; Download takes the pinned file as is (before any copy call) from the tile and both lightboxes", [
     /slide: e\.slide, file: e\.file \?\? null \}/.test(page), /if \(slide !== null\) return !!entryMedia\(\{ item: r\.item, slide, file \}\)\?\.url;/.test(page),
@@ -1839,7 +1867,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /r\.item\.media\[r\.slide \?\? 0\]/.test(page),
   ], [true, true, true, true, true, true, 2, false]);
   check("(t) the Studio's Saved source: the drop and the still through dropOfEntry / entryMedia (no positional read left); the zip route reads the pinned files behind both probes", [
-    /const one = dropOfEntry\(e\);\s*const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane),
+    /const t = dropOfEntry\(e\);/.test(paneBar) && /import \{ barOfEntry, barOfOutput \} from "\.\.\/trending\/model";/.test(pane) && /const m = entryMedia\(e\);/.test(pane), /e\.item\.media\[e\.slide \?\? 0\]/.test(pane + paneBar),
     /if \(!\(await savedPicturesReady\(admin\)\) \|\| !\(await savedFileReady\(admin\)\)\) return new Map\(\);/.test(zip), /return savedEntries\(body\.wants, items, await pinnedFiles\(admin, userId, body\.wants\)\);/.test(zip),
   ], [true, false, true, true]);
   const bf = readFileSync("scripts/saved-pin-backfill.mts", "utf8");
@@ -1999,6 +2027,15 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(v) A4 a loop already there: every folder drawn once (the loop from its first folder, at the top; its parent_id null), counts and paths end", [
     drawn.map((n) => `${n.level}:${n.path}:${n.total}`), drawn.find((n) => n.id === "x")?.parent_id, M.pathOf(loopRows, "z"), M.loopsAbove(loopRows, "z"), M.loopsAbove(loopRows, "t"),
   ], [["1:Top:0", "1:X:1", "2:X / Y:0", "2:X / Z:1"], null, "Y / X / Z", true, false]);
+  // SL3 (Bartolic 12-16: "make sure the generations are priority on top in subfolder"): under any folder "Generations"
+  // leads its siblings, whatever its sort or case; the others keep sort → name; the top level keeps the models first
+  const gr = (id: string, parent: string | null, name: string, sort = 0, character_id: string | null = null) => ({ ...fr(id, parent, name), sort, character_id });
+  const genRows = [gr("p", null, "Picks"), gr("g0", null, "Generations"), gr("a", null, "Aria", 0, "c1"), gr("a1", "a", "bikini"), gr("a2", "a", "real uni girl", 1), gr("a3", "a", "Generations", 9), gr("a4", "a", "Archive", 0),
+    gr("p1", "p", "best"), gr("p2", "p", " generations "), gr("a21", "a2", "Generations"), gr("a22", "a2", "cut")];
+  check("(v) SL3 Generations first among a folder's subfolders (any sort, any case, at every level); the top keeps models first then sort → name", [
+    M.flatTree(M.buildTree(genRows, [])).map((n) => n.path),
+    M.isGenerationsName(" generations "), M.isGenerationsName("Generations 2"),
+  ], [["Aria", "Aria / Generations", "Aria / Archive", "Aria / bikini", "Aria / real uni girl", "Aria / real uni girl / Generations", "Aria / real uni girl / cut", "Generations", "Picks", "Picks /  generations ", "Picks / best"], true, false]);
   const m2 = new MemSaved();
   const X = await S.createFolder(m2, U, "X", null);
   const Y = await S.createFolder(m2, U, "Y", X.id);
@@ -2100,7 +2137,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const SavedTree = (typeof TreeMod.default === "function" ? TreeMod.default : (TreeMod.default as unknown as { default: typeof TreeMod.default }).default);
     const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], [{ folder_id: "a", item_id: null, generation_id: "g-swap4", media_index: -1 }]);
     const noop = async () => null;
-    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }));
+    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop } }));
     const tip = M.SAVED_COPY.countTip(1);
     check("(w) B7 the tree: a swap ×4 saved once counts 1 (a save) in its folder and in All saved, each badge's tooltip says so", [
       nodes[0].total, (html.match(new RegExp(`<span class="k" title="${tip}">1</span>`, "g")) ?? []).length,
@@ -2203,7 +2240,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(x) SV4 the wiring: the page's set counts rows (outSavesOf), Download files, the toasts' not-sent in rows; the heading says outputs then files; the Trash counts rows, downloads files", [
     page.includes("const outSet = outSavesOf(outSel, outTilesAll, outTilesShown);"), page.includes("const files = bar.rows.length + outSet.files;"),
     (page.match(/<ToolsSaved [^\n]*files=\{files\} downloadSay=\{SAVED_COPY\.downloadTip\}/g) ?? []).length, page.includes("title={SAVED_COPY.setTitle(countWordsOf(shape), total, files)}"),
-    page.includes("const notSent = new Set(skipped.ids).size + new Set(skipped.outputs).size;"), page.includes("SAVED_COPY.outputsHeadN(outRowsShown, outItems.length)"), /feedSelOf/.test(page),
+    page.includes("const notSent = new Set(skipped.ids).size + new Set(skipped.outputs).size;"), page.includes("SAVED_COPY.outputsHeadN(genRows, genGrid.length)") /* SL6 REPIN: the Generated shelf's heading */, /feedSelOf/.test(page),
     trash.includes("const set = outSavesOf(sel, tiles, tiles);"), trash.includes("<SetDownloadButton n={set.files}"), trash.includes("TRASH_COPY.restore(set.n)"), /feedSelOf/.test(trash),
   ], [true, true, 2, true, true, true, false, true, true, true, false]);
 }
@@ -2419,7 +2456,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
   const drop = page.slice(page.indexOf("const dropOn = async"), page.indexOf("// ── the tiles and the lightbox ──"));
   check("(sd1) the wiring: the reels' grid and the outputs' both drag (never the phone); more than one = the shared stack; a failed write empties no set and says so; the lock let go whatever happens", [
-    /onDragStart=\{phone \? undefined : onReelDrag\}/.test(page), /onDragStart=\{phone \? undefined : onOutDrag\}/.test(page), /if \(d\.ids\.length \+ d\.outputs\.length < 2\) return;[\s\S]*showDragStack\(e\.dataTransfer, dragStackOf\(/.test(page),
+    // SL2 REPIN: not in the Studio either (there the media drags into the bar)
+    /onDragStart=\{phone \|\| embed \? undefined : onReelDrag\}/.test(page), /onDragStart=\{phone \|\| embed \? undefined : onOutDrag\}/.test(page), /if \(d\.ids\.length \+ d\.outputs\.length < 2\) return;[\s\S]*showDragStack\(e\.dataTransfer, dragStackOf\(/.test(page),
     /\} catch \(err\) \{(?:(?!setPicks|setOutSel)[\s\S])*SAVED_DROP_COPY\.kept[\s\S]*\} finally \{\s*removing\.current = false;/.test(drop), page.includes('import "@/components/ui/dragGhost.css";'),
   ], [true, true, true, true, true]);
   check("(sd1) the tree: a closed folder under a held drag opens after 600 ms; All saved and Trash take no drop", [/const SPRING_MS = 600;/.test(tree), /data-folder="">/.test(tree) && !/onDrop=[^>]*data-folder=""/.test(tree), !/onDrop=[^>]*data-folder="trash"/.test(tree)], [true, true, true]);
@@ -2469,7 +2507,11 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     u.more, JSON.stringify(url(M.savedSearch(u).replace(/^\?/, ""))) === JSON.stringify(u), M.moreCount(u.more),
     "more" in url("type=reel&q=rain"), "more" in url("by=x&who=zz&kind=gif&ct=maybe&remade=1&with=nope&when=1y"), "more" in url(`by=made&with=${ELENA}`), url("remade=no&with=nope").more?.with ?? null,
     M.savedSearch({ ...url("type=reel"), more: M.MORE_NONE }) === M.savedSearch(url("type=reel")),
-  ], [{ by: "made", who: [DAN], kind: "video", ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  ], [{ by: "made", who: [DAN], kind: "video", from: null, ct: "unsent", remade: "yes", with: ELENA, when: "7d" }, true, 5, false, false, false, null, true]);
+  // SL1 (2026-12-16): From read and written back; it counts as a filter (every page read first)
+  check("(sl1) the URL's From: trending | ours, unknown ignored; written back; a filter (not a windowed list)", [
+    url("from=ours").more?.from, url("from=trending").more?.from, "more" in url("from=x"), M.savedSearch(url("from=ours&kind=photo")), M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, from: "trending" } }, "saved"),
+  ], ["ours", "trending", false, "kind=photo&from=ours", false]);
   check("(fl1) any of them = not a windowed list (every page is read first); the route's own read (and the MCP's) knows none of them", [
     M.windowedList({ type: null, character: null, q: "", more: M.MORE_NONE }, "saved"), ...(["who", "kind", "ct", "remade", "when"] as const).map((k) => M.windowedList({ type: null, character: null, q: "", more: { ...M.MORE_NONE, [k]: u.more![k] } }, "saved")),
     JSON.stringify(M.readListQuery(new URLSearchParams(all))) === JSON.stringify(M.readListQuery(new URLSearchParams(""))),
@@ -2491,8 +2533,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(fl1) Saved by: any of an item's saves", [run({ who: [JOR] }), run({ who: [DAN] })], [[[T, N, N], [N, T, N]], [[T, N, N], [T, N, N]]]);
   check("(fl1) … and the date: one same save answers both (Joris saved e1 on the 2nd, not today)", [run({ who: [JOR], when: "today" }), run({ when: "7d" })], [[[N, N, N], [N, T, N]], [[T, T, N], [T, T, T]]]);
   check("(fl1) Made by: outputs only, by their maker; not recorded = nobody's; a run not read yet is neither", [run({ by: "made", who: [JOR] }), run({ by: "made", who: [DAN] })], [[[N, N, N], [T, N, null]], [[N, N, N], [N, N, null]]]);
-  check("(fl1) Outputs: Photos | Videos, outputs only; Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[N, N, N], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
-  check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", kind: "photo" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
+  // REPIN (SL1 2026-12-16): Kind asks reels and outputs alike (these entries have no file: they read as photos)
+  check("(fl1) Kind: Photos | Videos over both kinds (SL1); Content Tracker keeps outputs only", [run({ kind: "photo" }), run({ kind: "video" }), run({ ct: "sent" })[0]], [[[T, T, T], [T, N, T]], [[N, N, N], [N, T, N]], [N, N, N]]);
+  const vid = { ...E2, item: { id: "e4", type: "reel", media: [{ kind: "video", url: "https://x/r.mp4" }] } } as typeof E2;
+  check("(sl1) Kind reads the entry's own file (a reel = Videos); From: Trending = the reels, posts and pictures, Our generations = the outputs", [M.entryKindOf(vid), M.entryKindOf(E2), run({ from: "trending" }), run({ from: "ours" })], ["video", "photo", [[T, T, T], [N, N, N]], [[N, N, N], [T, T, T]]]);
+  // REPIN (SL1 2026-12-16): two that exclude each other = Remade (Trending only) and the Content Tracker (ours only)
+  check("(fl1) Remade hides outputs; an answer not read yet is neither; two filters that exclude each other = nothing", [run({ remade: "yes" }), run({ remade: "no" }), run({ remade: "yes", ct: "sent" })], [[[T, N, null], [N, N, N]], [[N, T, null], [N, N, N]], [[N, N, N], [N, N, N]]]);
   check("(fl1) the Content Tracker, per tile: there or on its way = sent; a failed send or none = not sent yet; not read = neither", [(["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("sent", s) ?? null), (["done", "sending", "failed", null, undefined] as const).map((s) => M.ctPasses("unsent", s) ?? null), M.ctPasses(null, undefined)], [[T, T, N, N, null], [N, N, T, T, null], T]);
   check("(fl1) keepPassing counts what has no answer; the save a tile signs = the one the filter found it by", [
     M.keepPassing([1, 2, 3, 4], (n) => (n === 4 ? undefined : n > 1)), M.signedSaveOf(E1.saves, ctx({ who: [JOR] }))?.saved_by === JOR, M.signedSaveOf(E1.saves, null)?.saved_by === DAN, M.signedSaveOf(E1.saves, ctx({ by: "made", who: [JOR] }))?.saved_by === DAN,
@@ -2540,7 +2586,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
 
   // the page
   check("(fl1) the wiring: after the search in row 2 and in the phone's sheet, the same sections; names in team mode only, the Content Tracker only when connected; the output counts asked only while Remade is on", [
-    /\{search\(false\)\}\s*<FiltersButton count=\{moreOn\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
+    // REPIN (SL1 2026-12-16): the button counts the popover's own filters (Kind and From are the row's)
+    /\{search\(false\)\}\s*<FiltersButton count=\{popoverCount\(flt\)\}[^\n]*>\s*\{moreSections\}/.test(page), /<div className="flt ph">\{moreSections\}<\/div>/.test(page), /\{peopleRows\.length > 0 && \(\s*<PersonFilter/.test(page), /\{ct\.connected && <ChipFilter label=\{SAVED_COPY\.filterCt\}/.test(page),
     /useOutputCounts\(useMemo\(\(\) => \(flt\.remade && entries \?/.test(page), page.includes('import "@/components/ui/filters/filters.css";'),
   ], Array(6).fill(true));
 }
@@ -2792,6 +2839,110 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const same = ago(4);
   const tie = (id: string, saved: number) => { const x = e(id, 1, null, saved); return { ...x, item: { ...x.item, stats: st({ posted_at: same }) } }; };
   check("(sv2) … two posted at the same time: the last saved first", posted([tie("a", 5), tie("z", 1), tie("m", 3)]), ["z", "m", "a"]);
+}
+
+// ── (sl5) 2026-12-16: a tile's saved tag = who saved it (never where); pressed, it lists every folder it is in ──
+{
+  const W = await import("@/lib/saved/whereRead");
+  const rows = [
+    { folder_id: "f-old", saved_by: "u-adam", created_at: "2026-12-01T10:00:00Z", media_index: -1 },
+    { folder_id: "f-new", saved_by: null, created_at: "2026-12-15T10:00:00Z", media_index: null },
+    { folder_id: "f-slide", saved_by: "u-dan", created_at: "2026-12-10T10:00:00Z", media_index: 2 },
+    { folder_id: 7, created_at: "2026-12-10T10:00:00Z" },
+  ];
+  check("(sl5) a whole post's pointers: newest first, the slide's left out, a bad row skipped, no saver = null", W.whereSavesOf(rows, { kind: "entry", id: "p", slide: null }), [
+    { folder_id: "f-new", saved_by: null, saved_at: "2026-12-15T10:00:00Z" }, { folder_id: "f-old", saved_by: "u-adam", saved_at: "2026-12-01T10:00:00Z" },
+  ]);
+  check("(sl5) a picture's pointers: that slide's only", W.whereSavesOf(rows, { kind: "entry", id: "p", slide: 2 }).map((x) => x.folder_id), ["f-slide"]);
+  check("(sl5) an output's: every row (no slides)", W.whereSavesOf(rows, { kind: "output", id: "g" }).map((x) => x.folder_id), ["f-new", "f-slide", "f-old"]);
+  check("(sl5) not an array: none", W.whereSavesOf(null, { kind: "output", id: "g" }), []);
+  const asked: string[] = [];
+  const client = (answer: { data: unknown; error: { message: string } | null }): import("@/lib/saved/whereRead").WhereClient => ({
+    from: (t) => ({ select: (cols) => ({ eq: (col, id) => { asked.push(`${t} ${cols} ${col}=${id}`); return Promise.resolve(answer); } }) }),
+  });
+  await W.readWhere(client({ data: [], error: null }), { kind: "output", id: "g1" });
+  await W.readWhere(client({ data: [], error: null }), { kind: "entry", id: "-100:4", slide: null });
+  check("(sl5) the read: saved_items by generation_id (an output) or item_id (a reel, with media_index)", asked, ["saved_items folder_id, saved_by, created_at generation_id=g1", "saved_items folder_id, saved_by, created_at, media_index item_id=-100:4"]);
+  let threw = false;
+  try { await W.readWhere(client({ data: null, error: { message: "no column" } }), { kind: "output", id: "g1" }); } catch { threw = true; }
+  check("(sl5) a failed read throws (the page keeps the view's own saves)", threw, true);
+
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const grid = readFileSync("src/components/feed/FeedGrid.tsx", "utf8");
+  const reels = readFileSync("src/components/trending/TrendingReels.tsx", "utf8");
+  const tag = readFileSync("src/components/ui/TileTag.tsx", "utf8");
+  check("(sl5) the page: no folder tag any more (wheresOf / whereTagOf / savedIn gone); reels and outputs get savedByTagOf", [
+    /wheresOf|whereTagOf|savedIn=/.test(page), /savedBy: savedByTagOf\(s0\)/.test(page), /savedByTagOf\(signedOf\(o\.saves\)\)/.test(page),
+  ], [false, true, true]);
+  check("(sl5) no one named: the tag still says Saved and the day; the tip says a click shows where", /const who = savedTagOf\(saverOf\(s0\), s0\.saved_at\);\s+const base = who \?\? \{ name: SAVED_COPY\.savedTag, date: savedOnDate\(s0\.saved_at\)/.test(page) && /SAVED_COPY\.whereTip/.test(page), true);
+  // SL6 REPIN: every output, team mode or not (no name known: "Generated" / "Uploaded"), with its mark
+  check("(sl5) outputs also say who made them (the Feed's FT1 tag)", /const outGrid = withByTags\(outItems, madeTagOf\);/.test(page) && /const who = madeByOf\(it\);/.test(page), true);
+  check("(sl5) the popup reads saved_items itself (every folder, not the view's), the view's saves first", [/readWhere\(createClient\(\) as never, of\)/.test(page), /<SavedWhere anchor=\{whereAnchor\}/.test(page)], [true, true]);
+  check("(sl5) Trash: no press (no where to show)", [/savedTags=\{outSavedTags\}/.test(page), /outSavedTags = trashView \? undefined/.test(page), /onSavedTag=\{trashView \? undefined : onReelSavedTag\}/.test(page)], [true, true, true]);
+  check("(sl5) the grid: the page's tag wins over savedIn; pressed only outside Select mode", [/const ownTag = done && savedTag \? savedTag : null/.test(grid), /!select && onSavedTag \?/.test(grid)], [true, true]);
+  check("(sl5) a reel's tag sits inside its tile's <button>: a span role=button (no button in a button), only outside Select mode", [/onPress=\{onSavedTag && !select \?/.test(reels), /: undefined\}\s+inside\s+\/>/.test(reels), /<span\s+role="button"\s+tabIndex=\{0\}/.test(tag)], [true, true, true]);
+}
+
+// ── (sl6) 2026-12-17: generations filed with the reels they copy — Generated on top, To copy (Trending + uploads) under;
+// the Save starts on her content folder (its reels' folder, else the last one used); All generations ──
+{
+  const S = await import("@/lib/saved/store");
+  const { MemSaved } = await import("./saved-memdb");
+  check("(sl6) originals → item ids: the '#n' cut, once each, junk left out", S.originalItemsOf(["profile:instagram:A#0", "profile:instagram:A#1", "-100:7#2", 4, null, "plain"]), ["profile:instagram:A", "-100:7", "plain"]);
+  check("(sl6) originals not a list: none", S.originalItemsOf({ a: 1 }), []);
+
+  const U = "u-sl6", DAN = "p-dan", ADAM = "p-adam";
+  const m = new MemSaved();
+  const f = (id: string, name: string, parent: string | null, character_id: string | null = null) => m.folderRows.push({ id, user_id: U, parent_id: parent, name, sort: 0, created_at: "2026-12-01T00:00:00Z", character_id });
+  f("elena", "Elena", null, "c-elena");
+  f("biker", "Biker girl", "elena");
+  f("outdoor", "Outdoor lifestyle", "elena");
+  f("egens", "Generations", "elena");
+  f("aria", "Aria", null, "c-aria");
+  let n = 0;
+  const save = (folder: string, o: { item?: string; gen?: string; by?: string; at: string }) =>
+    m.saveRows.push({ id: `s${++n}`, user_id: U, folder_id: folder, item_id: o.item ?? null, generation_id: o.gen ?? null, media_index: -1, character_id: null, note: null, sort: 0, created_at: o.at, saved_by: o.by ?? null });
+  save("biker", { item: "r1", at: "2026-12-10T00:00:00Z" });
+  save("biker", { item: "r2", at: "2026-12-10T00:00:01Z" });
+  save("outdoor", { item: "r3", at: "2026-12-11T00:00:00Z" });
+  save("aria", { item: "r1", at: "2026-12-12T00:00:00Z" }); // her reel in another girl's folder: out of scope
+  save("outdoor", { gen: "g-old", by: DAN, at: "2026-12-13T00:00:00Z" });
+  save("egens", { gen: "g-adam", by: ADAM, at: "2026-12-14T00:00:00Z" });
+  const scope = ["elena", "biker", "outdoor", "egens"];
+  const src = (map: Record<string, string[]>) => Object.assign(Object.create(m), { sourcesOfRows: async () => new Map(Object.entries(map)) }) as typeof m;
+  check("(sl6) made from a reel in her Biker girl folder → Save starts there", await S.homeInside(src({ g1: ["r1"] }), U, scope, ["g1"], DAN), "biker");
+  check("(sl6) two rows from reels in two of her folders → the folder holding most (Biker girl: 2 of 3)", await S.homeInside(src({ g1: ["r1"], g2: ["r2"], g3: ["r3"] }), U, scope, ["g1", "g2", "g3"], DAN), "biker");
+  check("(sl6) a reel saved only in ANOTHER girl's folder doesn't count → this person's last output folder of hers (Daniel: Outdoor)", await S.homeInside(src({ g1: ["r9"] }), U, scope, ["g1"], DAN), "outdoor");
+  check("(sl6) …another person's last one is theirs (Adam: her Generations)", await S.homeInside(m, U, scope, ["g1"], ADAM), "egens");
+  check("(sl6) no person known: the newest output save of hers, whoever saved it", await S.homeInside(m, U, scope, ["g1"], null), "egens");
+  check("(sl6) nothing of hers saved yet by this person → null (the caller keeps her Generations)", await S.homeInside(m, U, scope, ["g1"], "p-new"), null);
+  check("(sl6) no scope → null", await S.homeInside(m, U, [], ["g1"], DAN), null);
+
+  const M6 = await import("@/lib/saved/model");
+  check("(sl6) card words: generated first, then to copy (Trending + uploads)", [M6.SAVED_COPY.cardWords(11, 6), M6.SAVED_COPY.cardWords(11, 6, 2), M6.SAVED_COPY.cardWords(5, 0), M6.SAVED_COPY.cardWords(6, 6), M6.SAVED_COPY.cardWords(3, 3, 3)], ["6 generated · 5 to copy", "4 generated · 7 to copy", "5 to copy", "6 generated", "3 to copy"]);
+  check("(sl6) From's words: All · Generated · To copy (the keys kept for old links)", M6.SAVED_COPY.fromOpts.map(([k, l]) => `${k}=${l}`), ["all=All", "ours=Generated", "trending=To copy"]);
+  const rowsT = [{ id: "a", parent_id: null, name: "A", sort: 0, created_at: "" }, { id: "b", parent_id: "a", name: "B", sort: 0, created_at: "" }];
+  const t = M6.buildTree(rowsT, [{ folder_id: "a", item_id: "r", generation_id: null, media_index: -1 }, { folder_id: "b", item_id: null, generation_id: "up1", media_index: -1 }, { folder_id: "b", item_id: null, generation_id: "g1", media_index: -1 }], undefined, new Set(["up1"]));
+  check("(sl6) the tree counts the uploads among the outputs (a folder and its parent)", [t[0].total, t[0].outputs, t[0].uploads, t[0].children[0].uploads], [3, 2, 1, 1]);
+  check("(sl6) …no upload set: not counted (absent)", "uploads" in M6.buildTree(rowsT, [], undefined)[0], false);
+  const out = (model: string, mode: string) => ({ row: { id: model, model, mode }, saves: [{ folder_id: "x", folder: "X", saved_at: "2026-12-17T00:00:00Z", character_id: null, note: null, saved_by: null }], saved_at: "2026-12-17T00:00:00Z" }) as unknown as import("@/lib/saved/model").SavedOutput;
+  const { EDIT_MODE } = await import("@/lib/editedMediaModel");
+  const ctx = (from: "ours" | "trending") => ({ more: { ...M6.MORE_NONE, from }, facts: { now: Date.now(), makerOf: () => null, remadeOf: () => false } });
+  check("(sl6) an upload is To copy, never Generated; a generation the other way round", [M6.outputPasses(out("upload", EDIT_MODE), ctx("trending")), M6.outputPasses(out("upload", EDIT_MODE), ctx("ours")), M6.outputPasses(out("seedream", "image"), ctx("ours")), M6.outputPasses(out("seedream", "image"), ctx("trending"))], [true, false, true, false]);
+
+  const { readFileSync } = await import("node:fs");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
+  const route = readFileSync("src/app/api/saved/outputs/route.ts", "utf8");
+  const feed = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
+  check("(sl6) the shelves: Generated, then the To copy heading, the uploads, the reels — one sentinel under all", [
+    page.indexOf('data-shelf="generated"') < page.indexOf('data-shelf="copy"') && page.indexOf('data-shelf="copy"') < page.indexOf("data-saved-uploads") && page.indexOf("data-saved-uploads") < page.indexOf("<TrendingReels"),
+    (page.match(/\{hasMore && sentinelEl\}/g) ?? []).length,
+  ], [true, 1]);
+  check("(sl6) every output's foot tag carries its mark (made / upload), named or not", /return \{ name, date, tip, mark: up \? "upload" : "made" \};/.test(page), true);
+  check("(sl6) All generations: the pane's row = All saved with From Generated; leaving it puts From back to All", [/generated=\{tree\.folders \? \{ count: Math\.max\(0, tree\.outputs - tree\.uploads\), on: allGenOn, onPick: goAllGenerated \} : null\}/.test(page), /more: \{ \.\.\.MORE_NONE, kind: flt\.kind, from: "ours" \}/.test(page), (page.match(/\.\.\.\(allGenOn \? \{ more: \{ \.\.\.MORE_NONE, kind: flt\.kind \} \} : \{\}\)/g) ?? []).length, /data-all-generated/.test(tree)], [true, true, 2, true]);
+  check("(sl6) the Save's start: the route passes the person; the Feed's quick Save asks the server after its own guess", [/findOutputs\(dbSaved\(createAdminClient\(\), \{ columns: user\.actorColumns \}\), user\.id, b\.ok\.urls, actorOf\(user\)\)/.test(route), /findSavedOutputs\(\[it\.url\]\)/.test(feed)], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

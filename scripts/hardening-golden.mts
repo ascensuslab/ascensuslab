@@ -59,6 +59,15 @@
 //      its 503; J — a character's folder ("character:<id>/clean/<name>") goes to its own rule (deleteCharacterFolder — the route
 //      dispatches by isCharacterPath): another account's character → 404 and nothing deleted; her own folder is refused while a
 //      link of hers sits in it (the links golden drives that part)
+//   SR2 (2026-12-15 — Settings › Team, docs/TEAM.md "Invites (SR2, 2026-12-15)"): C — POST /api/invites/accept is the third
+//      PUBLIC /api path (an invite's join page: no session yet, the token is the key), the cross-site rule still refuses a
+//      storage-origin POST, its neighbours stay gated; E — it is not a session route, and teamGate.requireTeamOwner is a gate
+//      helper (it opens with requireActiveUser); G — the members routes (GET · PATCH · DELETE, /role, /restore, /reset) and the
+//      invite routes (/api/account/invites, /resend, /link): 401 without a session, a write from another site refused, every
+//      method opened by requireTeamOwner (writes inTeam), no POST on /api/account/members any more; the accept: POST only,
+//      never the session gate, a malformed token refused before anything is read; H — /join/<token> public (noindex,
+//      no-referrer), no log line in the team's routes / stores names a password, the token, the address or the username; no
+//      answer type carries a password or a token; the first password goes to accessEmail alone (makeLogin)
 //   npx tsx scripts/hardening-golden.mts        exit 0 = all passed; otherwise the failures, exit 1
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -285,11 +294,13 @@ const CS = await import("@/lib/crossSite");
     noSession("src/app/api/agency/oauth/start/route.ts") && noSession("src/app/api/agency/oauth/callback/route.ts") &&
     /if \(!userId && !isPublic && !isBrowserNavigationApiPath\(pathname\) && !isPublicApiPath\(pathname\)\)/.test(mw));
 
-  // LG1 (2026-11-05): the two public /api paths — the sign-in by name or email and the Forgot email
-  const PUB = ["/api/auth/sign-in", "/api/auth/forgot"];
-  ok("C LG1 isPublicApiPath: POST /api/auth/sign-in and /api/auth/forgot only (no neighbour); neither a machine path nor a browser-navigation path",
+  // LG1 (2026-11-05): the two public /api paths — the sign-in by name or email and the Forgot email. SR2 REPIN (2026-12-15):
+  // + POST /api/invites/accept (an invite's join page: the person has no session yet — the token is the key)
+  const PUB = ["/api/auth/sign-in", "/api/auth/forgot", "/api/invites/accept"];
+  ok("C LG1 isPublicApiPath: POST /api/auth/sign-in, /api/auth/forgot and /api/invites/accept only (no neighbour); none a machine path or a browser-navigation path",
     PUB.every((p) => CS.isPublicApiPath(p) && !CS.isMachineApiPath(p) && !CS.isBrowserNavigationApiPath(p)) &&
-    ["/api/auth", "/api/auth/", "/api/auth/sign-inx", "/api/auth/sign-in/x", "/api/auth/forgotx", "/api/auth/forgot/x", "/api/auth/sign-out", "/api/auth/callback", "/auth/sign-in", "/api/account/profile"].every((p) => !CS.isPublicApiPath(p)) &&
+    ["/api/auth", "/api/auth/", "/api/auth/sign-inx", "/api/auth/sign-in/x", "/api/auth/forgotx", "/api/auth/forgot/x", "/api/auth/sign-out", "/api/auth/callback", "/auth/sign-in", "/api/account/profile",
+      "/api/invites", "/api/invites/", "/api/invites/acceptx", "/api/invites/accept/x", "/api/account/invites", "/api/account/invites/resend", "/join/x"].every((p) => !CS.isPublicApiPath(p)) &&
     /import \{ allowedOrigins, crossSiteRefusal, isBrowserNavigationApiPath, isPublicApiPath, legacyHostRedirect \} from "@\/lib\/crossSite";/.test(mw));
   ok("C LG1 the cross-site rule still covers them: a POST from storage.* (same SITE), a foreign Origin, \"null\", Sec-Fetch-Site same-site / cross-site → refused; from the app (Origin or same-origin) and with neither header → taken",
     PUB.every((p) => ["https://storage.realstagram.ai", "https://evil.example", "null"].every((o) => r({ pathname: p, origin: o }) === CS.CROSS_SITE_REFUSED) &&
@@ -298,16 +309,21 @@ const CS = await import("@/lib/crossSite");
   const sIn = await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-in", { "sec-fetch-site": "same-origin", "content-type": "application/json" });
   const fgt = await mwRun("POST", "https://www.realstagram.ai/api/auth/forgot", { origin: "https://www.realstagram.ai", "content-type": "application/json" });
   const sInX = await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-in", { origin: "https://storage.realstagram.ai", "content-type": "application/json" });
+  const acc = await mwRun("POST", "https://www.realstagram.ai/api/invites/accept", { origin: "https://www.realstagram.ai", "content-type": "application/json" });
+  const accX = await mwRun("POST", "https://www.realstagram.ai/api/invites/accept", { origin: "https://storage.realstagram.ai", "content-type": "application/json" });
   const others = [
     await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-out", { "sec-fetch-site": "same-origin" }),
     await mwRun("POST", "https://www.realstagram.ai/api/auth/sign-in/x", { "sec-fetch-site": "same-origin" }),
     await mwRun("GET", "https://www.realstagram.ai/api/auth"),
     await mwRun("PATCH", "https://www.realstagram.ai/api/account/profile", { "sec-fetch-site": "same-origin" }),
     await mwRun("GET", "https://www.realstagram.ai/api/account/profile"),
+    await mwRun("POST", "https://www.realstagram.ai/api/account/invites", { "sec-fetch-site": "same-origin" }),
+    await mwRun("POST", "https://www.realstagram.ai/api/invites/accept/x", { "sec-fetch-site": "same-origin" }),
   ];
-  ok("C LG1 the middleware with no session: the sign-in and Forgot reach their route; a storage-origin POST to the sign-in → 403; nothing else new passes (/api/auth/sign-out, …/sign-in/x, /api/auth, the profile route → 401 JSON)",
+  ok("C LG1 the middleware with no session: the sign-in and Forgot reach their route; a storage-origin POST to the sign-in → 403; nothing else new passes (/api/auth/sign-out, …/sign-in/x, /api/auth, the profile route, SR2: /api/account/invites, …/accept/x → 401 JSON); SR2: the invite's accept reaches its route, from storage.* → 403",
     sIn.status === 200 && sIn.next === "1" && fgt.status === 200 && fgt.next === "1" && sInX.status === 403 && eq(JSON.parse(sInX.body), { error: "cross-site request refused" }) &&
-      others.every((o) => o.status === 401 && eq(JSON.parse(o.body), { error: "not signed in" })), { sIn, fgt, sInX, others });
+      acc.status === 200 && acc.next === "1" && accX.status === 403 && eq(JSON.parse(accX.body), { error: "cross-site request refused" }) &&
+      others.every((o) => o.status === 401 && eq(JSON.parse(o.body), { error: "not signed in" })), { sIn, fgt, sInX, acc, accX, others });
   ok("C LG1 a legacy host still redirects them (they are browser paths, not machine paths)",
     lh("www.realstagram.ai", "/api/auth/sign-in") === "https://www.ascensuslab.com/api/auth/sign-in" && lh("realstagram.ai", "/api/auth/forgot") === "https://www.ascensuslab.com/api/auth/forgot");
 }
@@ -448,7 +464,8 @@ section("E the session gate");
   const MACHINE = /\/api\/(webhooks|cron|mcp)\/|\/api\/trending\/webhook\/|\/api\/workflows\/|\/api\/agency\/raw-outfits\//; // RI1: an api_tokens bearer
   // LG1 REPIN (2026-11-05): the PUBLIC /api routes (crossSite.isPublicApiPath — the sign-in and Forgot: how a person without a
   // session gets one) are not session routes; they never call requireActiveUser (checked in G)
-  const PUBLIC_API = /\/api\/auth\/(sign-in|forgot)\/route\.ts$/;
+  // SR2 REPIN (2026-12-15): + the invite's accept (POST /api/invites/accept — G checks it never calls requireActiveUser)
+  const PUBLIC_API = /\/api\/auth\/(sign-in|forgot)\/route\.ts$|\/api\/invites\/accept\/route\.ts$/;
   const session = routes.filter((p) => !MACHINE.test(p.slice(ROOT.length - 1)) && !PUBLIC_API.test(p));
   const stale = session.filter((p) => /await requireUser\(\)/.test(readFileSync(p, "utf8")));
   // AU1212 REPIN (2026-12-12): CT1 (ct-export) and RV (voice) gate every route through ONE area helper that opens with
@@ -471,6 +488,9 @@ section("E the session gate");
   const GATE_HELPERS: [RegExp, () => boolean][] = [
     [/\b(?:requireCtUser|exportRoute)\(/, opensActive("src/lib/ctExport/route.ts")],
     [/\brequireVoiceUser\(/, opensActive("src/lib/voice/routeGate.ts")],
+    // SR2 (2026-12-15): Settings › Team's routes (members, invites) through teamGate.requireTeamOwner — it opens with
+    // requireActiveUser, then the owner role, then (writes) the team
+    [/\bawait requireTeamOwner\(\{ inTeam: (?:true|false) \}\)/, opensActive("src/lib/teamGate.ts")],
     // a route hands runSystemRoute only (req, workflow, engine): a 4th argument (deps) would replace requireUser
     [/\breturn runSystemRoute\(req, [^,()]+\([^()]*\), [A-Za-z_]+\);/, systemRouteGated],
   ];
@@ -500,28 +520,63 @@ section("G the members route (TM1, 2026-11-04 — docs/TEAM.md)");
   const AR = await import("@/lib/apiRoute");
   AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
   const { NextRequest } = await import("next/server");
+  // SR2 REPIN (2026-12-15 — Settings › Team, docs/TEAM.md "Invites (SR2, 2026-12-15)"): EM4's POST (add by email) is gone;
+  // the members routes are GET · PATCH · DELETE + /role · /restore · /reset, the invites /api/account/invites (+ /resend,
+  // /link); every method through teamGate.requireTeamOwner (requireActiveUser first)
   const MR = await import("@/app/api/account/members/route");
-  const rq = (method: string) => new NextRequest("http://localhost/api/account/members", { method, body: JSON.stringify({ id: ME }), headers: { "content-type": "application/json" } });
-  const st = [(await MR.GET()).status, (await MR.POST(rq("POST"))).status, (await MR.PATCH(rq("PATCH"))).status, (await MR.DELETE(rq("DELETE"))).status];
-  ok("G GET / POST / PATCH / DELETE /api/account/members without a session → 401 each", eq(st, [401, 401, 401, 401]), st);
+  const RR = await import("@/app/api/account/members/role/route");
+  const RS = await import("@/app/api/account/members/restore/route");
+  const RX = await import("@/app/api/account/members/reset/route");
+  const RI = await import("@/app/api/account/invites/route");
+  const RIR = await import("@/app/api/account/invites/resend/route");
+  const RIL = await import("@/app/api/account/invites/link/route");
+  const rq = (path: string, method: string) => new NextRequest(`http://localhost${path}`, { method, body: JSON.stringify({ id: ME }), headers: { "content-type": "application/json" } });
+  const st = [
+    (await MR.GET()).status, (await MR.PATCH(rq("/api/account/members", "PATCH"))).status, (await MR.DELETE(rq("/api/account/members", "DELETE"))).status,
+    (await RR.PATCH(rq("/api/account/members/role", "PATCH"))).status, (await RS.POST(rq("/api/account/members/restore", "POST"))).status, (await RX.POST(rq("/api/account/members/reset", "POST"))).status,
+    (await RI.GET()).status, (await RI.POST(rq("/api/account/invites", "POST"))).status, (await RI.PATCH(rq("/api/account/invites", "PATCH"))).status, (await RI.DELETE(rq("/api/account/invites", "DELETE"))).status,
+    (await RIR.POST(rq("/api/account/invites/resend", "POST"))).status, (await RIL.POST(rq("/api/account/invites/link", "POST"))).status,
+  ];
+  ok("G every members / invites method without a session → 401 (12: members GET / PATCH / DELETE, role, restore, reset, invites GET / POST / PATCH / DELETE, resend, link)", st.length === 12 && st.every((x) => x === 401), st);
   AR.setSessionDeps(null);
   const PROD = CS.allowedOrigins({ selfOrigin: "https://www.realstagram.ai", production: true, appUrl: null });
-  const r = (method: string, origin: string | null) => CS.crossSiteRefusal({ method, pathname: "/api/account/members", origin, secFetchSite: null, allowed: PROD });
-  ok("G a write to /api/account/members from another site (a foreign Origin, storage.*) → refused; from the app → taken; it is not a machine path",
-    ["POST", "PATCH", "DELETE"].every((m) => r(m, "https://evil.example") === CS.CROSS_SITE_REFUSED && r(m, "https://storage.realstagram.ai") === CS.CROSS_SITE_REFUSED && r(m, "https://www.realstagram.ai") === null) &&
-      !CS.isMachineApiPath("/api/account/members"));
-  const rs = src("src/app/api/account/members/route.ts");
-  // EM1 REPIN (2026-11-05): the gate's answer carries the person too (actorId — the inviter; = the account in a personal one)
-  ok("G the route opens every method with requireActiveUser and the OWNER gate (a member → 403 in words)", /const \{ user, refusal \} = await requireActiveUser\(\);/.test(rs) &&
-    /if \(user\.role !== "owner"\) return \{ accountId: null, actorId: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};/.test(rs) && // TM1c: the role alone (an owner seat is an owner)
-   
-    (rs.match(/const o = await owner\(\);/g) ?? []).length === 4);
-  const postSrc = rs.slice(rs.indexOf("export async function POST"), rs.indexOf("export async function PATCH"));
-  // EM2 REPIN (2026-11-05): the store call is addByEmail (the app emails the login + a first password itself)
-  ok("G EM1/EM2 POST (add by email) opens with the owner gate (requireActiveUser inside owner()) before the body is read; a personal account is refused before anything else; then addByEmail",
-    /^export async function POST\(req: NextRequest\) \{\n  const o = await owner\(\);\n  if \(o\.refused\) return o\.refused;\n/.test(postSrc) && postSrc.indexOf("TEAM_COPY.inviteFromTeam") > 0 &&
-      postSrc.indexOf("TEAM_COPY.inviteFromTeam") < postSrc.indexOf("readBody(req)") && postSrc.indexOf("readBody(req)") < postSrc.indexOf("addByEmail(") && !/inviteMember\(/.test(postSrc), postSrc.slice(0, 400));
-
+  const TEAM_PATHS = ["/api/account/members", "/api/account/members/role", "/api/account/members/restore", "/api/account/members/reset", "/api/account/invites", "/api/account/invites/resend", "/api/account/invites/link"];
+  const r = (method: string, origin: string | null, pathname = "/api/account/members") => CS.crossSiteRefusal({ method, pathname, origin, secFetchSite: null, allowed: PROD });
+  ok("G a write to the members / invites routes from another site (a foreign Origin, storage.*) → refused; from the app → taken; none is a machine path or public",
+    TEAM_PATHS.every((pth) => ["POST", "PATCH", "DELETE"].every((m) => r(m, "https://evil.example", pth) === CS.CROSS_SITE_REFUSED && r(m, "https://storage.realstagram.ai", pth) === CS.CROSS_SITE_REFUSED && r(m, "https://www.realstagram.ai", pth) === null) &&
+      !CS.isMachineApiPath(pth) && !CS.isPublicApiPath(pth)));
+  const TEAM_FILES = ["src/app/api/account/members/route.ts", "src/app/api/account/members/role/route.ts", "src/app/api/account/members/restore/route.ts", "src/app/api/account/members/reset/route.ts",
+    "src/app/api/account/invites/route.ts", "src/app/api/account/invites/resend/route.ts", "src/app/api/account/invites/link/route.ts"];
+  const gate = src("src/lib/teamGate.ts");
+  const opened = TEAM_FILES.every((f) => {
+    const t = src(f);
+    const methods = [...t.matchAll(/export async function (GET|POST|PATCH|DELETE)\([^)]*\) \{\n  const g = await requireTeamOwner\(\{ inTeam: (true|false) \}\);\n  if \(g\.refused\) return g\.refused;/g)];
+    const all = (t.match(/export async function (GET|POST|PATCH|DELETE)\(/g) ?? []).length;
+    return all > 0 && methods.length === all && methods.every((m) => (m[1] === "GET") === (m[2] === "false"));
+  });
+  ok("G the routes open every method with requireTeamOwner before the body is read — the writes { inTeam: true } (a personal account refused), the reads { inTeam: false }; the gate opens with requireActiveUser, then the OWNER role (a manager → 403 in words)",
+    opened && /export async function requireTeamOwner\(opts: \{ inTeam: boolean \}\)[^\n]*\{\n  const \{ user, refusal \} = await requireActiveUser\(\);\n  if \(!user\) return \{ owner: null, refused: refusal \};\n  if \(user\.role !== "owner"\) return \{ owner: null, refused: answer\(\{ error: TEAM_COPY\.notOwner \}, 403\) \};\n  if \(opts\.inTeam && user\.id === user\.actorId\) return \{ owner: null, refused: answer\(\{ error: TEAM_COPY\.inviteFromTeam \}, 403\) \};/.test(gate));
+  ok("G SR2: /api/account/members has no POST — EM4's add by email is gone (an owner invites through /api/account/invites: a join link, never a password)",
+    !("POST" in MR) && !/export async function POST/.test(src("src/app/api/account/members/route.ts")) && typeof RI.POST === "function");
+  // SR2: the invite's accept — PUBLIC (no session yet), POST only, never the session gate; a malformed token refused before
+  // anything is read (the admin client a fake that throws when asked)
+  const LLa = await import("@/lib/loginLookup");
+  let asked = 0;
+  LLa.setLoginDeps({ admin: () => { asked++; return { from: () => { throw new Error("read"); }, auth: { admin: {} } } as Any; }, cookieAuth: async () => { throw new Error("cookie"); }, anonAuth: () => { throw new Error("anon"); } });
+  const AC = await import("@/app/api/invites/accept/route");
+  const acc = async (body: unknown) => {
+    const res = await AC.POST(new NextRequest("http://localhost/api/invites/accept", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } }));
+    return { status: res.status, body: (await res.json().catch(() => null)) as Any, cache: res.headers.get("cache-control") };
+  };
+  const IV = await import("@/lib/invites");
+  const aNo = await acc({});
+  const aPw = await acc({ token: "x".repeat(43) });
+  const aBad = await acc({ token: "not a token", password: "secret1" });
+  LLa.setLoginDeps(null);
+  const acSrc = src("src/app/api/invites/accept/route.ts");
+  ok("G SR2 the accept route: POST its only method; public (no requireActiveUser / requireUser); no token → 400, no password → 400; a malformed token → 404 \"This invite is no longer valid.\" with nothing read; no-store",
+    eq(Object.entries(AC).filter(([, v]) => typeof v === "function").map(([k]) => k), ["POST"]) && !/requireActiveUser|requireUser/.test(acSrc) &&
+      aNo.status === 400 && aPw.status === 400 && aBad.status === 404 && aBad.body?.error === IV.INVITE_COPY.invalid && [aNo, aPw, aBad].every((x) => x.cache === "no-store"), { aNo, aPw, aBad, asked });
   // TM1e (2026-11-04 late — personal / team): POST /api/account/switch writes the person's profiles.account_id
   AR.setSessionDeps({ claims: async () => null, admin: () => ({}) as SupabaseClient });
   const SW = await import("@/app/api/account/switch/route");
@@ -709,10 +764,18 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
     [settingsNav, settingsHash, creditsNav].every((x) => (x.status === 307 || x.status === 302) && x.to === "/login" && x.next === null) &&
       existsSync(join(ROOT, "src/app/(app)/settings/page.tsx")), { settingsNav, settingsHash, creditsNav });
   ok("H /auth/confirm, /auth/callback and /login?view=forgot are public (the link's landings make the session)", [confirm, callback, login].every((x) => x.status === 200 && x.next === "1"), { confirm, callback, login });
-  ok("H U7's /auth/invite route is gone (the invite is POST /api/account/members, owners inside a team)", !existsSync(join(ROOT, "src/app/auth/invite/route.ts")) && !existsSync(join(ROOT, "src/app/auth/invite")));
+  ok("H U7's /auth/invite route is gone (SR2: the invite is POST /api/account/invites, owners inside a team; its link /join/<token>)", !existsSync(join(ROOT, "src/app/auth/invite/route.ts")) && !existsSync(join(ROOT, "src/app/auth/invite")));
   ok("H the pages: /welcome and /reset outside the (app) group, each asks for the session itself (none → /login)",
     ["src/app/welcome/page.tsx", "src/app/reset/page.tsx"].every((p) => /const who = await sessionLogin\(\);\n  if \(!who\) redirect\("\/login"\);/.test(src(p))) && /getClaims\(\)/.test(src("src/components/auth/sessionLogin.ts")) &&
       !existsSync(join(ROOT, "src/app/(app)/welcome")) && !existsSync(join(ROOT, "src/app/(app)/reset")));
+  // SR2 (2026-12-15): an invite's join page /join/<token> is PUBLIC (the person has no session yet; the token is the key) —
+  // /join itself and a neighbour are not; the page is never indexed and sends no Referer (the token is in the path)
+  const [joinTok, joinBare, joinX] = [await nav(`/join/${"a".repeat(43)}`), await nav("/join"), await nav("/joinx/abc")];
+  const jsrc = src("src/app/join/[token]/page.tsx");
+  ok("H SR2 /join/<token> is public (served without a session, never /login); /join and /joinx/… are not; the page: noindex + no-referrer, the invite read on the server by the token alone",
+    joinTok.status === 200 && joinTok.next === "1" && [joinBare, joinX].every((x) => (x.status === 307 || x.status === 302) && x.to === "/login") &&
+      /robots: \{ index: false, follow: false \},/.test(jsrc) && /referrer: "no-referrer",/.test(jsrc) && /state = await joinStateOf\(createAdminClient\(\), token\);/.test(jsrc) &&
+      /SKIP_PREFIXES[^\n]*"\/join\/"/.test(src("src/lib/trending/hubAuto.ts")), { joinTok, joinBare, joinX });
   // EM2 (2026-11-05): /welcome?sent=1 is the same gated page (the query read after the session check)
   const wsrc = src("src/app/welcome/page.tsx");
   ok("H EM2: /welcome?sent=1 is the same signed-in page — the session asked first, `sent` read after it",
@@ -720,33 +783,41 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
 
   // EM2: the first password never reaches a log line or an answer. Every console.* call in the route, the store and the mail
   // module: no interpolation names a password (nor the store's `secret` — the first password's variable), no html / text body
-  const LOGGERS = ["src/app/api/account/members/route.ts", "src/lib/teamStore.ts", "src/lib/mail.ts"];
+  // SR2 REPIN (2026-12-15): + the members' sub-routes, the invite routes, the accept, the join page, inviteStore and teamGate;
+  // the rule widened — no line names the token (or its hash), the email address or the username either ("Never log the
+  // token, the password or the email address"); mail.ts logs the subject and the id alone
+  const LOGGERS = ["src/app/api/account/members/route.ts", "src/app/api/account/members/role/route.ts", "src/app/api/account/members/restore/route.ts", "src/app/api/account/members/reset/route.ts",
+    "src/app/api/account/invites/route.ts", "src/app/api/account/invites/resend/route.ts", "src/app/api/account/invites/link/route.ts", "src/app/api/invites/accept/route.ts", "src/app/join/[token]/page.tsx",
+    "src/lib/teamStore.ts", "src/lib/inviteStore.ts", "src/lib/teamGate.ts", "src/lib/mail.ts"];
   const leaks: string[] = [];
   for (const f of LOGGERS) {
     const text = src(f);
     for (const m of text.matchAll(/console\.(?:log|info|warn|error|debug)\(([\s\S]*?)\);\n/g)) {
       const interps = [...m[1].matchAll(/\$\{([^}]*)\}/g)].map((x) => x[1]).join(" ");
-      if (/password|secret|\bhtml\b|\btext\b|\bmail\.html|\bkey\b/i.test(interps)) leaks.push(`${f}: ${m[0].trim().slice(0, 140)}`);
+      if (/password|secret|token|hash|\bto\b|\bemail\b|username|\bhtml\b|\btext\b|\bmail\.html|\bkey\b/i.test(interps)) leaks.push(`${f}: ${m[0].trim().slice(0, 140)}`);
     }
   }
-  ok("H EM2: no console.* line in the members route, teamStore or lib/mail.ts interpolates a password, the first password's variable, a mail body or the key", leaks.length === 0 &&
-    LOGGERS.every((f) => /console\.(info|error)\(/.test(src(f))), leaks);
+  ok("H EM2 / SR2: no console.* line in the members and invite routes, the join page, teamStore, inviteStore, teamGate or lib/mail.ts interpolates a password, the first password's variable, the token, the address, the username, a mail body or the key", leaks.length === 0 &&
+    ["src/app/api/account/members/route.ts", "src/lib/teamStore.ts", "src/lib/mail.ts", "src/lib/inviteStore.ts"].every((f) => /console\.(info|error)\(/.test(src(f))), leaks);
   const teamTs = src("src/lib/team.ts");
-  const answerType = teamTs.slice(teamTs.indexOf("export type MemberAddedAnswer"), teamTs.indexOf(";", teamTs.indexOf("export type MemberAddedAnswer")) + 1);
   const membersType = teamTs.slice(teamTs.indexOf("export type MembersAnswer"), teamTs.indexOf("};", teamTs.indexOf("export type MembersAnswer")) + 2);
   const memberView = teamTs.slice(teamTs.indexOf("export type MemberView"), teamTs.indexOf("};", teamTs.indexOf("export type MemberView")) + 2);
+  const invTs = src("src/lib/invites.ts");
+  const typeOf = (t: string, name: string) => t.slice(t.indexOf(`export type ${name}`), t.indexOf(";\n\n", t.indexOf(`export type ${name}`)) + 1);
+  const invTypes = ["InviteView", "InvitesAnswer", "InviteConflict", "InviteLinkAnswer", "AcceptAnswer", "JoinState"].map((n) => typeOf(invTs, n));
   const rsrc = src("src/app/api/account/members/route.ts");
-  // EM3 REPIN (2026-11-05): `added` is "existing" only (the box seats a login that exists; makeLogin makes logins). EM4 REPIN
-  // (2026-11-09): "new" | "existing" — the box makes a login for an address with none (the answer still carries no credential)
-  ok("H EM2: the members POST answers MemberAddedAnswer (MembersAnswer + added) — no password field in any of the three types; the route never names a password",
-    /export type MemberAddedAnswer = MembersAnswer & \{ added: "new" \| "existing" \};/.test(answerType) && ![answerType, membersType, memberView].some((t) => /password/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, ""))) &&
-      /satisfies MemberAddedAnswer\);/.test(rsrc) && !/password/i.test(rsrc), { answerType, membersType: membersType.slice(0, 120) });
+  // EM3 / EM4 REPINs: MemberAddedAnswer's `added`. SR2 REPIN (2026-12-15): MemberAddedAnswer is gone with the POST; the answers
+  // are MembersAnswer (the members routes) and invites.ts's types (the invite routes, the accept, the join page) — none
+  // carries a password or a token (the link answer is the URL the owner copies, made once)
+  ok("H EM2 / SR2: no answer type carries a password — MembersAnswer, MemberView and the invite types; MemberAddedAnswer gone; no token field (InviteLinkAnswer is { url }); the members route never names a password",
+    !/MemberAddedAnswer/.test(teamTs) && invTypes.every((t) => t.length > 20) && ![membersType, memberView, ...invTypes].some((t) => /password|token/i.test(t.replace(/\/\*\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""))) &&
+      /export type InviteLinkAnswer = \{ url: string \};/.test(invTs) && !/password/i.test(rsrc.replace(/^\s*\/\/.*$/gm, "")), { membersType: membersType.slice(0, 120), inv: invTypes.map((t) => t.slice(0, 60)) });
   // EM4 (2026-11-09): the store's two login makers share createFirstLogin; the first password (its `secret`) goes to createUser
-  // and to ONE email per caller (makeLogin → accessEmail, addByEmail → inviteEmail) — nowhere else: not returned by either
-  // caller, not in an error, not in a log line (the console check above covers every console.* of the store)
+  // and to ONE email per caller — nowhere else: not returned, not in an error, not in a log line (the console check above
+  // covers every console.* of the store). SR2 REPIN (2026-12-15): addByEmail → inviteEmail is gone; makeLogin is the one caller
   const storeSrc = src("src/lib/teamStore.ts");
   const secretUses = [...storeSrc.matchAll(/[^\n]*\bsecret\b[^\n]*/g)].map((m) => m[0].trim()).filter((l) => !/^(\/\/|\*|\/\*\*)/.test(l));
-  ok("H EM4: the first password in teamStore — drawn once (createFirstLogin), handed to createUser and returned to its two callers, then ONLY into accessEmail (makeLogin) and inviteEmail (addByEmail); neither caller returns it",
+  ok("H EM4 / SR2: the first password in teamStore — drawn once (createFirstLogin), handed to createUser and returned to its one caller, then ONLY into accessEmail (makeLogin); it is never returned",
     eq(secretUses, [
       "async function createFirstLogin(admin: SupabaseClient, label: string, email: string, displayName: string): Promise<{ id: string; secret: string } | null> {",
       "const secret = firstPassword();",
@@ -754,9 +825,8 @@ section("H the e-mail pages (EM1, 2026-11-05 — docs/TEAM.md \"Emails (EM1)\")"
       "return { id: raw.toLowerCase(), secret };",
       "const { id, secret } = made;",
       "await sendMail({ to: email, ...accessEmail({ brand: BRAND, name: displayName, email, password: secret, loginUrl: `${appUrl.replace(/\\/+$/, \"\")}/login` }) });",
-      "await sendMail({ to: input.email, ...inviteEmail({ brand: BRAND, name: input.displayName, email: input.email, password: made.secret, teamName, by: byName, loginUrl: `${base}/login` }) });",
-    ]) && (storeSrc.match(/made\.secret/g) ?? []).length === 1 && /\.\.\.inviteEmail\(\{[^}]*password: made\.secret,/.test(storeSrc) &&
-      /return \{ id, username \};/.test(storeSrc) && /return \{ id: made\.id, added: "new" \};/.test(storeSrc) && !/throw [^\n]*secret/.test(storeSrc), secretUses);
+    ]) && (storeSrc.match(/made\.secret/g) ?? []).length === 0 && !/inviteEmail|addByEmail/.test(storeSrc) &&
+      /return \{ id, username \};/.test(storeSrc) && !/throw [^\n]*secret/.test(storeSrc), secretUses);
   // EM3 (2026-11-05): the login is made internally by scripts/make-login.mts (Fable, on Daniel's word) — it never prints a
   // password: no output line (console.*, process.stdout / process.stderr, the io's out / err) mentions one or a secret, and
   // its code (the comments and the usage text aside) never names one — makeLogin's answer is read as { id, username } only

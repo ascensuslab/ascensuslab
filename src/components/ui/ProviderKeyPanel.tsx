@@ -2,7 +2,7 @@
 
 // The key dialog's body, per provider (docs/PROVIDER_KEYS.md). It shows the provider's ACTIVE key (name + ····last4) and
 // ADDS keys — a name (default "API key N") + the key, optionally made active; a RunPod key also takes its endpoint id per
-// worker. Rename / switch / delete live in Settings › Keys (KeysBox). The full key is sent exactly once (checked
+// worker. Rename / switch / delete live in Settings › API keys (KeysSection). The full key is sent exactly once (checked
 // server-side, stored encrypted) and never displayed again — only its last four come back. Words and "Get a key →" come
 // from src/lib/providers.ts. A MEMBER seat gets the active key's line and TEAM_COPY.keysOwnerOnly instead of the add form.
 

@@ -438,10 +438,11 @@ check("D 390 team mode: Added by in the sheet's rows, the name alone (data-who);
     /if \(back\?\.isConnected && \(!at \|\| at === document\.body\)\) back\.focus\(\{ preventScroll: true \}\);\s*\}, \[drawn\]\);/.test(lb),
   ], [true, true, true]);
   // CR1 REPIN (2026-12-12): no Copy sheet in the Lightbox any more — nothing of it to reset
-  check("F open = an item DRAWN, not openKey alone (UI3 repair: a removed picture leaves the set while the page's key still names it — nothing drawn, and the next open starts fresh: Side by side, Raw, Original reset; the focus goes back)", [
+  check("F open = an item DRAWN, not openKey alone (UI3 repair: a removed picture leaves the set while the page's key still names it — nothing drawn, and the next open starts fresh: Side by side, Raw, Original reset, Details shown; the focus goes back)", [
     /const drawn = !!item;/.test(lb), /const \[wasOpen, setWasOpen\] = useState\(drawn\);/.test(lb),
     // SB1 REPIN (2026-12-03): Side by side resets to null = "nothing asked yet" (the item's pair decides — compareOnOf)
-    /if \(drawn !== wasOpen\) \{\s*setWasOpen\(drawn\);\s*if \(!drawn\) \{\s*setCompareWanted\(null\);\s*setRawWanted\(false\);\s*setOrigWanted\(false\);\s*\}\s*\}/.test(lb),
+    // LD1 REPIN (2026-12-17, Adam): Details too — the panel shows again on the next open (setPanel(!compare))
+    /if \(drawn !== wasOpen\) \{\s*setWasOpen\(drawn\);\s*if \(!drawn\) \{\s*setCompareWanted\(null\);\s*setRawWanted\(false\);\s*setOrigWanted\(false\);\s*setPanel\(!compare\);\s*\}\s*\}/.test(lb),
     /\(openKey !== null\) !== wasOpen/.test(lb), desk(set, "5a000000-0000-4000-8000-0000000000ff"), desk(set, "5a000000-0000-4000-8000-0000000000ff", { originalOpen: true }),
   ], [true, true, true, false, "", ""]);
   check("F Tab stays inside (tabWrapOf over the dialog's drawn stops, from a field too — before the fields' own return), not while a window is over it", [

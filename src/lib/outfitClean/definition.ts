@@ -12,7 +12,7 @@
 // Its recipe is src/lib/recipes/outfitClean.ts; the pure rules are decide.ts. The outline only shows the steps
 // (History): every field is the recipe's.
 import { MODELS } from "@/lib/llm-models";
-import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
+import { makerFields, makerOf, type Maker } from "@/lib/describeGenerate/generators";
 import type { StepSpec, WorkflowDefinition } from "@/lib/workflows/types";
 import { CHECK_FORMAT, CHECK_PHOTO_LABEL, CHECK_RESULT_LABEL, CHOOSE_FORMAT, CHOOSE_PHOTO_LABEL, CHOOSE_SYSTEM, CHECK_SYSTEM } from "./words";
 
@@ -22,12 +22,19 @@ export const OUTFIT_CLEAN_SLUG = "outfit-clean";
 export const OUTFIT_CLEAN_VERSION = 2;
 
 /** the two picture makers: their catalog ids, the size each is sent (makerFields of describeGenerate/generators.ts sets
- *  the rest: Seedream png into `reference_images`; GPT Image quality medium, moderation low, png into `images`) */
+ *  the rest: Seedream png into `reference_images`; GPT Image moderation low, png into `images`) and what the clean sends
+ *  apart from Describe & generate's maker (`fixed`): GPT Image's quality stays medium (Adam's pick on 12-07 after his
+ *  medium / high test; ST6 moved Describe & generate's GPT to high) */
 export const OUTFIT_ENGINES = {
-  seedream: { id: "bytedance/seedream-v5.5/edit", name: "Seedream 5.5 Edit", short: "Seedream", size: "1776*2368" },
-  gpt: { id: "openai/gpt-image-2.6-sunburst/edit", name: "GPT Image 2.6 Sunburst", short: "GPT Image", size: "1024x1536" },
+  seedream: { id: "bytedance/seedream-v5.5/edit", name: "Seedream 5.5 Edit", short: "Seedream", size: "1776*2368", fixed: {} },
+  gpt: { id: "openai/gpt-image-2.6-sunburst/edit", name: "GPT Image 2.6 Sunburst", short: "GPT Image", size: "1024x1536", fixed: { quality: "medium" } },
 } as const;
 export type OutfitEngine = keyof typeof OUTFIT_ENGINES;
+/** an engine's maker as the clean sends it: Describe & generate's, with the clean's own `fixed` over it. Pure. */
+export function outfitMakerOf(engine: OutfitEngine): Maker {
+  const m = makerOf(OUTFIT_ENGINES[engine].id);
+  return { ...m, fixed: { ...m.fixed, ...OUTFIT_ENGINES[engine].fixed } };
+}
 export const OUTFIT_ENGINE_KEYS = ["seedream", "gpt"] as const satisfies readonly OutfitEngine[];
 
 /** the two templates: `front` = « Outfit · Front » (the reader saw a front view), `frontBack` = « Outfit · Front + back »
@@ -68,7 +75,7 @@ const checkParts = (result: string) => [{ text: CHECK_PHOTO_LABEL }, pic("$input
  *  ceiling, not the bill). */
 function budgetOf(engine: OutfitEngine): Record<string, unknown> {
   const e = OUTFIT_ENGINES[engine];
-  const sent: Record<string, unknown> = makerFields(makerOf(e.id), { refs: ["$inputs.photo"], prompt: `$inputs.prompts.frontBack.${engine}`, size: e.size, characterId: null });
+  const sent: Record<string, unknown> = makerFields(outfitMakerOf(engine), { refs: ["$inputs.photo"], prompt: `$inputs.prompts.frontBack.${engine}`, size: e.size, characterId: null });
   return Object.fromEntries(Object.entries(sent).filter(([k]) => k !== "model" && k !== "characterId"));
 }
 /** a picture maker's step: a failed generation is an attempt that failed (`onError: skip`), not the run's end. Each

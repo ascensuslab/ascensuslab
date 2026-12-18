@@ -724,7 +724,14 @@ already speak — a catalog id, `llm:<id>`, `worker:<id>` (no migration). `GET /
 (the editor's picker, search, charactersUses, the builtins, openRuns) are untouched. The favourites route's `known` =
 `getUnifiedEntry` (any chat model can be starred).
 
-**The Playground catalogue** (`catalogView.ts` → `Catalog.tsx`; reads `?providers=all` / `&all=1`): a row (`CatRow`) has
+**PG-G1 (2026-12-14) the grid's read:** `GET /api/models?providers=…&all=1&view=grid` → `GridListAnswer` (`lib/models/gridShape.ts`):
+the same list with only the fields the catalogue's rows read (one price tier: the cheapest priced) + `curatedIds` (the curated set's
+order, the same filters) + `shape`. 305 kB raw, 28 kB br on the snapshot (the full list: 1,202 / 105); the rows are the same. The Playground reads it once
+(`usePlaygroundData` `readCatalogGrid`; a `/playground` document starts it, the library and the favourites early —
+`lib/early/playgroundEarly.ts`); an answer of another shape → the full list + the curated set, as before. Without `view` the
+route's answers are byte for byte unchanged; Server-Timing auth, prices, list, json, bytes on every form.
+
+**The Playground catalogue** (`catalogView.ts` → `Catalog.tsx`; reads `?providers=all&all=1&view=grid` — PG-G1): a row (`CatRow`) has
 `provider`, `kind`, `developer`, `usedKey`, `external` (was AR4's `app` — the face swap's tile opens the Studio) and, for a chat
 model, `llm` {context, json, free, inPerM, outPerM}; `rowOf` dispatches to the media mapper, `llmRowOf` ("$0.75 / 1M in · $3.75 / 1M
 out · your key", a free one "free · your key", the text glyph, its curated note as the line under the name, its page

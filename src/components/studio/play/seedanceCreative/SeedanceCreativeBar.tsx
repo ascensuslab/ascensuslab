@@ -21,6 +21,7 @@ import { RangeControl } from "@/components/playground/InputsPanel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { HelpTip } from "@/components/playground/SettingHelp";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf } from "@/lib/studio/settingsLayout";
 import { appTagOf } from "@/lib/studio/tags";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
 import { APPEAL_NAMES, APPEAL_SAYS, PHYSICS_NAMES, PHYSICS_SAYS, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
@@ -223,17 +224,18 @@ function PresetsTip<K extends string>({ head, names, says }: { head: string; nam
 /** EP1: the foot — the plain model's (composer/PromptFoot). ET2: Seedance 2.5's own Settings and Generate (Neon writes
  *  the prompt in the run, then Seedance makes the video); no Template button, no prompt box, no Write */
 export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
-  const parts = c.writeUsd !== null && c.videoUsd !== null ? ` (Gemini 4 Neon writes the prompt ≈ ${money(c.writeUsd)} on your OpenRouter key, then Seedance 2.5 ≈ ${money(c.videoUsd)} on your Atlas key${c.videosTimed.length ? ", a reference video billed too" : ""})` : " (Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key)";
   return (
     <PromptFoot
       {...shared}
-      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "Seedance 2.5 settings" }}
+      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(lineRowsOf(c.panel.settings), c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "Seedance 2.5 settings" }}
       blocked={c.blocked}
       left={<span className="l">Seedance 2.5</span>}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}${parts} · the references only, never the clip`,
-        price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
+        // PB1: the price step by step on hover (useSeedanceCreative's priceLines; the price is their total, "≤" at Smart)
+        title: c.blocked ?? "Gemini 4 Neon on your OpenRouter key, then Seedance 2.5 on your Atlas key",
+        price: c.usd !== null ? `${c.smart ? "≤ " : "≈ "}${money(c.usd)}` : null,
+        lines: c.priceLines,
       }}
       sent={c.sentView}
     />

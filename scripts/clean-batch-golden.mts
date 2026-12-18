@@ -140,7 +140,7 @@ section("C the stamp = the Studio's");
   const model = "bytedance/seedream-v5.5/edit";
   const pic = { url: rawUrl(1), name: null, description: "white ribbed cami, black shorts" };
   // the Studio's way: RD1j's hand-off link read back → handedDraft → the template picked (StudioPlay onPick) → stampOf
-  const base: StudioDraft = { v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null };
+  const base: StudioDraft = { v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "", pictures: [], settings: {}, characterId: null, template: null };
   const href = libraryStudioHref({ url: pic.url, label: CB.cleanLabelOf(pic), characterId: HER, templateId: tpl.id, model });
   const hand = readLibraryHandoff(new URL(href, "https://x.test").search)!;
   const studio = handedDraft(base, hand, studioKindOf);
@@ -273,10 +273,10 @@ section("G the wiring");
   const fo = src("src/app/api/wardrobe/from-outputs/route.ts");
   const pk = src("package.json");
   check("G handlers: runDefinitionFor = the same order (definitionRun); itemParams / extraParams never read from a body; the parent's params + the children's own", [
-    /export function runDefinitionFor\(body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams">/.test(h),
+    /export function runDefinitionFor\(body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "gate">/.test(h), // AG1 REPIN: the connector's spend gate rides along
     /runDefinitionRoute\(req: Request, given\?: Given\): Promise<Response> \{\s*return session\(given, async \(d, user, admin\) => definitionRun\(d, user, admin, await readBody\(req\)\)\);/.test(h),
     /body\.(itemParams|extraParams)/.test(h),
-    /\.\.\.\(meta\.extraParams \?\? \{\}\),\s*\},\s*\.\.\.\(meta\.itemParams\?\.length \? \{ itemParams: meta\.itemParams \} : \{\}\)/.test(h),
+    /\.\.\.\(meta\.extraParams \?\? \{\}\),\s*\.\.\.\(gated\?\.params \?\? \{\}\),\s*\},\s*\.\.\.\(meta\.itemParams\?\.length \? \{ itemParams: meta\.itemParams \} : \{\}\)/.test(h), // AG1 REPIN: the gate's stamp (params.via) after the server's own
     /params: \{ \.\.\.childParams\(params, input\.itemMeta\?\.\[i\]\), \.\.\.\(input\.itemParams\?\.\[i\] \?\? \{\}\) \}/.test(st),
   ], [true, true, false, true, true]);
   check("G OC1 the press: the pair (readOutfitPair), ONE Clean outfit run per photo through runSystemFor (items { photo, characterId }, the four prompts shared), one batch of 8, the Studio note, the parent no try of its own, each child's stamp (Seedream, « Front + back ») + autoClean", [
@@ -289,7 +289,7 @@ section("G the wiring");
     /runDefinitionFor|getModel|buildStudioInputs|checkCleanSettings/.test(strip(sv)),
   ], [true, true, true, true, false, true, false]);
   check("G OC1 handlers: runSystemFor and runSystemRoute share ONE path (systemRun → startRun); the server's params never from a body", [
-    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "capUsdOf">, given\?: Given\)/.test(h),
+    /export function runSystemFor\(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" \| "itemParams" \| "capUsdOf" \| "gate">, given\?: Given\)/.test(h), // AG1 REPIN
     /return systemRun\(d, user, admin, workflow, engine, body\);/.test(h) && /session\(given, async \(d, user, admin\) => systemRun\(d, user, admin, workflow, engine, body, extra\)\)/.test(h),
     (h.match(/return startRun\(d, user, admin, \{ body, ref: workflow\.slug, find: async \(\) => found, meta \}\);/g) ?? []).length,
   ], [true, true, 1]);
@@ -419,15 +419,18 @@ section("J OC1 Clean outfit runs");
     est.steps.some((x) => /^length/.test(x.key)),
   ], [0.122528, 0.0301, true, true, true, true, false]);
   const { quoteJobs } = await import("@/lib/workflows/quote");
-  const { makerFields, makerOf } = await import("@/lib/describeGenerate/generators");
+  const { makerFields } = await import("@/lib/describeGenerate/generators");
+  const { outfitMakerOf } = await import("@/lib/outfitClean/definition");
   const jobs = quoteJobs(est, { def: wf.definition, inputs: { prompts }, items: [{ photo: rawUrl(1) }, { photo: rawUrl(2) }] });
   const sent = (e: "seedream" | "gpt") => {
-    const all: Record<string, unknown> = makerFields(makerOf(OUTFIT_ENGINES[e].id), { refs: [rawUrl(1)], prompt: prompts.frontBack[e], size: OUTFIT_ENGINES[e].size, characterId: null });
+    const all: Record<string, unknown> = makerFields(outfitMakerOf(e), { refs: [rawUrl(1)], prompt: prompts.frontBack[e], size: OUTFIT_ENGINES[e].size, characterId: null });
     return Object.fromEntries(Object.entries(all).filter(([k]) => k !== "model" && k !== "characterId"));
   };
   check("J 2b OC2b: the key's quote is asked on the body the recipe sends (makerFields: the first photo, the « Front + back » prompt, the size, quality medium for GPT), each counted twice (2 photos)", [
     jobs.map((j) => [j.step, j.count]), J(jobs.find((j) => j.step === "first")?.body), J(jobs.find((j) => j.step === "retry")?.body),
-  ], [[["first", 2], ["retry", 2]], J(sent("seedream")), J(sent("gpt"))]);
+    // ST6 (12-17): Describe & generate's GPT went to high; the clean keeps its medium
+    sent("gpt").quality,
+  ], [[["first", 2], ["retry", 2]], J(sent("seedream")), J(sent("gpt")), "medium"]);
   check("J 3 cleanPriceOf on its own: a try at the dearer engine (GPT dearer, then Seedream dearer — a key's quote may flip them); no steps → the run's usd both ways; nothing → 0", [
     CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "plan", usd: 0 }, { key: "retry", usd: 0.24 }, { key: "check2", usd: 0.002 }, { key: "verdict", usd: 0 }] }, 2),
     CB.cleanPriceOf({ usd: 9, steps: [{ key: "read", usd: 0.002 }, { key: "first", usd: 0.06 }, { key: "check1", usd: 0.002 }, { key: "retry", usd: 0.024 }, { key: "check2", usd: 0.002 }] }, 2),

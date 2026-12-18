@@ -23,10 +23,11 @@
 
 import { Menu } from "@/components/blueprints/bits";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf } from "@/lib/studio/settingsLayout";
 import { appTagOf } from "@/lib/studio/tags";
 import { HelpTip } from "@/components/playground/SettingHelp";
-import { HW_CONTROLS, HW_MODELS, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_PROPS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwInRateOf, hwIsDepth, hwMaxSecondsOf, hwModelName, hwModelOf, hwModelTip, outfitWordsOf } from "@/lib/happywan/model";
-import { HW_WORDS, hwControlPreview, hwSceneOn } from "@/lib/studio/happywanEngine";
+import { HW_CONTROLS, HW_MODELS, HW_NOTES_MAX, HW_OUTFITS_MAX, HW_PROPS_MAX, HW_REF_KEYS, hwControlOf, hwHasScene, hwMaxSecondsOf, hwModelName, hwModelOf, hwModelTip, outfitWordsOf } from "@/lib/happywan/model";
+import { HW_WORDS, hwControlPreview } from "@/lib/studio/happywanEngine";
 import { SlotsPanel, type PicSlot, type SlotGroup } from "../composer/PicsPanel";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
 import { money } from "../shared";
@@ -292,13 +293,15 @@ export function HwFoot({ c, shared }: { c: HwApi; shared: FootShared }) {
         </div>
         </>
       }
-      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: `${hwModelName(c.settings.model)} settings` }}
+      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(lineRowsOf(c.panel.settings), c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: `${hwModelName(c.settings.model)} settings` }}
       blocked={c.blocked}
       left={null}
       gen={{
         disabled: !!c.blocked,
-        title: c.blocked ?? `${c.usd !== null ? `≈ ${money(c.usd)}` : "The price"}: ${hwModelName(c.settings.model)} on your Atlas key (it bills the ${c.seconds ?? ""} s it watches${hwInRateOf(c.settings.model) < 1 ? ` at ${Math.round(hwInRateOf(c.settings.model) * 100)} %` : ""} and the video's${c.videos.length ? `, and her videos' ${c.videoSeconds !== null ? `${Math.round(c.videoSeconds)} s` : "seconds"}` : ""})${c.settings.control === "skeleton" ? " + SAM 3" : hwIsDepth(c.settings.control) ? " + the depth map (the app's WaveSpeed key)" : c.settings.control === "clay" ? " + the 3D previs (Wan 3.0 480p on your Atlas key)" : ""}${hwSceneOn(c.settings) ? " + the scene description (your OpenRouter key)" : ""}`,
+        // PB1: the price step by step on hover (useHappyWan's priceLines; the price is their total)
+        title: c.blocked ?? "The price is read from your Atlas key",
         price: c.usd !== null ? `≈ ${money(c.usd)}` : null,
+        lines: c.priceLines,
       }}
       sent={c.sentView}
     />

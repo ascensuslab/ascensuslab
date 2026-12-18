@@ -13,6 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
 import FeedGrid from "@/components/feed/FeedGrid";
 import { lightboxItemsOf, sectionsOf, type FeedItem, type FeedShape } from "@/components/feed/feedItems";
+import { useByOf } from "@/components/feed/rowMakers";
 import { toast } from "@/components/ui/feedback";
 import VideoStill from "@/components/ui/VideoStill";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
@@ -34,6 +35,7 @@ const COPY = {
   gone: "Gone from Trending",
 };
 const NONE: readonly string[] = [];
+const NO_MADE: FeedItem[] = [];
 
 /** `shown`: originalShownOf — "reading" = a plain tile (the read has not answered), "gone" = the answer left it out */
 function OriginalTile({ shown, origin, runs, ring = false, onOpen }: { shown: TrendingItem | "reading" | "gone"; origin: Origin; runs: readonly string[]; ring?: boolean; onOpen: () => void }) {
@@ -119,7 +121,9 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
   const head = useMemo(() => (item && one ? originalLbItems(item, item.media[one.origin.n] ? one.origin.n : 0) : []), [item, one]);
   // SB2: what was made from it is Made from it (Side by side with it)
   const from = useMemo(() => (item && one ? originalFromOf(item, item.media[one.origin.n] ? one.origin.n : 0) : null), [item, one]);
-  const walk = useMemo(() => [...head, ...(made ? lightboxItemsOf(madeFrom(made, from), made) : [])], [head, made, from]);
+  // BY1: an opened generation says who made it (the Feed's By row, team mode only)
+  const byOf = useByOf(made ?? NO_MADE);
+  const walk = useMemo(() => [...head, ...(made ? lightboxItemsOf(madeFrom(made, from), made, byOf) : [])], [head, made, from, byOf]);
   const sections = useMemo(() => (made?.length ? sectionsOf(made, "all", 0) : []), [made]);
 
   if (!list.length) return <div className="og-empty">{uses === NO_USES ? COPY.reading : COPY.none}</div>;

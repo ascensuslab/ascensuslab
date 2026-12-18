@@ -1060,7 +1060,7 @@ workerEnv(KEY);
       const model = mk("model", { inputs: [field("model"), field("video_url"), field("audio_url")], outputs: [{ key: "video", type: "video" }], start: async (_c, i) => (veedAsks.push(clone(i) as Obj), { ok: true, outputs: { video: `${base}/veed.mp4` } }) });
       const full = { registry: { ...runner.registry, script: scriptNode, model } };
       const go = (db: FakeDb, id: string, task: string) => runTask(id, UID, { ...taskDeps(db, task).deps, runner: full, wait: async (ms: number) => { clock.t += ms; } });
-      const resume = async (db: FakeDb, of: string, lip: "latentsync" | "veed") => {
+      const resume = async (db: FakeDb, of: string, lip: "latentsync") => {
         const b = resumeBodyOf(runRow(db, of) as unknown as WorkflowRunRow, stepsOf(db, of) as never, { lip, id: undefined, session: undefined });
         if (isRefusal(b)) throw new Error(b.error);
         return mkRun(db, resumeWf, { inputs: b.inputs as Obj });
@@ -1089,13 +1089,20 @@ workerEnv(KEY);
           { out, ops: opsLine(), lip, row: runRow(db, run.id) });
       }
       {
+        // VX1 (2026-12-17): VEED removed. A run made by the app before (its outline with the VEED step, `veed` picked) that
+        // the updated worker runs: LatentSync, never VEED; the VEED step it never calls ends skipped
+        const before: WorkflowDefinition = {
+          ...voiceDefinition,
+          inputs: [...voiceDefinition.inputs, { key: "veed", type: "boolean", widget: "checkbox", label: "Lip-sync with VEED (else LatentSync)", required: false }],
+          steps: [...voiceDefinition.steps, { key: "lipsyncVeed", kind: "model", title: "Lip-sync · VEED", with: { model: "veed/lipsync", video_url: "$inputs.video", audio_url: `$steps.${VOICE_STEP.voice}.outputs.audio`, characterId: "$inputs.characterId" }, when: "$inputs.veed", retry: { on: "transient", times: 1 }, timeoutS: 5400 }],
+        };
         const db = new FakeDb();
-        const first = await failedRun(db);
-        const run = await resume(db, first.id, "veed");
-        const out = await go(db, run.id, "task_resume_veed");
-        check("(p) resumed on VEED: no ElevenLabs and no WaveSpeed call, one VEED ask with the reel and the kept dub, the run done",
-          eq(out, DONE) && ops.length === 0 && veedAsks.length === 1 && veedAsks[0].video_url === reel && isDub(veedAsks[0].audio_url) && /veed\.mp4$/.test(String(runRow(db, run.id).outputs?.video ?? "")),
-          { out, ops: opsLine(), veedAsks, row: runRow(db, run.id) });
+        ops.length = 0;
+        const run = await mkRun(db, { ...voiceWf, definition: before }, { inputs: { video: reel, target: "es", similarity: 10, veed: true } });
+        const out = await go(db, run.id, "task_old_app");
+        check("(p) VX1: a run the app made with VEED picked, before VEED was removed: LatentSync lip-syncs it, no VEED ask, the VEED step skipped, done",
+          eq(out, DONE) && veedAsks.length === 0 && count("lipStart") === 1 && stepOf(db, run.id, "lipsyncVeed")?.status === "skipped" && /lipsync-lip-1\.mp4$/.test(String(runRow(db, run.id).outputs?.video ?? "")),
+          { out, ops: opsLine(), veedAsks, row: runRow(db, run.id), veedStep: stepOf(db, run.id, "lipsyncVeed") });
       }
       {
         const db = new FakeDb();
@@ -1110,7 +1117,8 @@ workerEnv(KEY);
         check("(q) a resumed run that fails is resumed in its turn with the same dub: still no ElevenLabs call",
           failed === "failed" && eq(out, DONE) && elevenLabs() === 0 && isDub(runRow(db, third.id).inputs?.audio), { failed, out, ops: opsLine() });
       }
-      // (r) the app deployed before the worker: the recipe as it was before VE8 (its run, word for word) on a resumed run
+      // (r) the app deployed before the worker: the recipe as it was before VE8 (its run, word for word but VEED's skip —
+      // VX1: never reached, the voice step fails first) on a resumed run
       {
         const db = new FakeDb();
         const first = await failedRun(db);
@@ -1132,7 +1140,7 @@ workerEnv(KEY);
           });
           const audio = typeof voice.audio === "string" ? voice.audio : "";
           if (!audio) throw new Error("The voice step gave no audio.");
-          await skip(VOICE_STEP.veed);
+          await skip("lipsyncVeed");
           const out = await node(VOICE_STEP.latentsync, { video, audio, characterId });
           return { video: out.video ?? null };
         } };

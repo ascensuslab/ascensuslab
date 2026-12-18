@@ -36,7 +36,7 @@ import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { useLightboxId } from "@/components/lightbox/mediaIdStore";
 import { usePlaySrc, wantPlayCopies } from "@/components/lightbox/playCopyStore";
-import { LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, rawWordOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { MakingCaption, MakingFor, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -259,7 +259,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <button type="button" className={`plb-44 plb-raw${raw ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={raw} data-raw onClick={onRaw}>
             <span className="v">
               <RawGlyph size={16} />
-              {LB_COPY.raw}
+              {rawWordOf(item)}
             </span>
           </button>
         )}
@@ -384,7 +384,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <MakingFor m={mk} phone />
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
-          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} onUnsaved={saved.onUnsaved} unsave={!saved.inOf} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl ol" onClick={download}>
             <Svg size={15} d={I_DOWN} sw={2.2} />
@@ -420,7 +420,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           </div>
           <span className="note">{LB_COPY.noteTrending}</span>
           {photoTarget && <DoManuallyPhone target={photoTarget} forChar={making?.forChar ?? null} />}
-          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} />}
+          {saved && <SaveToRow key={`sv:${item.key}`} phone itemId={item.post?.id ?? item.id} picture={item.post ?? null} characterId={saveCharacter} onSaved={saved.onSaved} onUnsaved={saved.onUnsaved} unsave={!saved.inOf} />}
           {saved?.inOf && <SavedInRows key={`in:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <button type="button" className="dl" onClick={download}>
             <Svg size={16} d={I_DOWN} sw={2} />
@@ -453,20 +453,21 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               </span>
             ))}
           </div>
-          <button type="button" className="dl" onClick={download}>
-            <Svg size={16} d={I_DOWN} sw={2} />
-            {LB_COPY.download}
-          </button>
-          {/* Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
-          {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} />}
-          {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
-          {/* Open in the Studio (the 48 px outline row) — exactly as sent; nothing spent */}
+          {/* Open in the Studio — exactly as sent; nothing spent. LD1 (2026-12-17, Adam): the sheet's first action and its
+              black one (the desktop panel's order); Download original under it, outlined */}
           {item.studio && (
-            <Link href={item.studio.href} className="ol big mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
+            <Link href={item.studio.href} className="dl mk-man" title={item.studio.hint} prefetch={false} data-open-studio>
               <SlidersGlyph size={16} />
               {item.studio.label ?? OPEN_COPY.row}
             </Link>
           )}
+          <button type="button" className={item.studio ? "dl ol" : "dl"} onClick={download}>
+            <Svg size={16} d={I_DOWN} sw={2} />
+            {LB_COPY.download}
+          </button>
+          {/* Save to… on the output's row (a pointer, nothing spent); the Saved tab's In: · Move to… · Remove */}
+          {fsave && fsaved && <SaveToRow key={`so:${fsave}`} phone itemId={fsave} characterId={null} target="output" onSaved={fsaved.onSaved} onUnsaved={fsaved.onUnsaved} unsave={!fsaved.inOf} />}
+          {fsave && fsaved?.inOf && <SavedInRows key={`soin:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
           {/* OC1: Open in Carousel — this picture as her picture; nothing spent */}
           {carousel && <OpenCarousel url={carousel} onCarousel={onCarousel} phone />}
           <div className={`two${item.link ? "" : " one"}`}>

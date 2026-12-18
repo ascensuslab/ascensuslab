@@ -13,6 +13,7 @@
 import { useEffect, useState } from "react";
 import { LIST_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
+import type { UploadedFile } from "@/lib/saved/upload";
 import { offerUndo } from "@/lib/trash/undo";
 import { dropFeedEarly } from "@/lib/early/feedEarly";
 import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, savedRankUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
@@ -25,6 +26,8 @@ export type TreeState = {
   reels: number;
   /** the distinct outputs saved across the tree (none in Trash) */
   outputs: number;
+  /** SL6: how many of `outputs` are uploaded files (To copy, not Generated) */
+  uploads: number;
   folderCount: number;
   /** "Saved is being set up" (the tables are not there yet — the routes' 503 { setup: true }) */
   setup: boolean;
@@ -33,7 +36,7 @@ export type TreeState = {
   trash: TrashState;
 };
 
-let state: TreeState = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+let state: TreeState = { folders: null, reels: 0, outputs: 0, uploads: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
 const subs = new Set<(s: TreeState) => void>();
 let inflight: Promise<void> | null = null;
 /** SV1 audit (2026-12-05): the one read queued behind a running one (a write landed while it ran) */
@@ -73,11 +76,11 @@ const dropEarly = () => {
 };
 
 function readTree(): Promise<void> {
-  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; folder_count: number; trash?: TrashState };
+  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; uploads?: number; folder_count: number; trash?: TrashState };
   // SP-W5 16: the document's early tree once, when it answered a clean one (lib/early/savedEarly.ts); else the read
   inflight = savedEarlyOr(takeSavedTreeEarly(), isSavedTreeAnswer, () => call<TreeAnswer>(SAVED_FOLDERS_URL))
     .then((b) => {
-      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
+      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, uploads: b.uploads ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
     })
     .catch((e: unknown) => {
       const setup = e instanceof SavedApiError && e.setup;
@@ -114,7 +117,7 @@ export function freshSavedTree(): Promise<void> {
 /** scripts/feed-early-golden.mts (F2b) only: the tree store emptied, as a new document finds it; never used by the app */
 export const savedTreeTest = {
   reset(): void {
-    state = { folders: null, reels: 0, outputs: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+    state = { folders: null, reels: 0, outputs: 0, uploads: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
     inflight = null;
     queued = null;
     readAt = 0;
@@ -289,6 +292,16 @@ export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[])
     done: (_a, gens) => tell(gens),
     reread: rereadTree,
   });
+/** SU1: files already on our storage (uploads/<account>/…) → one output row each, saved in the folder (POST
+ *  /api/saved/uploads, ≤ UPLOAD_BODY_MAX a request). The readers are NOT told here: an upload of many files tells them
+ *  through savedOutputsChanged, a few times, not once a request (src/components/saved/savedUpload.ts) */
+export const fileUploadsToFolder = (folderId: string, files: readonly UploadedFile[]) =>
+  call<SaveResult & { rows: string[] }>("/api/saved/uploads", { method: "POST", body: JSON.stringify({ folder_id: folderId, files }) });
+/** every Saved reader hears that these outputs' folders changed (the lists re-read), and the tree is read again */
+export function savedOutputsChanged(rows: readonly string[]) {
+  tell(rows);
+  rereadTree();
+}
 /** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
  *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet).
  *  SV1 audit: the server makes her folder when she has none — a home under a top folder the tree doesn't know re-reads
@@ -357,6 +370,32 @@ export const unsaveItems = (folderId: string | null, ids: readonly string[], gen
     },
     reread: rereadTree,
   });
+
+// ── UN1 (2026-12-17, Bartolic: "unsave content in sessions and anywhere really … one click to unsave"): the one-click
+// Unsave — out of EVERY folder, the caller's toast holds the Undo (components/saved/unsave.tsx) ──
+const unsavingListeners = new Set<(rows: readonly string[]) => void>();
+/** listen for outputs being unsaved from every folder (the marks readers drop their tags at once); returns the unsubscribe */
+export function onOutputsUnsaving(fn: (rows: readonly string[]) => void): () => void {
+  unsavingListeners.add(fn);
+  return () => void unsavingListeners.delete(fn);
+}
+/** these outputs are leaving every folder — the tags go at once; the re-read after the write confirms it (or brings a
+ *  tag back when the write failed) */
+export const announceUnsaving = (rows: readonly string[]) => {
+  if (rows.length) unsavingListeners.forEach((fn) => fn(rows));
+};
+/** reels / pictures (`<id>#<n>`) / outputs out of every one of the account's folders — the pointers only, no Undo offered
+ *  here (the caller's toast holds it); the outputs' readers re-read, the tree too */
+export const unsaveEverywhere = (ids: readonly string[], generationIds: readonly string[] = []) =>
+  inBatches(ids, generationIds, (a, b) => call<{ removed: number; trash?: string[] }>("/api/saved/items", { method: "DELETE", body: JSON.stringify({ folder_id: null, ...targets(a, b) }) }), {
+    done: (_a, gens) => tell(gens),
+    reread: rereadTree,
+  });
+/** the account's own folders (the tree), read first when no read was made yet; null = it could not be read */
+export async function savedFoldersNow(): Promise<readonly SavedFolderNode[] | null> {
+  if (state.folders === null) await refreshSavedTree();
+  return state.folders;
+}
 
 // ── Trash: nothing is deleted; each re-reads the tree's count once a reader has the tree (the Feed alone does not
 // read it) ──

@@ -2062,7 +2062,7 @@ section = "G";
     const r = await runRecipePath(db, "carousel", C, { photo: PHOTO_G, characterId: PEOPLE[0].id, plan: PLAN_G, grid: 1 }, id, async () => undefined, standG(false));
     const st = statuses(db, id);
     check("CB4 no bust picture: the grid's pictures step says why and skips; the paid reading and the grid are never sent (skipped); the slides made; the run done",
-      r.outcome === "done" && st.gridRefs === "done" && st.gridReading === "skipped" && /needs her “Bust, clothes grey” picture/.test(stepOf(db, id, "gridReading").error ?? "") &&
+      r.outcome === "done" && st.gridRefs === "done" && st.gridReading === "skipped" && /needs her Bust-up picture \(06\)/.test(stepOf(db, id, "gridReading").error ?? "") &&
       st.gridRead === "skipped" && stepOf(db, id, "gridRead").attempt === 0 && st.grid === "skipped" && kidsOf(db, id, "grid").length === 0 && st.split === "skipped" && st.edit === "done" &&
       runOf(db, id).outputs?.grids === null, { st, why: stepOf(db, id, "gridReading").error, read: [stepOf(db, id, "gridRead").error, stepOf(db, id, "gridRead").attempt] });
   }

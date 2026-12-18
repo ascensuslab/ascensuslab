@@ -1,0 +1,47 @@
+/* SL2 (2026-12-16) — the Saved page as the Studio's right side (SavedSource.tsx), as hub.css does for the Trending Hub
+   (ST1): the page's layout is fixed to the window; here it is a part of the pane — its header rows sticky at the pane's
+   top on the feed bar's glass, the filter row wrapping to fit, the folder pane sticky beside the grid (the pane's height
+   and the rows' from SavedSource: --sts-ph / --sts-top), the grid in the pane's flow (the pane scrolls). + on a tile on
+   the phone only (26, --r-icon, --m-btn, bottom left — the bottom right is the use badge); the tile being dragged at
+   30 %. Tokens only (docs/DESIGN.md). */
+
+.sts{display:grid;grid-template-columns:200px minmax(0,1fr);align-items:start;min-width:0}
+.sts .tr-heads{grid-column:1/-1;position:sticky;top:0;left:auto;right:auto;height:auto;z-index:5;background:var(--m-panel);
+  -webkit-backdrop-filter:blur(30px) saturate(1.8);backdrop-filter:blur(30px) saturate(1.8);box-shadow:inset 0 -1px 0 var(--m-edge)}
+.sts .tr-h1{height:44px;padding:0 16px;gap:10px}
+.sts .tr-h2{height:auto;min-height:40px;padding:4px 16px 8px;flex-wrap:wrap;row-gap:6px}
+.sts .tr-meta{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.sts .svd-crumb{overflow:hidden}
+.sts .svd-crumb .h{overflow:hidden;text-overflow:ellipsis}
+.sts .svd-tree{grid-column:1;position:sticky;left:auto;top:var(--sts-top,0px);bottom:auto;z-index:3;width:auto;
+  height:calc(var(--sts-ph,100vh) - var(--sts-top,0px));padding:8px 6px}
+.sts .tr-scroll.svd-scroll{grid-column:2;position:static;left:auto;overflow:visible;padding:2px 2px 24px;min-width:0}
+/* Select mode: Put N in the bar beside the set bar, on its own line when the row is too narrow */
+.sts .tr-h1:has(.sts-put){height:auto;min-height:44px;flex-wrap:wrap;padding:6px 16px;row-gap:6px}
+.sts .sts-put{flex:none}
+/* the folder cards: two to a row in the pane (the page's 300 px minimum leaves one there) */
+.sts .svd-cgrid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+/* Select mode's "Open in the Studio" (desktop and phone): you are in it — the tiles go into the bar instead */
+.sts [data-do-studio]{display:none}
+
+/* the lightbox: Put in the bar for the item on show; no "Do manually in the Studio" (you are in it) */
+.sts .lb-btn.sts-lbput{width:auto;padding:0 10px;gap:6px;display:flex;align-items:center;font-size:12.5px;font-weight:600;white-space:nowrap}
+.sts [data-do-manually],.sts [data-do-manually]+.mk-man-hint{display:none}
+
+/* a tile's media: drags into the bar; + on the phone. A reel's wrapper is its own layer (its badges and + stay under the
+   sticky rows); an output's takes no box (its media fills the tile) */
+.sts-drag{position:relative;z-index:0;display:block;cursor:grab}
+.sts-drag.c{display:contents}
+.sts-drag.lifted{opacity:.3}
+.sts-drag.c.lifted>*{opacity:.3}
+.sts .sts-use{appearance:none;position:absolute;z-index:6;left:6px;bottom:6px;width:26px;height:26px;padding:0;border:0;border-radius:var(--r-icon);
+  background:var(--m-btn);color:var(--m-on-btn);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.sts .sts-use:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
+
+@media (max-width:700px){
+  .sts{display:flex;flex-direction:column;align-items:stretch}
+  .sts .svd-cgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sts .tr-sub{position:sticky;top:0;left:auto;right:auto;z-index:5}
+  .sts .tr-scroll.svd-scroll{position:static;padding:0 0 24px}
+  .sts-drag{cursor:pointer}
+}

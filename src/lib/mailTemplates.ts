@@ -4,14 +4,11 @@
 // #f3efeb; text #1b1917 / #4a4540 / #7a746e. Every value is HTML-escaped (a name "<b>x" comes out as text).
 //   accessEmail   a new login with no team: "You have access" — the login and the FIRST password, the Sign in button; the
 //                 person chooses their own password through the link Supabase sends on their first sign-in
-//   teamEmail     a login that already signs in: "You're on the team" — the team's name, the login, no password; the
-//                 Forgot link
-//   inviteEmail   a login made FOR a team seat: "You're invited" — who added them, the team, the login and the FIRST
-//                 password, Sign in
-// The team's name equal to the brand's (trimmed, case-blind) → the sentence drops " on <brand>" — teamEmail and
-// inviteEmail alike.
-// mail.ts sends them (teamStore.makeLogin the first — `npm run login:make`; teamStore.addByEmail the second for a login
-// that exists and the third for an address with no login yet).
+//   joinEmail     an invite to a team (SR2, 2026-12-15): "You're invited to <team>" — who invited them and as what, a black
+//                 "Join the team" button → <APP_URL>/join/<token>, the link's last day. NO password, no login: the join page
+//                 asks for them (a new login) or for the person's own password (a login that exists)
+// mail.ts sends them (teamStore.makeLogin the first — `npm run login:make`; inviteStore the second — Settings › Team's
+// Invite, Resend).
 
 /** what the templates need of the brand (BRAND: the name, the app's final host) */
 export type MailBrand = { name: string; appUrl: string };
@@ -72,11 +69,6 @@ function credentials(email: string, password: string): string {
 
 const footerText = (brand: MailBrand) => `—\n${brand.name} · ${hostOf(brand.appUrl)}`;
 
-/** " on <brand>" after the team's name — "" when the two names are the same (trimmed, case-blind) */
-const onBrand = (teamName: string, brand: MailBrand): string => (teamName.trim().toLowerCase() === brand.name.trim().toLowerCase() ? "" : ` on ${brand.name}`);
-/** the team's name in a sentence, bold */
-const teamBold = (teamName: string) => `<b style="font-weight:600;color:#1b1917">${escapeHtml(teamName)}</b>`;
-
 /** the "your login + first password" email — a login made for the person (teamStore.makeLogin, run internally) */
 export function accessEmail(p: { brand: MailBrand; name: string; email: string; password: string; loginUrl: string }): Written {
   const title = "You have access";
@@ -107,68 +99,20 @@ export function accessEmail(p: { brand: MailBrand; name: string; email: string; 
   return { subject: oneLine(`Your ${p.brand.name} login`), html, text };
 }
 
-/** the "you're on the team" email — a login that already exists got a seat (teamStore.addByEmail — the box); no password */
-export function teamEmail(p: { brand: MailBrand; name: string; email: string; teamName: string; loginUrl: string; forgotUrl: string }): Written {
-  const title = "You're on the team";
-  const html = frame(
-    p.brand,
-    title,
-    [
-      para(
-        `Hi ${escapeHtml(p.name)}, you were added to ${teamBold(p.teamName)}${escapeHtml(onBrand(p.teamName, p.brand))}. ` +
-          `Sign in with your login <b style="font-weight:600;color:#1b1917">${escapeHtml(p.email)}</b> and your password &mdash; the team is in your account menu.`,
-        true,
-      ),
-      button("Sign in", p.loginUrl),
-      small(`Forgot your password? <a href="${escapeHtml(p.forgotUrl)}" style="color:#7a746e">${escapeHtml(p.forgotUrl)}</a>`),
-    ].join("\n"),
-  );
-  const text = [
-    title,
-    "",
-    `Hi ${p.name}, you were added to ${p.teamName}${onBrand(p.teamName, p.brand)}. Sign in with your login ${p.email} and your password — the team is in your account menu.`,
-    "",
-    `Sign in: ${p.loginUrl}`,
-    "",
-    `Forgot your password? ${p.forgotUrl}`,
-    "",
-    footerText(p.brand),
-  ].join("\n");
-  return { subject: oneLine(`You're on ${p.teamName}`), html, text };
-}
-
-/** the invitation: a login made for a team seat (teamStore.addByEmail, an address with no login yet — the Members box).
- *  `by` = who added them (the inviter's name; "" → "you were added to"). The login and the FIRST password, Sign in. */
-export function inviteEmail(p: { brand: MailBrand; name: string; email: string; password: string; teamName: string; by?: string | null; loginUrl: string }): Written {
-  const title = "You're invited";
+/** the invitation to a team (inviteStore — Settings › Team's Invite and Resend): who invited them and as what; the black
+ *  "Join the team" button → the join link; the day it stops. `by` = the inviter's name ("" / null → "you were added …"),
+ *  a lower-case seat name gets a capital. No password and no login anywhere in it. */
+export function joinEmail(p: { brand: MailBrand; name: string; teamName: string; by?: string | null; role: "owner" | "manager"; joinUrl: string; until: string }): Written {
+  const team = oneLine(p.teamName);
+  const title = `You're invited to ${team}`;
   // the seat names are often lower-case ("daniel", "admin") — the sentence gets a capital: "Daniel added you to …"
   const raw = (p.by ?? "").trim();
   const by = raw.charAt(0).toUpperCase() + raw.slice(1);
-  const lead = by ? `${by} added you to` : "you were added to";
-  const on = onBrand(p.teamName, p.brand);
-  const html = frame(
-    p.brand,
-    title,
-    [
-      para(`Hi ${escapeHtml(p.name)}, ${escapeHtml(lead)} ${teamBold(p.teamName)}${escapeHtml(on)}. Sign in with:`),
-      credentials(p.email, p.password),
-      button("Sign in", p.loginUrl),
-      small("After your first sign-in we email you a link to choose your own password."),
-    ].join("\n"),
-  );
-  const text = [
-    title,
-    "",
-    `Hi ${p.name}, ${lead} ${p.teamName}${on}. Sign in with:`,
-    "",
-    `Login: ${p.email}`,
-    `First password: ${p.password}`,
-    "",
-    `Sign in: ${p.loginUrl}`,
-    "",
-    "After your first sign-in we email you a link to choose your own password.",
-    "",
-    footerText(p.brand),
-  ].join("\n");
-  return { subject: oneLine(`You're invited to ${p.teamName}`), html, text };
+  const as = p.role === "owner" ? "an owner" : "a manager";
+  const sentence = `Hi ${p.name}, ${by ? `${by} added you` : "you were added"} to the team as ${as}.`;
+  const last = `The link works once, until ${p.until}. Not expecting this? Ignore the email.`;
+  const html = frame(p.brand, title, [para(escapeHtml(sentence), true), button("Join the team", p.joinUrl), small(escapeHtml(last))].join("\n"));
+  const text = [title, "", sentence, "", `Join the team: ${p.joinUrl}`, "", last, "", footerText(p.brand)].join("\n");
+  const subject = oneLine(`${by ? `${by} invited you` : "You're invited"} to ${team}`);
+  return { subject, html, text };
 }

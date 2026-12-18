@@ -101,7 +101,7 @@ import { GPU_DEFAULT_WORKER } from "@/lib/workflows/runpodWorkerList";
 import { actorOf, type TeamRole } from "@/lib/team";
 import type { CapRefusal } from "@/lib/memberCap";
 import { MAX_ORIGINALS, agencyFilesOf, originalsOf, studioOfUse } from "@/lib/originals";
-import { seedFilesOf, type SavedSeed } from "@/lib/saved/rowsOfFiles";
+import { seedOfRows, type SavedSeed, type SeedRow } from "@/lib/saved/rowsOfFiles";
 import { timedPart, timingOf, type Timings } from "@/lib/serverTiming";
 
 type Obj = Record<string, unknown>;
@@ -178,9 +178,9 @@ export type WorkflowRouteDeps = {
   openRuns: typeof OpenRuns.readOpenRuns;
   getRunsByIds: typeof Store.getRunsByIds;
   getStepsByRunIds: typeof Store.getStepsByRunIds;
-  /** SV-seed (2026-12-14): the Saved seed of these files (lib/saved/rowsOfFiles.ts readSavedSeed: rows → marks) read with
-   *  the server's SESSION client — row security decides, as in the browser; never the service role */
-  savedSeed: (files: readonly string[]) => Promise<SavedSeed>;
+  /** SV-seed (2026-12-14; b): the rows these runs wrote with their folders, ONE read by run id (lib/saved/rowsOfFiles.ts
+   *  readSeedRows), with the server's SESSION client — row security decides, as in the browser; never the service role */
+  savedSeed: (runIds: readonly string[]) => Promise<SeedRow[]>;
   /** TM1: who starts the run — the user as given when it names its actor, else the session's person when the session is
    *  this account's (apiRoute.currentActor), else the user as given (an owner) */
   actorOf: (user: RouteUser) => Promise<RouteUser>;
@@ -239,9 +239,9 @@ const DEFAULTS: WorkflowRouteDeps = {
   openRuns: async (...a) => (await import("@/lib/workflows/openRuns")).readOpenRuns(...a),
   getRunsByIds: async (...a) => (await store()).getRunsByIds(...a),
   getStepsByRunIds: async (...a) => (await store()).getStepsByRunIds(...a),
-  savedSeed: async (files) => {
-    const [{ createClient }, { readSavedSeed }] = await Promise.all([import("@/lib/supabase/server"), import("@/lib/saved/rowsOfFiles")]);
-    return readSavedSeed((await createClient()) as unknown as Parameters<typeof readSavedSeed>[0], files);
+  savedSeed: async (runIds) => {
+    const [{ createClient }, { readSeedRows }] = await Promise.all([import("@/lib/supabase/server"), import("@/lib/saved/rowsOfFiles")]);
+    return readSeedRows((await createClient()) as unknown as Parameters<typeof readSeedRows>[0], runIds);
   },
   actorOf: async (user) => {
     if (user.actorId) return user;
@@ -741,6 +741,11 @@ export type RunStartMeta = {
   /** OC2b (server callers only): what the member's daily cap counts for this run, from its (quoted) estimate — absent =
    *  the estimate's usd. The Library's « Clean outfits » counts each photo's worst case (wardrobeCleanBatch.ts cleanCapOf). */
   capUsdOf?: (estimate: RunEstimate) => number;
+  /** AG1 (2026-12-16, server callers only — the connector's run tool, src/lib/mcp/appRun.ts): the caller's own gate on
+   *  the (quoted) estimate, asked once every other check passed and right before the run's row is written — its `params`
+   *  go on the run (the token's guard stamp, `via`, so the row covers the claim and each paid step claims under the
+   *  token); `refuse` answers in words with `status` (402 when absent) and nothing is written. Absent = no gate. */
+  gate?: (estimate: RunEstimate) => Promise<{ params?: Record<string, unknown> } | { refuse: string; status?: number }>;
 };
 /** BP9: a Blueprints try's step context, kept on the run (params.blueprint) — an object of at most this many characters;
  *  ST1: a Studio try's page (params.studio) likewise */
@@ -791,11 +796,11 @@ export function runDefinitionRoute(req: Request, given?: Given): Promise<Respons
 /** RD2a (2026-12-07): a run-definition body BUILT BY THE SERVER (the Library's "Clean outfits" — one Studio try per raw
  *  photo, as items of one batch) through the very same order as runDefinitionRoute, with `extra` = the parent's extra
  *  params and each item's own params (RunStartMeta.extraParams / itemParams — never taken from a request body). */
-export function runDefinitionFor(body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams">, given?: Given): Promise<Response> {
+export function runDefinitionFor(body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "gate">, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => definitionRun(d, user, admin, body, extra));
 }
 
-async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, body: Obj | null, extra?: Pick<RunStartMeta, "extraParams" | "itemParams">): Promise<Response> {
+async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, body: Obj | null, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "gate">): Promise<Response> {
   if (!body || !isObj(body.definition)) return refuse(400, DEF_SHAPE);
   if (body.presetId !== undefined && body.presetId !== null) return refuse(400, "A preset runs its own workflow — send the definition's values as inputs. Nothing was run.");
   const stamp = readStamp(body.stamp);
@@ -832,6 +837,7 @@ async function definitionRun(d: WorkflowRouteDeps, user: RouteUser, admin: Supab
     ...(isObj(stCtx) ? { studio: stCtx } : {}),
     ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
     ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
+    ...(extra?.gate ? { gate: extra.gate } : {}),
   };
   return startRun(d, user, admin, { body, ref: "", find: async () => found, meta });
 }
@@ -852,11 +858,11 @@ export function runSystemRoute(req: Request, workflow: SystemWorkflowRef, engine
 /** OC1 (2026-12-07): a SYSTEM workflow's body BUILT BY THE SERVER (the Library's "Clean outfits" — one Clean outfit run per
  *  raw photo, as items of one batch) through runSystemRoute's very path, with `extra` = the parent's extra params and
  *  each item's own params, as runDefinitionFor takes them (never from a request body). */
-export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf">, given?: Given): Promise<Response> {
+export function runSystemFor(workflow: SystemWorkflowRef, engine: string, body: Obj, extra: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf" | "gate">, given?: Given): Promise<Response> {
   return session(given, async (d, user, admin) => systemRun(d, user, admin, workflow, engine, body, extra));
 }
 
-async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf">): Promise<Response> {
+async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseClient, workflow: SystemWorkflowRef, engine: string, body: Obj, extra?: Pick<RunStartMeta, "extraParams" | "itemParams" | "capUsdOf" | "gate">): Promise<Response> {
   if (body.definition !== undefined || body.presetId !== undefined) return refuse(400, `${workflow.name} runs its own workflow: send its values as inputs. Nothing was run.`);
   const stCtx = body.studio;
   if (stCtx !== undefined && stCtx !== null && (!isObj(stCtx) || JSON.stringify(stCtx).length > BLUEPRINT_MAX)) {
@@ -868,6 +874,7 @@ async function systemRun(d: WorkflowRouteDeps, user: RouteUser, admin: SupabaseC
     ...(extra?.extraParams ? { extraParams: extra.extraParams } : {}),
     ...(extra?.itemParams ? { itemParams: extra.itemParams } : {}),
     ...(extra?.capUsdOf ? { capUsdOf: extra.capUsdOf } : {}),
+    ...(extra?.gate ? { gate: extra.gate } : {}),
   };
   return startRun(d, user, admin, { body, ref: workflow.slug, find: async () => found, meta });
 }
@@ -1016,6 +1023,9 @@ async function startRun(
   const startedBy = actorOf(who);
   // the worker takes every run: without it nothing could run this one
   if (!d.workerReady()) return refuse(503, WORKER_NOT_READY);
+  // AG1: the server caller's own gate (the connector's token guard), last before the row
+  const gated = meta.gate ? await meta.gate(est) : null;
+  if (gated && "refuse" in gated) return refuse(gated.status ?? 402, gated.refuse);
 
   // ── 2. the run (its row is the first write) ──
   // OG1: the Trending originals it was given (its inputs' copies, its Studio page's pictures) — the tiles' use counts
@@ -1040,6 +1050,7 @@ async function startRun(
       ...(meta.batch ? { batch: meta.batch } : {}),
       ...(originals.length ? { originals } : {}),
       ...(meta.extraParams ?? {}),
+      ...(gated?.params ?? {}),
     },
     ...(meta.itemParams?.length ? { itemParams: meta.itemParams } : {}),
     stopAfter,
@@ -1078,18 +1089,19 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
     if (viewsMode && ids.length) {
       if (ids.length > OPEN_IDS_MAX) return refuse(400, `ids: at most ${OPEN_IDS_MAX} run ids.`);
       const t: Timings<ViewsTimingPart> = { gate: performance.now() - start };
-      // SV-seed (2026-12-14): `saved=1` = a Studio views hook's FIRST read (never a poll): the steps read starts beside
-      // the runs read, and the Saved seed of the done runs' files (rows → marks, the SESSION client) beside the steps read
+      // SV-seed (2026-12-14): `saved=1` = a Studio views hook's FIRST read (never a poll): the steps read and the Saved
+      // seed (b: ONE read of the asked runs' rows with their folders, by run id, the SESSION client) start beside the
+      // runs read — the answer waits for the longest of the three, not their sum
       const seeded = ["1", "true", "yes"].includes((sp.get("saved") ?? "").toLowerCase());
       const early = seeded ? timedPart(t, "steps", () => d.getStepsByRunIds(admin, ids)) : null;
       early?.catch(() => undefined); // met where it is awaited
-      const runs = await timedPart(t, "runs", () => d.getRunsByIds(admin, user.id, ids));
       const seed = seeded
-        ? timedPart(t, "saved", () => d.savedSeed(seedFilesOf(runs))).catch((e) => {
+        ? timedPart(t, "saved", () => d.savedSeed(ids)).catch((e) => {
             console.error(`workflows views: the Saved seed read failed: ${clean(e instanceof Error ? e.message : String(e))}`);
             return null;
           })
         : null;
+      const runs = await timedPart(t, "runs", () => d.getRunsByIds(admin, user.id, ids));
       // Nudge any live runs once (bounded to at most 4 in parallel so a poll stays fast)
       const liveIds = runs.filter((r) => !isTerminalRun(r.status) && r.status !== "paused").map((r) => r.id);
       if (liveIds.length) {
@@ -1124,7 +1136,9 @@ export function listRunsRoute(req: Request, given?: Given): Promise<Response> {
           }),
         ),
       );
-      const saved = seed ? await seed : null;
+      // the seed keeps only the rows of runs this account's runs read returned DONE (a live run's partial rows never seed)
+      const seedRows = seed ? await seed : null;
+      const saved: SavedSeed | null = seedRows ? seedOfRows(seedRows, new Set(runs.filter((r) => r.status === "done").map((r) => r.id.toLowerCase()))) : null;
       const j0 = performance.now();
       const body = JSON.stringify(saved ? { views: out, saved } : { views: out });
       t.json = performance.now() - j0;

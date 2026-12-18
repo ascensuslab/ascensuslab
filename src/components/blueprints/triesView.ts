@@ -5,32 +5,93 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { kindOfUrl } from "@/lib/blueprints/model";
 import { missingColumn } from "@/lib/team";
 
-export type TryView = { id: string; status: "working" | "done" | "failed"; url: string | null; kind: "image" | "video"; error: string | null };
+/** `url` = the try's file (its first, when it made several). `urls` (PN1, 2026-12-17) = every file of a run's result row
+ *  when it holds more than one — a model's N pictures from one press (GPT Image's N) — in order, `url` first; absent =
+ *  `url` alone (one file, nothing yet, and every view read before PN1: openKept's tab copy). Read with tryFilesOf. */
+export type TryView = { id: string; status: "working" | "done" | "failed"; url: string | null; urls?: string[]; kind: "image" | "video"; error: string | null };
+
+/** PN1: every file a try made, in order (`urls`, else `url` alone); none while it works or when it failed. Pure. */
+export const tryFilesOf = (v: Pick<TryView, "status" | "url" | "urls"> | null | undefined): string[] =>
+  v?.status === "done" && v.url ? (v.urls?.length ? v.urls : [v.url]) : [];
 
 /** a generations row as useTries reads it: `run_id` / `final` only on the rows found by their run */
 export type TryRow = { id: string; status: string; image_urls: string[] | null; error: string | null; run_id?: string | null; final?: unknown };
 export type TryRunRow = { id: string; status: string; error: string | null };
 
-const viewOf = (id: string, r: TryRow): TryView => {
-  const url = r.image_urls?.find((u) => typeof u === "string" && !!u) ?? null;
+/** `all` (PN1): a run's result row holds only what the run made (a model's N pictures), so every file counts; a row
+ *  that is a try of its own (OS2: an old output opened by its id — a swap's graded + raw pair, a Krea 2 final + raw)
+ *  keeps its first, as before */
+const viewOf = (id: string, r: TryRow, all = false): TryView => {
+  const files = (r.image_urls ?? []).filter((u): u is string => typeof u === "string" && !!u);
+  const url = files[0] ?? null;
   const status = r.status === "completed" && url ? "done" : r.status === "failed" ? "failed" : "working";
-  return { id, status, url, kind: url ? kindOfUrl(url) : "image", error: status === "failed" ? (r.error ?? "The run failed.") : null };
+  return {
+    id,
+    status,
+    url,
+    ...(all && status === "done" && files.length > 1 ? { urls: files } : {}),
+    kind: url ? kindOfUrl(url) : "image",
+    error: status === "failed" ? (r.error ?? "The run failed.") : null,
+  };
 };
 
 /** runs first (a run that failed before making a row), then a try that is a row of its own (OS2), then the rows of
- *  each run — a step's row (FG1 `final: false`) stands in only until the result's row exists */
+ *  each run — a step's row (FG1 `final: false`) stands in for the result only when its run is done (or was not read)
+ *  and no result row of the run is there.
+ *  MS1 (2026-12-17, Adam: "generated a video with skeleton and it stopped"): before, a step's row stood in while its run
+ *  still went on — Motion control's SAM 3 mask (Skeleton) made the try "done" with the mask as its video, its later
+ *  steps read "Stopped", and useTries stopped reading it, so the real video (made 10 minutes later) never showed until
+ *  a reload. A run that failed after a step's row stays failed (before, it showed the step's file as done). */
+/** SP1: a split picture's place — its file's `…/output_<k>.<ext>` (lib/models/splitRun.ts: picture k of a run's N, every
+ *  one in the lead's folder); null = not a model output's name */
+const outputPlaceOf = (r: TryRow): { dir: string; k: number } | null => {
+  const u = (r.image_urls ?? [])[0];
+  const m = typeof u === "string" ? /^(.*)\/output_(\d+)\.[a-z0-9]+(?:[?#].*)?$/i.exec(u) : null;
+  return m ? { dir: m[1], k: Number(m[2]) } : null;
+};
+/** SP1: the run's pictures when its result is split into a row per picture (two or more result rows whose files are
+ *  output_<k> of ONE folder): one view over them, in k's order — `urls` = every picture made; a run with one result row
+ *  (or rows of other names: another engine's) → null, read as before. Pure. */
+function splitViewOf(id: string, finals: readonly TryRow[]): TryView | null {
+  if (finals.length < 2) return null;
+  const places = finals.map(outputPlaceOf);
+  const dir = places[0]?.dir;
+  if (!dir || places.some((p) => !p || p.dir !== dir)) return null;
+  const views = finals.map((r, i) => ({ v: viewOf(id, r), k: places[i]!.k })).sort((a, b) => a.k - b.k);
+  const done = views.filter((x) => x.v.status === "done");
+  if (done.length) {
+    // once each: between a split's two writes the lead may still hold every picture beside its new rows
+    const files = [...new Set(done.flatMap((x) => tryFilesOf(x.v)))];
+    return { id, status: "done", url: files[0], ...(files.length > 1 ? { urls: files } : {}), kind: done[0].v.kind, error: null };
+  }
+  return views.some((x) => x.v.status === "working") ? { id, status: "working", url: null, kind: "image", error: null } : views[0].v;
+}
+
 export function tryViewsOf(runs: readonly TryRunRow[], own: readonly TryRow[], rows: readonly TryRow[]): Record<string, TryView> {
   const out: Record<string, TryView> = {};
+  const runStatus = new Map<string, string>();
   for (const r of runs) {
+    runStatus.set(r.id, r.status);
     const ended = r.status === "failed" || r.status === "cancelled";
     out[r.id] = { id: r.id, status: ended ? "failed" : "working", url: null, kind: "image", error: ended ? (r.error ?? "The run failed.") : null };
   }
   for (const r of own) out[r.id] = viewOf(r.id, r);
+  const withResult = new Set(rows.flatMap((r) => (r.run_id && r.final !== false ? [r.run_id] : [])));
   for (const r of rows) {
     const id = r.run_id;
     if (!id) continue;
-    if (r.final === false && out[id]?.url) continue;
-    out[id] = viewOf(id, r);
+    if (r.final === false) {
+      const run = runStatus.get(id);
+      if (withResult.has(id) || out[id]?.url || (run !== undefined && run !== "done")) continue;
+    }
+    out[id] = viewOf(id, r, r.final !== false);
+  }
+  // SP1: a run whose N pictures are a row each — one view over them
+  const finals = new Map<string, TryRow[]>();
+  for (const r of rows) if (r.run_id && r.final !== false) finals.set(r.run_id, [...(finals.get(r.run_id) ?? []), r]);
+  for (const [id, list] of finals) {
+    const v = splitViewOf(id, list);
+    if (v) out[id] = v;
   }
   return out;
 }

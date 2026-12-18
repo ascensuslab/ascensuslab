@@ -1,7 +1,7 @@
 /* Costs (slice U2, 2026-10-12) — Costs.dc.html's inline values (the Hairline README §9), the tokens of
-   src/app/hairline.css. Loaded by the route (src/app/(app)/credits/page.tsx). The page scrolls inside the shell's panel.
-   The Keys box (KeysBox.tsx, its logic unchanged) keeps its Stone class names; the rules under .co-keys put it on the
-   Hairline tokens (flat, a hairline, the popup tokens — no card). */
+   src/app/hairline.css. Loaded by the route (src/app/(app)/credits/page.tsx) and by Settings' (the Activity box still
+   draws on the .co-keys / .cn-* rules below — SR1, 2026-12-15, moved the keys, the connector and Trend Hub to
+   settings.css; SR2 the Members box's rules, Settings › Team is team.css). The page scrolls inside the shell's panel. */
 
 .co-page{position:absolute;inset:0;overflow:auto;padding:0 0 24px;box-sizing:border-box;color:var(--m-ink);font-family:var(--font-ui);font-size:13px;line-height:normal}
 .co-page a{color:inherit;text-decoration:none}
@@ -30,28 +30,9 @@
 .co-stat .v{font-size:32px;font-weight:600;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums}
 .co-stat .s{font-size:12px;color:var(--m-mute);font-variant-numeric:tabular-nums}
 
-/* Keys (KeysBox): flat on the tokens */
+/* the boxes' frame (.co-keys — ST1's Settings boxes; the Members and Activity boxes still draw on it): flat on the tokens */
 .co-keys{margin:0 16px;padding:14px 2px 12px;box-shadow:inset 0 -1px 0 var(--m-edge)}
-.co-keys .st-cbox{border-radius:0;background:transparent;padding:0;max-width:640px}
 .co-keys .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.co-keys .st-rates{font-size:12.5px}
-.co-keys .st-rates .rt span,.co-keys .st-rates .rt b{color:var(--m-ink)}
-.co-keys .st-rates .rt b{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.co-keys .st-rates .note,.co-keys .st-cempty{color:var(--m-mute)}
-.co-keys .st-link{color:var(--m-mute)}
-.co-keys .st-link:hover{color:var(--m-ink)}
-/* DS1 · actions are buttons, never underlined: rename and delete are icon buttons, + Add key a quiet button */
-.co-keys .st-link{text-decoration:none}
-.co-keys .st-link[data-key-rename],.co-keys .st-link[data-key-delete]{width:var(--h-ctl-sm);height:var(--h-ctl-sm);flex:none;display:inline-flex;align-items:center;
-  justify-content:center;border-radius:var(--r-icon)}
-.co-keys .st-link[data-key-add]{height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);display:inline-flex;
-  align-items:center;font-size:12.5px;font-weight:500;color:var(--m-ink)}
-.co-keys .st-link[data-key-rename]:hover,.co-keys .st-link[data-key-delete]:hover,.co-keys .st-link[data-key-add]:hover{background:var(--m-glass-2)}
-/* DS1: the keys' switches are the page's other switch (.cn-tog below) — 34 × 20, a white knob on the grey track when off */
-.co-keys .st-toggle,.co-keys .st-toggle.sm{width:34px;height:20px;border-radius:10px;background:var(--m-edge-2)}
-.co-keys .st-toggle::after,.co-keys .st-toggle.sm::after{top:2px;left:2px;width:16px;height:16px;background:var(--m-solid)}
-.co-keys .st-toggle.on{background:var(--m-btn)}
-.co-keys .st-toggle.on::after,.co-keys .st-toggle.sm.on::after{left:16px;background:var(--m-on-btn)}
 .co-keys .rs-input{background:var(--m-glass-2);border:0;box-shadow:inset 0 0 0 1px var(--m-edge-2);border-radius:6px;color:var(--m-ink)}
 
 /* By day */
@@ -99,7 +80,6 @@ a.co-row:hover .n{text-decoration:underline}
 .cp-fig .mask{font-family:var(--font-num);font-size:12px;color:var(--m-mute)}
 .cp-fig .v{font-size:32px;font-weight:600;letter-spacing:-0.03em;line-height:1;font-variant-numeric:tabular-nums}
 .cp-fig .s{font-size:13px;color:var(--m-mute);font-variant-numeric:tabular-nums}
-.co-keys.cp-keys{margin:0;padding:16px}
 .cp-days{padding:18px 16px 14px;display:flex;flex-direction:column;gap:14px;box-shadow:inset 0 -1px 0 var(--m-edge)}
 .cp-days .hd{display:flex;flex-direction:column;gap:2px}
 .cp-days .hd .t{font-size:15px;font-weight:600}
@@ -128,109 +108,16 @@ a.co-row:hover .n{text-decoration:underline}
   align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:600;cursor:pointer}
 .cp-csvb:disabled{opacity:.35;cursor:default}
 
-/* ── the Claude connector (R2, 2026-10-17 — the Agent tab's Connect panel moved here: ConnectPanel.tsx). The box sits
-   under Keys on the same .co-keys frame; its title row as Keys' ("Claude connector" + Connected / Off); the panel's four
-   sections two a row (one on the phone). The cn-* rules are the panel's, moved from agent.css unchanged. ── */
-.co-connect .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:12px}
-.co-connect .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.cn-word{font-size:12.5px;color:var(--m-mute)}
-.cn-word.on{color:var(--m-ink);font-weight:500}
-.cn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 40px;max-width:980px;align-items:start}
-.cn-grid>.cn-row{grid-column:1/-1}
-.cn-sec{display:flex;flex-direction:column;gap:8px}
-.cn-sec>.l{font-size:11px;font-weight:600;color:var(--m-faint)}
+/* ── the boxes' shared pieces (R2's connector box first; the Members and Activity boxes use them): a row, a quiet button
+   (black: .pri), the mute line ── */
 .cn-row{display:flex;align-items:center;gap:8px;min-width:0}
-.cn-url{flex:1;min-width:0;height:var(--h-ctl);padding:0 10px;border-radius:var(--r-ctl);background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  display:flex;align-items:center;font-family:var(--font-num);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:0;outline:none;color:var(--m-ink)}
 .cn-btn{appearance:none;height:var(--h-ctl);padding:0 12px;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);font-size:12.5px;
   font-weight:500;cursor:pointer;white-space:nowrap;flex:none;color:var(--m-ink)}
 .cn-btn:hover{background:var(--m-glass-2)}
 .cn-btn.pri{background:var(--m-btn);color:var(--m-on-btn);box-shadow:none;font-weight:600}
 .cn-btn:disabled{opacity:.35;cursor:default}
 .cn-dim{font-size:12px;line-height:1.45;color:var(--m-mute)}
-.cn-code{display:block;padding:8px 10px;border-radius:6px;background:var(--m-sel);font-family:var(--font-num);font-size:11.5px;line-height:1.5;overflow-wrap:anywhere}
-.cn-kv{display:flex;align-items:center;gap:8px;min-height:28px;font-size:12.5px}
-.cn-kv>span:first-child{color:var(--m-mute);flex:1}
-.cn-kv b{font-weight:500;font-variant-numeric:tabular-nums}
-.cn-kv input{width:84px;height:28px;padding:0 8px;border:0;border-radius:6px;background:var(--m-glass-3);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-align:right;
-  font:inherit;font-size:12.5px;color:var(--m-ink);outline:none}
-.cn-tog{appearance:none;width:34px;height:20px;border:0;border-radius:10px;background:var(--m-edge-2);position:relative;cursor:pointer;padding:0}
-.cn-tog::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:8px;background:var(--m-solid);transition:left .15s}
-.cn-tog.on{background:var(--m-btn)}
-.cn-tog.on::after{left:16px;background:var(--m-on-btn)}
-.cn-link{appearance:none;border:0;background:transparent;padding:0;font:inherit;font-size:12.5px;color:var(--m-ink);text-decoration:underline;cursor:pointer}
-/* DS1 · Revoke on its own row is a quiet button; inside a sentence (the older URLs) it stays a link */
-.cn-row>.cn-link{height:var(--h-ctl);flex:none;padding:0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);text-decoration:none;font-weight:500}
-.cn-row>.cn-link:hover{background:var(--m-glass-2)}
-.cn-row>.cn-link:disabled{opacity:.35;cursor:default}
-.co-keys.cp-keys.co-connect .cn-grid{grid-template-columns:minmax(0,1fr);gap:18px}
-.cp-page .cn-dim{font-size:13px}
-.cp-page .cn-btn,.cp-page .cn-url,.cp-page .cn-row>.cn-link,.cp-page .co-keys .st-link[data-key-add]{height:36px}
-.cp-page .co-keys .st-link[data-key-add]{font-size:13px}
-.cp-page .co-keys .st-link[data-key-rename],.cp-page .co-keys .st-link[data-key-delete]{width:32px;height:32px}
-.cp-page .cn-kv input{height:36px;font-size:16px}
-.cp-page .cn-kv{min-height:44px;font-size:14px}
-.cp-page .cn-tog{width:44px;height:26px;border-radius:13px}
-.cp-page .cn-tog::after{width:22px;height:22px;border-radius:11px}
-.cp-page .cn-tog.on::after{left:20px}
-.cp-page .co-keys .st-toggle,.cp-page .co-keys .st-toggle.sm{width:44px;height:26px;border-radius:13px}
-.cp-page .co-keys .st-toggle::after,.cp-page .co-keys .st-toggle.sm::after{width:22px;height:22px}
-.cp-page .co-keys .st-toggle.on::after,.cp-page .co-keys .st-toggle.sm.on::after{left:20px}
 
-/* ── Trend Hub (TH2, 2026-11-01 — HubConnectBox.tsx): under the Claude connector on the same .co-keys frame, its title row
-   as the connector's; one line of state, the sign-in's notice, Connect (a link drawn as the primary button) / Disconnect,
-   the one sentence. ── */
-.co-hub .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.co-hub .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.hub-body{display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:640px}
-.hub-state{font-size:12.5px;font-weight:500;color:var(--m-ink)}
-.hub-state.none,.hub-state.loading{font-weight:400;color:var(--m-mute)}
-.hub-note{font-size:12.5px;color:var(--m-ink)}
-.hub-note.bad{color:var(--m-red)}
-a.cn-btn{display:inline-flex;align-items:center;text-decoration:none}
-.cp-page .hub-state,.cp-page .hub-note{font-size:14px}
-
-/* ── Members (TM1, 2026-11-04 — MembersBox.tsx): the account's owner only, under Trend Hub on the same .co-keys frame; the
-   title row as Trend Hub's; one row per person (name · username · role · today · cap · added · Set cap / Remove); EM1: the
-   Invite form inline under the list. ── */
-.co-members .cn-head{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
-.co-members .cn-head .st-ch{font-size:15px;font-weight:600;color:var(--m-ink)}
-.mb-body{display:flex;flex-direction:column;align-items:flex-start;gap:10px;max-width:760px}
-.mb-list{align-self:stretch;display:flex;flex-direction:column}
-.mb-row{display:grid;grid-template-columns:minmax(0,1.6fr) 70px 90px 90px minmax(0,1fr) auto;align-items:center;gap:10px;min-height:38px;
-  padding:4px 0;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:12.5px;color:var(--m-ink)}
-.mb-row .who{display:flex;align-items:baseline;gap:6px;min-width:0}
-.mb-row .who b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mb-row .who .me,.mb-row .who .un{color:var(--m-mute);white-space:nowrap}
-.mb-row .who .un{font-family:var(--font-mono, ui-monospace, monospace);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
-.mb-row .role,.mb-row .added{color:var(--m-mute)}
-.mb-row .spent,.mb-row .cap{font-family:var(--font-num);font-variant-numeric:tabular-nums}
-.mb-row .acts{display:flex;align-items:center;gap:6px;justify-self:end}
-.mb-row.gone{opacity:.55}
-/* DS1 (2026-11-27): one set of columns for every row (a subgrid of the list) — a row's buttons no longer push its own
-   columns left, the money never wraps */
-.co-page .mb-body{max-width:820px}
-.co-page .mb-list{display:grid;grid-template-columns:auto auto auto auto auto minmax(0,1fr);column-gap:18px}
-.co-page .mb-row{grid-column:1 / -1;grid-template-columns:subgrid;column-gap:18px}
-.co-page .mb-row .spent,.co-page .mb-row .cap,.co-page .mb-row .role{white-space:nowrap}
-.co-page .mb-row .added{white-space:nowrap}
-.mb-capin{width:72px;height:28px;padding:0 8px;font-size:12.5px}
-.mb-rm{color:var(--m-red)}
-.mb-note{font-size:12.5px;color:var(--m-ink)}
+/* the error line a box shows under its title (Settings › Activity's ActivityBox). SR2 (2026-12-15) took the Members box
+   and its .co-members / .mb-* rules out — Settings › Team draws with team.css. */
 .mb-bad{color:var(--m-red)}
-/* EM1 (2026-11-05): the Invite form — Email · Name · Role · Daily cap (members), two a row on the desktop, one on the phone */
-.mb-form{display:grid;grid-template-columns:repeat(2,minmax(0,240px));gap:10px 14px;align-items:end}
-.mb-form .mb-ftitle{grid-column:1 / -1;font-size:12.5px;font-weight:600;color:var(--m-ink)}
-.mb-form .cn-row,.mb-form .mb-bad,.mb-form .mb-hint{grid-column:1 / -1}
-.mb-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--m-mute)}
-.mb-field .rs-input{height:var(--h-ctl);padding:0 9px;font-size:13px}
-.mb-roles{display:flex;gap:6px}
-.mb-roles .cn-btn{height:var(--h-ctl)}
-.mb-roles .cn-btn[aria-checked=true]{background:var(--m-sel);box-shadow:inset 0 0 0 1px var(--m-ink);font-weight:600}
-.cp-page .mb-row{grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:2px 10px;padding:8px 0;font-size:14px}
-.cp-page .mb-row .who{grid-column:1 / -1}
-.cp-page .mb-row .acts{grid-column:1 / -1;justify-self:start;padding-top:4px}
-.cp-page .mb-row .spent,.cp-page .mb-row .added{justify-self:end;text-align:right} /* DS1: the right column ends on one edge */
-.cp-page .mb-form{grid-template-columns:minmax(0,1fr);align-self:stretch}
-.cp-page .mb-field .rs-input{height:40px;font-size:16px}
-.cp-page .mb-roles .cn-btn{height:40px;flex:1}

@@ -6,7 +6,7 @@ Drop: angle · spot (prop was "fine, not an angle"; not picked).
 
 Based on Bartolic's "Grok Char Lora Carousels.txt" (GRID VARIATION MODE + shot-size rules), adapted to Nano Banana 2 edit-developer.
 One Gemini 3.8 Flash reading per source (temperature 0.4, 1536px, strict JSON, 4 shots), then ONE grid per take:
-4k, aspect 3:4, refs [source, face, character's "Bust, clothes grey"]. Each grid is cut into its 4 panels by a plain crop.
+4k, aspect 3:4, refs [source, face, character's Bust-up (slot 06; NG1 2026-12-15 — before it her "Bust, clothes grey" extra)]. Each grid is cut into its 4 panels by a plain crop.
 
 ## Reader prompt
 
@@ -27,7 +27,7 @@ Also describe the photo. Answer as JSON only, following the schema.
 ## Grid prompt
 
 ```
-One image made of a 2x2 grid of four separate photos from the same photoshoot, four equal 3:4 panels, no borders, gaps, frames or text between or on them. All four show the same woman as in image 1, wearing the same outfit, with the same hair and makeup, in the same location and the same light and color grading as image 1; in each panel she is somewhere else in that location doing something else, shot from a clearly different camera position. Image roles: image 1 is the photoshoot's reference: take the woman, her outfit, the location and every object in it, the light and the color grading from image 1. Image 2 is strictly her face identity reference, showing her face from several angles and expressions: use it only to make her face match that identity in every panel, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Image 3 is strictly a body reference of the same woman: use it only for her body shape and bust size; its grey clothes, background, pose, lighting and framing never appear in the output. Keep her face identity and her body proportions exactly the same in all four panels — breast size, waist, hip width and butt size must match images 1 and 3 and must not be reduced or reshaped. Each panel must look like a real, unedited phone photo: no other people, no text.
+One image made of a 2x2 grid of four separate photos from the same photoshoot, four equal 3:4 panels, no borders, gaps, frames or text between or on them. All four show the same woman as in image 1, wearing the same outfit, with the same hair and makeup, in the same location and the same light and color grading as image 1; in each panel she is somewhere else in that location doing something else, shot from a clearly different camera position. Image roles: image 1 is the photoshoot's reference: take the woman, her outfit, the location and every object in it, the light and the color grading from image 1. Image 2 is strictly her face identity reference, showing her face from several angles and expressions: use it only to make her face match that identity in every panel, and completely ignore its backgrounds, clothing, poses, lighting, framing and grid layout. Image 3 is strictly a body reference of the same woman: use it only for her body shape and bust size; its clothes, background, pose, lighting and framing never appear in the output. Keep her face identity and her body proportions exactly the same in all four panels — breast size, waist, hip width and butt size must match images 1 and 3 and must not be reduced or reshaped. Each panel must look like a real, unedited phone photo: no other people, no text.
 
 Image 1: {shot}, {place}, {framing}. Keep these details from image 1 in every panel: {keep…}.
 
@@ -64,7 +64,7 @@ in order (top-left, top-right, bottom-left, bottom-right), joined with "\n".
 
 ```json
 { "model": "google/nano-banana-2/edit-developer", "prompt": "<grid prompt>",
-  "images": ["<source>", "<face ref>", "<bust ref: the character's extra labelled 'Bust, clothes grey'>"],
+  "images": ["<source>", "<face ref>", "<bust ref: the character's Bust-up, slot 06 (NG1)>"],
   "resolution": "4k", "aspect_ratio": "3:4", "seed": -1, "top_p": 0.95, "temperature": 1,
   "thinking_level": "default", "enable_sync_mode": false, "enable_web_search": false, "enable_base64_output": false }
 ```

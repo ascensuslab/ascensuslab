@@ -31,8 +31,8 @@ import EnginePicker from "../EnginePicker";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import { Media } from "../shared";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
-import { TRIES } from "@/lib/studio/play";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf } from "@/lib/studio/settingsLayout";
 import { SWAP_CONTROLS, SWAP_LIKE_SIZES, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapHandLine, swapLikeFromOf, swapLikeLine, swapLikeSizeOf, seedreamSizeName, swapNoteFor, swapNoteSet, swapSettingsLine, swapWithMaker, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
 import type { StudioPic } from "@/lib/studio/play";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
@@ -138,13 +138,11 @@ const CONTROL_OPTIONS = SWAP_CONTROLS.map((c) => ({ value: c.value, label: c.lab
 
 /** CS3 (2026-12-13, the owner's card pick "Motion control's foot"): the foot IS the plain model's (composer/PromptFoot),
  *  as Motion control's — Control on top, Seedream 5.5 Edit's own Settings from its Atlas schema (Shape: Like picture 1 =
- *  each picture's own), Tries, the Inputs popup and Generate with its price. No prompt box (DeepSeek writes it). */
-export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
+ *  each picture's own), the Inputs popup and Generate with its price. No prompt box (DeepSeek writes it). */
+export function SwapFoot({ s, settings, onSettings, shared }: {
   s: SwapPressApi;
   settings: SwapSettings;
   onSettings: (s: SwapSettings) => void;
-  tries: number;
-  onTries: (n: number) => void;
   shared: FootShared;
 }) {
   const runs = s.tries;
@@ -170,7 +168,7 @@ export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
         shapes: s.makerId ? s.set : { size: s.set.size },
         // PL1: Like picture 1 says its size ("Picture 1 · 1.5K")
         // PL2: a 1.5K picked by hand says so ("1.5K · 3:4")
-        line: s.panel ? swapLikeLine(swapHandLine(settingsLineOf(s.panel.settings, s.formValues, s.firstSent), s.likeSize || s.makerId ? null : s.firstSent.size), s.likeSize) : "",
+        line: s.panel ? swapLikeLine(swapHandLine(settingsLineOf(lineRowsOf(s.panel.settings), s.formValues, s.firstSent), s.likeSize || s.makerId ? null : s.firstSent.size), s.likeSize) : "",
         first: s.first,
         kind: "image",
         onValue: (name, v) => onSettings(swapWithParam(settings, name, v)),
@@ -182,17 +180,14 @@ export function SwapFoot({ s, settings, onSettings, tries, onTries, shared }: {
         ownSizes: s.makerId || !s.sizeOptions ? undefined : { options: s.sizeOptions, nameOf: seedreamSizeName },
       }}
       blocked={s.blocked}
-      left={
-        <>
-          <span className="l">Tries</span>
-          <Seg label="Tries per press" value={String(tries)} options={TRIES.map((n) => ({ value: String(n), label: String(n) }))} onPick={(x) => onTries(Number(x))} />
-        </>
-      }
+      left={null}
       gen={{
         disabled: !!s.blocked,
         title: s.blocked ?? `≈ ${usd(s.price)} on your Atlas and OpenRouter keys for ${countOf(runs, "try", "tries")}`,
         price: `≈ ${usd(s.price)}`,
         label: generateWords(runs),
+        // PB1: the price step by step on hover
+        lines: s.priceLines,
       }}
       sent={s.sentView}
     />

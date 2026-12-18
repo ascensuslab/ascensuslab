@@ -17,8 +17,8 @@ import type { CharacterLook } from "./look";
 
 /** PC1 (2026-12-14, the owner: Character swap "like motion control" with "more options like skeleton, previs"): the
  *  picture engine (Pose control) has four Controls — what Seedream's image 1 is: pose = the depth map (template A),
- *  body = the room-only depth map (template B), skeleton = her skeleton over the room, previs = a grey clay render of
- *  the picture. Skeleton and Previs read the picture as Pose does (A's Neon, the picture alone) and have their own
+ *  body = the room-only depth map (template B; PC7: "Blurred depth map", with Pose control's opening), skeleton = her
+ *  skeleton over the room, previs = a grey clay render of the picture. Skeleton and Previs read the picture as Pose does (A's Neon, the picture alone) and have their own
  *  opening (skeletonHeader / previsHeader below). The video swap keeps Body · Pose only (VIDEO_MATCHES). */
 export const MATCHES = ["body", "pose", "skeleton", "previs"] as const;
 export type SwapMatch = (typeof MATCHES)[number];
@@ -135,18 +135,26 @@ export const bodyFooter = (l: CharacterLook): string => ` ${l.age} Her chest is 
 /** PC1 (2026-12-14, the owner: "its very important that the body stays true to reference"): Pose control's openings
  *  say what image 1 gives — her pose, head angle, hands, framing, camera and the room — and that it never gives her body:
  *  her body is images 3 and 4's exactly. Then her face, her look's words and "The photo: ". Pure. */
-const PC_REFS = (l: CharacterLook): string =>
-  `Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body: her body is exactly as in images 3 and 4, the same shoulders, bust size and shape, waist, hips, thighs and overall build, never smaller and never the size or shape of the figure in image 1; ${l.plain ? "the clothes in them are never worn and never appear" : l.clothes}, and the white circle only hides a face. ${hairLine(l)}The photo: `;
+/** NG1 (2026-12-15): `circle` = her body picture is her grey one with the white circle (picked by hand; hasCircle); her
+ *  bust-up and body front, every press's default since NG1, have no circle and no grey clothes to name. */
+const PC_REFS = (l: CharacterLook, circle = true): string =>
+  `Image 2 is her face, 1 to 1, and the only face reference. Image 3 is her bust and image 4 is her body: her body is exactly as in images 3 and 4, the same shoulders, bust size and shape, waist, hips, thighs and overall build, never smaller and never the size or shape of the figure in image 1; ${circle ? `${l.plain ? "the clothes in them are never worn and never appear" : l.clothes}, and the white circle only hides a face` : "the clothes in them are never worn and never appear"}. ${hairLine(l)}The photo: `;
 /** PC1: Depth map's opening (Pose control). Pure. */
-export const pcDepthHeader = (l: CharacterLook): string =>
-  `Image 1 is a depth map of the photo to make (brighter = closer). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size. ${PC_REFS(l)}`;
+export const pcDepthHeader = (l: CharacterLook, circle = true): string =>
+  `Image 1 is a depth map of the photo to make (brighter = closer). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size. ${PC_REFS(l, circle)}`;
 /** PC1: Skeleton's opening. PC4 (the owner, 12-14: "instead of skeleton we will use depthmap blurr + skeleton"): image 1
  *  is the depth map with her skeleton drawn on it; PC5 ("just a depth map and blurred"): her body on it blurred. Pure. */
-export const skeletonHeader = (l: CharacterLook): string =>
-  `Image 1 is a depth map of the photo to make (brighter = closer) with her body blurred and her pose drawn on it as a skeleton (the body as coloured lines, the face as thin white lines, the hands as orange lines). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; the blurred shape never gives her body shape or size, and the lines never appear. ${PC_REFS(l)}`;
+export const skeletonHeader = (l: CharacterLook, circle = true): string =>
+  `Image 1 is a depth map of the photo to make (brighter = closer) with her body blurred and her pose drawn on it as a skeleton (the body as coloured lines, the face as thin white lines, the hands as orange lines). It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; the blurred shape never gives her body shape or size, and the lines never appear. ${PC_REFS(l, circle)}`;
+/** PC7 (2026-12-16, the owner: "add back the old pose control which was just depth map blurred, like exactly how it
+ *  was", "put it in the pose control like the other 3"): Blurred depth map's opening — Room only's map (her place filled
+ *  from the room, roomDepth.ts), so it gives the room, the framing and the camera, and her pose comes from the text;
+ *  then her body only from images 3 and 4 (PC_REFS), as the other Controls. Pure. */
+export const pcRoomHeader = (l: CharacterLook, circle = true): string =>
+  `Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out, filled from the room around her. It gives only the framing, camera angle and the room's shapes; she is placed in it exactly as the text describes, in its pose, head angle and arm, hand and finger positions, and the blurred place never gives her body shape or size. ${PC_REFS(l, circle)}`;
 /** PC1: Previs's opening. Pure. */
-export const previsHeader = (l: CharacterLook): string =>
-  `Image 1 is a grey clay render of the photo to make. It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size, and its grey clay and blank face never appear. ${PC_REFS(l)}`;
+export const previsHeader = (l: CharacterLook, circle = true): string =>
+  `Image 1 is a grey clay render of the photo to make. It gives only her pose, head angle, arm, hand and finger positions, framing, camera angle and the room's shapes; it never gives her body shape or size, and its grey clay and blank face never appear. ${PC_REFS(l, circle)}`;
 /** PC1 (the owner: "can we try even with custom clothes"): an outfit from her Library as image `n` (5 with her face,
  *  bust and body) — the sentence that goes before "The photo: " (with its Library words when it has them; ends with a
  *  space). Pure. */
@@ -174,10 +182,12 @@ export const swapPromptFor = (m: SwapMatch, l: CharacterLook, paragraph: string)
     : `${poseHeader(l)}${paragraph.trim()}${poseFooter(l)}`;
 /** PC1 (2026-12-14, the owner on the Aria swaps written so: "yeahh its amazing"): Pose control's swap prompt — the
  *  Control's opening (her body only from images 3 and 4), the outfit line when one is sent, the writer's text, Pose
- *  control's realism ending. Room only (no longer offered; a try of it swapped again) keeps B. Pure. */
-export const pcPromptFor = (m: SwapMatch, l: CharacterLook, paragraph: string, outfit: PcOutfit | null = null): string =>
-  m === "body" ? swapPromptFor("body", l, paragraph)
-    : `${withOutfit(m === "skeleton" ? skeletonHeader(l) : m === "previs" ? previsHeader(l) : pcDepthHeader(l), outfit)}${paragraph.trim()}${pcFooter(l)}`;
+ *  control's realism ending. PC7: Blurred depth map (Room only's map, back in the Control list) has its own opening
+ *  too (pcRoomHeader); B stays the video swap's. NG1: `circle` false = her body picture has no white circle (PC_REFS). Pure. */
+const pcHeaderOf = (m: SwapMatch, l: CharacterLook, circle: boolean): string =>
+  m === "skeleton" ? skeletonHeader(l, circle) : m === "previs" ? previsHeader(l, circle) : m === "body" ? pcRoomHeader(l, circle) : pcDepthHeader(l, circle);
+export const pcPromptFor = (m: SwapMatch, l: CharacterLook, paragraph: string, outfit: PcOutfit | null = null, circle = true): string =>
+  `${withOutfit(pcHeaderOf(m, l, circle), outfit)}${paragraph.trim()}${pcFooter(l)}`;
 
 // ── the texts, verbatim (A's SYSTEM PROMPT, B's BODY block, the USER MESSAGE both share) ──
 export const SYSTEM_POSE = `You are an expert visual reverse-captioner specialized in converting reference images into highly accurate Krea 2 prompts.

@@ -173,14 +173,30 @@ export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen }:
   );
 }
 
-/** the search box (desktop 28 high in the row; the phone's sheet 44 high, 16 px — no zoom on focus) */
-export function TypeSearch({ value, onChange, phone = false }: { value: string; onChange: (q: string) => void; phone?: boolean }) {
+/** the search box (desktop 28 high in the row; the phone's sheet 44 high, 16 px — no zoom on focus) — Account types'
+ *  and, since US1, Profiles' (`onEnter`: Enter opens the first match) */
+export function TypeSearch({ value, onChange, onEnter, phone = false }: { value: string; onChange: (q: string) => void; onEnter?: () => void; phone?: boolean }) {
   return (
     <label className={`tr-search${phone ? " ph" : ""}`} data-control="search">
       <svg width={phone ? 16 : 13} height={phone ? 16 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
         <path d="M11 4a7 7 0 1 1 0 14 7 7 0 0 1 0-14z M20 20l-4-4" />
       </svg>
-      <input type="search" value={value} placeholder={TR_COPY.searchPlaceholder} aria-label={TR_COPY.search} spellCheck={false} autoComplete="off" onChange={(e) => onChange(e.target.value)} />
+      <input
+        type="search"
+        value={value}
+        placeholder={TR_COPY.searchPlaceholder}
+        aria-label={TR_COPY.search}
+        spellCheck={false}
+        autoComplete="off"
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={
+          onEnter
+            ? (e) => {
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) onEnter();
+              }
+            : undefined
+        }
+      />
     </label>
   );
 }

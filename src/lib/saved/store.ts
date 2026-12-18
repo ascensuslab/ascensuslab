@@ -69,6 +69,7 @@ import {
   rowCharacterOf,
   characterFolderPlan,
   generationsPathOf,
+  GENERATIONS_FOLDER,
   renamedFolderOf,
   savedOrder,
   savedOutputOrder,
@@ -97,6 +98,8 @@ import { SHARED_STORAGE_ROOT, SHARED_STORAGE_ROOT_2, storageKeySegments } from "
 import type { R2Head } from "@/lib/r2";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
+import { EDIT_MODE } from "@/lib/editedMediaModel";
+import { UPLOAD_MODEL } from "@/lib/saved/upload";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { trashDelete } from "@/lib/trash/store";
 import { entriesWithViral } from "@/lib/saved/viral";
@@ -168,6 +171,12 @@ export interface SavedDb {
   /** SS3: the user's generations rows (archived ones left out) holding these files → file URL → row id (a URL no
    *  row of theirs holds is absent) */
   rowIdsOfUrls(userId: string, urls: readonly string[]): Promise<Map<string, string>>;
+  /** SL6: the ids of the user's uploaded files' rows (lib/saved/upload isUploadRow) — the tree counts them as To copy;
+   *  absent (a memory db) = none counted */
+  uploadIds?(userId: string): Promise<Set<string>>;
+  /** SL6: the Trending items each row was made from (its run's params.originals, "<item id>#<n>" → the item id); a row
+   *  with none is absent. Absent (a memory db) = none known */
+  sourcesOfRows?(userId: string, rowIds: readonly string[]): Promise<Map<string, string[]>>;
   /** is saved_items.media_index there (a pointer may name a picture) */
   picturesReady(): Promise<boolean>;
   /** SV2a: is saved_items.file there (a picture pointer may keep its own stored file) */
@@ -212,7 +221,8 @@ export type ShownTarget = Pick<SaveRow, "folder_id" | "item_id" | "generation_id
 const asSaveRow = (t: ShownTarget): SaveRow => ({ id: "", character_id: null, note: null, sort: 0, ...t });
 
 // ── the reads ──
-export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; folder_count: number };
+/** SL6: `uploads` = how many of `outputs` are uploaded files (absent = not counted) */
+export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; uploads?: number; folder_count: number };
 
 /** a body's ids (a reel / post id, or `<id>#<n>`) → the targets, deduped in order (`ref` = the address as the app
  *  shows it; index 0-based, -1 = the bare id). An id that does not read is dropped (the routes / the tools refused it). */
@@ -262,16 +272,22 @@ const inOwnTargets = (shown: readonly ShownTarget[], rows: readonly SavedFolderR
 
 export async function tree(db: SavedDb, userId: string): Promise<SavedTree> {
   // OP7: the shown targets in one read when the database has the function; else every pointer + the outputs' visibility
-  const [rows, shown] = await Promise.all([db.folders(userId), db.shownTargets ? db.shownTargets(userId) : Promise.resolve(null)]);
+  // SL6: the uploads' rows beside them (a failed read counts none — the tree never breaks on it)
+  const [rows, shown, uploads] = await Promise.all([
+    db.folders(userId),
+    db.shownTargets ? db.shownTargets(userId) : Promise.resolve(null),
+    db.uploadIds ? db.uploadIds(userId).catch(() => null) : Promise.resolve(null),
+  ]);
   // SV3a (A8): a folder linked to a character no longer there is drawn as a plain folder (read only when a link exists)
   const namesRead = rows.some((r) => r.character_id) ? db.characterNames(userId) : Promise.resolve(new Map<string, string>());
   const [saves, names] = await Promise.all([shown ? Promise.resolve(inOwnTargets(shown, rows)) : readShown(db, userId, rows), namesRead]);
   const m = treeMeta(saves, rows);
-  return { folders: buildTree(rows, saves, new Set(names.keys())), reels: m.reels, outputs: m.outputs, folder_count: m.folders };
+  const up = uploads ? { uploads: new Set(saves.filter((s) => !s.item_id && s.generation_id && uploads.has(s.generation_id)).map((s) => s.generation_id)).size } : {};
+  return { folders: buildTree(rows, saves, new Set(names.keys()), uploads ?? undefined), reels: m.reels, outputs: m.outputs, ...up, folder_count: m.folders };
 }
 
-/** a folder of the user's by id — or the refusal */
-async function folderOf(db: SavedDb, userId: string, id: string, rows?: SavedFolderRow[]): Promise<{ row: SavedFolderRow; rows: SavedFolderRow[] }> {
+/** a folder of the user's by id — or the refusal (SavedRefusal 404); `rows` = every folder of theirs */
+export async function folderOf(db: SavedDb, userId: string, id: string, rows?: SavedFolderRow[]): Promise<{ row: SavedFolderRow; rows: SavedFolderRow[] }> {
   const all = rows ?? (await db.folders(userId));
   const row = all.find((r) => r.id === id);
   if (!row) throw new SavedRefusal(SAVED_ERR.noFolder, 404);
@@ -798,7 +814,44 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
  *  linked here when she has none); "Generations" is made by the picker on Save when it is not there yet. `missing` = the
  *  files that are no output of the user's (a browser-only frame or drawing, an archived row, another account's). */
 export type OutputsFound = { rows: string[]; missing: number; home: string };
-export async function findOutputs(db: SavedDb, userId: string, urls: readonly string[]): Promise<OutputsFound> {
+/** SL6: params.originals ("<item id>#<n>", OG1) → the item ids, once each, in order */
+export function originalItemsOf(v: unknown): string[] {
+  const out: string[] = [];
+  for (const x of Array.isArray(v) ? v : []) {
+    if (typeof x !== "string") continue;
+    const id = x.replace(/#\d+$/, "");
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+/** SL6 (the owner 12-17: "when we save content, we want to save it to that exact folder" — Anna branding, Elena's Biker
+ *  girl…): where in her folders (`scope` = her folder and every one under it) a Save of these rows starts —
+ *    1. the folder that holds the reels they were made from (most of them; a tie: the newest save there)
+ *    2. else the folder this person (`actor`; null = anyone) last saved an output into, inside her folders
+ *  null = neither (the caller keeps her Generations). Reads only. */
+export async function homeInside(db: SavedDb, userId: string, scope: readonly string[], rowIds: readonly string[], actor: string | null): Promise<string | null> {
+  if (!scope.length) return null;
+  const sources = rowIds.length && db.sourcesOfRows ? await db.sourcesOfRows(userId, rowIds) : new Map<string, string[]>();
+  const items = [...new Set([...sources.values()].flat())];
+  const best = (saves: readonly SaveRow[]): string | null => {
+    const by = new Map<string, { n: number; at: string }>();
+    for (const s of saves) {
+      const b = by.get(s.folder_id) ?? { n: 0, at: "" };
+      by.set(s.folder_id, { n: b.n + 1, at: s.created_at > b.at ? s.created_at : b.at });
+    }
+    return [...by].sort((a, b) => b[1].n - a[1].n || (a[1].at < b[1].at ? 1 : a[1].at > b[1].at ? -1 : 0))[0]?.[0] ?? null;
+  };
+  if (items.length) {
+    const held = await db.saves(userId, { folderIds: scope, itemIds: items });
+    const at = best(held.filter((s) => !!s.item_id && items.includes(s.item_id)));
+    if (at) return at;
+  }
+  const mine = (await db.saves(userId, { folderIds: scope })).filter((s) => !s.item_id && !!s.generation_id && (!actor || s.saved_by === actor));
+  let last: SaveRow | null = null;
+  for (const s of mine) if (!last || s.created_at > last.created_at) last = s;
+  return last?.folder_id ?? null;
+}
+export async function findOutputs(db: SavedDb, userId: string, urls: readonly string[], actor: string | null = null): Promise<OutputsFound> {
   const want = [...new Set(urls)];
   const byUrl = want.length ? await db.rowIdsOfUrls(userId, want) : new Map<string, string>();
   const ids = [...new Set(byUrl.values())];
@@ -819,7 +872,17 @@ export async function findOutputs(db: SavedDb, userId: string, urls: readonly st
   }
   const her = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const folder = her ? await characterFolder(db, userId, { id: her, name: names.get(her) ?? null }) : null;
-  return { rows: order, missing, home: generationsPathOf(folder?.name ?? null) };
+  const home = generationsPathOf(folder?.name ?? null);
+  if (!folder) return { rows: order, missing, home };
+  // SL6: the content folder of hers it belongs in (its reels' folder, else the last one used) — a failed read keeps her Generations
+  try {
+    const rows = await db.folders(userId);
+    const at = await homeInside(db, userId, subtreeIds(rows, folder.id), order, actor);
+    return { rows: order, missing, home: at ? pathOf(rows, at) : home };
+  } catch (e) {
+    console.warn(`saved: the Save's start folder was not read: ${e instanceof Error ? e.message : String(e)}`);
+    return { rows: order, missing, home };
+  }
 }
 
 // ── CF1 · her folder (2026-12-03: every character owns one top-level folder, linked by her id; docs/SAVED.md) ──
@@ -834,14 +897,30 @@ export async function characterFolder(db: SavedDb, userId: string, her: { id: st
     try {
       if ("link" in plan) {
         await db.updateFolder(userId, plan.link, { character_id: her.id });
+        await ensureGenerations(db, userId, plan.link);
         return { id: plan.link, name: rows.find((r) => r.id === plan.link)!.name };
       }
       const row = await db.insertFolder(userId, { parent_id: null, name: plan.make, character_id: her.id });
+      await ensureGenerations(db, userId, row.id);
       return { id: row.id, name: row.name };
     } catch (e) {
       // a clash (her link or the name taken in between): read again, once
       if (attempt > 0 || !(e instanceof SavedRefusal)) throw e;
     }
+  }
+}
+/** SL1 (2026-12-16 — the owner: "when u save something for elena it goes in generations right"): her folder holds a
+ *  "Generations" folder, where the Studio's Save and the Feed's quick Save start (model.generationsPathOf). Made with
+ *  her folder; one already there (case aside) is kept. Never fails her folder: a refusal (made at the same time) or an
+ *  error is logged and left — the Save then starts in her folder, as before. */
+export async function ensureGenerations(db: SavedDb, userId: string, herFolderId: string): Promise<void> {
+  try {
+    const rows = await db.folders(userId);
+    const want = GENERATIONS_FOLDER.toLowerCase();
+    if (rows.some((r) => r.parent_id === herFolderId && r.name.trim().toLowerCase() === want)) return;
+    await db.insertFolder(userId, { parent_id: herFolderId, name: GENERATIONS_FOLDER });
+  } catch (e) {
+    if (!(e instanceof SavedRefusal)) console.warn(`saved: her Generations folder was not made: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 /** CF1: a character renamed → her folder takes her new name (kept as it is when another top-level folder holds that
@@ -1444,6 +1523,28 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       const want = new Set(urls);
       const out = new Map<string, string>();
       for (const r of pages.flat()) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
+      return out;
+    },
+    async uploadIds(userId) {
+      const { data, error } = await admin.from("generations").select("id").eq("user_id", userId).eq("model", UPLOAD_MODEL).eq("mode", EDIT_MODE).is("archived_at", null).limit(10_000);
+      check(error, "uploads read");
+      return new Set(((data ?? []) as { id: string }[]).map((r) => r.id));
+    },
+    async sourcesOfRows(userId, rowIds) {
+      const out = new Map<string, string[]>();
+      if (!rowIds.length) return out;
+      const { data: gens, error } = await admin.from("generations").select("id, run_id").eq("user_id", userId).in("id", rowIds.slice(0, 200) as string[]);
+      check(error, "rows' runs read");
+      const runOf = new Map(((gens ?? []) as { id: string; run_id: string | null }[]).filter((g) => !!g.run_id).map((g) => [g.id, g.run_id!]));
+      const runs = [...new Set(runOf.values())].filter((r) => /^[0-9a-f-]{36}$/i.test(r));
+      if (!runs.length) return out;
+      const { data, error: e2 } = await admin.from("workflow_runs").select("id, originals:params->originals").eq("user_id", userId).in("id", runs);
+      check(e2, "runs' originals read");
+      const items = new Map(((data ?? []) as { id: string; originals: unknown }[]).map((r) => [r.id, originalItemsOf(r.originals)]));
+      for (const [row, run] of runOf) {
+        const ids = items.get(run);
+        if (ids?.length) out.set(row, ids);
+      }
       return out;
     },
     picturesReady() {

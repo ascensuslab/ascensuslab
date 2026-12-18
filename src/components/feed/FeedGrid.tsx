@@ -33,6 +33,12 @@
 //     Select mode an unsaved one shows the quick Save button there on hover (bookmark outline), and the saved tag is a
 //     button: either calls `onQuickSave(key, its rect)` (the page opens the folder picker there) — the press never
 //     opens the lightbox, picks, holds or paints. The phone: the tag alone (its Select mode saves).
+//   - SL5 (2026-12-16): a page may give the tag's words itself (`savedTag` — Saved: who saved it, never where) and its
+//     press (`onSavedTag(key, the tag)` — Saved: the popup of where it is saved; the phone too, outside Select mode).
+//   - UN1 (2026-12-17): `onUnsave(key)` — a saved tile's one-click Unsave (desktop, outside Select mode): the white
+//     square with the bookmark-minus in the top-right corner on hover / keyboard focus, the saved tag stepping left to
+//     make room (feed.css .fd-unsave). All generations: out of every folder (components/saved/unsave.tsx); Saved: its
+//     Remove (`unsaveWords` = the page's words). The press never opens, picks, holds or paints. The phone: the Lightbox's.
 //   - OC3 (2026-12-08): a Clean outfit's try wears « Kept » (a green dot) or « Not kept » (muted) bottom-right once its run
 //     is done (lib/outfitClean/keptTag.ts; the page reads it — feed/useCleanKept.ts); the tooltip says what it means.
 //   - a queued card (feed/queuedRuns.ts: a run with no row yet): the run's input picture blurred and dimmed (.45) — none:
@@ -46,10 +52,10 @@
 // stable handlers (FeedNext: useCallback over a ref of the items).
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
-import { memo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { dragAction, dragPressOf, holdAction, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
-import TileTag from "@/components/ui/TileTag";
+import TileTag, { type TileTagValue } from "@/components/ui/TileTag";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { isSwapJob } from "@/lib/jobs";
 import { progressLine, progressOf } from "@/lib/progressView";
@@ -59,6 +65,7 @@ import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
 import { CtMark, type CtTileMark } from "@/components/ctExport/CtMark";
 import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
+import { UNSAVE_COPY, UnsaveMark } from "@/components/saved/unsave";
 import { KEPT_TAG_COPY, type KeptTag } from "@/lib/outfitClean/keptTag";
 import {
   ROW_FILLER,
@@ -111,6 +118,14 @@ export type FeedTileProps = {
   savedIn?: readonly string[];
   /** SV1: the quick Save (desktop, outside Select mode) — the page opens the folder picker at `at` */
   onQuickSave?: (key: string, at: DOMRect) => void;
+  /** SL5: the saved tag's words, given by the page (Saved: who saved it — compared by its fields); absent = `savedIn`'s */
+  savedTag?: TileTagValue | null;
+  /** SL5: the page's own press of that tag (outside Select mode; the phone too) — `el` = the tag */
+  onSavedTag?: (key: string, el: HTMLElement) => void;
+  /** UN1: a saved tile's one-click Unsave (desktop, outside Select mode; a stable handler) */
+  onUnsave?: (key: string) => void;
+  /** UN1: the Unsave mark's words (Saved: its Remove's); absent = Unsave (every folder). Compared by identity: stable */
+  unsaveWords?: { label: string; tip: string };
   /** CT2a / CT3: the Content Tracker's mark (the Ascensus mark: in it / on its way / failed; a press opens its details);
    *  absent = none */
   ct?: CtTileMark;
@@ -118,6 +133,9 @@ export type FeedTileProps = {
   keep?: KeptTag;
   /** SH1: drawn faded — a character page's sheet build shown again by "Show sheet builds" (lib/sheetBuilds.ts) */
   dim?: boolean;
+  /** SL2: the media wrapped by the page that hosts the grid (the Studio's Saved: a drag into its bar, +); absent = as it
+   *  is. A stable function (the memo compares it by identity) */
+  wrapMedia?: (it: FeedItem, media: ReactNode, select: boolean) => ReactNode;
 };
 
 /** OC3: the Kept / Not kept tag's words (TileTag's value: no day) */
@@ -140,10 +158,10 @@ export function sameItem(a: FeedItem, b: FeedItem): boolean {
 /** FeedTile's memo — every prop by identity, the item by what it holds (see the header) */
 export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   const ka = Object.keys(a) as (keyof FeedTileProps)[];
-  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" ? sameEntry(a.savedIn, b.savedIn) : Object.is(a[k], b[k])));
+  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" || k === "savedTag" ? sameEntry(a[k], b[k]) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, ct, keep, dim = false }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, savedTag, onSavedTag, onUnsave, unsaveWords, ct, keep, dim = false, wrapMedia }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -183,7 +201,13 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
   const enter = box ? () => onHold?.(it.key) : null;
   // SV1: the saved tag / the quick Save — a finished output on a row the database knows
   const saved = done && !!savedIn?.length ? savedIn : null;
-  const quick = done && !select && !!onQuickSave && !!it.job.dbId ? (e: MouseEvent<HTMLElement>) => onQuickSave(it.key, e.currentTarget.getBoundingClientRect()) : undefined;
+  const quick = done && !select && !!onQuickSave && !!it.job.dbId ? (e: { currentTarget: HTMLElement }) => onQuickSave(it.key, e.currentTarget.getBoundingClientRect()) : undefined;
+  // SL5: the page's words and press win (Saved: who saved it; the press shows where)
+  const ownTag = done && savedTag ? savedTag : null;
+  const tag = ownTag ?? (saved ? savedTagOf(saved, !!quick) : null);
+  const tagPress = ownTag ? (!select && onSavedTag ? (e: { currentTarget: HTMLElement }) => onSavedTag(it.key, e.currentTarget) : undefined) : quick;
+  // UN1: the one-click Unsave on a saved tile (outside Select mode, on a row the database knows)
+  const unsave = tag && done && !select && !!onUnsave && !!it.job.dbId ? () => onUnsave(it.key) : undefined;
   return (
     <div
       className={`fd-tile ${it.status}${q ? ` queued${src ? "" : " bare"}` : ""}${open && !select ? " open" : ""}${select && !pickable ? " off" : ""}${on ? " on" : ""}${dim ? " dim" : ""}`}
@@ -234,7 +258,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       }
       {...hold}
     >
-      {src && <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />}
+      {src && (wrapMedia && done ? wrapMedia(it, <Media src={src} video={it.video} playing={hover} onDuration={setMetaLen} />, select) : <Media src={src} video={done ? it.video : /\.(mp4|webm|mov)(\?|#|$)/i.test(src)} playing={done && hover} onDuration={done ? setMetaLen : undefined} />)}
       {q && !src && (
         <span className="fd-qglyph" aria-hidden="true">
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round">
@@ -253,8 +277,9 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       {done && it.video && seconds > 0 && <span className="fd-dur">{fmtClock(seconds)}</span>}
       {done && it.by && <TileTag tag={it.by} className={`tr-sv fd-by${it.video && seconds > 0 ? " d" : ""}${keep ? " k" : ""}`} />}
       {done && keep && <TileTag tag={keptTagOf(keep)} className={`tr-sv fd-kept ${keep}${it.video && seconds > 0 ? " d" : ""}`} icon={KEPT_DOT} />}
-      {saved && <TileTag tag={savedTagOf(saved, !!quick)} className="tr-sv fd-svd" icon={Glyph.bookmark(10, true)} onPress={quick} />}
-      {!saved && quick && (
+      {unsave && <UnsaveMark className="fd-unsave" onPress={unsave} label={unsaveWords?.label ?? UNSAVE_COPY.unsave} tip={unsaveWords?.tip ?? UNSAVE_COPY.tip} />}
+      {tag && <TileTag tag={tag} className="tr-sv fd-svd" icon={Glyph.bookmark(10, true)} onPress={tagPress} />}
+      {!tag && quick && (
         <button
           type="button"
           className="fd-qsave"
@@ -312,16 +337,26 @@ export type FeedGridProps = {
   savedIn?: SavedIn;
   /** SV1: the quick Save (desktop only — the phone's Select mode saves) */
   onQuickSave?: (key: string, at: DOMRect) => void;
+  /** SL5: row id → the saved tag's words, given by the page (FeedTile's savedTag) */
+  savedTags?: ReadonlyMap<string, TileTagValue>;
+  /** SL5: the page's press of that tag (desktop and phone; a stable handler) */
+  onSavedTag?: FeedTileProps["onSavedTag"];
+  /** UN1: a saved tile's one-click Unsave (desktop only — the phone's is the Lightbox's; a stable handler) */
+  onUnsave?: FeedTileProps["onUnsave"];
+  /** UN1: the Unsave mark's words (FeedTile's unsaveWords; stable) */
+  unsaveWords?: FeedTileProps["unsaveWords"];
   /** CT2a / CT3: item key → the Content Tracker's mark (components/ctExport; the page computes it from useCtStatus) */
   ctMarks?: ReadonlyMap<string, CtTileMark>;
   /** OC3: row id → a Clean outfit try's tag (feed/useCleanKept.ts) */
   keptTags?: ReadonlyMap<string, KeptTag>;
+  /** SL2: each finished output's media wrapped by the host (FeedTile's wrapMedia) */
+  wrapMedia?: FeedTileProps["wrapMedia"];
 };
 
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, ctMarks, keptTags }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, savedTags, onSavedTag, onUnsave, unsaveWords, ctMarks, keptTags, wrapMedia }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -364,8 +399,13 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 onDragStart={phone ? undefined : onDragStart}
                 savedIn={savedIn?.get(rowIdOf(it))}
                 onQuickSave={phone ? undefined : onQuickSave}
+                savedTag={savedTags?.get(rowIdOf(it))}
+                onSavedTag={onSavedTag}
+                onUnsave={phone ? undefined : onUnsave}
+                unsaveWords={unsaveWords}
                 ct={ctMarks?.get(it.key)}
                 keep={keptTags?.get(rowIdOf(it))}
+                wrapMedia={wrapMedia}
               />
             ))}
             {!square && <div className="fd-filler" style={{ flex: ROW_FILLER, height: 0 }} />}

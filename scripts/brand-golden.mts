@@ -5,7 +5,7 @@
 //      gives today's value — crossSite's origins, the MCP server's name + instructions, the
 //      sign-in domain, the buckets and the storage base, the thumbs, the own-file
 //      checks, the model ids the agent / the Playground show, the strip's logo, the wordmark, the stand-in files, the
-//      Connect box's `claude mcp add` line, OpenRouter's two headers
+//      Connect box's `claude mcp add` line (SR1 2026-12-15: the Connections card's details), OpenRouter's two headers
 //   B  the same probe in a CHILD process with the five Ascensus Lab values set: every value follows, the legacy
 //      "realstagram/…" ids are still taken, and the whole MCP tool list never says
 //      "realstagram"
@@ -93,9 +93,11 @@ async function probe(): Promise<Record<string, unknown>> {
   const orHeaders = headersSeen.at(-1) ?? {};
 
   const own = `${B.BRAND.storageUrl}/uploads/0b8e2f4c-1111-4111-8111-111111111111/a.png`;
-  const box = renderToStaticMarkup(createElement(CP.ConnectBoxView as Any, {
+  // SR1 REPIN (2026-12-15): ConnectBoxView → ConnectCard (Settings › Connections), its details open — the command is the
+  // "Copy Claude Code command" button's title
+  const box = renderToStaticMarkup(createElement(CP.ConnectCard as Any, {
     st: { tokens: [{ id: "t1", name: "Claude", hint: "rs_ab12…wxyz", createdAt: "2026-10-02T10:00:00.000Z", lastUsedAt: null, dailyUsdCap: 5, maxInFlight: 3, paused: false, spentTodayUsd: 1.2 }], inFlight: 0 },
-    notSetUp: null, take: () => {},
+    notSetUp: null, take: () => {}, defaultOpen: true,
   }));
   return {
     brand: { ...B.BRAND },
@@ -160,7 +162,13 @@ const S = "https://storage.realstagram.ai";
   check("A storageBase() = the storage host; R2_PUBLIC the same", [p.storageBase, p.r2Public], [S, S]);
   check("A crossSite APP_ORIGINS and production's allowed origins", [p.crossSite, p.crossSiteProd], [["https://www.realstagram.ai", "https://realstagram.ai"], ["https://www.realstagram.ai", "https://realstagram.ai"]]);
   // MC1 REPIN (2026-12-02): version 2.0.0 and the Studio's instructions, in the brand's name
-  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You write prompts for Realstagram's Image Studio")], ["realstagram", { name: "realstagram", version: "2.0.0" }, true, true]);
+  // AG1 REPIN (2026-12-16): the whole app (the read and run tools) — version 2.1.0, the instructions open on the brand
+  // AO1 REPIN (2026-12-17): the add tools (work made outside the app) — version 2.2.0
+  // AO3 REPIN (2026-12-18): the custom engines as recipes, run's source + recipe — version 2.3.0
+  // AO4 REPIN (2026-12-18): run spends only on the person's confirmed dry run, Qwen 2.1 runs — version 2.4.0
+  // AO4b REPIN (2026-12-18): find_media's library source — version 2.5.0; LT2 REPIN (2026-12-18): get_run names a Qwen 2.1
+  // picture's version (with LUT / no LUT) — 2.5.1
+  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.5.1" }, true, true]);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
   check("A buckets default to realstagram / realstagram-internal", p.buckets, ["realstagram", "realstagram-internal"]);
   check("A thumbs: our host → the 200 px variant on it; a lookalike passes through", [p.thumb, p.thumbOther], [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
@@ -194,7 +202,12 @@ const S = "https://storage.realstagram.ai";
   check("B the model-id prefix; ascensuslab/x AND realstagram/x are own; the rest of either", [p.ownModelPrefix, p.own, p.ownRest], ["ascensuslab/", [true, true, false, false], ["a/b", "a/b", null]]);
   check("B storageBase(), R2_PUBLIC", [p.storageBase, p.r2Public], [A, A]);
   // MC1 REPIN (2026-12-02): the connector was rebuilt as the Studio's prompt writer — version 2.0.0, its own instructions
-  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You write prompts for Ascensus Lab's Image Studio")], ["ascensuslab", { name: "ascensuslab", version: "2.0.0" }, true]);
+  // AG1 REPIN (2026-12-16): the whole app — version 2.1.0, the instructions open on the brand
+  // AO1 REPIN (2026-12-17): the add tools — version 2.2.0
+  // AO3 REPIN (2026-12-18): the custom engines as recipes — version 2.3.0
+  // AO4 REPIN (2026-12-18): the confirmed dry run, Qwen 2.1 — version 2.4.0
+  // AO4b REPIN (2026-12-18): the library source — version 2.5.0; LT2 REPIN: 2.5.1
+  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.5.1" }, true]);
   check("B the whole MCP tool list: never \"realstagram\"", p.toolsMentionRealstagram, false);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
   check("B buckets default to the slug's", p.buckets, ["ascensuslab", "ascensuslab-internal"]);

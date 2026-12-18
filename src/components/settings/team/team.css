@@ -1,0 +1,135 @@
+/* Settings › Team (SR2, 2026-12-15 — the mock-up Bartolic approved; TeamSection.tsx). Tokens only (src/app/hairline.css),
+   light and dark from the same rules; the kit is settings.css's (.se-btn, .se-input, .se-affix, .se-tag, .se-bar), the head
+   section.css's. Hairlines, corners by role (a tile 4, a row 5, a control 6, a popup 8), no pills, one black main action,
+   tabular figures for money. */
+
+/* ── the groups: Members (Find someone on its label), Waiting to join, Removed ── */
+.tm-group{display:flex;flex-direction:column;gap:10px;min-width:0}
+.tm-find{width:200px;height:var(--h-ctl);color:var(--m-mute)}
+.tm-find .se-input{flex:1;width:100%;height:100%}
+.tm-find .se-input::-webkit-search-cancel-button{-webkit-appearance:none}
+
+/* ── the tables: 56 px rows, a 34 px head, one grid for both (Person · Role · Today · Daily cap · Last active · ⋯) ── */
+.tm-table{overflow-x:auto}
+.tm-tr{box-sizing:border-box;display:grid;grid-template-columns:minmax(230px,1.7fr) 150px minmax(190px,1fr) 140px 120px 32px;gap:12px;align-items:center;
+  min-width:920px;min-height:56px;padding:0 12px;box-shadow:inset 0 -1px 0 var(--m-edge);font-size:13px}
+.tm-tr:last-child{box-shadow:none}
+.tm-tr.tm-th{min-height:34px;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.tm-who{display:flex;align-items:center;gap:10px;min-width:0}
+.tm-tile{flex:none;width:28px;height:28px;border-radius:var(--r-icon);background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge);color:var(--m-ink);
+  display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
+.tm-id{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tm-id b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-id b .se-mute{font-weight:400}
+.tm-id>.se-mute{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm-role{width:110px;justify-content:space-between;padding:0 8px 0 10px}
+.tm-role svg{color:var(--m-mute)}
+.tm-roletext{display:inline-flex;align-items:center;height:var(--h-ctl-sm);padding:0 10px}
+.tm-today{display:flex;flex-direction:column;gap:6px;min-width:0}
+.tm-todayline{display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-variant-numeric:tabular-nums}
+.tm-todayline b{font-weight:500}
+.tm-bar{width:140px}
+.tm-bar.wide{width:100%}
+.se-tag.tm-red{color:color-mix(in srgb,var(--m-red) 85%,var(--m-ink));background:color-mix(in srgb,var(--m-red) 12%,transparent)}
+.tm-cap{font-variant-numeric:tabular-nums}
+.tm-nocap{padding:0 10px}
+.tm-state{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;margin:0;font-size:12.5px}
+.tm-acts{display:flex;justify-content:flex-end}
+.tm-more{width:var(--h-ctl-sm);height:var(--h-ctl-sm)}
+
+/* ── the menus (the popup glass is AnchoredPop's .hl-pop): 30 px rows, an icon column, a hairline before the red row ── */
+.tm-menu{box-sizing:border-box;min-width:220px;padding:4px;border-radius:var(--r-pop);display:flex;flex-direction:column;color:var(--m-ink);font-size:13px}
+.tm-mi{appearance:none;border:0;background:transparent;box-sizing:border-box;width:100%;min-height:30px;padding:0 9px;border-radius:var(--r-row);display:flex;align-items:center;
+  gap:8px;font:inherit;color:inherit;text-align:left;text-decoration:none;cursor:pointer;white-space:nowrap}
+.tm-mi:hover:not(:disabled),.tm-mi:focus-visible{background:var(--m-sel);outline:none}
+.tm-mi:disabled{opacity:.45;cursor:default}
+.tm-mi .ic{flex:none;width:16px;display:flex;align-items:center;justify-content:center;color:var(--m-mute)}
+.tm-mi .l{flex:1;min-width:0}
+.tm-mi.danger,.tm-mi.danger .ic{color:var(--m-red)}
+.tm-mchev{display:flex;color:var(--m-mute)}
+.tm-hair{display:block;height:1px;margin:4px 6px;background:var(--m-edge)}
+/* the ⋯ menu and its Change role flyout: one popup frame holding two glass cards side by side (the frame itself bare) */
+.hl-pop.tm-pair{background:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;display:flex;align-items:flex-start;gap:6px;padding:0}
+.tm-menu.tm-fly{min-width:150px}
+/* the Daily cap popover */
+.tm-cappop{box-sizing:border-box;width:230px;padding:12px;border-radius:var(--r-pop);color:var(--m-ink);font-size:13px}
+.tm-capform{display:flex;flex-direction:column;gap:8px;margin:0}
+.tm-capacts{display:flex;justify-content:flex-end;gap:6px}
+.tm-affix{align-self:flex-start;padding-right:9px}
+.tm-affix .se-input{width:80px}
+.tm-aday{white-space:nowrap}
+
+/* ── Removed (closed by default) ── */
+.tm-disc{appearance:none;align-self:flex-start;border:0;background:transparent;padding:0;display:inline-flex;align-items:center;gap:8px;color:var(--m-ink);
+  font:inherit;cursor:pointer}
+.tm-dchev{display:flex;color:var(--m-mute);transition:transform .15s}
+.tm-dchev.open{transform:rotate(90deg)}
+.tm-dtitle{font-size:13px}
+.tm-gone{overflow-x:auto}
+.tm-gr{box-sizing:border-box;display:grid;grid-template-columns:minmax(200px,1fr) minmax(0,2fr) auto;gap:12px;align-items:center;min-height:56px;padding:0 12px;
+  box-shadow:inset 0 -1px 0 var(--m-edge);font-size:13px}
+.tm-gr:last-child{box-shadow:none}
+.tm-was{font-size:12.5px}
+
+/* ── the Invite dialog (and "Change role or cap"): the popup glass (.hl-pop), radius 8, the 52 px header ── */
+.tm-ov{z-index:90}
+.tm-dlg{box-sizing:border-box;width:380px;max-width:calc(100vw - 32px);border-radius:var(--r-pop);color:var(--m-ink);font-family:var(--font-ui);font-size:13px}
+.tm-dhead{display:flex;align-items:center;gap:8px;height:52px;padding:0 12px 0 20px;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tm-dhead h3{flex:1;margin:0;font-size:15px;font-weight:600}
+.tm-dbody{display:flex;flex-direction:column;gap:14px;padding:20px;margin:0}
+.tm-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.tm-flabel{font-size:12.5px;font-weight:600}
+.tm-dbody .tm-field>.se-input{width:100%}
+.tm-select{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;cursor:pointer}
+.tm-select svg{color:var(--m-mute)}
+.tm-instead{align-self:flex-start;margin-top:4px}
+.tm-opts{min-width:0}
+.tm-opt{appearance:none;border:0;background:transparent;box-sizing:border-box;width:100%;padding:8px 9px;border-radius:var(--r-row);display:flex;align-items:flex-start;gap:8px;
+  font:inherit;color:inherit;text-align:left;cursor:pointer}
+.tm-opt:hover,.tm-opt:focus-visible,.tm-opt[aria-checked=true]{background:var(--m-sel);outline:none}
+.tm-opt .ic{flex:none;width:16px;height:18px;display:flex;align-items:center;justify-content:center}
+.tm-optl{display:flex;flex-direction:column;gap:2px}
+.tm-optl b{font-weight:500}
+.tm-optl .se-mute{font-size:12px}
+.tm-hint{display:flex;align-items:flex-start;gap:8px;margin:0;font-size:12.5px;line-height:1.45}
+.tm-hint svg{flex:none;margin-top:2px}
+.tm-dacts{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.tm-dacts .se-btn{height:var(--h-main);padding:0 14px}
+
+/* ── the phone (< 700 px): 64 px rows that open a bottom sheet; the dialog as a bottom sheet; 44 px controls, 16 px inputs ── */
+.se-page.phone .tm-find{width:auto;flex:1 1 140px;max-width:200px;height:44px}
+.tm-plist{display:flex;flex-direction:column}
+.tm-prow{appearance:none;border:0;background:transparent;box-sizing:border-box;width:100%;min-height:64px;padding:10px 14px;display:flex;align-items:center;gap:12px;
+  font:inherit;color:var(--m-ink);text-align:left;cursor:pointer;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.tm-prow:last-child{box-shadow:none}
+.tm-prow:active{background:var(--m-sel)}
+.tm-prow .tm-tile{width:32px;height:32px}
+.tm-prow .tm-id{flex:1}
+.tm-prow .tm-id b{font-size:15px}
+.tm-prow .tm-id>.se-mute{font-size:13px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;white-space:normal}
+.tm-prow .tm-bar{width:120px;margin-top:4px}
+.tm-pchev{flex:none;display:flex;color:var(--m-mute)}
+/* the phone's Removed rows: the person and Add back on one line, the "Was a manager …" line under the name */
+.se-page.phone .tm-gr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who act" "was was";row-gap:2px;padding:10px 14px;font-size:15px}
+.se-page.phone .tm-gr .tm-who{grid-area:who}
+.se-page.phone .tm-gr .tm-was{grid-area:was;font-size:13px;padding-left:38px}
+.se-page.phone .tm-gr .se-btn{grid-area:act;height:44px}
+.tm-sheet{display:flex;flex-direction:column;gap:14px;font-size:15px}
+.tm-sheet .tm-flabel{font-size:13px}
+.tm-sheet .se-btn{width:100%;height:44px;font-size:14px}
+.tm-sheet .se-input,.tm-sheet .se-affix{height:44px;font-size:16px}
+.tm-sheet .tm-affix{align-self:stretch}
+.tm-sheet .tm-affix .se-input{flex:1;width:auto}
+.tm-ssub{margin:-6px 0 0;font-size:13px}
+.tm-nselect{width:100%;appearance:auto}
+.tm-stoday{display:flex;flex-direction:column;gap:8px}
+.tm-stoday .tm-todayline b{font-weight:600}
+.tm-dlg.phone{width:100%;max-width:none;border-radius:var(--r-pop) var(--r-pop) 0 0;padding-bottom:env(safe-area-inset-bottom)}
+.tm-dlg.phone.hl-pop{background:var(--m-panel-2)}
+.tm-dlg.phone .se-input,.tm-dlg.phone .se-affix,.tm-dlg.phone .se-btn{height:44px}
+.tm-dlg.phone .se-input{font-size:16px}
+.tm-dlg.phone .tm-dacts .se-btn{flex:1;height:44px}
+.tm-dlg.phone .se-ibtn{width:44px;height:44px}
+@media (max-width:700px){
+  .tm-ov{place-items:end stretch}
+}

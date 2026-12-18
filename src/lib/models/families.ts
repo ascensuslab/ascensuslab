@@ -14,6 +14,7 @@
 import { familyOf, modeOf, versionName, type VideoFamily } from "@/lib/models/videoPicker";
 import { imageFamilyOf, imageModeOf, imageVersionName, versionNumber } from "@/lib/models/imagePicker";
 import type { AnyEntry, CatalogEntry, LlmEntry } from "@/lib/models/types";
+import type { GridEntry } from "@/lib/models/gridShape";
 
 /** a family: the pickers' shape (key, name, maker, mark under public/studio/marks/, mono = a one-colour mark, order) */
 export type ModelFamily = VideoFamily;
@@ -42,7 +43,6 @@ const EXTRA_RULES: Rule[] = [
   { key: "heygen", name: "HeyGen Avatar", maker: "HeyGen", test: /heygen/ },
   { key: "z-image", name: "Z-Image", maker: "Tongyi", test: /^z-image\// },
   { key: "bria", name: "Bria RMBG", maker: "Bria", test: /^bria\// },
-  { key: "veed", name: "VEED Fabric", maker: "VEED", test: /^veed\// },
   { key: "sync", name: "Sync Lipsync", maker: "Sync Labs", test: /^sync\// },
   { key: "van", name: "Van", maker: "", test: /\/van-/ },
   { key: "upscalers", name: "Upscalers and cleanup", maker: "Tencent · BytePlus", test: /upscaler|photo-cleanup/ },
@@ -80,7 +80,7 @@ const fromRule = (r: Rule, order: number): ModelFamily => {
   return { ...f, order };
 };
 
-function mediaFamily(e: CatalogEntry): { family: ModelFamily; set: "video" | "image" | "audio" } {
+function mediaFamily(e: Pick<CatalogEntry, "id" | "family" | "vendor" | "kind">): { family: ModelFamily; set: "video" | "image" | "audio" } {
   const hay = `${e.id} ${e.family}`.toLowerCase();
   if (e.kind === "audio") {
     const i = AUDIO_RULES.findIndex((r) => r.test.test(hay));
@@ -150,8 +150,9 @@ export type EntryVersion = {
   mode: string;
 };
 
-/** any entry's family and version; `rowName` = the catalogue row's name (a chat model's / the worker's) */
-export function versionOfEntry(e: AnyEntry, rowName: string): EntryVersion {
+/** any entry's family and version; `rowName` = the catalogue row's name (a chat model's / the worker's). A full entry or
+ *  the Playground grid's shape of one (PG-G1, lib/models/gridShape.ts: the fields read here are in it) */
+export function versionOfEntry(e: GridEntry, rowName: string): EntryVersion {
   if (e.kind === "llm") return { family: llmFamily(e), name: rowName.replace(/^[^:]+:\s*/, ""), rank: dayNumber(e.released), dev: false, mode: "" };
   if (e.kind === "gpu") return { family: GPU_FAMILY, name: rowName, rank: versionNumber(rowName.split(" · ").pop() ?? ""), dev: false, mode: "" };
   const { family, set } = mediaFamily(e);

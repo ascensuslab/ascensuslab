@@ -39,9 +39,10 @@
 //      Character swap), the /studio/carousel redirect, the top bar, History's Open in Studio
 //   npm run character-swap:golden        exit 0 = all passed; otherwise the failures, exit 1
 import { definition, POSE_WRITER, SWAP_DEPTH, SWAP_MODEL, SWAP_NEON, SWAP_SAM } from "@/lib/characterSwap/definition";
+import { hasCircle, herKneeUp } from "@/lib/characterSwap/herBody";
 import { ARIA_SWAP_LOOK, NO_SWAP_LOOK, LOOK_KEYS, SEED_LOOKS, checkLook, descriptionOf, lookOf, pressLook, readStoredLook } from "@/lib/characterSwap/look";
 import {
-  BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
+  BODY_BLOCK, PC_POSE_BLOCK, PREVIS_PROMPT, SAM_FIELDS, SYSTEM_POSE, USER_MESSAGE, bodyFooter, bodyHeader, neonFields, neonSystem, pcFooter, pcPromptFor, pcWriterSystem, poseFooter, poseHeader, swapPromptFor,
   MATCH_DEFAULT,
 } from "@/lib/characterSwap/templates";
 import { ROOM, distanceSquared, roomDepth } from "@/lib/characterSwap/roomDepth";
@@ -70,8 +71,12 @@ import { LIKE_PICTURE, nearestShape, newDraft, openedDraft, ratioOf } from "@/li
 import { APP_WORDS } from "@/lib/activityWords";
 import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
-import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PressUsd } from "@/lib/studio/qwen21Engine";
+import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PicsOf, qwen21PressUsd, readQwen21Settings } from "@/lib/studio/qwen21Engine";
 import { definition as qwen21Def } from "@/lib/qwen21/definition";
+import { swapSteps } from "@/lib/studio/outputLightbox";
+import { rawWordOf } from "@/components/lightbox/lightboxModel";
+import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
+import { composeSystem } from "@/lib/swapPrompt";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
@@ -224,7 +229,11 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
   ok(JSON.stringify(m.items) === "[1,2]", "R one swap per try");
   ok(JSON.stringify(m.fields?.reference_images) === JSON.stringify([S("room.png"), "F", "B1", "B2"]), "R Seedream gets [room-only map, face, bust, body]");
   ok(m.fields?.size === "1776*2368" && m.fields?.model === SWAP_MODEL && m.fields?.characterId === "c" && m.fields?.output_format === "png", "R the size, the model, her, png");
-  ok(m.fields?.prompt === swapPromptFor("body", NO_SWAP_LOOK, tutPara), "R the Body prompt with Neon's paragraph (no look: neutral)");
+  // PC7: Pose control's Blurred depth map (Room only's map) has Pose control's opening, not B's (B stays the video swap's)
+  ok(m.fields?.prompt === pcPromptFor("body", NO_SWAP_LOOK, tutPara) && String(m.fields?.prompt).startsWith("Image 1 is a depth map of the photo to make (brighter = closer) with her place blurred out, filled from the room around her.") && String(m.fields?.prompt).endsWith(pcFooter(NO_SWAP_LOOK)), "R PC7 the Blurred depth map prompt: Pose control's opening, Neon's paragraph, the realism ending (no look: neutral)");
+  const withFit = pcPromptFor("body", NO_SWAP_LOOK, "Words.", { words: "a red dress", n: 5 }, false);
+  ok(withFit.includes("Image 5 is her outfit: she wears exactly this outfit (a red dress)") && withFit.includes("The photo: Words.") && !withFit.includes("white circle") && swapPromptFor("body", NO_SWAP_LOOK, "Words.").startsWith(bodyHeader(NO_SWAP_LOOK)),
+    "R PC7 Blurred depth map takes the outfit line like the other Controls, no circle on her plain body picture; B stays the video swap's");
   ok(Array.isArray(out.swaps) && (out.swaps as unknown[]).length === 2 && out.depth === S("d.png") && out.room === S("room.png") && out.mask === S("m.png"), "R the outputs");
 }
 {
@@ -233,6 +242,13 @@ const base = { place: S("p.jpg"), face: "F", bodyRefs: ["B1", "B2"], size: "1776
   const m = calls.find((c) => c.key === "swaps")!;
   ok(JSON.stringify(m.fields?.reference_images) === JSON.stringify([S("d.png"), "F", "B1", "B2"]) && m.fields?.prompt === pcPromptFor("pose", lookOf(SEED_LOOKS.elena), tutPara), "R Pose (Depth map): [depth map, …] and Pose control's prompt with her look (PC1)");
   ok(JSON.stringify(calls.find((c) => c.key === "describe")!.fields) === JSON.stringify(neonFields("pose", base.place, ["B1", "B2"], { model: POSE_WRITER, note: "" })), "R Pose: the writer sees the picture alone");
+}
+{
+  // NG1: her bust-up and body front (no white circle) — the run's prompt says nothing of a circle
+  const { calls } = await press({ ...base, match: "pose", look: SEED_LOOKS.elena, circle: false });
+  const m = calls.find((c) => c.key === "swaps")!;
+  ok(m.fields?.prompt === pcPromptFor("pose", lookOf(SEED_LOOKS.elena), tutPara, null, false) && !String(m.fields?.prompt).includes("circle") && calls.find((c) => c.key === "swapPrompt")!.fields?.circle === false,
+    "R NG1 circle: false → Pose control's prompt without the white circle");
 }
 {
   const { calls } = await press({ ...base, takes: 1, depth: S("old.png"), mask: S("om.png"), room: S("oroom.png"), paragraph: "Changed words." });
@@ -386,8 +402,40 @@ ok(readSwapStamp({ model: "x" }) === null, "B a plain try has no swap stamp");
 ok(swapBlocked(null, "c", her, "Aria") === "Add the picture to reproduce" && swapBlocked(place, null, her, "Aria") === "Pick her", "B Generate off: no picture, no her");
 ok(swapBlocked(place, "c", { ...her, body: null }, "Aria") === "Add her body picture: a click on its place opens Her photos" && swapBlocked(place, "c", her, "Aria") === null, "B her pictures (CSW8 repin: a missing one is picked in its place — she has none, or the bar took it out)");
 const asset = (url: string, d: boolean, sort: number) => ({ url, is_default: d, sort }) as never;
-ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [] } as never })) === JSON.stringify({ face: "f", bust: "b1", body: "b2" }), "B her three: face ★, then her body pictures ★ first");
-ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [], extra: [{ url: "gb", is_default: false, sort: 0, label: "Body, no face, clothes grey" }, { url: "gt", is_default: false, sort: 1, label: "Bust, clothes grey" }] } as never })) === JSON.stringify({ face: "f", bust: "gt", body: "gb" }), "B her three: her greyed bust and body extras before her body pictures");
+// NG1 (the owner 12-15: no default shows her grey bikini pair): her bust-up 06 and her body front 08, else her body ★
+ok(JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [asset("b2", false, 1), asset("b1", true, 2)], expressions: [] } as never })) === JSON.stringify({ face: "f", bust: null, body: "b1" }), "B/NG1 her three: face ★; no bust-up 06 = no bust; no 08 = her body ★");
+const greyPair = [{ id: "g1", url: "gb", is_default: false, sort: 0, label: "Body, no face, clothes grey" }, { id: "g2", url: "gt", is_default: false, sort: 1, label: "Bust, clothes grey" }];
+const withSlots = { assets: { face: [asset("f", true, 0)], body: [asset("b1", true, 2), { url: "b8", is_default: false, sort: 1, slot: 8 }], expressions: [], extra: [...greyPair, { id: "s6", url: "b6", is_default: false, sort: 2, slot: 6, label: "Bust-up" }] } } as never;
+ok(JSON.stringify(herThree(withSlots)) === JSON.stringify({ face: "f", bust: "b6", body: "b8" }) && JSON.stringify(herThree({ assets: { face: [asset("f", true, 0)], body: [], expressions: [], extra: greyPair } } as never)) === JSON.stringify({ face: "f", bust: null, body: null }),
+  "B/NG1 her three: her bust-up 06 and body front 08, never her grey pair (even when it is all she has)");
+// KU1 (the owner 12-15: "I want the default to be the knee-up instead of the full body for the third image"): her
+// knee-up 07 first, then her body front 08; Qwen 2.1's body the same knee-up unless a body picture is tagged for it
+const withKnee = { assets: { ...(withSlots as { assets: object }).assets, extra: [...(withSlots as { assets: { extra: object[] } }).assets.extra, { id: "s7", url: "b7", is_default: false, sort: 3, slot: 7, label: "Half body" }] } } as never;
+ok(JSON.stringify(herThree(withKnee)) === JSON.stringify({ face: "f", bust: "b6", body: "b7" }) && JSON.stringify(herThree(withSlots)) === JSON.stringify({ face: "f", bust: "b6", body: "b8" }) &&
+  herKneeUp(withKnee)?.id === "s7" && herKneeUp(withSlots) === null && !hasCircle(withKnee, "b7"),
+  "KU1 her three: her knee-up 07, else her body front 08; the knee-up has no white circle");
+{
+  const q = (body: object[], extra: object[]) => ({ id: "c", name: "Q", assets: { face: [{ id: "f1", url: "f", is_default: true, sort: 0 }], body, expressions: [{ id: "x1", url: "x", is_default: true, sort: 0 }], extra } }) as never;
+  const b8 = { id: "b8", url: "b8", is_default: true, sort: 0, slot: 8 };
+  const k7 = { id: "s7", url: "b7", is_default: false, sort: 3, slot: 7, label: "Half body" };
+  const roles = (c: never) => qwen21PicsOf(c).map((p) => `${p.role}:${p.asset.id}`).join(" ");
+  ok(roles(q([b8], [k7])) === "face:f1 body:s7 expressions:x1" && roles(q([b8], [])) === "face:f1 body:b8 expressions:x1" &&
+    roles(q([b8, { id: "bq", url: "bq", is_default: false, sort: 1, for_use: "qwen21-bfs" }], [k7])) === "face:f1 body:bq expressions:x1" &&
+    roles(q([], [k7])) === "face:f1 body:s7 expressions:x1",
+    "KU1 Qwen 2.1: face · her knee-up 07 (else her body ★) · expressions; a body picture tagged for Qwen 2.1 wins");
+}
+ok(hasCircle(withSlots, "gb") && !hasCircle(withSlots, "b8") && !hasCircle(withSlots, null) && !hasCircle(null, "gb"), "NG1 the white circle: only her grey body picture has it");
+ok(swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" }, circle: false }).inputs.circle === false &&
+  !("circle" in swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" }, circle: true }).inputs) &&
+  !("circle" in swapBody({ id: "1", place, characterId: "c", her, size: "s", tries: 1, settings: { quality: "2K", shape: "9:16", match: "pose" } }).inputs),
+  "NG1 the press says circle: false when her body picture has none (absent = it has, as every run before NG1)");
+for (const m of ["pose", "skeleton", "previs"] as const) {
+  const withC = promptOf({ match: m, look: SEED_LOOKS.isa, paragraph: "Words.", pc: true }).prompt as string;
+  const noC = promptOf({ match: m, look: SEED_LOOKS.isa, paragraph: "Words.", pc: true, circle: false }).prompt as string;
+  ok(withC === pcPromptFor(m, lookOf(SEED_LOOKS.isa), "Words.") && withC.includes("and the white circle only hides a face") && withC === promptOf({ match: m, look: SEED_LOOKS.isa, paragraph: "Words.", pc: true, circle: null }).prompt &&
+    noC === pcPromptFor(m, lookOf(SEED_LOOKS.isa), "Words.", null, false) && !noC.includes("circle") && noC.includes("the clothes in them are never worn and never appear. ") && noC === withC.replace(/; [^;]*?, and the white circle only hides a face\./, "; the clothes in them are never worn and never appear."),
+    `NG1 ${m}: no white circle in the words when her body picture has none; the clothes in her pictures still never appear`);
+}
 
 // ── V ──
 const sv = (o: Partial<StepView> & Pick<StepView, "key" | "status">): StepView => ({ kind: "model", title: "", attempt: 1, mapIndex: null, generationId: null, generationIds: null, usd: 0, error: null, startedAt: null, finishedAt: null, outputs: null, ...o });
@@ -500,17 +548,42 @@ ok(JSON.stringify(readSwapSettings({ matches: "pose,body" }).matches) === '["pos
 // 12-13: "just do either not both option")
 // PC1 (12-14, the owner: "we will have these 3 modes"; "for image, you can show all of the three examples"): Depth map ·
 // Skeleton · Previs, each previewing his three benchmark pictures over their maps; Room only is no longer offered
-ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["skeleton", "Blurred depth map + skeleton", "/previews/character-swap/skeleton.jpg"], ["previs", "Previs", "/previews/character-swap/previs.jpg"]]) &&
-  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg") && !existsSync("public/previews/character-swap/room.jpg") && !existsSync("public/previews/character-swap/blurred.jpg"), "P PC1+PC4 Control: Depth map · Blurred depth map + skeleton · Previs (no Room only), each with its preview picture in public/");
-ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skeleton" && swapControlOf(["previs"]) === "previs" && swapControlOf(["body"]) === "pose" && swapControlOf(["body", "pose"]) === "pose" &&
-  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("skeleton")) === '["skeleton"]' && JSON.stringify(matchesOfControl("previs")) === '["previs"]' && JSON.stringify(matchesOfControl("body")) === '["pose"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
-  controlNameOf("body") === "Room only" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Blurred depth map + skeleton" && controlNameOf("previs") === "Previs", "P CS2 the Control is the match underneath (round trip; Both, Room only (PC1: no longer offered; its old tries keep the name) or an unknown pick = Depth map, the default)");
+// PC7 (12-16, the owner: "add back the old pose control which was just depth map blurred", "put it in the pose control
+// like the other 3 … in the dropdown"; "show only one image example not 3 … on a 9:16 image like we have for motion
+// control"): four Controls, Room only back as Blurred depth map; every preview = one 9:16 picture beside its map, 560 × 498
+// as Motion control's, the same picture for all four
+ok(JSON.stringify(SWAP_CONTROLS.map((c) => [c.value, c.label, c.preview.image])) === JSON.stringify([["pose", "Depth map", "/previews/character-swap/depth.jpg"], ["body", "Blurred depth map", "/previews/character-swap/blurred.jpg"], ["skeleton", "Blurred depth map + skeleton", "/previews/character-swap/skeleton.jpg"], ["previs", "Previs", "/previews/character-swap/previs.jpg"]]) &&
+  SWAP_CONTROLS.every((c) => existsSync(`public${c.preview.image}`)) && !existsSync("public/previews/character-swap/both.jpg") && !existsSync("public/previews/character-swap/room.jpg"), "P PC7 Control: Depth map · Blurred depth map · Blurred depth map + skeleton · Previs, each with its preview picture in public/");
+{
+  // a JPEG's size from its SOF marker (no image library in the golden)
+  const jpegSize = (file: string): [number, number] | null => {
+    const b = readFileSync(file);
+    for (let i = 2; i + 9 < b.length; ) {
+      if (b[i] !== 0xff) return null;
+      const mk = b[i + 1], len = b.readUInt16BE(i + 2);
+      if (mk >= 0xc0 && mk <= 0xcf && mk !== 0xc4 && mk !== 0xc8 && mk !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+      i += 2 + len;
+    }
+    return null;
+  };
+  const sizes = SWAP_CONTROLS.map((c) => jpegSize(`public${c.preview.image}`));
+  ok(sizes.every((z) => z?.[0] === 560 && z?.[1] === 498) && JSON.stringify(jpegSize("public/previews/motion-control/depth.jpg")) === "[560,498]", `P PC7 every Control preview is Motion control's 560 × 498 (one 9:16 picture beside its map): ${JSON.stringify(sizes)}`);
+}
+ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["body"]) === "body" && swapControlOf(["skeleton"]) === "skeleton" && swapControlOf(["previs"]) === "previs" && swapControlOf(["body", "pose"]) === "pose" &&
+  JSON.stringify(matchesOfControl("pose")) === '["pose"]' && JSON.stringify(matchesOfControl("body")) === '["body"]' && JSON.stringify(matchesOfControl("skeleton")) === '["skeleton"]' && JSON.stringify(matchesOfControl("previs")) === '["previs"]' && JSON.stringify(matchesOfControl("both")) === '["pose"]' && JSON.stringify(matchesOfControl("x")) === '["pose"]' &&
+  controlNameOf("body") === "Blurred depth map" && controlNameOf("pose") === "Depth map" && controlNameOf("skeleton") === "Blurred depth map + skeleton" && controlNameOf("previs") === "Previs", "P PC7 the Control is the match underneath (round trip; Both or an unknown pick = Depth map, the default; Room only's old tries read as Blurred depth map)");
 {
   const bar = readFileSync("src/components/studio/play/swap/SwapBar.tsx", "utf8");
   ok(/<Menu wide label="What the model follows" value=\{swapControlOf\(settings\.matches\)\} options=\{CONTROL_OPTIONS\} onPick=\{\(v\) => onSettings\(\{ \.\.\.settings, matches: matchesOfControl\(v\) \}\)\} \/>/.test(bar) &&
     !/toggleMatch|matchInfo\(true\)|SWAP_MATCHES/.test(bar.slice(bar.indexOf("export function SwapFoot"))), "P CS2 the foot's first row: Control, the Studio's dropdown with previews (no Body · Pose buttons, no ⓘ, no hint line)");
   const bits = readFileSync("src/components/blueprints/bits.tsx", "utf8");
-  ok(/"image" in shown \?/.test(bits) && /<img key=\{shown\.image\} src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
+  ok(/"image" in shown \?/.test(bits) && /<img src=\{shown\.image\} alt="" \/>/.test(bits), "P CS2 the Menu's preview takes a still picture as well as a clip");
+  // MJ1 (12-16, "a lot of stuttering here"): the list never waits on a picture — one <img> kept (its src changes), the
+  // options' pictures fetched as it opens, a picture as tall as a clip before it is in (the list stays on its side)
+  const css = readFileSync("src/components/blueprints/blueprints.css", "utf8");
+  ok(!/<img key=\{shown\.image\}/.test(bits) && /useEffect\(\(\) => \{\n\s+if \(!open \|\| !pictures\) return;\n\s+for \(const src of pictures\.split\("\\n"\)\) new Image\(\)\.src = src;/.test(bits) &&
+    css.includes(".bp-mprev video,.bp-mprev img{display:block;height:249px;width:auto;max-width:100%;object-fit:contain;") && !/\.bp-mprev img\{height:auto/.test(css),
+    "P MJ1 the Control list's preview: one picture element, its pictures fetched on open, a fixed height (no jump under / over its button)");
 }
 // CS3 (12-13, the owner's card pick "Motion control's foot + one refs list", and "you can see them, you can copy them …
 // but you shouldn't be able to edit a specific step"): Seedream's own Settings from its Atlas schema, sent with each run;
@@ -587,10 +660,10 @@ ok(swapControlOf(["pose"]) === "pose" && swapControlOf(["skeleton"]) === "skelet
   ok(JSON.stringify(before.makerSettings) === JSON.stringify({ size: "1080*1920", background: "auto" }), `CS4 before the call: the settings the run was asked for: ${JSON.stringify(before.makerSettings)}`);
   ok(JSON.stringify(swapSettingRows(tc.makerSettings).map((r) => r.label)) === JSON.stringify(["Size", "Output format", "Background"]) && swapSettingRows({ prompt: "p", characterId: "c" }).length === 0, `CS4 the settings as rows: ${JSON.stringify(swapSettingRows(tc.makerSettings))}`);
   const d = swapModelDraftOf(tc, { ...newDraft(), model: CHARACTER_SWAP, template: { id: "t", name: "T" } });
-  ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The room-only depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
+  ok(!!d && d.model === SWAP_MODEL && d.prompt === "PROMPT" && JSON.stringify(d.pictures.map((x) => [x.url, x.label])) === JSON.stringify([["R", "The blurred depth map"], ["F", "Her face"], ["B1", "Her bust"], ["B2", "Her body"]]) && JSON.stringify(d.settings[SWAP_MODEL]) === JSON.stringify(tc.makerSettings) && d.template === null,
     "CS4 Open in Seedream 5.5 Edit: the plain model, the full prompt, the four pictures in order, its settings, no template");
   ok(swapModelDraftOf({ ...tc, prompt: "" }, newDraft()) === null && swapModelDraftOf({ ...tc, sent: ["", "", "", ""] }, newDraft()) === null, "CS4 nothing to open before the prompt is written");
-  ok(tc.metaName === `For ${controlNameOf(tc.match)}` && tc.metaName === "For Room only" && tc.sentNames[0] === "The room-only depth map", `DS1 the Meta prompt step names the Control it was written for, the pictures keep their names: ${tc.metaName} / ${tc.sentNames[0]}`);
+  ok(tc.metaName === `For ${controlNameOf(tc.match)}` && tc.metaName === "For Blurred depth map" && tc.sentNames[0] === "The blurred depth map", `DS1 the Meta prompt step names the Control it was written for, the pictures keep their names: ${tc.metaName} / ${tc.sentNames[0]}`);
   ok(swapSentLabels("pose")[0] === "The depth map" && /export const sentLabels = swapSentLabels;/.test(readFileSync("src/components/studio/play/swap/MetaPromptStep.tsx", "utf8")), "CS4 one list of the picture names");
   const runS4 = readFileSync("src/components/studio/play/swap/SwapTry.tsx", "utf8");
   ok(/text: swap\.state === "waiting" \? null : t\.prompt \|\| null,\s*textLabel: "Prompt",\s*rows: swap\.state === "waiting" \? undefined : swapSettingRows\(t\.makerSettings\)/.test(runS4) && /swap\.state === "waiting" \? \[\] : sentMedia/.test(runS4),
@@ -828,7 +901,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     "CB the counts: 1–6 (now ≤ 2), grids 1–3; every style off = no plan (the Grid alone: 4 slides; off too: none)");
   // the page keeps it under its engine id (values only), so the other engines' pictures stay
   const pic = { url: "https://storage.ascensuslab.com/u/x/her.jpg", kind: "image" as const, label: "Try 4", from: "Character swap" };
-  const st = { picture: pic, plan: p1, face: "f-2" };
+  const st = { pictures: [pic], plan: p1, face: "f-2" };
   const kept = ce.carouselSettingsOf(st);
   ok(Object.values(kept).every((v) => ["string", "number", "boolean"].includes(typeof v)) && JSON.stringify(ce.carouselStateOf(kept)) === JSON.stringify(st) &&
     JSON.stringify(ce.carouselStateOf(undefined)) === JSON.stringify(ce.emptyCarousel()) && kept.grid === true && kept.grids === 2,
@@ -836,19 +909,50 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   const before = ce.carouselStateOf({ styles: "now,angle,spot", now: 1, angle: 4 });
   ok(JSON.stringify(before.plan) === JSON.stringify({ on: { now: true, big: false, moment: false, pro: false }, counts: { now: 1, big: 2, moment: 2, pro: 2 }, grid: true, grids: 1, own: {} }),
     "CB4 a page kept before CB4: the scene styles dropped, the Grid at its default (on, × 1); CB5b no positions of her own");
-  // her bust picture (the Grid's third): her extra labelled “Bust, clothes grey”; without it the Grid's row says so
-  const extras = { assets: { extra: [{ id: "x-1", url: "https://s/x/left.png", label: "Left side" }, { id: "x-2", url: "https://s/x/bust.png", label: " bust, Clothes grey " }] } };
-  ok(JSON.stringify(ce.bustOf(extras)) === JSON.stringify({ id: "x-2", url: "https://s/x/bust.png" }) && ce.bustOf({ assets: { extra: [] } }) === null && ce.bustOf(null) === null &&
-    ce.positionsOf(p0, false)[4].need === "Needs her “Bust, clothes grey” picture" && ce.positionsOf(ce.togglePlan(p0, "grid"), false)[4].need === null,
-    "CB4 her bust picture: her extra labelled “Bust, clothes grey” (no case); the Grid on without it → its row says so");
+  // her bust picture (the Grid's third): NG1 her bust-up 06, never her grey “Bust, clothes grey” extra; without it the Grid's row says so
+  const extras = { assets: { extra: [{ id: "x-1", url: "https://s/x/left.png", label: "Left side" }, { id: "x-2", url: "https://s/x/bust.png", label: " bust, Clothes grey " }, { id: "x-3", url: "https://s/x/bustup.png", label: "Bust-up", slot: 6 }] } };
+  ok(JSON.stringify(ce.bustOf(extras)) === JSON.stringify({ id: "x-3", url: "https://s/x/bustup.png" }) && ce.bustOf({ assets: { extra: extras.assets.extra.slice(0, 2) } }) === null && ce.bustOf({ assets: { extra: [] } }) === null && ce.bustOf(null) === null &&
+    ce.positionsOf(p0, false)[4].need === "Needs her Bust-up picture (06)" && ce.positionsOf(ce.togglePlan(p0, "grid"), false)[4].need === null,
+    "CB4/NG1 her bust picture: her bust-up 06 (her grey extra is never it); the Grid on without it → its row says so");
   const d0 = { ...newDraft(), pictures: [{ ...pic, url: "https://storage.ascensuslab.com/u/x/other.jpg" }] };
-  const d1 = withCarousel(d0, (s) => ({ ...s, picture: pic }));
-  ok(carouselIn(d1).picture?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
+  const d1 = withCarousel(d0, (s) => ({ ...s, pictures: [pic] }));
+  ok(carouselIn(d1).pictures[0]?.url === pic.url && d1.pictures.length === 1 && d1.pictures[0].url.endsWith("other.jpg"), "CB her picture is the Carousel's own place (the page's other pictures stay)");
+  // CB7 (2026-12-16, the owner: "it should just be able to do more at once, and then each one is a separate generation"):
+  // up to 20 of her pictures, one run each, each exactly the run that picture alone makes
+  {
+    const p2 = { url: "https://storage.ascensuslab.com/u/x/two.jpg", kind: "image" as const, label: "Try 5", from: "Saved" };
+    const p3 = { url: "https://storage.ascensuslab.com/u/x/three.jpg", kind: "image" as const, label: "", from: "Trending" };
+    const three = { pictures: [pic, p2, p3], plan: p1, face: "f-2" };
+    const kept3 = ce.carouselSettingsOf(three);
+    ok(kept.picture === pic.url && !("morePictures" in kept) && kept3.picture === pic.url && typeof kept3.morePictures === "string" &&
+      JSON.stringify(ce.carouselStateOf(kept3)) === JSON.stringify(three) && Object.values(kept3).every((v) => ["string", "number", "boolean"].includes(typeof v)),
+      "CB7 several pictures kept in the page: the first in today's keys, the rest in morePictures (one picture = today's keys only), read back the same");
+    const messy = ce.carouselStateOf({ ...kept3, morePictures: JSON.stringify([{ url: pic.url }, { url: "javascript:x" }, { url: p2.url, label: "Try 5", from: "Saved" }, { url: p2.url }, 7]) });
+    ok(JSON.stringify(messy.pictures.map((x) => x.url)) === JSON.stringify([pic.url, p2.url]) && ce.carouselStateOf({ morePictures: JSON.stringify([{ url: p2.url }]) }).pictures.length === 0 &&
+      ce.carouselStateOf({ ...kept3, morePictures: "not json" }).pictures.length === 1,
+      "CB7 the page's pictures read safely: twice the same once, a bad url dropped, no first picture = none, bad JSON = the first alone");
+    const many = Array.from({ length: 20 }, (_, i) => ({ url: `https://storage.ascensuslab.com/u/x/${i}.jpg`, kind: "image" as const, label: "", from: "" }));
+    ok(ce.CAROUSEL_MAX === 20 && JSON.stringify(ce.withPicture([pic], p2)) === JSON.stringify([pic, p2]) && JSON.stringify(ce.withPicture([pic, p2], { ...p2, label: "again" })) === JSON.stringify([pic, p2]) &&
+      ce.withPicture(many, p2) === null && ce.withPicture(many, many[3])?.length === 20 &&
+      ce.carouselStateOf(ce.carouselSettingsOf({ pictures: [...many, p2], plan: p1, face: null })).pictures.length === 20,
+      "CB7 a drop ADDS after the others; one already in stays where it is; at 20 a new one is refused (none past 20 kept)");
+    let n = 0;
+    const base = { characterId: "c-1", faceAssetId: "f-2", plan: ce.planOf(p1)!, grids: 1, bust: "x-3" };
+    const bodies = ce.carouselPressBodies([pic, p2, p3], base, () => `run-${++n}`);
+    ok(bodies.length === 3 && bodies.every((b, i) => JSON.stringify(b) === JSON.stringify(ce.carouselRunBody({ ...base, picture: [pic, p2, p3][i] }, `run-${i + 1}`))) &&
+      bodies.map((b) => b.body.inputs.photo).join() === [pic.url, p2.url, p3.url].join() && ce.carouselPressBodies([pic], base, () => "one")[0].body.id === "one",
+      "CB7 one press with 3 pictures = 3 runs of builtin:carousel, in order, each exactly its picture's own run (its own id)");
+    const sv = ce.carouselSentView({ photo: pic.url, face: "u2", bust: null, slides: 8, grids: 0, names: { reader: "Gemini 3.8 Flash", slides: "Nano Banana 2", grid: "Nano Banana 2", slideQuality: "1K", gridQuality: "4K" }, pictures: 3 });
+    ok(ce.CAROUSEL_WORDS.bulkCount(1, 12) === "12 slides" && ce.CAROUSEL_WORDS.bulkCount(4, 12) === "4 carousels · 48 slides" && ce.CAROUSEL_WORDS.countEach(12, 4) === "12 slides each" &&
+      ce.CAROUSEL_WORDS.countEach(12, 1) === "12 slides" && ce.CAROUSEL_WORDS.moreCount(4) === "4 of 20" && sv.refs[0].label === "Her picture · 1 of 3, one carousel each" &&
+      ce.carouselSentView({ photo: pic.url, face: null, bust: null, slides: 8, grids: 0, names: { reader: "G", slides: "N", grid: "N", slideQuality: "1K", gridQuality: "4K" } }).refs[0].label === "Her picture",
+      "CB7 the words: the foot's \"4 carousels · 48 slides\", the Positions' \"12 slides each\", the add place's \"4 of 20\", the Inputs popup's first picture");
+  }
   // blocked words
   ok(ce.carouselBlocked({ characterId: null, picture: pic, face: "f", slides: 8 }) === "Pick her first" && ce.carouselBlocked({ characterId: "c", picture: null, face: "f", slides: 8 }) === "Put her picture in first" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: null, slides: 8 }) === "She has no face picture: add one on her page" && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 0 }) === "Pick at least one position" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8 }) === null &&
-    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: null }) === "The Grid needs her “Bust, clothes grey” picture: add it on her page, or turn the Grid off" &&
+    ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: null }) === "The Grid needs her Bust-up picture (06): add it on her page, or turn the Grid off" &&
     ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 12, grids: 1, bust: "x-2" }) === null && ce.carouselBlocked({ characterId: "c", picture: pic, face: "f", slides: 8, grids: 0, bust: null }) === null,
     "CB Generate blocked, with its words: no her, no picture, no face, no position; CB4 a grid without her bust picture");
   // the price: the dry run's rate, else $0.028 a slide + the read ≈ $0.004
@@ -896,11 +1000,11 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     "CB a Carousel run is ONE try; a CB1 run (swap-stamped) reads as a Character swap try with its takes");
   // a run back in the bar (Again, a tap, ?open=, History's Open in Studio)
   const back = carouselDraftOf(newDraft(), { inputs: body.inputs, studio: body.studio });
-  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ picture: { ...pic }, plan: { ...p1, grid: false, grids: 1 }, face: "f-2" }) &&
+  ok(!!back && back.model === "custom:carousel" && back.characterId === "c-1" && JSON.stringify(carouselIn(back)) === JSON.stringify({ pictures: [{ ...pic }], plan: { ...p1, grid: false, grids: 1 }, face: "f-2" }) &&
     carouselDraftOf(newDraft(), { inputs: { photo: "" } }) === null,
     "CB Again: the same picture, positions and face back in the bar, on the Carousel engine (CB4: a run with no grid → the Grid off)");
   const unstamped = carouselDraftOf(newDraft(), { inputs: { photo: pic.url, characterId: "c-9", plan: { styles: ["pro"], perStyle: 4 } } });
-  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).picture?.label === "From the run" &&
+  ok(!!unstamped && carouselIn(unstamped).plan.on.pro && !carouselIn(unstamped).plan.on.now && carouselIn(unstamped).plan.counts.pro === 4 && carouselIn(unstamped).pictures[0]?.label === "From the run" &&
     !carouselIn(unstamped).plan.grid,
     "CB an older carousel run (no stamp) opens too: its picture and plan from its inputs (CB4: no grid in it → the Grid off)");
   const backG = carouselDraftOf(newDraft(), { inputs: g2.body.inputs, studio: g2.body.studio });
@@ -964,7 +1068,9 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
     JSON.stringify([{ url: "https://s/x/her.JPG", name: "00-original.jpg" }, { url: "https://s/x/a.jpg", name: "slide-01.jpg" }, { url: "https://s/x/c.PNG?v=1", name: "slide-02.png" }]),
     "CB Download carousel: 00-original, slide-01.jpg, slide-02.png — in plan order, each file's own extension (never re-encoded)");
   const tryC = readFileSync("src/components/studio/play/carousel/CarouselTry.tsx", "utf8");
-  ok(/const files = carouselZipFiles\(r\.photo, r\.slides\);/.test(tryC) && /await zipFiles\(files, `carousel-try-\$\{no\}`, \{ from: `Carousel try \$\{no\}` \}\)/.test(tryC), "CB the zip goes through lib/zip's zipFiles (the files as stored; DP1: its tray row says \"Carousel try N\")");
+  // PS1 repin (2026-12-17): a Carousel try is one slide (every slide its own tile) — its Download is that slide's file as
+  // stored; the session's Select still zips several (StudioPlay downloadFiles)
+  ok(/<DownloadButton url=\{url\} \/>/.test(tryC) && !/zipFiles/.test(tryC), "CB / PS1 the try's Download = its slide's file as stored (no zip of its own; Select's zips several)");
   // the hand-offs: a Trending carousel → Character swap (swap first); /studio/carousel → 307
   const own = (u: string) => u.startsWith("https://storage.ascensuslab.com/");
   ok(ce.swapCarouselHref("-100:77", "c-elena") === "/studio?engine=character-swap&carousel=-100%3A77&for=c-elena&kind=image" && ce.swapCarouselHref("-100:77#3") === "/studio?engine=character-swap&carousel=-100%3A77&kind=image" &&
@@ -990,15 +1096,17 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(/eng === "carousel" \? CAROUSEL_ENGINE : eng === "describe" \? DESCRIBE_ENGINE : (?:eng === "[a-z0-9-]+" \? [A-Z0-9_]+_ENGINE : )*null;/.test(pageC) && /carouselId = engine === CHARACTER_SWAP \? handedCarousel\(q\.get\("carousel"\)\) : null;/.test(pageC) &&
     /if \(!wantCarousel \|\| !swapOn\) return;/.test(pageC) && /model: CHARACTER_SWAP, pictures: pics\.map\(\(p\) => picUsed\(p, true\)\)/.test(pageC),
     "CB the unified Studio: ?engine=carousel picks it; ?engine=character-swap&carousel= copies the post into Character swap's place in order");
-  ok(/if \(carouselOn\) return void \(!carousel\.blocked && side\.showOutput\(\), carousel\.generate\(\)\);/.test(pageC) &&
+  // HC1 REPIN (2026-12-16): the engines' presses are one path (the character check first) — the Carousel still presses its own
+  ok(/: carouselOn \? carousel : /.test(pageC) && /if \(!engine\.blocked\) \{\s*if \(!\(await herCheckOk\(\)\)\) return;\s*side\.showOutput\(\);\s*\}\s*return void engine\.generate\(\);/.test(pageC) &&
     !/onUseInCarousel|toCarousel\(|Make a video with Wan 3\.0 Prime/.test(pageC) &&
     /v\.workflow\.slug === "carousel" \|\| isCarouselRun\(v\.studio\)/.test(pageC),
     "CB the page: Generate runs the Carousel's press; no Next row on a picture try (the owner 12-02: \"nobody will use this\"); ?open= of a carousel run");
   const pressS = readFileSync("src/components/studio/play/swap/useSwapPress.ts", "utf8");
   ok(!/carouselPressBodies|CAROUSEL_ENGINE/.test(pressS) && /const kept = readSwapSettings\(draft\?\.settings\[CHARACTER_SWAP\]\);\s*\/\/[^\n]*\n\s*const settings = \{ \.\.\.kept, matches: \[swapControlOf\(kept\.matches\)\], stop: false \};/.test(pressS), "CB CB1's swap-per-slide press is gone from Character swap");
   // the top bar, History / the lightbox
-  ok(!STRIP_TABS.some((t) => t.href === "/studio/carousel") && JSON.stringify(STRIP_GROUPS.map((g) => g.label)) === JSON.stringify(["Trending Hub", "Studio", "Media", "Playground"]) && destOf("/studio/carousel") === "studio",
-    "CB the top bar: Trending Hub · Studio · Media · Playground; /studio/carousel lights Studio");
+  ok(!STRIP_TABS.some((t) => t.href === "/studio/carousel") && JSON.stringify(STRIP_GROUPS.map((g) => g.label)) === JSON.stringify(["Trending Hub", "Studio", "Media", "Playground", "Tutorials"]) && destOf("/studio/carousel") === "studio",
+    // TU3 REPIN (2026-12-15): Tutorials is the fifth top tab, after the Playground
+    "CB the top bar: Trending Hub · Studio · Media · Playground · Tutorials; /studio/carousel lights Studio");
   const byRun = studioTargetOfRun({ id: RUN, slug: "builtin:carousel", batch: false });
   const byRow = studioTargetOf({ id: "8d2a0000-0000-4000-8000-0000000000ab", params: { workflow: { runId: RUN } } } as never, { workflowRef: "builtin:carousel" });
   ok(byRun?.href === `/studio?open=${RUN}&kind=image` && byRow?.href === `/studio?open=${RUN}&kind=image` && byRun?.label === "Open in Studio",
@@ -1157,9 +1265,63 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
     `Q21 a try read back: Original · Meta prompt · Qwen 2.1, no depth map, no Open in (${qt.steps.map((x) => x.name).join(" · ")})`);
   ok(JSON.stringify(qt.sent) === JSON.stringify(["F", "B", "E", "X"]) && JSON.stringify(qt.sentNames) === JSON.stringify(["Her face", "Her body", "Her expressions", "Extra"]) && qt.reader === "Gemini 3.8 Flash" && qt.prompt === "FULL" && JSON.stringify(qt.makerSettings) === JSON.stringify({ steps: 40, seed: 7 }) && Math.abs(qt.total - (0.0087 + 0.032)) < 1e-9,
     `Q21 what went to Qwen 2.1 (her pictures by name), the writer, the full prompt, steps + seed, the cost: ${JSON.stringify([qt.sent, qt.makerSettings, qt.total])}`);
+  // LT2 (2026-12-18, the owner: "we are getting 2 pics from the qwen 2.1 … one has LUT in it and one not? we need to be
+  // able to see both pics"): the GPU step's raw decode is the try's No LUT picture, and its Lightbox walks both
+  ok(qt.noLut === null, "LT2 a Qwen 2.1 try whose GPU step gave no raw has no No LUT picture");
+  const qRaw = qSteps.map((x) => (x.key === "swaps" ? { ...x, outputs: { image: "OUT", graded: ["OUT"], raw: ["RAW"], seed: 7 } } : x));
+  const ql = swapTryOf(run("done", qRaw, q.inputs), 1, place, { qwen21: true });
+  const qItems = swapSteps(ql).filter((x) => x.url);
+  ok(ql.result === "OUT" && ql.noLut === "RAW" && qItems.map((x) => `${x.name}=${x.url}`).slice(0, 3).join(" | ") === `Original=${place.url} | ${QWEN21_NAME} · With LUT=OUT | ${QWEN21_NAME} · No LUT=RAW` && qItems[2].original === place.url && qItems[2].made === true,
+    `LT2 the try keeps both pictures (With LUT = output, No LUT = raw), both in its Lightbox, the No LUT one made from the photo: ${qItems.map((x) => x.name).join(" · ")}`);
+  const qRun = swapTryOf(run("running", qRaw.slice(0, 1), q.inputs), 1, place, { qwen21: true });
+  const notQ = swapTryOf(run("done", qRaw, q.inputs), 1, place, { describe: true });
+  ok(qRun.noLut === null && notQ.noLut === undefined && !swapSteps(notQ).some((x) => / · (With|No) LUT$/.test(x.name)),
+    "LT2 a running Qwen 2.1 try has no No LUT picture yet; another engine's try never has one (its steps keep their names)");
+  ok(rawWordOf({ lut: 0.3 }) === "No LUT" && rawWordOf({ lut: null }) === "Raw" && rawWordOf({}) === "Raw",
+    "LT2 the Lightbox toggle reads No LUT on a Qwen 2.1 picture (a known LUT strength), Raw otherwise (Krea 2, old swaps)");
+  const { lutVersionOf } = await import("@/lib/mcp/appRun");
+  ok(lutVersionOf("https://s/x/swaps/g/output_0.png", [{ url: "https://s/x/swaps/g/output_0.png", prefix: "output" }], 0.3) === "with LUT 0.3" &&
+    lutVersionOf("https://s/x/swaps/g/raw_0.png", null, 0.3) === "no LUT" && lutVersionOf("https://s/x/swaps/g/output_1.png", [], null) === "with LUT" &&
+    lutVersionOf("https://s/x/a.png", [], 0.3) === null,
+    "LT2 the connector's get_run names a Qwen 2.1 file's version: with LUT (its strength) / no LUT, by the worker's list else the file name");
   const qr = swapTryOf(run("running", qSteps.slice(0, 1), q.inputs), 1, place, { qwen21: true });
   ok(qr.status === "running" && JSON.stringify(qr.sent) === JSON.stringify(["F", "B", "E"]) && qr.reader === "Gemini 3.8 Flash", "Q21 before the GPU step: her pictures as the character step picked them, the writer named");
   ok(swapRetry({ ...qt, steps: qt.steps.map((x) => (x.key === "swap" ? { ...x, state: "failed" as const } : x)) }).reuse.paragraph === "WORDS", "Q21 Try again after a failed GPU job reuses Gemini's words (only Qwen 2.1 runs again)");
+
+  // Q21o (2026-12-15, the owner: "Qwen had an option to change clothing too … can we add that back?"): the old Image
+  // Studio's Clothing, back as Pose control's outfit slot under each photo — the writer sees it after her pictures, the
+  // worker gets it as its clothing picture; none = the photo's clothes stay
+  const outfit = { url: S("outfit.png"), label: "Red dress · casual" };
+  const qo = qwen21Body({ id: "q3", place, characterId: "c", pics: [{ role: "face", asset: { id: "A1", url: "F" } }], tries: 1, settings: { stop: false, steps: 80 }, outfit });
+  ok(qo.inputs.outfit === outfit.url && !("outfit" in q.inputs) && JSON.stringify(readQwen21Settings(qo.studio.settings).outfits) === JSON.stringify({ [place.url]: outfit }) && !("outfits" in q.studio.settings),
+    `Q21o the request: the photo's outfit as \`outfit\`, kept under its photo in the stamp (none = no outfit, nothing kept): ${JSON.stringify([qo.inputs.outfit, qo.studio.settings.outfits])}`);
+  const rt = readQwen21Settings({ steps: 40, outfits: `${place.url}\t${outfit.url}\t${outfit.label}\nnot a url\tx\ty` });
+  ok(rt.steps === 40 && JSON.stringify(rt.outfits) === JSON.stringify({ [place.url]: outfit }) && JSON.stringify(readQwen21Settings({}).outfits) === "{}", "Q21o the outfits round-trip in the draft (Pose control's lines; a broken line dropped)");
+  const inKey = (k: string) => qwen21Def.inputs.find((x) => x.key === k);
+  const withOf = (k: string) => (qwen21Def.steps.find((x) => x.key === k)?.with ?? {}) as Record<string, unknown>;
+  ok(qwen21Def.version === 2 && inKey("outfit")?.type === "image" && inKey("outfit")?.required === false && withOf("message").outfit === "$inputs.outfit" && withOf("swaps").clothing === "$inputs.outfit",
+    "Q21o the outline v2: an optional outfit input, to the writer's message (outfit) and to the worker (clothing)");
+  const recipeSrc = readFileSync("src/lib/recipes/qwen21.ts", "utf8");
+  ok(/photo: place, face, body, expressions, outfit,/.test(recipeSrc) && /clothing: outfit,/.test(recipeSrc), "Q21o the recipe sends the outfit to the writer's message and to the worker as clothing");
+  const sheet = composeSystem(BFS_FULLBODY_TEMPLATE).system;
+  const imageWriterMessage = (await import("@/lib/workflows/builtins/scripts/image/message.js")).default as (i: Record<string, unknown>) => unknown;
+  const wm = imageWriterMessage({ photo: "P", face: "F", body: "B", expressions: "E", outfit: "O", sheet }) as { parts: { file?: string; text?: string }[]; system: string; extras: string[] };
+  const wm0 = imageWriterMessage({ photo: "P", face: "F", body: "B", expressions: "E", sheet }) as { parts: { file?: string; text?: string }[]; system: string };
+  ok(JSON.stringify(wm.parts.filter((x) => x.file).map((x) => x.file)) === JSON.stringify(["P", "F", "B", "E", "O"]) && wm.parts.some((x) => x.text === "<image5>") && /<image4> onward: ADDITIONAL references/.test(wm.system) && JSON.stringify(wm.extras) === "[]"
+    && JSON.stringify(wm0.parts.filter((x) => x.file).map((x) => x.file)) === JSON.stringify(["P", "F", "B", "E"]) && wm0.system === sheet,
+    "Q21o the writer sees the outfit as <image5> after her expressions (the sheet's ADDITIONAL line: a garment to dress her in); without one the sheet is the template's, byte for byte");
+  const qoSteps = qSteps.map((x) => (x.key === "swaps" ? { ...x, inputs: { ...gpuIn, clothing: outfit.url } } : x));
+  const qot = swapTryOf(run("done", qoSteps, qo.inputs), 1, place, { qwen21: true });
+  ok(JSON.stringify(qot.sent) === JSON.stringify(["F", "B", "E", outfit.url, "X"]) && JSON.stringify(qot.sentNames) === JSON.stringify(["Her face", "Her body", "Her expressions", "Her outfit", "Extra"]),
+    `Q21o a try shows her outfit after her pictures, as the worker got it: ${JSON.stringify(qot.sentNames)}`);
+  const qor = swapTryOf(run("running", qSteps.slice(0, 1), qo.inputs), 1, place, { qwen21: true });
+  ok(JSON.stringify(qor.sent) === JSON.stringify(["F", "B", "E", outfit.url]), "Q21o before the GPU step: the run's outfit after her pictures");
+  const barSrc = readFileSync("src/components/studio/play/qwen21/Qwen21Bar.tsx", "utf8");
+  const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
+  const pressSrc = readFileSync("src/components/studio/play/qwen21/useQwen21Press.ts", "utf8");
+  ok(/under: outfitSlot\(outfit, slot\.pic\.url\)/.test(barSrc) && /<Qwen21Block[\s\S]*?outfit=\{outfitSlots\}/.test(playSrc) && /qwen21On\s*\?\s*\{ places: qwen21\.places, outfits: qwen21\.outfits, set: qwen21\.setOutfits/.test(playSrc)
+    && /outfit: outfits\[place\.url\] \?\? null/.test(pressSrc) && /swapOutfitOf\(i\.outfit,/.test(pressSrc),
+    "Q21o the bar: Pose control's outfit slot under each photo (the same aimed place), each photo's run sends its own; Again sends the try's own");
 }
 // ── PM1 (2026-12-14, the owner: "make the pose control be able to take more models … GPT, Nano, Grok … the favorites"):
 //    the swap's model is picked; Seedream 5.5 Edit (none picked) keeps exactly its fields ──

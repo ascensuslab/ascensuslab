@@ -14,7 +14,7 @@ import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { countOf } from "@/lib/studio/characterSwap";
 import { withSession } from "@/lib/studio/session";
-import { VOICE_BULK_MAX, VOICE_ENGINE, VOICE_FULL, VOICE_NAME, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceModeOf, voicePressBodies, voiceReels, voiceSettingsValue, withReel, withoutReel, type VoiceSettings } from "@/lib/studio/voiceEngine";
+import { VOICE_BULK_MAX, VOICE_ENGINE, VOICE_FULL, VOICE_NAME, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceModeOf, voicePriceLines, voicePressBodies, voiceReels, voiceSettingsValue, withReel, withoutReel, type VoiceSettings } from "@/lib/studio/voiceEngine";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { NewTry } from "../useStudioRuns";
 import { postStudioRun, type RunRefusal } from "../swapVideo/useSwapVideo";
@@ -22,6 +22,7 @@ import { useAgencyVoicesWhen } from "../herVoice/useHerVoice";
 import { useElevenCredits } from "@/components/voice/useElevenCredits";
 import { elShortfallOf } from "@/lib/dubbing/credits";
 import { money } from "../shared";
+import { lineSecondsGuess } from "@/lib/voice/herVoice";
 
 /** a press's runs sent a few at a time (VE7; a resume's too, VE8): a refused one is dropped (or shown failed, when its run
  *  may exist) and stops nobody else's; one toast in all. Answers the ids dropped */
@@ -78,8 +79,12 @@ export function useVoiceEngine(opts: {
   const voice: AgencyVoice | null = (settings.voiceId ? (listing ?? []).find((v) => v.voice_id === settings.voiceId) : null) ?? hers[0] ?? null;
   const families = useMemo(() => (listing ? orbFamiliesOf(listing.map((v) => v.voice_id)) : {}), [listing]);
   const mode = voiceModeOf(reels[0]?.url ?? null, settings);
-  const blocked = !allowed ? `The ${VOICE_NAME} engine is for the agency's owners.` : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice, reels: reels.length });
-  const price = voiceBulkPrice(mode, settings.lip, reels.map((r) => opts.seconds(r.url)), money);
+  const blocked = !allowed ? `The ${VOICE_NAME} engine is for the agency's owners.` : voiceBlocked({ mode, characterId: draft?.characterId ?? null, hasVoice: !!voice, reels: reels.length, s: settings });
+  // PB1: her line's lip-sync on her line's length (≈ from its words), the press step by step for Generate's hover
+  const lineSeconds = mode === "sayOn" ? lineSecondsGuess(settings.text, settings.spoken) : null;
+  const reelSeconds = reels.map((r) => opts.seconds(r.url));
+  // VX3: the dub model prices the dub (WaveSpeed's translator: dollars a started minute, no ElevenLabs credits)
+  const price = { ...voiceBulkPrice(mode, settings.lip, reelSeconds, money, lineSeconds, settings.dubModel), lines: voicePriceLines(mode, settings.lip, reelSeconds, lineSeconds, settings.dubModel) };
   // VE4 · the agency's ElevenLabs credits (read when the bar opens and after a run), and a press that needs more than is left
   const credits = useElevenCredits(live, opts.settled ?? 0);
   const short = elShortfallOf(price.credits, credits);

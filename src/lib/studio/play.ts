@@ -4,7 +4,7 @@
 // it was set (params.studio, this file's stamp) and the note "Studio · <model>", so its results open here again
 // ("Open in Studio", studio/fromRow.ts). Pure: no fetch, no React.
 
-import { offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
+import { classicSize, offeredSizeField, offeredSizeValue } from "@/lib/models/sizeClass";
 import { isOwnStorageUrl } from "@/lib/media";
 import { readOrigin, type Origin } from "@/lib/originals";
 import type { WardrobeKind } from "@/lib/wardrobe";
@@ -37,14 +37,14 @@ export type StudioDraft = {
   /** per model id: its settings (a model switch keeps each model's own) */
   settings: Record<string, Record<string, StudioValue>>;
   characterId: string | null;
-  /** tries per Generate press */
-  tries: number;
   /** ST2: the prompt template picked (the prompt is its text, maybe edited) — null = none */
   template: StudioTemplateRef | null;
   /** RV1c: "Use her voice" (lib/voice/herVoice.ts) — absent until the control is first touched */
   herVoice?: HerVoiceDraft;
   /** AU1: the sounds in the bar (lib/studio/sounds.ts), apart from the pictures — absent = none */
   sounds?: StudioSound[];
+  /** ST6: the Studio's start rules this page's settings were kept under (STARTS_V); absent = kept before ST6 */
+  starts?: number;
 };
 
 /** the run's stamp (params.studio): the page as it was for this try */
@@ -81,12 +81,53 @@ const VIDEO_MODEL_RE = /(?:^|[/-])(?:[a-z]+-to-video|video|i2v|t2v|v2v|r2v)(?:$|
  *  catalog does not hold, by its id ("…/reference-to-video", "…/image-to-video", "…-i2v" → video); the rest → image. Pure. */
 export const studioKindOf = (modelId: string, videoModels?: ReadonlySet<string>): StudioKind =>
   videoModels?.has(modelId) || VIDEO_MODEL_RE.test(modelId) ? "video" : "image";
-export const TRIES = [1, 2, 4] as const;
 /** a reference video longer than this goes in as its first seconds (Wan / Seedance take ≤ 15 s) */
 export const REF_VIDEO_MAX_S = 15;
 export const NOTE_HEAD = "Studio · ";
 
-export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null });
+// ── ST6 (2026-12-17, Adam: "please fix the quality thing for chatgpt because it creates in medium quality"; Bartolic: "yes
+// go build" on Quality always on top, high by default on the GPT models, moderation low) ─────────────────────────────────
+/** the Studio's start rules version a kept page carries (StudioDraft.starts) */
+export const STARTS_V = 2;
+/** OpenAI's picture models (GPT Image 1 mini … 2.6 Sunburst / Flare, edit and text-to-image, developer tiers) */
+const GPT_IMAGE_RE = /^openai\/gpt-image-/;
+/** a page kept before ST6: a GPT Image model's kept Quality "medium" is dropped once, so the new start (high) shows.
+ *  "medium" is the model's own default and what Describe & generate fixed GPT at until ST6, so a page picks it up by
+ *  opening such a try in the Studio (Use again / ?from=) — all of Adam's plain GPT tries on 12-17 went out at medium.
+ *  A choice made after ST6 stays (the page then carries STARTS_V). Pure. */
+function keptBeforeStarts(model: string, s: Record<string, StudioValue>): Record<string, StudioValue> {
+  if (!GPT_IMAGE_RE.test(model) || s.quality !== "medium") return s;
+  const { quality, ...rest } = s;
+  void quality;
+  return rest;
+}
+
+export const newDraft = (): StudioDraft => ({ v: 1, model: DEFAULT_MODEL, prompt: "", pictures: [], settings: {}, characterId: null, template: null, starts: STARTS_V });
+
+// ── NR1 (2026-12-17, Adam: "the N should reset … every time i modify N and then switch back to gpt image is save the last
+// number i put in N. this can be an issue and make multiple photos by mistake") ──────────────────────────────────────────
+/** a model's pictures-per-request setting (GPT Image's N; the other names the schemas use for it) */
+const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
+export const isCountSetting = (name: string): boolean => COUNT_NAMES.test(name);
+/** one model's settings without its N (→ the Studio's start, 1); the same object when it has none. Pure. */
+function withoutCount(s: Record<string, StudioValue>): Record<string, StudioValue> {
+  if (!Object.keys(s).some(isCountSetting)) return s;
+  return Object.fromEntries(Object.entries(s).filter(([k]) => !isCountSetting(k)));
+}
+/** NR1: N is never kept for later — only the model in use keeps the N set on it. After a change of the page that switched
+ *  the model, every other model's N is dropped (switched back, it starts on 1 again); a page read back (a new visit,
+ *  readDraft) starts every model on 1. A try opened again brings its own N for its model. The same draft when nothing
+ *  changes. Pure. */
+export function countsReset(prev: StudioDraft | null, next: StudioDraft | null): StudioDraft | null {
+  if (!prev || !next || prev.model === next.model) return next;
+  let changed = false;
+  const settings: StudioDraft["settings"] = {};
+  for (const [k, s] of Object.entries(next.settings)) {
+    settings[k] = k === next.model ? s : withoutCount(s);
+    if (settings[k] !== s) changed = true;
+  }
+  return changed ? { ...next, settings } : next;
+}
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -132,8 +173,9 @@ function readSettings(v: unknown): Record<string, StudioValue> {
 export function readDraft(v: unknown): StudioDraft {
   if (!isObj(v) || v.v !== 1) return newDraft();
   const settings: StudioDraft["settings"] = {};
-  if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = readSettings(s);
-  const tries = TRIES.includes(v.tries as (typeof TRIES)[number]) ? (v.tries as number) : 1;
+  const before = v.starts !== STARTS_V;
+  // NR1: no model's N comes back on a later visit
+  if (isObj(v.settings)) for (const [k, s] of Object.entries(v.settings)) settings[k] = withoutCount(before ? keptBeforeStarts(k, readSettings(s)) : readSettings(s));
   const hv = readHerVoiceDraft(v.herVoice);
   const sounds = readSounds(v.sounds);
   return {
@@ -143,10 +185,10 @@ export function readDraft(v: unknown): StudioDraft {
     pictures: readPics(v.pictures),
     settings,
     characterId: str(v.characterId) || null,
-    tries,
     template: readTemplateRef(v.template),
     ...(hv ? { herVoice: hv } : {}),
     ...(sounds.length ? { sounds } : {}),
+    starts: STARTS_V,
   };
 }
 
@@ -262,7 +304,19 @@ export const SHAPE_FIELDS = ["size", "aspect_ratio", "ratio"];
 const ADAPTS_RE = /^(adaptive|auto|match[\w-]*|default|keep[\w-]*)$/i;
 
 type Opt = { value: string | number; label: string };
-type Field = { name: string; default?: unknown; options?: Opt[] };
+type Field = { name: string; default?: unknown; options?: Opt[]; ownTiers?: boolean };
+
+// PL3 (2026-12-15, Bartolic: "seedream 5.5 still doesnt have 4k, 2k 1.5k 1k … like everywhere where seedream is used it
+// must show all of this"): on a model with its own size tiers (FieldSpec.ownTiers — Seedream) "Like picture 1" can be
+// kept to one tier, "match@1.5K": picture 1's shape at that tier's size. Plain "match" = the largest of the shape, as before.
+/** "Like picture 1" kept to a tier ("match@1.5K"); none = the largest */
+export const likePictureAt = (tier: string | null | undefined): string => (tier ? `${LIKE_PICTURE}@${tier}` : LIKE_PICTURE);
+/** whether a value is "Like picture 1", kept to a tier or not */
+export const isLikePicture = (v: unknown): boolean => v === LIKE_PICTURE || (typeof v === "string" && v.startsWith(`${LIKE_PICTURE}@`) && v.length > LIKE_PICTURE.length + 1);
+/** the tier "Like picture 1" is kept to ("1.5K" of "match@1.5K"); null = none */
+export const likeTierOf = (v: unknown): string | null => (isLikePicture(v) && v !== LIKE_PICTURE ? String(v).slice(LIKE_PICTURE.length + 1) : null);
+/** an option's tier name ("4K", "2K", "1.5K", "1K"), by the field's own tiers; null = not a size */
+export const tierNameOf = (f: Pick<Field, "name" | "ownTiers">, v: unknown): string | null => classicSize(v, "image", f.name, !!f.ownTiers)?.label ?? null;
 
 /** an option's shape: "1584*2816", "1584x2816", "9:16" → width, height, width ÷ height; null = not a shape */
 export function shapeOf(v: unknown): { w: number; h: number; r: number } | null {
@@ -303,6 +357,35 @@ export function nearestShape(options: readonly Opt[], w: number, h: number): Opt
     }
   }
   return best;
+}
+
+/** PL3: the option "Like picture 1" picks — the one nearest w × h in shape (nearestShape), at `tier` when that shape has
+ *  it (else the largest of the shape); null = no shape options. Pure. */
+export function likeShapeOf(options: readonly Opt[], w: number, h: number, tier: string | null, f: Pick<Field, "name" | "ownTiers">): Opt | null {
+  const o = nearestShape(options, w, h);
+  if (!o || !tier) return o;
+  const s = shapeOf(o.value)!;
+  const key = ratioOf(s.w, s.h);
+  return options.find((x) => {
+    const t = shapeOf(x.value);
+    return !!t && ratioOf(t.w, t.h) === key && tierNameOf(f, x.value) === tier;
+  }) ?? o;
+}
+/** PL3: the tiers of the shape "Like picture 1" lands on (of every shape while there is no picture), largest first — the
+ *  Size row under Picture 1 on a model with its own tiers. Pure. */
+export function likeTiersOf(options: readonly Opt[], first: { w: number; h: number } | null | undefined, f: Pick<Field, "name" | "ownTiers">): string[] {
+  const near = first ? nearestShape(options, first.w, first.h) : null;
+  const ns = near ? shapeOf(near.value) : null;
+  const key = ns ? ratioOf(ns.w, ns.h) : null;
+  const read = options
+    .filter((o) => {
+      const t = shapeOf(o.value);
+      return !!t && (key === null || ratioOf(t.w, t.h) === key);
+    })
+    .map((o) => ({ name: tierNameOf(f, o.value), px: shapeOf(o.value)!.w * shapeOf(o.value)!.h }))
+    .filter((x): x is { name: string; px: number } => !!x.name)
+    .sort((a, b) => b.px - a.px);
+  return [...new Set(read.map((x) => x.name))];
 }
 
 /** a shape setting: one with shape options */
@@ -407,10 +490,11 @@ export function sentSettings(
       continue;
     }
     const v = own ?? (followsPicture(f) ? LIKE_PICTURE : undefined);
-    if (v !== LIKE_PICTURE) continue;
+    if (!isLikePicture(v)) continue;
     delete out[f.name];
     if (first === undefined) waiting = true;
-    const o = first ? nearestShape(f.options ?? [], first.w, first.h) : null;
+    // PL3: kept to a tier ("match@1.5K") on a model with its own tiers
+    const o = first ? likeShapeOf(f.options ?? [], first.w, first.h, likeTierOf(v), f) : null;
     if (o) out[f.name] = o.value;
   }
   return { settings: out, waiting };
@@ -425,7 +509,7 @@ export function fittingSettings(fields: readonly Field[], set: Readonly<Record<s
   for (const f of fields) {
     const v = out[f.name];
     const opts = f.options ?? [];
-    if (v === undefined || v === LIKE_PICTURE || v === LIKE_VIDEO || !opts.length) continue;
+    if (v === undefined || isLikePicture(v) || v === LIKE_VIDEO || !opts.length) continue;
     if (!opts.some((o) => String(o.value) === String(v))) delete out[f.name];
   }
   return out;
@@ -554,12 +638,18 @@ export type StudioTemplate = {
   prompts?: PastPrompt[];
   /** TPR1: the tries removed from it by hand (tile keys, like a session's SR2 `out`) */
   out?: string[];
+  /** TN1 (2026-12-17, Adam: "a note section where we can add extra infos"): the team's own words about it — shown by the
+   *  menu, under the Template button and on the Templates page; never put in the box, never sent to a model. */
+  note?: string;
 };
 /** a template's media (TE2) */
 export type TemplateKind = "image" | "video";
 /** a template's kind read back (TE2): "image" | "video", anything else → null. Pure. */
 export const readTemplateKind = (v: unknown): TemplateKind | null => (v === "image" || v === "video" ? v : null);
-export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, count: 200, characters: 30, engines: 10 } as const;
+export const TEMPLATE_LIMITS = { nameMax: 80, promptMax: 20_000, noteMax: 2_000, count: 200, characters: 30, engines: 10 } as const;
+/** a template's note read back (TN1): its text, trimmed, at most TEMPLATE_LIMITS.noteMax; none / blank / not text → "".
+ *  Pure. */
+export const readTemplateNote = (v: unknown): string => (typeof v === "string" ? v.trim().slice(0, TEMPLATE_LIMITS.noteMax) : "");
 
 const ENGINE_KEY_RE = /^[a-z0-9](?:[a-z0-9:._ -]{0,46}[a-z0-9])?$/;
 /** a template's engine tags read back (TE1): family keys, lowercased, once each, at most TEMPLATE_LIMITS.engines;
@@ -673,13 +763,15 @@ type AutoField = { name: string; kind?: string; description?: string; default?: 
 
 /** quality ladders, lowest → highest ("auto" / "default" are not on it) */
 const LADDER = ["minimal", "low", "standard", "medium", "high", "xhigh", "max"];
+/** ST6: a ladder starts at its top step up to "high" — the steps above (GPT Image 2.5 / 2.6's xhigh and max) cost up to
+ *  three times high and are picked by hand */
+const LADDER_TOP = LADDER.indexOf("high");
 const LADDER_NAMES = /^(quality|thinking|thinking_mode|enable_thinking|thinking_level|bitrate|bitrate_mode|input_fidelity|media_resolution)$/;
 /** a ladder is climbed only when the model's own schema says the higher step makes a better result; a "thinking" that
  *  parses files (Wan 3.0's enable_thinking: "Not recommended when no file/link is provided") or optimizes the prompt
  *  (Seedream 5.0 Pro's) keeps its default */
 const BETTER_RE = /higher[- ]quality|improves? quality|preserves more detail|crisper|quality tier|quality of the generated/i;
 const NOT_RE = /not recommended/i;
-const COUNT_NAMES = /^(n|num_images|number_of_images|batch_size|max_images)$/;
 
 /** a setting's starting value by the rule table; undefined = the model's own default; "" = left empty (not sent). Pure. */
 export function startValueOf(f: AutoField, kind: StudioKind): StudioValue | undefined {
@@ -693,12 +785,14 @@ export function startValueOf(f: AutoField, kind: StudioKind): StudioValue | unde
     let best: Opt | null = null;
     for (const o of opts) {
       const i = LADDER.indexOf(String(o.value).toLowerCase());
-      if (i >= 0 && (!best || i > LADDER.indexOf(String(best.value).toLowerCase()))) best = o;
+      if (i >= 0 && i <= LADDER_TOP && (!best || i > LADDER.indexOf(String(best.value).toLowerCase()))) best = o;
     }
     return best ? best.value : undefined;
   }
+  // ST6: the provider's checks at their lightest where the model offers it (GPT Image 2.5 / 2.6: auto · low)
+  if (f.name === "moderation") return has("low");
   // 2. pictures per request → 1 (Tries already makes more runs)
-  if (COUNT_NAMES.test(f.name)) return opts.length ? (has(1) ?? undefined) : 1;
+  if (isCountSetting(f.name)) return opts.length ? (has(1) ?? undefined) : 1;
   // 3. the seed → random: the model's own "random" value (-1), else not sent
   if (f.name === "seed") return f.default === -1 || (typeof f.min === "number" && f.min <= -1) ? -1 : "";
   // 4. no watermark

@@ -81,7 +81,7 @@ export default function StagePicture({ url, light, tile = null, className, alt =
         src={light}
         alt={on ? "" : alt}
         aria-hidden={on ? "true" : undefined}
-        className={`${className} lb-light${tile ? ` lb-mid${lit ? " in" : ""}` : ""}${on ? " off" : ""}`}
+        className={`${className} lb-light${tile ? ` lb-fade${lit ? " in" : ""}` : ""}${on ? " off" : ""}`}
         draggable={false}
         decoding="async"
         data-light

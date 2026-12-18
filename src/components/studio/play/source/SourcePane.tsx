@@ -5,7 +5,10 @@
 // A tile drags into the bar, or + (hover / keyboard focus; always on the phone, where a tap on the tile is + too) puts
 // it there (./useBar.tsx). Each feed mounts the first time it is shown and stays, so it keeps its scroll place.
 //   Trending  — ST1: the Trending Hub itself, every view and filter, a carousel's slides a tile each (./trending/)
-//   Saved     — the Saved folders' reels, carousels and slides (the Add sheet's reader, readSavedList), a folder menu
+//   Saved     — SVS1 (12-16): the Saved page's own folders and contents — its folder pane at the left (SavedTree, browse
+//               only: the same rows, counts and open folders; on the phone the folders are a Menu), a folder's reels,
+//               carousels and slides, then its outputs (the saved generations, as the Saved page lists them), read page
+//               by page as the feed scrolls
 //   Library   — SL1 (12-02): the Library by kind and by whose (components/library/useLibraryPicks.ts, as the Add sheet's);
 //               SL3 (12-03): clean pictures only; SL4 (12-06): a folder rail at its left — the Library page's tree
 //               (libraryModel.libraryTree): "All clean" (the SL3 view, the default), each character's folders (Raw, Clean,
@@ -20,7 +23,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { CharacterWithAssets } from "@/lib/characters";
 import { kindOfUrl, type StudioKind, type StudioPic } from "@/lib/studio/play";
 import { HER_LABELS, type HerThree } from "@/lib/studio/characterSwap";
-import { HER_TABS, isHerTab, reelLength, type BarItem, type HerTab, type SourceKey, type TrendingDrop } from "@/lib/studio/source";
+import { HER_TABS, isHerTab, type BarItem, type HerTab, type SourceKey } from "@/lib/studio/source";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { WARDROBE_KINDS, type WardrobeKind } from "@/lib/wardrobe";
 import { LIBRARY_KIND_LABEL, libraryLabel, useLibraryFolders, useLibraryPicks } from "@/components/library/useLibraryPicks";
@@ -28,38 +31,30 @@ import LibrarySearch from "@/components/library/LibrarySearch";
 import { LIB_COPY, folderPicks, railFolders, railPick } from "@/components/library/libraryModel";
 import { TreeRow } from "@/components/library/LibraryBody";
 import "@/components/library/library.css";
-import { readSavedList, useSavedTree } from "@/components/saved/useSaved";
-import { folderChoicesOf } from "@/components/saved/savedView";
-import { entryMedia } from "@/lib/saved/model";
 import VideoStill from "@/components/ui/VideoStill";
 import { Icon, Menu } from "@/components/blueprints/bits";
-import { toast } from "@/components/ui/feedback";
 import { useBar, useDragItem } from "./useBar";
 import { DragsItself } from "./dragMedia";
 import type { KeptView } from "@/lib/studio/keep";
-import { useScrollBack } from "../keep/useScrollBack";
+import { useScrollBack } from "@/lib/ui/useScrollBack";
 import { useReducedMotion } from "@/lib/ui/useReducedMotion";
 import dynamic from "next/dynamic";
-import { dropOfEntry } from "./trending/model";
-import { useOriginalUses } from "@/components/originals/useOriginalUses";
-import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
-import { runsFor, runsOf } from "@/lib/originals";
-import type { TrendingItem } from "@/lib/trending/types";
 import { herCandidGroups, herSheetGroups, herTemplateGroups, sheetTag } from "./herSheetOrder";
 import "./source.css";
 
 /** OP3 / TR-9: the Trending Hub (and its stylesheets) loads when its tab is first opened, never with the Studio */
 const TrendingSource = dynamic(() => import("./trending/TrendingSource"), { ssr: false });
+/** SL2: the Saved page itself (and its stylesheets) loads when its tab is first opened, never with the Studio */
+const SavedSource = dynamic(() => import("./saved/SavedSource"), { ssr: false });
 
 type Feed = Exclude<SourceKey, "output">;
 /** CSW7: the feeds as left (keep/useKept.ts) — each one's scroll place, the Trending Hub's query (ST1), Saved's folder */
 export type SourceKeep = {
   places: Partial<Record<Feed, number>>;
   onPlace: (f: Feed, top: number) => void;
-  start: Pick<KeptView, "trq" | "folder">;
-  set: (p: Partial<Pick<KeptView, "trq" | "folder">>) => void;
+  start: Pick<KeptView, "trq" | "folder" | "svq">;
+  set: (p: Partial<Pick<KeptView, "trq" | "folder" | "svq">>) => void;
 };
-type FeedKeep = Pick<SourceKeep, "start" | "set">;
 
 /** one tile of a feed: its picture (a reel's still, its clip on hover), a word at its top right, + at its bottom right */
 function Tile({ k, item, still, video, loop, top, tag, label, contain, onPlus, plusLabel, badge }: {
@@ -148,19 +143,23 @@ function Tile({ k, item, still, video, loop, top, tag, label, contain, onPlus, p
 const ownStill = (url: string) => (kindOfUrl(url) === "video" ? null : thumbUrl(url, 400));
 
 function Grid({ children, more, onMore }: { children: React.ReactNode; more?: boolean; onMore?: () => void }) {
-  const end = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!more || !onMore || !end.current) return;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "600px" });
-    io.observe(end.current);
-    return () => io.disconnect();
-  }, [more, onMore]);
   return (
     <>
       <div className="src-grid">{children}</div>
-      {more ? <div ref={end} className="src-more" aria-hidden /> : null}
+      {more && onMore ? <More onMore={onMore} /> : null}
     </>
   );
+}
+/** the next page's sentinel: `onMore` when it comes near the screen */
+function More({ onMore }: { onMore: () => void }) {
+  const end = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!end.current) return;
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "600px" });
+    io.observe(end.current);
+    return () => io.disconnect();
+  }, [onMore]);
+  return <div ref={end} className="src-more" aria-hidden />;
 }
 const Skels = ({ n = 12 }: { n?: number }) => (
   <div className="src-grid">
@@ -178,75 +177,38 @@ const Hint = () => {
   return <span className="src-hint">{bar.phone ? "Press + to put one in the bar" : HINT}</span>;
 };
 
-// ── Saved ──
-function SavedFeed({ keep, her }: { keep?: FeedKeep; her: { id: string; name: string } | null }) {
-  const tree = useSavedTree();
-  const choices = useMemo(() => folderChoicesOf(tree.folders ?? []), [tree.folders]);
-  const [picked, setPicked] = useState(keep?.start.folder ?? "");
-  const setFolder = (f: string) => (setPicked(f), keep?.set({ folder: f }));
-  // CSW7: a kept folder that is gone since → every folder
-  const folder = picked && tree.folders && !choices.some((c) => c.id === picked) ? "" : picked;
-  const [got, setGot] = useState<{ folder: string; tiles: { key: string; t: TrendingDrop; still: string | null; video: string | null; item: TrendingItem; n: number | null }[] } | null>(null);
-  // OG1: every save is a Trending item — its use badge where + was (a whole post counts any of its pictures)
-  const uses = useOriginalUses();
-  const ogBox = useOriginalBox();
-  useEffect(() => {
-    let live = true;
-    readSavedList(folder || null, true, { limit: 200 })
-      .then((a) => {
-        if (!live) return;
-        const tiles = a.entries.flatMap((e) => {
-          // a slide saved alone is one picture of its post (dropOfEntry); SV2b: its own stored file first (entryMedia)
-          const one = dropOfEntry(e);
-          const m = entryMedia(e);
-          if (!one || !m) return [];
-          const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-          return [{ key: `${e.item.id}:${e.slide ?? ""}`, t: one, still: m.kind === "video" ? (m.poster_url ? thumbUrl(m.poster_url, 400) : null) : thumbUrl(m.url, 400), video: m.kind === "video" ? m.url : null, item: e.item, n }];
-        });
-        setGot({ folder, tiles });
-      })
-      .catch((e: unknown) => {
-        if (!live) return;
-        setGot({ folder, tiles: [] });
-        toast({ kind: "err", title: "Saved could not be read", detail: e instanceof Error ? e.message : String(e) });
-      });
-    return () => {
-      live = false;
-    };
-  }, [folder]);
-  const tiles = got && got.folder === folder ? got.tiles : null;
+// ── the folder rail (SL4 the Library's, SVS1 Saved's): at the feed's left on the desktop, as tall as the pane ──
+const RAIL_COPY = { hide: "Hide the folders", show: "Show the folders" } as const;
+const railIcon = (open: boolean) => (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <path d={open ? "M9.5 4.5v15" : "M9.5 4.5v15 M5.5 8h2 M5.5 11h2"} />
+  </svg>
+);
+function RailButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const words = open ? RAIL_COPY.hide : RAIL_COPY.show;
   return (
-    <>
-      <div className="src-fbar">
-        <Menu label="Saved folder" value={folder} options={[{ value: "", label: "Every folder" }, ...choices.map((c) => ({ value: c.id, label: c.label, indent: c.level - 1 }))]} onPick={setFolder} />
-        {tiles ? <span className="src-count">{tiles.length.toLocaleString("en-US")}</span> : null}
-        <span className="sp" />
-        <Hint />
-      </div>
-      {!tiles ? (
-        <Skels />
-      ) : !tiles.length ? (
-        <div className="src-note">Nothing saved in this folder yet.</div>
-      ) : (
-        <Grid>
-          {tiles.map((x) => {
-            const len = x.t.kind === "video" ? reelLength(x.t.seconds) : null;
-            const top = len ?? (x.t.slides && x.t.slides > 1 ? (x.key.endsWith(":") ? `${x.t.slides} slides` : `${x.t.slide + 1} of ${x.t.slides}`) : null);
-            const runs = runsOf(uses, x.item.id, x.n);
-            const hers = her ? runsFor(uses, runs, her.id) : [];
-            const badge = (
-              <>
-                {her && <DoneTag name={her.name} runs={hers} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs: hers })} />}
-                <UsesBadge runs={runs} onOpen={() => ogBox.open({ item: x.item, n: x.n, runs })} />
-              </>
-            );
-            return <Tile key={x.key} k={`sv:${x.key}`} item={{ from: "trending", t: x.t }} still={x.still} video={x.video} top={top} label={x.t.kind === "video" ? `A saved reel${len ? `, ${len}` : ""}` : "A saved picture"} badge={badge} />;
-          })}
-        </Grid>
-      )}
-      {ogBox.node}
-    </>
+    <button type="button" className={`src-railbtn${open ? " on" : ""}`} aria-pressed={open} aria-label={words} title={words} onClick={onToggle}>
+      {railIcon(open)}
+    </button>
   );
+}
+/** the rail's element, kept as tall as the source pane (sticky at its top; its own list scrolls) */
+function useRailFit(shown: boolean) {
+  const ref = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const rail = ref.current;
+    const pane = rail?.closest<HTMLElement>(".src-pane");
+    if (!rail || !pane) return;
+    const fit = () => {
+      rail.style.height = `${pane.clientHeight}px`;
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(pane);
+    return () => ro.disconnect();
+  }, [shown]);
+  return ref;
 }
 
 // ── Library ──
@@ -254,13 +216,6 @@ const EVERYONE = "";
 /** SL4: the rail's first entry — today's clean view (the Kind and Whose menus); the Menu's value for it on the phone */
 const ALL_CLEAN = "*clean";
 const ALL_CLEAN_LABEL = "All clean";
-const RAIL_COPY = { hide: "Hide the folders", show: "Show the folders", menu: "Library folder" } as const;
-const railIcon = (open: boolean) => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
-    <path d={open ? "M9.5 4.5v15" : "M9.5 4.5v15 M5.5 8h2 M5.5 11h2"} />
-  </svg>
-);
 
 function LibraryFeed({ characters, character }: { characters: CharacterWithAssets[] | null; character: CharacterWithAssets | null }) {
   const bar = useBar();
@@ -278,41 +233,19 @@ function LibraryFeed({ characters, character }: { characters: CharacterWithAsset
   const loaded = inFolder ? !!folderList : lib.loaded;
   const list = inFolder ? (folderList ?? []) : lib.list;
   const rows = useMemo(() => (lf.tree ? railFolders(lf.tree) : []), [lf.tree]);
-  // the rail is as tall as the pane (sticky at its top; its own list scrolls)
-  const railRef = useRef<HTMLElement | null>(null);
   const showRail = !bar.phone && railOpen;
-  useLayoutEffect(() => {
-    const rail = railRef.current;
-    const pane = rail?.closest<HTMLElement>(".src-pane");
-    if (!rail || !pane) return;
-    const fit = () => {
-      rail.style.height = `${pane.clientHeight}px`;
-    };
-    fit();
-    const ro = new ResizeObserver(fit);
-    ro.observe(pane);
-    return () => ro.disconnect();
-  }, [showRail]);
+  const railRef = useRailFit(showRail);
   const fbar = (
     <div className="src-fbar">
       {bar.phone ? (
         <Menu
-          label={RAIL_COPY.menu}
+          label="Library folder"
           value={pick ?? ALL_CLEAN}
           options={[{ value: ALL_CLEAN, label: ALL_CLEAN_LABEL }, ...rows.map((f) => ({ value: f.path, label: f.label, indent: f.depth }))]}
           onPick={(v) => setPicked(v === ALL_CLEAN ? null : v)}
         />
       ) : (
-        <button
-          type="button"
-          className={`src-railbtn${railOpen ? " on" : ""}`}
-          aria-pressed={railOpen}
-          aria-label={railOpen ? RAIL_COPY.hide : RAIL_COPY.show}
-          title={railOpen ? RAIL_COPY.hide : RAIL_COPY.show}
-          onClick={() => setRailOpen((o) => !o)}
-        >
-          {railIcon(railOpen)}
-        </button>
+        <RailButton open={railOpen} onToggle={() => setRailOpen((o) => !o)} />
       )}
       <Menu label="Library kind" value={lib.kind} options={WARDROBE_KINDS.map((k) => ({ value: k, label: LIBRARY_KIND_LABEL[k] }))} onPick={(v) => lib.setKind(v as WardrobeKind)} />
       {!inFolder && lib.people.length ? (
@@ -529,7 +462,7 @@ export default function SourcePane({ on, studio, characters, character, onPickHe
   if (!seen.length) return null;
   const feed = (k: Feed) =>
     k === "trending" ? <TrendingSource studio={studio} keep={keep} character={her} active={on === "trending"} /> : k === "saved" ? (
-      <SavedFeed keep={keep} her={her} />
+      <SavedSource keep={keep} character={her} />
     ) : k === "library" ? (
       <LibraryFeed characters={characters} character={character} />
     ) : (

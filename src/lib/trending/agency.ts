@@ -5,6 +5,9 @@
 // ONE summary line per list call ("trending (agency): skipped 3 of 50 (no media)"), not one per item.
 // Failures become TrendingSourceError: 401 / 403 → 502 "refused our key", other non-2xx → 502 with the
 // agency's own `{ error }` text appended (passthrough, capped), timeout → 504, unreachable → 502.
+// RT1 (2026-12-16): a READ the agency answers 503 (its "Trend Hub storage unavailable, retry later." — the CRM's storage
+// blinking; All content failed on it for Adam) is asked ONCE more after a short pause (its Retry-After, capped) before it
+// fails; a write (PATCH) never is. One log line when it happens.
 // get(id) asks GET /api/v1/trending/{id} (404 = gone); only a 405 / 501 (the route missing) falls back to scanning the
 // newest SCAN_PAGES pages of both states — the copy route re-reads an item by id so the client never sends a URL.
 // PATCH answering 404 / 405 / 501 = "unsupported" (the page keeps its local state and says so).
@@ -32,6 +35,7 @@ import { crmFeedSearch, encodeFeedCursor, feedProfileOf, labSortOf, profileKey, 
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { inLibrary, inTrendingTab, querySearch, readHighlights, readItem, readMeta, readProfile, type SkipReason } from "@/lib/trending/shape";
 import { parallel } from "@/lib/parallel";
+import { heldMeta, type MetaHoldTimings } from "@/lib/trending/metaHold";
 import { readAccountTypes, sortAccountTypes } from "@/lib/trending/accountTypes";
 import type {
   TrendingItem,
@@ -45,6 +49,9 @@ import type {
 } from "@/lib/trending/types";
 
 const TIMEOUT_MS = 15_000;
+/** RT1: the pause before a read answered 503 is asked again — the agency's Retry-After (seconds) when it sends one, capped */
+const RETRY_PAUSE_MS = 1_000;
+const RETRY_PAUSE_MAX_MS = 3_000;
 /** get(id)'s fallback: how many newest pages (100 items each, both states) it scans */
 const SCAN_PAGES = 5;
 const SEEN_TTL_MS = 60_000;
@@ -129,7 +136,22 @@ function readItems(raw: unknown[], where: "trending" | "library" | "any", only?:
   return { items, from, ruled };
 }
 
+/** one call; a read answered 503 ("retry later") is asked once more after the pause (RT1, the header) */
 async function call(method: "GET" | "PATCH", path: string, body?: unknown): Promise<Answer> {
+  const first = await callOnce(method, path, body);
+  if (method !== "GET" || first.answer.status !== 503) return first.answer;
+  console.info(`trending (agency): ${path.split("?")[0]} answered 503, asked once more`);
+  await new Promise((done) => setTimeout(done, first.pauseMs));
+  return (await callOnce(method, path, body)).answer;
+}
+
+/** the pause a 503 asks for: its Retry-After in seconds (0–RETRY_PAUSE_MAX_MS), else RETRY_PAUSE_MS */
+function pauseOf(retryAfter: string | null): number {
+  const s = retryAfter === null ? NaN : Number(retryAfter.trim());
+  return Number.isFinite(s) && s >= 0 ? Math.min(s * 1000, RETRY_PAUSE_MAX_MS) : RETRY_PAUSE_MS;
+}
+
+async function callOnce(method: "GET" | "PATCH", path: string, body?: unknown): Promise<{ answer: Answer; pauseMs: number }> {
   let res: Response;
   try {
     res = await fetch(`${base()}${path}`, {
@@ -149,7 +171,8 @@ async function call(method: "GET" | "PATCH", path: string, body?: unknown): Prom
     }
     throw new TrendingSourceError(`Couldn't reach the agency feed (${e instanceof Error ? e.message : String(e)}).`, 502);
   }
-  return { status: res.status, data: await res.json().catch(() => null) };
+  const answer = { status: res.status, data: await res.json().catch(() => null) };
+  return { answer, pauseMs: res.status === 503 ? pauseOf(res.headers.get("retry-after")) : 0 };
 }
 
 /** The agency's own `{ error }` text, capped, as a suffix ("" when it sent none). */
@@ -312,10 +335,17 @@ export function agencySource(): TrendingFeed {
   return {
     kind: "agency",
     list,
-    async meta() {
-      const a = await call("GET", "/api/v1/trending/meta");
-      if (a.status !== 200 || !a.data) fail(a, "meta");
-      return readMeta(a.data);
+    // MH1: held 10 min per instance, one read in flight shared, a failure never held (lib/trending/metaHold.ts)
+    async meta(t?: MetaHoldTimings) {
+      return heldMeta(
+        "agency",
+        async () => {
+          const a = await call("GET", "/api/v1/trending/meta");
+          if (a.status !== 200 || !a.data) fail(a, "meta");
+          return readMeta(a.data);
+        },
+        t,
+      );
     },
     get,
     async getMany(ids) {

@@ -1,7 +1,8 @@
 // Carousel · Nano Banana — script step `gridReading` ("The grid's pictures and reading", CB4 2026-12-02): her picture →
 // the ONE "Read for the grid" request — the owner's grid reader prompt, then the picture (long side 1536, JPEG) — and its
 // strict response format ("grid_reading"); and the grid's pictures in the template's order: [her picture, her face, her
-// "Bust, clothes grey" extra] (the `gridRefs` step's extras, matched by that label). No face or no bust → refused here,
+// bust picture] (the `gridRefs` step's extra: NG1 2026-12-15, her bust-up 06 — no longer her "Bust, clothes grey" extra
+// matched by its label, so the one the run was given). No face or no bust → refused here,
 // before anything is paid (the grid's steps skip with these words; the other slides go on). The texts are
 // src/lib/carousel/grid.ts's (GRID_READER, GRID_SCHEMA — from docs/carousel/C-grid-2x2.md), copied verbatim (the
 // builtins golden pins them). Bundled into ../../scripts.generated.ts by `npm run workflows:scripts`.
@@ -25,7 +26,6 @@ export default (inputs) => {
     },
   };
   const READ_EDGE = 1536; // the picture's long side as the reader gets it
-  const BUST_LABEL = "Bust, clothes grey"; // lib/characterSwap/herBody.ts SWAP_BUST_LABEL
   // CB5b: the templates' sizes (src/lib/carousel/templates.ts), verbatim
   const TEMPLATE_LIMITS = { text: 8000, name: 40, line: 200, own: 12, input: 120000 };
 
@@ -47,8 +47,8 @@ export default (inputs) => {
   const face = str(inputs.face);
   if (!face) throw new Error("The grid needs her face picture.");
   const extras = Array.isArray(inputs.extras) ? inputs.extras : [];
-  const bust = extras.find((x) => x && typeof x === "object" && str(x.label).toLowerCase() === BUST_LABEL.toLowerCase() && str(x.url));
-  if (!bust) throw new Error(`The grid needs her “${BUST_LABEL}” picture: add it to her extras on her page.`);
+  const bust = extras.find((x) => x && typeof x === "object" && str(x.url));
+  if (!bust) throw new Error("The grid needs her Bust-up picture (06): add it on her page.");
   return {
     text: ask,
     parts: [{ text: ask }, { file: photo, kind: "image", image: { edge: READ_EDGE } }],

@@ -36,6 +36,8 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Lightbox, { type LbItem } from "@/components/lightbox/Lightbox";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
+import type { LbContent } from "@/components/contentMenu/registry";
+import { barOfItem, stillOf } from "@/components/studio/play/source/trending/model";
 import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
@@ -44,8 +46,10 @@ import type { TrendingCopiedFile, TrendingItem, TrendingProfile } from "@/lib/tr
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
 import { selectModeOn } from "@/lib/ui/useHold";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import SavePicker from "@/components/saved/SavePicker";
 import { savedHref, type LbSaved } from "@/components/saved/SaveRows";
+import { onUnsaved, postTargetsOf, postsOf, unsaveNow } from "@/components/saved/unsave";
 import { saveCharacterOf } from "@/components/saved/savedView";
 import { clearInputs } from "@/components/trending/copy/useCopyData";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, useTrendingDownload } from "@/components/trending/TrendingSelect";
@@ -173,6 +177,7 @@ import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
+import { postKeyOfItem } from "@/lib/trending/postKey";
 import { TRENDING_CHAR_KEY, TRENDING_COLS_KEY, TRENDING_SHAPE_KEY } from "@/lib/early/trendingEarly";
 
 // (SP-W5 14: the early boot reads the same two to count the first screen's tiles)
@@ -322,6 +327,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const [qDraft, setQDraft] = useState<string | null>(null);
   const typesQ = qDraft ?? url.types.q;
   const typeF: TypeFilters = { ...url.types, q: typesQ };
+  // US1 (2026-12-17 — Bartolic: "we should be able to search in trendinghub-studio the usernames"): Profiles' search,
+  // the same way (the page and the Studio's Trending alike — the query is the host's)
+  const [profQDraft, setProfQDraft] = useState<string | null>(null);
+  const profQ = profQDraft ?? url.prof.q ?? "";
+  const profF: ProfFilters = { ...url.prof, q: profQ };
   // the blocks opened by hand; the one a tag named (?type=) opens by itself
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set());
   const [closedUrlType, setClosedUrlType] = useState<string | null>(null);
@@ -359,26 +369,59 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const tagName = useCallback((slug: string) => meta?.tags.find((t) => t.slug === slug)?.name ?? slug, [meta]);
   // the saves made here, on top of the loaded items' own `saved` counts (the tiles' bookmark at once)
   const [localSaved, setLocalSaved] = useState<Record<string, number>>({});
+  // UN1 (2026-12-17): the reels unsaved here (the one-click Unsave) — no bookmark, until a save here marks them again
+  const [localUnsaved, setLocalUnsaved] = useState<ReadonlySet<string>>(() => new Set());
   const items = useMemo(() => {
     const loaded = feed.items ?? [];
-    return Object.keys(localSaved).length ? loaded.map((it) => (localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it)) : loaded;
-  }, [feed.items, localSaved]);
+    if (!Object.keys(localSaved).length && !localUnsaved.size) return loaded;
+    return loaded.map((it) => (localUnsaved.has(it.id) ? (it.saved ? { ...it, saved: 0 } : it) : localSaved[it.id] && !(it.saved && it.saved >= localSaved[it.id]) ? { ...it, saved: localSaved[it.id] } : it));
+  }, [feed.items, localSaved, localUnsaved]);
   // SV1 audit (2026-12-05): a save the route answered as NEW adds a folder to the bookmark ("Saved in 2 folders",
   // docs/SAVED.md); `added` unknown (a picture, a set only partly new) keeps "at least saved"
   const loadedSaved = useMemo(() => new Map((feed.items ?? []).map((it) => [it.id, it.saved ?? 0])), [feed.items]);
+  const localUnsavedRef = useRef(localUnsaved);
+  useEffect(() => {
+    localUnsavedRef.current = localUnsaved;
+  }, [localUnsaved]);
   const markSaved = useCallback(
-    (ids: readonly string[], added?: boolean) =>
+    (ids: readonly string[], added?: boolean) => {
+      setLocalUnsaved((u) => (ids.some((id) => u.has(id)) ? new Set([...u].filter((x) => !ids.includes(x))) : u));
       setLocalSaved((m) => {
         const n = { ...m };
         for (const id of ids) {
-          const was = Math.max(n[id] ?? 0, loadedSaved.get(id) ?? 0);
+          // UN1: a reel unsaved here starts again from one folder
+          const was = localUnsavedRef.current.has(id) ? 0 : Math.max(n[id] ?? 0, loadedSaved.get(id) ?? 0);
           n[id] = added ? was + 1 : Math.max(1, was);
         }
         return n;
-      }),
+      });
+    },
     [loadedSaved],
   );
-  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids, _folder, added) => markSaved(ids, !!added && added >= ids.length) }), [markSaved]);
+  // UN1: unsaved here → no bookmark; its Undo → the bookmark back as it was
+  const markUnsaved = useCallback((id: string, back: boolean) => {
+    setLocalUnsaved((u) => (back ? (u.has(id) ? new Set([...u].filter((x) => x !== id)) : u) : u.has(id) ? u : new Set([...u, id])));
+    if (!back) setLocalSaved((m) => (id in m ? Object.fromEntries(Object.entries(m).filter(([k]) => k !== id)) : m));
+  }, []);
+  const lbSaved = useMemo<LbSaved>(() => ({ onSaved: (ids, _folder, added) => markSaved(ids, !!added && added >= ids.length), onUnsaved: markUnsaved }), [markSaved, markUnsaved]);
+  // …and an Unsave from anywhere else on the page (the right-click menu)
+  useEffect(() => onUnsaved((n) => postsOf(n.ids).forEach((id) => markUnsaved(id, n.back))), [markUnsaved]);
+  // UN1 (2026-12-17, Bartolic: "one click to unsave"): a saved tile's one-click Unsave — the post and every picture of it
+  // out of every folder (Undo in the toast)
+  const itemsRef = useRef(items);
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+  const gridUnsave = useCallback(
+    (id: string) => {
+      const it = itemsRef.current.find((x) => x.id === id);
+      markUnsaved(id, false);
+      void unsaveNow({ ids: postTargetsOf(id, it?.media?.length) }, { onUndone: () => markUnsaved(id, true) }).then((ok) => {
+        if (!ok) markUnsaved(id, true);
+      });
+    },
+    [markUnsaved],
+  );
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
   // OP3 (2026-12-07): the React Compiler is NOT installed — the derived lists below are memoized by hand, the rows the
@@ -563,7 +606,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       const p = pictureOf(r);
       if (!p) return null;
       const n = !r.slideOf && p.item.type === "carousel" && p.item.media.length > 1 ? null : p.slide;
-      const runs = runsOf(uses, p.item.id, n);
+      // UB1: by the post too — the same reel's Trending-tab copy and its library item count each other's runs
+      const runs = runsOf(uses, p.item.id, n, postKeyOfItem(p.item));
       return { p, n, runs, hers: her ? runsFor(uses, runs, her.id) : [] };
     },
     [pictureOf, uses, her],
@@ -636,7 +680,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (selectWhole) queueMicrotask(readAll);
   }, [selectWhole]);
   const cards = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, card: profileCardOf(p, index, now) })), [prof.profiles, index, now]);
-  const shownCards = cards.filter((c) => profilePasses(c.card, url.prof));
+  const shownCards = cards.filter((c) => profilePasses(c.card, profF));
   const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
   const profTypes = useMemo(() => profileTypeChoices(prof.profiles), [prof.profiles]);
   // the account types as the section shows them
@@ -703,6 +747,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setOpenKey(null);
     setSheet(false);
     setQDraft(null);
+    setProfQDraft(null);
     endSelect();
     q.push(n);
   };
@@ -721,7 +766,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (patch.kind && patch.kind !== libKind && patch.kind === "highlights") endSelect();
     replaceQs(libSearch(profile, { ...url.lib, character: libCharId, ...patch }));
   };
-  const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...url.prof, ...patch }));
+  const setProf = (patch: Partial<ProfFilters>) => replaceQs(profSearch({ ...profF, ...patch }));
+  const setProfQ = (s: string) => {
+    setProfQDraft(s);
+    q.replace(profSearch({ ...profF, q: s }));
+  };
   const setContent = (patch: Partial<ContentFilters>) => {
     if ("character" in patch) keepChar(patch.character ?? null);
     replaceQs(contentSearch({ ...url.content, ...patch }));
@@ -749,6 +798,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setLibFrom("profiles");
     pushQs(libSearch({ handle: p.handle, ...(twice ? { network: p.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? url.prof.character ?? prefs.lastChar }));
   };
+  // US1: Enter in Profiles' search opens the first card it leaves (as the Search palette's ↵ opens its first row)
+  const openFirstCard = () => {
+    const first = profQ.trim() ? shownCards[0] : undefined;
+    if (first) openLibrary(first.profile);
+  };
   // an account of a type → the existing library (never a not_followed one — its card is not a button)
   const openAccount = (a: AccountCard) => {
     if (!a.open) return;
@@ -763,10 +817,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setClosedUrlType(null);
     pushQs(typesSearch({ country: null, model: null, q: "", type: id }));
   };
-  // a card's chip → its library (All content's scroll kept for the way back)
-  const contentScroll = useRef<number | null>(null);
+  // a card's chip → its library (KS1: All content's place comes back with its query, below)
   function openFromContent(chip: ContentChip) {
-    contentScroll.current = scroller.current?.scrollTop ?? null;
     setLibFrom("content");
     pushQs(libraryFromContent(chip, url.content));
   }
@@ -774,7 +826,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // the floating control — desktop shape · | · − · + · | · sound; the phone Filter (+ its badge) · | · sound (a
   // library: the sound alone — its Filter is the pushed strip's)
-  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, types: typeF, content: url.content });
+  const badge = filterBadge(view, { ...url, lib: { ...url.lib, character: libCharId }, prof: profF, types: typeF, content: url.content });
   const zoomBy = (d: number) => {
     const z = Math.max(0, Math.min(TR_COLS.length - 1, prefs.zoom + d));
     setPref("zoom", z, [COLS_KEY, String(z)]);
@@ -833,13 +885,16 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
 
   // the open tile scrolls into view as the lightbox steps
   const scroller = useRef<HTMLDivElement | null>(null);
-  // back on All content from a library: its scroll as left, once its list shows again
-  const contentShown = isContent && !!content.items;
-  useEffect(() => {
-    if (!contentShown || contentScroll.current === null || !scroller.current) return;
-    scroller.current.scrollTop = contentScroll.current;
-    contentScroll.current = null;
-  }, [contentShown]);
+  // KS1: each view's query keeps its place — back to Profiles / All content / Account types from a library (its Back, the
+  // browser's), a view tab gone back to, lands where it was left. In the Studio the source pane keeps it (CSW7)
+  const placeRef = useScrollPlace(embed ? null : `trending:${qs}`);
+  const scrollerRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      scroller.current = el;
+      placeRef(el);
+    },
+    [placeRef],
+  );
   useEffect(() => {
     if (!openTile) return;
     scroller.current?.querySelector(`.tr-tile[data-id="${CSS.escape(openTile)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -897,6 +952,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         {profRegions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(profRegions)} value={url.prof.country ?? "all"} onPick={(k) => setProf({ country: k === "all" ? null : k })} />}
         <CharacterDrop chars={chars} value={url.prof.character} onPick={(id) => setProf({ character: id })} />
         {(profTypes.length > 0 || url.prof.accountType) && <TypeDrop types={profTypes} value={url.prof.accountType ?? null} onPick={(id) => setProf({ accountType: id })} />}
+        <TypeSearch value={profQ} onChange={setProfQ} onEnter={openFirstCard} />
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -1054,21 +1110,41 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         return item ? embed.lbAction?.(item, k.slide) : null;
       }
     : undefined;
+  // the picked tiles in the grid's order, then the picked ones the grid does not show now
+  const pickedPictures = () => {
+    const inGrid = gridRows.filter((r) => selected.has(r.item.id));
+    const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById.has(r.item.id));
+    return [...inGrid, ...hidden].map(pictureOf).filter((p) => p !== null);
+  };
   const putAll = embed?.putAll;
   const putBtn = putAll && selOn && !phone && (
     <button
       type="button"
       className="tr-quiet sth-putall"
       onClick={() => {
-        const inGrid = gridRows.filter((r) => selected.has(r.item.id));
-        const hidden = [...(picks?.values() ?? [])].filter((r) => !gridById.has(r.item.id));
-        putAll([...inGrid, ...hidden].map(pictureOf).filter((p) => p !== null));
+        putAll(pickedPictures());
         endSelect();
       }}
     >
       {ST_PUT(bar.rows.length)}
     </button>
   );
+  // CX1: the right-click menu's Copy / Put in the bar — a post's slide as the Studio's Trending brings it over, and Select
+  // mode's picks (the page and the Studio's Trending alike)
+  const lbContent: LbContent = {
+    barOf: (it) => {
+      const { id, slide } = keyParts(it.key);
+      const post = postOf.get(id);
+      return post ? barOfItem(post, slide) : null;
+    },
+    picked: () =>
+      selOn
+        ? pickedPictures().flatMap((p) => {
+            const bar = barOfItem(p.item, p.slide);
+            return bar ? [{ bar, still: stillOf(p.item, p.slide), label: p.item.author_handle }] : [];
+          })
+        : null,
+  };
   const setBar = selOn && !phone && (
     <ActionSetBar
       n={bar.rows.length}
@@ -1215,6 +1291,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     <ContentSheet {...contentProps} />
   ) : view === "profiles" ? (
       <>
+        <SheetGroup label={TR_COPY.search}>
+          <TypeSearch phone value={profQ} onChange={setProfQ} onEnter={openFirstCard} />
+        </SheetGroup>
         <SheetGroup label={TR_COPY.network}>
           <Seg phone label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.prof.network ?? "all"} onPick={(k) => setProf({ network: k === "all" ? null : (k as Platform) })} />
         </SheetGroup>
@@ -1358,6 +1437,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     ) : view === "profiles" ? (
       prof.error && !prof.profiles ? (
         <Empty text={prof.error} onReload={prof.reload} />
+      ) : prof.profiles && cards.length > 0 && shownCards.length === 0 ? (
+        <Empty text={TR_COPY.nothingMatches} />
       ) : (
         <ProfileCards cards={shownCards} onOpen={openLibrary} onType={openType} />
       )
@@ -1395,6 +1476,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         onPaint={selKey && (!embed || selOn) ? gridPaint : undefined}
         onDownload={gridDownload}
         wrapMedia={wrapMedia}
+        onUnsave={gridUnsave}
         ofm={url.ofm ? tileClock : null}
         // MX1b (2026-12-05, validated by Adam): the mix tile is the default; `?tile=ofm` stays a preview, `?tile=mix` a
         // no-op alias. ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side
@@ -1423,7 +1505,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           <div className="tr-h2">{row2}</div>
         </div>
       )}
-      <div className={`tr-scroll${vw?.pending ? " pending" : ""}`} ref={scroller} onScroll={onScroll} aria-busy={vw?.pending ? true : undefined}>
+      <div className={`tr-scroll${vw?.pending ? " pending" : ""}`} ref={scrollerRef} onScroll={onScroll} aria-busy={vw?.pending ? true : undefined}>
         {phone && !selOn && (view === "profiles" || isContent) && <div className="tr-fswrow">{followedSwitch(true)}</div>}
         {phone && selOn ? <PhoneSelSummary bar={bar} onSelectAll={selectAll} onDone={endSelect} /> : phone && summary && <div className="tr-count">{summary}</div>}
         {body}
@@ -1453,7 +1535,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       )}
       {sheetOn && recreateOpen && <RecreateSheet posts={rset.posts} skipped={rset.reels} phone={phone} characterHint={char?.id ?? null} onClose={() => setRecreateOpen(false)} onRan={onRecreated} />}
       {ogBox.node}
-      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
+      <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} content={lbContent} />
       {comparing && compareItems.length > 0 && (
         <CompareLightbox items={compareItems} onClose={() => setComparing(false)} variant="trending" onDownload={onDownload} characterHint={char?.id ?? null} saved={lbSaved} actions={lbActions} />
       )}

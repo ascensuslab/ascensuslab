@@ -3,7 +3,7 @@
 // The blueprint page's small parts, in the Playground's look: the icons (inline, 1.8 stroke), a menu on a 28 px
 // outlined button (the list on the popup glass, portalled so no scroll box clips it) and a segmented switch.
 
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
 import { menuKeyTo, menuTypeTo } from "@/components/blueprints/menuKeys";
 import { tipAttrs, type HoverTip } from "@/components/ui/HoverTips";
@@ -71,6 +71,13 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
   const [over, setOver] = useState<string | null>(null);
   const withPreview = options.filter((o) => o.preview);
   const shown = (withPreview.find((o) => o.value === over) ?? withPreview.find((o) => o.value === value) ?? withPreview[0])?.preview ?? null;
+  // MJ1 (the owner 12-16, "a lot of stuttering here"): the options' pictures are fetched as the list opens, so a hover
+  // shows its own at once; the list keeps one <img> and changes its src, the last picture staying until the next is in
+  const pictures = withPreview.flatMap((o) => (o.preview && "image" in o.preview ? [o.preview.image] : [])).join("\n");
+  useEffect(() => {
+    if (!open || !pictures) return;
+    for (const src of pictures.split("\n")) new Image().src = src;
+  }, [open, pictures]);
   const close = () => {
     setOpen(false);
     setOver(null);
@@ -135,7 +142,7 @@ export function Menu({ value, options, onPick, label, placeholder = "Choose…",
           <div className="bp-mprev" aria-hidden>
             {"image" in shown ? (
               // eslint-disable-next-line @next/next/no-img-element -- a small fixed preview from public/
-              <img key={shown.image} src={shown.image} alt="" />
+              <img src={shown.image} alt="" />
             ) : (
               <video key={shown.src} src={shown.src} poster={shown.poster} autoPlay muted loop playsInline preload="auto" />
             )}

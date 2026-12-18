@@ -358,6 +358,23 @@ check("(h) not ours: no Follow / Remove / Scrap Stories / Auto-follow", /Follow|
 check("(h) the filter: Network · Region · Character (For)", [cards.filter((c) => profilePasses(c.card, { network: "tiktok", country: null, character: null })).length, cards.filter((c) => profilePasses(c.card, { network: null, country: "US", character: null })).length, cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: "c-elena" })).map((c) => c.card.handle)], [1, 2, ["lena.moves"]]);
 check("(h) the URL", [profSearch({ network: "tiktok", country: "US", character: "c-elena" }), rd("view=profiles&network=tiktok&country=US&character=c-elena").prof, rd("view=profiles", "c-elena").prof.character], ["view=profiles&network=tiktok&country=US&character=c-elena", { network: "tiktok", country: "US", character: "c-elena" }, null]);
 
+check("US1 the search: @handle (a leading @ ignored; a lone @ = none yet) or the name, case aside; with the other filters", [
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "LENA" })).map((c) => c.card.handle),
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "@ma" })).map((c) => c.card.handle),
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "moreau" })).map((c) => c.card.handle),
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "  " })).length,
+  cards.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, q: "@" })).length,
+  cards.filter((c) => profilePasses(c.card, { network: null, country: "US", character: null, q: "a" })).map((c) => c.card.handle),
+], [["lena.moves"], ["maya.daily"], ["lena.moves"], 3, 3, ["maya.daily"]]);
+check("US1 the search in the URL: q= both ways, absent when not typed; only on Profiles; the phone's badge counts it", [
+  profSearch({ network: null, country: null, character: null, q: "lena" }),
+  rd("view=profiles&q=lena").prof.q,
+  "q" in rd("view=profiles").prof,
+  "q" in rd("view=types&q=lena").prof,
+  filterBadge("profiles", rd("view=profiles&q=lena")),
+  filterBadge("profiles", rd("view=profiles&q=%20")),
+], ["view=profiles&q=lena", "lena", false, false, 1, 0]);
+
 // (i) a profile's library
 check("(i) URL: Reels and All by default (like the agency); kind / status / character", [rd("profile=lena.moves").lib, rd("profile=lena.moves&kind=posts&status=todo&character=c-isa").lib, rd("profile=lena.moves&kind=highlights").lib.kind], [{ kind: "reels", status: "all", character: null }, { kind: "posts", status: "todo", character: "c-isa" }, "highlights"]);
 check("(i) the json's example + a round trip", [rd("profile=lena.moves&kind=reels&status=all").lib, libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null }), libSearch({ handle: "lena.moves", network: "instagram" }, { kind: "posts", status: "done", character: "c-elena" })], [{ kind: "reels", status: "all", character: null }, "profile=lena.moves&character=all", "profile=lena.moves&network=instagram&kind=posts&status=done&character=c-elena"]);
@@ -1326,7 +1343,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("MX1b no overlap: mix — the badge in the corner, the numbers column above it (desktop, phone); ofm — the badge under the actions (desktop 24 high, phone 28), the top-left stack clear of it; the badge a direct child of .og-wrap on both pages", [
     mixCol >= mixUse + badgeH + 4, mixColP >= mixUseP + badgeH + 4, /\.tr-cell\.ofm \.og-wrap \.og-uses\{[^}]*bottom:auto/.test(tc),
     ofmTop >= 5 + icH + 4, ofmTopP >= 5 + 28 + 4, ofmTl >= ofmUseR + 36 + 6,
-    /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{media\}\s*<UsesBadge /.test(sv),
+    /<div className="og-wrap">\s*\{embedWrap \? embedWrap\(p\.item, p\.slide, media, wrapSelect\) : media\}[\s\S]{0,200}<UsesBadge /.test(pg), /<div className="og-wrap">\s*\{embed \? embed\.wrapEntry\(e, media, selOn\) : media\}\s*<UsesBadge /.test(sv) /* SL2 REPIN: the Studio wraps Saved's media too */,
   ], [true, true, true, true, true, true, true, true]);
   // ST2 (2026-12-12 — Adam: the Studio's Trending still showed the old card): the Studio's right side draws the mix tile,
   // so OG2's Done by (bottom-left) and the numbers column (bottom-right) must not meet, nor the tag and the phone's +

@@ -7,6 +7,7 @@
 // API: POST /api/v3/<model path> { … } → data.id; GET /api/v3/predictions/{id}/result → data.status (created ·
 // processing · completed · failed), data.outputs[0], data.error.
 import { isBusyRefusal } from "@/lib/voiceEngine/turn";
+import { WS_DUB_MODEL } from "@/lib/voiceEngine/model";
 
 const BASE = "https://api.wavespeed.ai/api/v3";
 const MODEL_PATH = "wavespeed-ai/latentsync";
@@ -60,6 +61,12 @@ export async function startLatentSync(video: string, audio: string, env: Record<
   return start(MODEL_PATH, { video, audio }, env);
 }
 
+/** VX3: start WaveSpeed's AI Video Translator on a reel (a public https file), into its `target` language (wsTargetOf),
+ *  each speaker's voice cloned, the music kept → WaveSpeed's prediction id. Its answer = [the dubbed video, subtitles]. */
+export async function startVideoTranslator(video: string, target: string, env: Record<string, string | undefined> = process.env): Promise<string> {
+  return start(WS_DUB_MODEL, { video, target_language: target, source_language: "auto", background: "keep", voice: "clone" }, env);
+}
+
 /** start Depth Anything V3 on a video (a public https file) → WaveSpeed's prediction id */
 export async function startDepth(video: string, env: Record<string, string | undefined> = process.env): Promise<string> {
   return start(DEPTH_MODEL_PATH, { video, colormap: "grayscale" }, env);
@@ -75,7 +82,9 @@ export const readLatentSync = readWaveSpeed;
 /** WaveSpeed's answer → ours (PURE — scripts/voice-engine-golden.mts) */
 export function jobOf(d: Record<string, unknown>): WaveSpeedJob {
   const s = typeof d.status === "string" ? d.status.toLowerCase() : "";
-  const out = Array.isArray(d.outputs) ? d.outputs.find((x): x is string => typeof x === "string" && /^https:\/\//.test(x)) ?? null : null;
+  // VX3: the translator answers [the video, its subtitles]: the video is the output, whatever the order
+  const outs = Array.isArray(d.outputs) ? d.outputs.filter((x): x is string => typeof x === "string" && /^https:\/\//.test(x)) : [];
+  const out = outs.find((x) => /\.(mp4|mov|webm|m4v)(\?|$)/i.test(x)) ?? outs.find((x) => !/\.(srt|vtt|txt|json)(\?|$)/i.test(x)) ?? null;
   if (s === "completed") return out ? { state: "done", url: out, error: null } : { state: "failed", url: null, error: "it finished with no video" };
   if (s === "failed") return { state: "failed", url: null, error: typeof d.error === "string" && d.error ? d.error : "it failed" };
   return { state: "working", url: null, error: null, ...(s === "created" ? { queued: true as const } : {}) };

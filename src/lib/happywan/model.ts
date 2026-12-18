@@ -62,6 +62,7 @@
 // one replaces in the reel frame, and the PROPS line swaps it in; the bar's Notes go into the prompt as they are (NOTES).
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 import { TAG_RE, normalizeTags } from "@/lib/studio/tags";
+import type { PriceLine } from "@/lib/studio/priceLines";
 
 export const HW_SLUG = "happywan-swap";
 export const HW_VERSION = 1;
@@ -140,11 +141,16 @@ export const HW_DEPTH_USD_PER_S = 0.005;
 export const depthUsdOf = (seconds: number): number => Math.max(3, Math.ceil(seconds - 1e-6)) * HW_DEPTH_USD_PER_S;
 /** HFD7: the 3D previs's model — Wan 3.0 Reference-to-video on Atlas (the account's key) */
 export const HW_CLAY_MODEL = "alibaba/wan-3.0/reference-to-video";
-/** Wan 3.0 Reference-to-video at 480p: $0.04 a second of the video it makes, the clip it watches not billed (Atlas's
- *  quote, 12-13: 6 s $0.24, 8 s $0.32, 15 s $0.60), whole seconds, 2–15 here */
+/** Wan 3.0 Reference-to-video at 480p: $0.04 a second of the video it makes AND of the clip it watches (PB1, Atlas's
+ *  quotes on the team key 12-16: 10 s out + an 8.45 s clip $0.738, + a 13.4 s clip $0.9358 — the reference video's
+ *  seconds at the output rate, at most 15 of them; the 12-13 figures were quoted without the clip), whole seconds out,
+ *  2–15 here */
 export const HW_CLAY_USD_PER_S = 0.04;
+/** the most reference-video seconds Wan 3.0 bills (two clips of 8.45 + 11.75 s quoted as 15) */
+export const HW_CLAY_REF_MAX_S = 15;
 export const hwClaySecondsOf = (seconds: number): number => Math.min(15, Math.max(2, Math.round(seconds)));
-export const clayUsdOf = (seconds: number): number => Math.round(hwClaySecondsOf(seconds) * HW_CLAY_USD_PER_S * 10000) / 10000;
+export const clayUsdOf = (seconds: number): number =>
+  Math.round((hwClaySecondsOf(seconds) + Math.min(HW_CLAY_REF_MAX_S, Math.max(0, seconds))) * HW_CLAY_USD_PER_S * 10000) / 10000;
 /** HFD7: the 3D previs's prompt for a clip of `seconds` — the clay test's (12-13, clay-mouth/1-talk-prompt-happywan.txt:
  *  "the mouth version": a blank egg head, only the jaw opening synced to the speech) with the reel's own room, captions
  *  and camera words made general; the clip is @Video1 (Wan 3.0 on Atlas). Pure. */
@@ -879,6 +885,61 @@ export const controlUsdOf = (seconds: number, control: HwControl): number =>
  *  are) at that same input rate. Pure. */
 export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW_CONTROL_DEFAULT, videoSeconds = 0, inRate = 1): number =>
   Math.round((outUsd + outUsd * inRate + (seconds > 0 ? (outUsd / seconds) * videoSeconds * inRate : 0) + controlUsdOf(seconds, control)) * 10000) / 10000;
+/** HP1 (2026-12-18, the owner: "something is wrong with the prices"): what one second of the reel it watches really
+ *  costs, read off two of Atlas's own quotes — the video alone (`outUsd`) and the same body with the reel as its
+ *  reference video (`withReelUsd`): their difference over the reel's seconds (Atlas measures at most 45). Atlas bills it
+ *  at the output rate (HappyWan), at 60 % (Prime) and, on an ESR tier, at the source clip's rate (Prime 720p-ESR = 60 %
+ *  of 480p's — `inRate` × the 720p-ESR rate showed $0.23 too much on 15 s): no table here, the quote says. null = no
+ *  quote with the reel (not read yet, or Atlas could not read the file): the caller keeps `inRate`. Pure. */
+export function hwWatchUsdPerS(outUsd: number | null, withReelUsd: number | null, reelSeconds: number | null | undefined): number | null {
+  if (outUsd === null || withReelUsd === null || !(withReelUsd > outUsd)) return null;
+  if (typeof reelSeconds !== "number" || !Number.isFinite(reelSeconds) || reelSeconds <= 0) return null;
+  return (withReelUsd - outUsd) / Math.min(reelSeconds, HW_VIDEO_TOTAL_S);
+}
+/** PB1: Gemini 3.8 Flash's two reads on the account's OpenRouter key, what they really cost (workflow_steps.usd of the
+ *  done runs, 12-06..16: the scene description ≈ $0.0027 over 13, the read of her pictures ≈ $0.0095 over 11) */
+export const HW_SCENE_USD = 0.003;
+export const HW_SORT_USD = 0.01;
+/** PB1: a press step by step (Generate's hover; its price = their total): what drives her (SAM 3 · the depth map on the
+ *  app's WaveSpeed key · the 3D previs · nothing), the scene description and the read of her pictures when the press
+ *  makes them, then HappyWan — the video, the reel it watches (at `inRate`), her videos (at `inRate`). `outUsd` = the
+ *  quote for the video alone (null: not read yet); `videoSeconds` null = her videos' length not read yet. HP1:
+ *  `watchUsdPerS` = a second watched as Atlas quotes it (hwWatchUsdPerS) — the reel and her videos at that; absent,
+ *  `inRate` × the output's rate. Pure. */
+export function hwPriceLines(o: {
+  seconds: number; outUsd: number | null; control: HwControl; model: string; resolution: string;
+  inRate?: number; watchUsdPerS?: number | null; videos?: number; videoSeconds?: number | null; scene?: boolean; sort?: boolean;
+}): PriceLine[] {
+  const s = o.seconds;
+  const name = hwModelName(o.model);
+  const outRate = o.outUsd !== null && s > 0 ? o.outUsd / s : null;
+  const quoted = typeof o.watchUsdPerS === "number" && o.watchUsdPerS > 0 ? o.watchUsdPerS : null;
+  /** a second watched: Atlas's quote, else the model's share of a second made */
+  const rate = outRate === null ? null : (quoted ?? outRate * (o.inRate ?? 1));
+  const share = rate !== null && outRate ? rate / outRate : (o.inRate ?? 1);
+  const at = share < 0.995 ? ` at ${Math.round(share * 100)} %` : "";
+  const r4 = (n: number) => Math.round(n * 10000) / 10000;
+  const lines: PriceLine[] = [];
+  const label = HW_CONTROLS.find((c) => c.key === o.control)?.label ?? "";
+  if (o.control === "skeleton") lines.push({ name: label, model: `SAM 3 video · ${s} s`, usd: samUsdOf(s), payer: "atlas" });
+  else if (hwIsDepth(o.control)) lines.push({ name: label, model: `Depth Anything V3 · ${s} s`, usd: depthUsdOf(s), payer: "app" });
+  else if (o.control === "clay") lines.push({ name: label, model: `Wan 3.0 · 480p · ${hwClaySecondsOf(s)} s + the ${s} s it watches`, usd: clayUsdOf(s), payer: "atlas" });
+  if (o.scene) lines.push({ name: "Scene description", model: "Gemini 3.8 Flash", usd: HW_SCENE_USD, approx: true, payer: "openrouter" });
+  if (o.sort) lines.push({ name: "Reads her pictures", model: "Gemini 3.8 Flash", usd: HW_SORT_USD, approx: true, payer: "openrouter" });
+  lines.push({ name: "Video", model: `${name} · ${o.resolution} · ${s} s`, usd: o.outUsd, payer: "atlas" });
+  lines.push({ name: "The reel it watches", model: `${name} · ${s} s${at}`, usd: rate === null ? null : r4(rate * s), payer: "atlas" });
+  const n = o.videos ?? 0;
+  if (n > 0) {
+    const vs = o.videoSeconds;
+    lines.push({
+      name: n === 1 ? "Her video" : "Her videos", ...(n > 1 ? { times: n } : {}),
+      model: `${name}${typeof vs === "number" ? ` · ${Math.round(vs)} s` : ""}${at}`,
+      usd: rate === null || typeof vs !== "number" ? null : r4(rate * vs),
+      payer: "atlas",
+    });
+  }
+  return lines;
+}
 /** HappyWan Reference-to-video at 480p on Atlas, a second of video (the catalog, 12-12: $0.045, -10 %) — the Engine
  *  menu's chip; a press reads the real quote on the account's key */
 export const HW_480_USD_PER_S = HW_MODELS[0].usd480;

@@ -49,6 +49,7 @@ import type { RunView } from "@/lib/workflows/types";
 import { Media, useSentZoom, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
 import { useMediaSize } from "../useMediaSize";
+import { LUT_WORDS } from "@/lib/studio/outputLightbox";
 import LiveSteps, { type LiveMedia, type LiveStep } from "../steps/LiveSteps";
 import { LOOK_LABELS, MATCH_LINES, MetaPromptStep, StageSwitch, SwapPromptView, sentLabels, useMetaPrompt } from "./MetaPromptStep";
 
@@ -122,6 +123,30 @@ export function StagePic({ url, alt, progress, onZoom }: { url: string | null; a
   );
 }
 
+/** LT2 (2026-12-18 — the owner: "we need to be able to see both pics"): a Qwen 2.1 try's two pictures side by side at
+ *  the same height — with the LUT (the graded output), then the same one before it (the raw decode); each opens the
+ *  Lightbox at itself */
+function LutPair({ graded, raw, alt, onZoom }: { graded: string; raw: string; alt: string; onZoom?: (url: string) => void }) {
+  const media = useMemo(() => [{ url: graded, kind: "image" as const }, { url: raw, kind: "image" as const }], [graded, raw]);
+  const sizes = useMediaSize(media);
+  const pic = (url: string, tag: string) => {
+    const size = sizes.get(url);
+    const label = `${alt}, ${tag}`;
+    return (
+      <span key={url} className="bp-media st-true cs-pic" style={{ "--ar": String(size ? size.w / size.h : 3 / 4) } as CSSProperties} {...(onZoom ? zoomProps(() => onZoom(url), label) : { role: "img", "aria-label": label })}>
+        <Media url={url} kind="image" big />
+        <span className="cs-tag cs-lutside">{tag}</span>
+      </span>
+    );
+  };
+  return (
+    <div className="st-fit cs-lutpair">
+      {pic(graded, LUT_WORDS.with)}
+      {pic(raw, LUT_WORDS.without)}
+    </div>
+  );
+}
+
 export function StepRow({ s, on, onPick }: { s: SwapStep; on: boolean; onPick: () => void }) {
   const dot = s.state === "running" ? "run" : s.state === "failed" ? "bad" : null;
   return (
@@ -167,8 +192,11 @@ function SwapRunTry({ p, t, gpuLine = null }: { p: SwapTryProps; t: NonNullable<
     return { url, kind: "image" as const, label: i === 0 ? (descLike ? "The original" : "The picture to reproduce") : (k >= 0 && t.sentNames[k]) || "Her picture" };
   });
   const paraDone = para?.state === "done" || para?.state === "reused";
-  const stage = t.result ? (
-    <StagePic url={t.result} alt={`${p.characterName ?? "Her"}, remade from the picture`} progress={null} onZoom={zoom} />
+  const madeAlt = `${p.characterName ?? "Her"}, remade from the picture`;
+  const stage = t.result && t.noLut ? (
+    <LutPair graded={t.result} raw={t.noLut} alt={madeAlt} onZoom={zoom} />
+  ) : t.result ? (
+    <StagePic url={t.result} alt={madeAlt} progress={null} onZoom={zoom} />
   ) : (
     <StagePic url={place} alt="The picture to reproduce" progress={running ? t.progress : null} onZoom={zoom} />
   );
@@ -215,8 +243,9 @@ function SwapRunTry({ p, t, gpuLine = null }: { p: SwapTryProps; t: NonNullable<
             total={t.total ? `≈ ${usd(t.total)}${running ? " so far" : ""}` : null}
             steps={[
               // PC1: the Control's map — the depth map, Skeleton's or Previs's (Previs shows its prompt too)
-              ...(depth ? [{ ...liveOf(depth, depth.name, depth.url ? [{ url: depth.url, kind: "image" as const, label: mapLabelOf(t.match) }] : []), ...(depth.text ? { text: depth.text, textLabel: "Prompt" } : {}) }] : []),
-              ...(room ? [liveOf(room, "Room only", room.url ? [{ url: room.url, kind: "image" as const, label: "The room-only depth map" }] : [])] : []),
+              ...(depth ? [{ ...liveOf(depth, depth.name, depth.url ? [{ url: depth.url, kind: "image" as const, label: mapLabelOf(t.match === "body" ? "pose" : t.match) }] : []), ...(depth.text ? { text: depth.text, textLabel: "Prompt" } : {}) }] : []),
+              // PC7: Blurred depth map (Room only's map) — SAM 3's mask, then her place filled from the room
+              ...(room ? [liveOf(room, controlNameOf("body"), room.url ? [{ url: room.url, kind: "image" as const, label: mapLabelOf("body") }] : [])] : []),
               // DS1: the meta prompt the reader was given (its template's words), then what it saw and wrote
               ...(para && t.system ? [{ key: "meta", name: "Meta prompt", line: DESCRIBE_METAS.find((m) => m.value === t.metaName)?.label ?? t.metaName, state: para.state === "reused" ? ("reused" as const) : ("done" as const), text: t.system }] : []),
               ...(para ? [{ ...liveOf(para, "Description", para.state === "waiting" ? [] : sawMedia), text: paraDone ? t.paragraph || null : null }] : []),
@@ -403,7 +432,7 @@ export default function SwapTry(p: SwapTryProps) {
     );
   } else if (pick === "source") stage = pictureStage(place, described ? "The original" : "The picture to reproduce");
   else if (pick === "depth") stage = pictureStage(t.steps[1].url, "The depth map");
-  else if (pick === "room") stage = pictureStage(room?.url ?? null, "The room-only depth map", running && room?.state !== "done");
+  else if (pick === "room") stage = pictureStage(room?.url ?? null, mapLabelOf("body"), running && room?.state !== "done");
   else stage = t.result ? pictureStage(t.result, `${p.characterName ?? "Her"}, remade from the picture`) : pictureStage(place, "The picture to reproduce", running);
   // the Swap step, its prompt written: Picture | Prompt on the stage
   if (pick === "swap" && t.prompt) stage = <StageSwitch prompt={promptOnStage} onPick={setPromptOnStage}>{stage}</StageSwitch>;

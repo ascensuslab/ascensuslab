@@ -80,7 +80,6 @@ export const VENDOR: Record<string, string> = {
   sync: "Sync.so",
   tencent: "Tencent",
   "tripo-h3.1": "Tripo",
-  veed: "VEED",
   vidu: "Vidu",
   xai: "xAI",
   youchuan: "Youchuan",
@@ -262,7 +261,7 @@ const sizeAt = (f: FieldSpec, o: { value: string | number; label: string }): num
 export function optionLabel(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null, mode: SizeMode = "studio"): string {
   if (f.name === "duration" && typeof o.value === "number" && o.value > 0 && /^\d+$/.test(o.label)) return `${o.label} s`;
   const at = sizeAt(f, o);
-  if (at >= 0) return classicLabels(f.options!, sizeKindOf(f.options, kind), f.name, mode)[at].label;
+  if (at >= 0) return classicLabels(f.options!, sizeKindOf(f.options, kind), f.name, mode, !!f.ownTiers)[at].label;
   return o.label;
 }
 
@@ -272,14 +271,14 @@ export function optionLabel(f: FieldSpec, o: { value: string | number; label: st
 export function optionDetail(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null, mode: SizeMode = "studio"): string | null {
   if (mode !== "playground") return null;
   const at = sizeAt(f, o);
-  return at >= 0 ? (classicLabels(f.options!, sizeKindOf(f.options, kind), f.name, mode)[at].detail ?? null) : null;
+  return at >= 0 ? (classicLabels(f.options!, sizeKindOf(f.options, kind), f.name, mode, !!f.ownTiers)[at].detail ?? null) : null;
 }
 
 /** an option's hover tip: what the model calls it, when its label is a size class ("2160×2880 px", "768P") — else null */
 export function optionTitle(f: FieldSpec, o: { value: string | number; label: string }, kind?: string | null): string | null {
   if (!isSizeField(f.name) || !f.options?.length) return null;
   const at = f.options.findIndex((x) => String(x.value) === String(o.value));
-  return at >= 0 ? classicLabels(f.options, sizeKindOf(f.options, kind), f.name)[at].title : null;
+  return at >= 0 ? classicLabels(f.options, sizeKindOf(f.options, kind), f.name, "studio", !!f.ownTiers)[at].title : null;
 }
 
 const json = (v: unknown) => JSON.stringify(v, null, 2);

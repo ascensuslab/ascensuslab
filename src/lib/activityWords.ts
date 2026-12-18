@@ -1,34 +1,15 @@
-// Settings › Activity's words (docs/SETTINGS.md "Activity"; the log: src/lib/accountEvents.ts). PURE, client-safe: the
-// answer's shape (GET /api/account/events) and the one map from a STORED action — the app's "<METHOD> <path>" (ids as
-// :id) or the MCP's tool name — to a short phrase. One quiet line per event:
-//   "daniel · 5 Nov 14:02 · Added a picture to the Library"            (the person · the viewer's day and time · the words)
-//   "adam · 5 Nov 14:05 · Generated a video · connector"               (a connector's tool call)
-//   "daniel · 5 Nov 14:07 · Deleted a character · failed"              (status ≥ 400 — the MCP's; the app's are attempts)
-// An action without words is shown as stored, in mono — never hidden. No target ids drawn, no counts, no explainers.
-
-export type ActivityEvent = {
-  id: number;
-  at: string;
-  /** the person (null = none recorded); name null = an id the account's people do not name → "someone" */
-  actor: { id: string; name: string | null } | null;
-  source: "app" | "mcp" | "worker";
-  action: string;
-  targetIds: string[];
-  /** the outcome: the MCP's 200 / 400 / 500; null for the app (the gate notes the attempt, before the handler) */
-  status: number | null;
-};
-export type ActivityAnswer = { events: ActivityEvent[] };
-
-export const ACTIVITY_ANCHOR = "activity";
-export const ACTIVITY_PAGE = 50;
+// The event log's words (docs/TEAM.md "Who did it"; the log: src/lib/accountEvents.ts). PURE, client-safe: the one map
+// from a STORED action — the app's "<METHOD> <path>" (ids as :id) or the MCP's tool name — to a short phrase. Read by
+// Settings › Activity's export (SR3, 2026-12-15 — lib/activityExport.ts eventCells: events.csv's Action column; a tool
+// call's Via is "connector", a failed one's Status "failed"); an action without words goes in as stored, never hidden.
+// Every gated write route and every logged tool has words (the team golden pins it; reads are never logged).
 
 export const ACTIVITY_COPY = {
-  title: "Activity",
-  empty: "Nothing yet.",
-  more: "Load more",
-  loading: "Loading…",
+  /** an id the account's people do not name */
   someone: "someone",
+  /** a tool call's Via (the Claude connector) */
   connector: "connector",
+  /** an outcome ≥ 400 */
   failed: "failed",
 } as const;
 
@@ -65,6 +46,7 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "PATCH /api/saved/items": "Moved a save",
   "DELETE /api/saved/items": "Unsaved",
   "POST /api/edits": "Saved an edit as a new output",
+  "POST /api/saved/uploads": "Uploaded files into Saved", // SU1 (2026-12-17)
   "POST /api/saved/folders": "Made a Saved folder",
   "PATCH /api/saved/folders": "Renamed a Saved folder",
   "DELETE /api/saved/folders": "Deleted a Saved folder",
@@ -90,9 +72,20 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/account/keys": "Added a key",
   "PATCH /api/account/keys": "Changed a key",
   "DELETE /api/account/keys": "Removed a key",
-  "POST /api/account/members": "Added a member",
+  "POST /api/account/members": "Added a member", // EM4's add-by-email — gone with SR2 (2026-12-15); kept for the rows written before
   "PATCH /api/account/members": "Changed a member's cap",
   "DELETE /api/account/members": "Removed a member",
+  // SR2 (2026-12-15): Settings › Team — the role, Add back, the reset, the invites; the join itself (the public accept
+  // route writes its own row: the gate never sees it)
+  "PATCH /api/account/members/role": "Changed a member's role",
+  "POST /api/account/members/restore": "Added a member back",
+  "POST /api/account/members/reset": "Sent a member a password reset",
+  "POST /api/account/invites": "Invited someone to the team",
+  "PATCH /api/account/invites": "Changed an invite",
+  "DELETE /api/account/invites": "Cancelled an invite",
+  "POST /api/account/invites/resend": "Resent an invite",
+  "POST /api/account/invites/link": "Made a new invite link",
+  "POST /api/invites/accept": "Joined the team",
   "POST /api/account/api-tokens": "Made a Claude connector",
   "PATCH /api/account/api-tokens": "Changed a Claude connector",
   "DELETE /api/account/api-tokens": "Removed a Claude connector",
@@ -100,9 +93,37 @@ export const APP_WORDS: Readonly<Record<string, string>> = {
   "POST /api/account/switch": "Switched account",
   "POST /api/agency/oauth/disconnect": "Disconnected Trend Hub",
   "POST /api/credits/checkout": "Started a top-up",
+  // SR2 (2026-12-15): the write routes that had no words yet (the team golden's X check: every gated write route has words)
+  "POST /api/agency/raw-outfits": "Added a raw outfit from the agency",
+  "POST /api/characters/sheet-builds": "Hid or showed a generation on a character's page",
+  "POST /api/models/updates": "Started the new-models sync",
+  "POST /api/saved/outputs": "Opened Save on a generation",
+  "POST /api/studio/carousel-templates": "Saved a carousel template",
+  "PATCH /api/studio/carousel-templates": "Changed a carousel template",
+  "DELETE /api/studio/carousel-templates": "Deleted a carousel template",
+  "POST /api/studio/cutout": "Started a Cut-out",
+  "POST /api/studio/describe": "Started a Describe & generate",
+  "POST /api/studio/describe/meta-hidden": "Changed the Describe & generate menu",
+  "POST /api/studio/happywan": "Started a HappyWan swap",
+  "POST /api/studio/helper-templates": "Saved a helper template",
+  "DELETE /api/studio/helper-templates": "Deleted a helper template",
+  "POST /api/studio/krea2": "Started a Krea 2 run",
+  "POST /api/studio/qwen21": "Started a Qwen 2.1 swap",
+  "POST /api/studio/seedance-creative": "Wrote a Seedance prompt",
+  "POST /api/studio/seedance-creative/video": "Started a Seedance creative video",
+  "POST /api/studio/sessions": "Made a Studio session",
+  "PATCH /api/studio/sessions": "Changed a Studio session",
+  "DELETE /api/studio/sessions": "Deleted a Studio session",
+  "PATCH /api/studio/templates": "Changed a template",
+  "POST /api/studio/voice": "Started a Voice run",
+  "POST /api/voice/say": "Made a voice line",
+  "POST /api/wardrobe/assign": "Assigned outfits in the Library",
+  "POST /api/wardrobe/assign/undo": "Undid an assign in the Library",
+  "POST /api/wardrobe/raw-sort": "Started a Raw sort in the Library",
+  "POST /api/wardrobe/tag": "Wrote search tags in the Library",
 };
 
-/** the MCP's tools (the ones it logs — every tool not read-only) → the words; the line adds " · connector" */
+/** the MCP's tools (the ones it logs — every tool not read-only) → the words; the export's Via says "connector" */
 export const MCP_WORDS: Readonly<Record<string, string>> = {
   generate_video: "Generated a video",
   generate_image: "Generated a picture",
@@ -156,40 +177,7 @@ export const MCP_WORDS: Readonly<Record<string, string>> = {
   feed_restore: "Restored from Trash",
 };
 
-/** the stored action in words; null = none (the line shows the action as stored, in mono) */
-export function activityWordsOf(source: ActivityEvent["source"], action: string): string | null {
+/** the stored action in words; null = none (the export writes the action as stored) */
+export function activityWordsOf(source: "app" | "mcp" | "worker", action: string): string | null {
   return (source === "mcp" ? MCP_WORDS[action] : APP_WORDS[action]) ?? null;
-}
-
-/** "5 Nov 14:02" — the viewer's own calendar and clock (24 h); "" when the time is not one */
-export function activityWhen(iso: string, locale = "en-GB"): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "";
-  const d = new Date(t);
-  return `${d.toLocaleDateString(locale, { day: "numeric", month: "short" })} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-/** One event's line, in parts (the box draws them): the person ("someone" when unnamed), the time, the words (null → the
- *  stored action in mono), " · connector" for a tool call, " · failed" (mute) when the outcome is a failure (status ≥ 400). */
-export type ActivityLine = { key: number; who: string; when: string; words: string | null; action: string; connector: boolean; failed: boolean };
-export function activityLineOf(e: ActivityEvent): ActivityLine {
-  return {
-    key: e.id,
-    who: e.actor?.name || ACTIVITY_COPY.someone,
-    when: activityWhen(e.at),
-    words: activityWordsOf(e.source, e.action),
-    action: e.action,
-    connector: e.source === "mcp",
-    failed: typeof e.status === "number" && e.status >= 400,
-  };
-}
-
-/** the line as one string (the golden's and a title's): "daniel · 5 Nov 14:02 · Added a picture to the Library · failed" */
-export function activityText(l: ActivityLine): string {
-  return [l.who, l.when, l.words ?? l.action, l.connector ? ACTIVITY_COPY.connector : "", l.failed ? ACTIVITY_COPY.failed : ""].filter(Boolean).join(" · ");
-}
-
-/** the next page's `before` (the last id shown), or null when the last page was not full (no Load more) */
-export function nextBefore(events: readonly ActivityEvent[], lastPageSize: number, limit = ACTIVITY_PAGE): number | null {
-  return lastPageSize >= limit && events.length ? events[events.length - 1].id : null;
 }

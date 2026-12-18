@@ -1,7 +1,7 @@
 // ST1 · the Studio page's pure logic (src/lib/studio/play.ts) and its "Open in Studio" (studio/fromRow.ts): the draft
 // read back, pictures added once and capped, the run's stamp written and read back, a try opened again (from its stamp,
 // else from what the model got), and which page a result opens in. No network, no React.
-import { LIKE_PICTURE, NOTE_HEAD, characterOfMedia, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
+import { LIKE_PICTURE, NOTE_HEAD, STARTS_V, characterOfMedia, countsReset, readTemplateCharacters, readTemplateEngines, readTemplateKind, templatesByEngine, readTemplateRef, studioKindOf, templateRefusal, templateTries, templatesFor, triesByTemplate, studioDefaults, followsPicture, nearestShape, SHAPE_ORDER, SHAPE_USES, orderShapeTiles, shapeKeyOf, shapeOf, shapeRank, startShapeOf, newDraft, openedDraft, picNumbers, ratioOf, readDraft, readStudioStamp, sentSettings, stampOf, studioNoteOf, withPicture, type StudioPic } from "@/lib/studio/play";
 import { readdirSync, readFileSync } from "node:fs";
 import { normalizeSchema } from "@/lib/models/schema";
 import { imageListed } from "@/lib/models/imagePicker";
@@ -37,23 +37,55 @@ function check(name: string, got: unknown, want: unknown) {
 const S = "https://storage.example.com";
 const pic = (n: string, kind: "image" | "video" = "image"): StudioPic => ({ url: `${S}/${n}`, kind, label: n, from: "test" });
 
-check("a fresh draft: Seedream 5.5 edit, nothing picked, one try", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1, template: null });
+// TR1 repin: no Tries in the draft (one press = one run)
+check("a fresh draft: Seedream 5.5 edit, nothing picked, today's start rules (ST6)", newDraft(), { v: 1, model: "bytedance/seedream-v5.5/edit", prompt: "", pictures: [], settings: {}, characterId: null, template: null, starts: STARTS_V });
 check("junk reads back as a fresh draft", [readDraft(null), readDraft({ v: 2 }), readDraft("x")].every((d) => JSON.stringify(d) === JSON.stringify(newDraft())), true);
-check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, odd tries → 1", readDraft({
+// NR1 repin: the kept n: 2 is dropped on read-back (no model's N comes back on a later visit). TR1 repin: a kept
+// Tries (pages kept before 2026-12-17) is dropped
+check("a stored draft reads back: bad pictures dropped, a repeated one once, kinds from the file, an old Tries dropped, no N", readDraft({
   v: 1, model: "m/x", prompt: "hi", tries: 3, characterId: "c1",
   pictures: [{ url: `${S}/a.jpg` }, { url: `${S}/a.jpg` }, { url: "data:x" }, { url: `${S}/r.mp4`, label: "Reel" }, 7],
   settings: { "m/x": { size: "2K", n: 2, bad: { x: 1 } }, other: "nope" },
 }), {
   v: 1, model: "m/x", prompt: "hi",
   pictures: [{ url: `${S}/a.jpg`, kind: "image", label: "", from: "" }, { url: `${S}/r.mp4`, kind: "video", label: "Reel", from: "" }],
-  settings: { "m/x": { size: "2K", n: 2 }, other: {} }, characterId: "c1", tries: 1, template: null,
+  settings: { "m/x": { size: "2K" }, other: {} }, characterId: "c1", template: null, starts: STARTS_V,
 });
+// NR1 (2026-12-17, Adam: "the N should reset … this can be an issue and make multiple photos by mistake"): a model switch
+// leaves the model behind on N = 1 (its other settings kept); the model in use keeps its N; a try opened again brings its own
+{
+  const gpt = "openai/gpt-image-2.6-sunburst/edit";
+  const sd = "bytedance/seedream-v5.5/edit";
+  const on = { ...newDraft(), model: gpt, settings: { [gpt]: { n: 6, quality: "high", size: "1K" }, other: { num_images: 3, batch_size: 2, seed: 7 } } };
+  const away = countsReset(on, { ...on, model: sd })!;
+  const back = countsReset(away, { ...away, model: gpt })!;
+  const same = { ...on, prompt: "x" };
+  const opened = { ...on, model: "other", settings: { ...on.settings, other: { num_images: 4 } } };
+  check("NR1 switching away drops N (GPT's n, another model's num_images / batch_size), keeps the rest; back on GPT it starts on 1; the same model keeps N (the same draft); a try opened keeps its own N; nothing to drop → the same draft", [
+    away.settings, back.settings[gpt], countsReset(on, same) === same, countsReset(on, opened)!.settings, countsReset(null, on) === on,
+  ], [
+    { [gpt]: { quality: "high", size: "1K" }, other: { seed: 7 } }, { quality: "high", size: "1K" }, true, { [gpt]: { quality: "high", size: "1K" }, other: { num_images: 4 } }, true,
+  ]);
+  const kept = readDraft({ v: 1, model: gpt, prompt: "", settings: { [gpt]: { n: 6, quality: "high" } }, starts: STARTS_V });
+  check("NR1 a later visit: the kept page's GPT N = 6 is dropped (starts on 1), Quality stays", kept.settings, { [gpt]: { quality: "high" } });
+}
+// ST6 (2026-12-17, Adam: "it creates in medium quality"): a page kept before ST6 drops a GPT Image model's "medium" once (the
+// new start, high, shows); another model's medium, a GPT max, and a medium kept after ST6 stay
+{
+  const gpt = "openai/gpt-image-2.6-sunburst/edit";
+  const kept = { [gpt]: { quality: "medium", moderation: "low", size: "768x1024" }, "openai/gpt-image-2-developer/edit": { quality: "max" }, "xai/grok-imagine-image-2.0/edit": { quality: "medium" } };
+  const before = readDraft({ v: 1, model: gpt, prompt: "", settings: kept });
+  const after = readDraft({ ...before, settings: { ...before.settings, [gpt]: { ...before.settings[gpt], quality: "medium" } } });
+  check("ST6 a page kept before ST6: GPT's medium dropped once (moderation, size, a GPT max and Grok's medium stay); picked again after ST6 it stays", [before.settings, before.starts, after.settings[gpt].quality], [
+    { [gpt]: { moderation: "low", size: "768x1024" }, "openai/gpt-image-2-developer/edit": { quality: "max" }, "xai/grok-imagine-image-2.0/edit": { quality: "medium" } }, STARTS_V, "medium",
+  ]);
+}
 
 const two = [pic("a.jpg"), pic("b.jpg")];
 check("a picture goes last, once", [withPicture(two, pic("c.jpg"), 4)?.map((p) => p.label), withPicture(two, pic("a.jpg"), 2)?.map((p) => p.label)], [["a.jpg", "b.jpg", "c.jpg"], ["a.jpg", "b.jpg"]]);
 check("a frame goes first; a full model refuses (null)", [withPicture(two, pic("f.png"), 3, true)?.map((p) => p.label), withPicture(two, pic("c.jpg"), 2)], [["f.png", "a.jpg", "b.jpg"], null]);
 
-const d = { ...newDraft(), model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: [pic("f.png"), pic("r.mp4", "video")], settings: { "alibaba/wan-3.0-prime/reference-to-video": { resolution: "720p", duration: 9 }, x: { a: 1 } }, characterId: "anna", tries: 2 };
+const d = { ...newDraft(), model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: [pic("f.png"), pic("r.mp4", "video")], settings: { "alibaba/wan-3.0-prime/reference-to-video": { resolution: "720p", duration: 9 }, x: { a: 1 } }, characterId: "anna" };
 const st = stampOf(d);
 check("the stamp: the model, the prompt as typed, the pictures, this model's settings, the character", st, {
   v: 1, model: "alibaba/wan-3.0-prime/reference-to-video", prompt: "@Image1 walks", pictures: d.pictures, settings: { resolution: "720p", duration: 9 }, characterId: "anna", template: null, edited: false,
@@ -61,7 +93,7 @@ check("the stamp: the model, the prompt as typed, the pictures, this model's set
 check("the stamp reads back as written; a blueprint's stamp or junk → null", [JSON.stringify(readStudioStamp(JSON.parse(JSON.stringify(st)))) === JSON.stringify(st), readStudioStamp({ v: 1, bp: "general", step: "swap" }), readStudioStamp(null)], [true, null, null]);
 
 const opened = openedDraft({ studio: st }, newDraft());
-check("a try opens again from its stamp (its settings under its model; the tries per press stay the page's)", [opened?.model, opened?.prompt, opened?.pictures.length, opened?.settings[st.model], opened?.characterId, opened?.tries], [st.model, "@Image1 walks", 2, { resolution: "720p", duration: 9 }, "anna", 1]);
+check("a try opens again from its stamp (its settings under its model)", [opened?.model, opened?.prompt, opened?.pictures.length, opened?.settings[st.model], opened?.characterId], [st.model, "@Image1 walks", 2, { resolution: "720p", duration: 9 }, "anna"]);
 check("a try with no stamp opens from what the model got (prompt, the files, the plain settings)", openedDraft({ inputs: { prompt: "p", images: [`${S}/a.jpg`, `${S}/b.jpg`], size: "2K", refers: [{ url: `${S}/v.mp4`, type: "video" }] }, model: "m/x" }, newDraft()), {
   ...newDraft(), model: "m/x", prompt: "p",
   pictures: [
@@ -492,11 +524,12 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     ]);
   }
   check("AP1 Wan 2.7 Pro image: the fold = every setting; n 1, thinking on, seed random", [studioOf("alibaba/wan-2.7-pro/image-edit").shown.includes("thinking_mode"), pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed"])], [true, { n: 1, thinking_mode: true, seed: -1 }]);
-  check("ST1 GPT Image 2: quality high, PNG; GPT Image 2.6: quality max", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n"])], [{ quality: "high", output_format: "png" }, { quality: "max", n: 1 }]);
+  // ST6 (2026-12-17, Bartolic): GPT Image 2.6 starts on high, not max (xhigh / max are picked by hand); moderation low
+  check("ST1/ST6 GPT Image 2: quality high, PNG; GPT Image 2.6: quality high (not max), moderation low; 2.5 Sunburst Dev: moderation low", [pick("openai/gpt-image-2-developer/edit", ["quality", "output_format", "moderation"]), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "n", "moderation"]), pick("openai/gpt-image-2.6-flare/text-to-image", ["quality", "moderation"]), pick("openai/gpt-image-2.5-sunburst-developer/edit", ["moderation"])], [{ quality: "high", output_format: "png", moderation: "low" }, { quality: "high", n: 1, moderation: "low" }, { quality: "high", moderation: "low" }, { moderation: "low" }]);
   check("ST1 Nano Banana 2.1: thinking high, its pictures read in high detail, web search as before (off)", pick("google/nano-banana-2.1-developer/edit", ["thinking_level", "media_resolution", "enable_web_search"]), { thinking_level: "high", media_resolution: "high", enable_web_search: false });
   check("ST1 Seedream 5.5: the background stays the model's (auto); Seedream 5.0 Pro's prompt-thinking keeps its default", [pick("bytedance/seedream-v5.5/edit", ["background", "output_format"]), pick("bytedance/seedream-v5.0-pro/edit", ["thinking", "output_format"])], [{ background: "auto", output_format: "png" }, { thinking: "enabled", output_format: "png" }]);
   check("ST1 Seedance 2.0: bitrate high, no watermark; Seedance 2.5: no watermark, no draft, mp4", [pick("bytedance/seedance-2.0/reference-to-video", ["bitrate_mode", "watermark"]), pick("bytedance/seedance-2.5/reference-to-video", ["watermark", "draft", "output_format"])], [{ bitrate_mode: "high", watermark: false }, { watermark: false, draft: false, output_format: "mp4" }]);
-  check("AP1 GPT Image 2.6's fold has its quality and complexity, starting on max / high", [["quality", "complexity"].map((n) => studioOf("openai/gpt-image-2.6-sunburst/edit").shown.includes(n)), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "complexity"])], [[true, true], { quality: "max", complexity: "high" }]);
+  check("AP1 GPT Image 2.6's fold has its quality and complexity, starting on high / high (ST6)", [["quality", "complexity"].map((n) => studioOf("openai/gpt-image-2.6-sunburst/edit").shown.includes(n)), pick("openai/gpt-image-2.6-sunburst/edit", ["quality", "complexity"])], [[true, true], { quality: "high", complexity: "high" }]);
   check("ST1 Wan 3.0's thinking (it parses files, \"not recommended\" without one) keeps each model's default", [pick("alibaba/wan-3.0/reference-to-video", ["enable_thinking"]), pick("alibaba/wan-3.0-prime/reference-to-video", ["enable_thinking"])], [{ enable_thinking: false }, { enable_thinking: true }]);
   check("ST1 Qwen 3.0's seed (no random value) is not sent (was 0, a fixed seed); Grok: one picture, its best quality (medium)", [pick("qwen-image-3.0/edit", ["seed", "n"]), pick("xai/grok-imagine-image-2.0/edit", ["num_images", "quality"])], [{ seed: null, n: 1 }, { num_images: 1, quality: "medium" }]);
   check("AP1 a saved value wins over the starting one, for every setting", pick("alibaba/wan-2.7-pro/image-edit", ["n", "thinking_mode", "seed", "size"], { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" }), { n: 4, thinking_mode: false, seed: 7, size: "2048*2048" });
@@ -680,7 +713,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   {
     const live = await import("@/lib/studio/live");
     const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
-    const base = { studio: "video", model: null, settings: {}, characterId: null, pics: [], leftOut: 0, prompt: "", template: null, tries: [] };
+    const base = { studio: "video", model: null, settings: {}, characterId: null, pics: [], leftOut: 0, prompt: "", template: null };
     // AM2 repin: engineLabel moved to lib/studio/engineLabel.ts ("Made from this" names the engines by it too)
     check("SB1b the live state: the video Character swap is named (StudioPlay engineLabel), so its PUT is taken; an empty custom is still refused",
       [/import \{ engineLabel \} from "@\/lib\/studio\/engineLabel"/.test(playSrc) && (await import("@/lib/studio/engineLabel")).engineLabel("custom:character-swap-video") === "Character swap", live.readLiveState({ ...base, custom: "Character swap" }, Date.now()).ok, live.readLiveState({ ...base, custom: "" }, Date.now()).ok],
@@ -798,9 +831,31 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
   check("SB1 the stage's pair: a click on the original opens THE lightbox on the new video (its pair), never on the reel's own URL (no item: nothing opened)",
     [/zoomProps\(\(\) => onZoom\(url\), "The original and the video, side by side"\)/.test(vidL), /onZoom\(original\)/.test(vidL)],
     [true, false]);
-  check("LB1 CarouselTry: no focus viewer of its own (no ‹ › arrows, no dots, no grid button, no keys of its own); a made tile opens THE lightbox; the ring follows it",
-    [/cb-arrow|cb-dots|cb-gridbtn|setFocus|addEventListener\("keydown"/.test(carL), /onClick=\{\(\) => zoom\(s\.i, k === "done" \? s\.url : null\)\}/.test(carL), /onClick=\{\(\) => zoom\(PICTURE, r\.photo\)\}/.test(carL), /if \(zoomAt !== null && zoomAt !== last\) setLast\(zoomAt\);/.test(carL)],
-    [false, true, true, true]);
+  // PS1 repin (2026-12-17 — the owner: "everything should be displayed in sessions separately … separate images"): the
+  // try is ONE slide (the tile's `slide`), big on the stage; a click opens THE lightbox over her picture and the slides;
+  // no grid of every slide (no tiles, no ring)
+  check("LB1 CarouselTry: no focus viewer of its own (no ‹ › arrows, no dots, no grid button, no keys of its own); PS1: its one slide opens THE lightbox over the slides; no grid",
+    [/cb-arrow|cb-dots|cb-gridbtn|setFocus|addEventListener\("keydown"/.test(carL), /zoomProps\(\(\) => onZoom\(open\.url, carouselItems\(r, head\)\), open\.label\)/.test(carL),
+      /const s = r\.slides\[slide\] \?\? null;/.test(carL), /cb-grid|cb-tile|setLast/.test(carL), /slide=\{\(shown\.part \?\? 1\) - 1\}/.test(pageL)],
+    [false, true, true, false, true]);
+  // PS1: a try of N pictures and a Carousel try are a tile per picture / slide (`<run>:<part>`, newest first), each its
+  // own try on the stage; PN1's grid of all and its count badge are gone; a run opened by its id shows its first
+  check("PS1 the strip: a tile per picture / slide (`<run>:<part>`, the last on top); N asked = the tiles while it works; a key a split try no longer holds → its first",
+    [/key: `\$\{t\.id\}:\$\{k \+ 1\}`, take: null, part: k \+ 1, parts: n \}\)\)\.reverse\(\)/.test(pageL), /if \(files\.length\) return files\.length;/.test(pageL),
+      /return askedN\[t\.id\] \?\? askedNOf\(usedViewOf\(t\)\?\.inputs\);/.test(pageL), /if \(isCarouselEngine\(t\.model\)\) return carouselSlidesOf\(carouselRuns\.byId\[t\.id\]\);/.test(pageL),
+      /list\.find\(\(t\) => t\.id === selBase && \(t\.take \?\? 1\) === 1 && \(t\.part \?\? 1\) === 1\)/.test(pageL), /st-many|st-tcount|shownMany/.test(pageL)],
+    [true, true, true, true, true, false]);
+  // PS2 (12-17, the owner: "there should be a visual indicator that the N is equal to five tries are all from the same
+  // tries"): the tiles of one try in one group (close together, a line under them) and each its place ("2/5")
+  check("PS2 one try's tiles grouped (.st-grp, by run id, only tiles of N) and each marked k/N",
+    [/const stripGroups = groupsOfParts\(strip\);/.test(pageL), /if \(t\.parts && last\?\.\[0\]\.parts && last\[0\]\.id === t\.id\) last\.push\(t\);/.test(pageL),
+      /className="st-grp" role="group"/.test(pageL), (pageL.match(/<PartMark t=\{t\} \/>/g) ?? []).length, /\{t\.part\}\/\{t\.parts\}/.test(pageL)],
+    [true, true, true, 2, true]);
+  check("PS1 a tile's picture: its part's file (stage, strip, Save, Download, the lightbox's \"Try 4 · 2/5\")",
+    [/const plainFileOf = \(t: Tile\): string \| null => tryFilesOf\(tries\.byId\[t\.id\]\)\[\(t\.part \?\? 1\) - 1\] \?\? null;/.test(pageL),
+      /const shownUrl = v\?\.status === "done" && shown \? \(plainFileOf\(shown\) \?\? v\.url\) : null;/.test(pageL), /return one\(plainFileOf\(t\)\);/.test(pageL),
+      /\.\.\.\(t\.part && t\.parts \? \{ part: \{ k: t\.part, of: t\.parts \} \} : \{\}\)/.test(pageL)],
+    [true, true, true, true]);
 }
 
 // TG1 · the tags' one way (the owner, 12-03: "one specific design … @img and then the number … if there's like at image,

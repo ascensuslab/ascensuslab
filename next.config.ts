@@ -164,7 +164,7 @@ const nextConfig: NextConfig = {
       { source: "/studio/images", missing: [{ type: "query", key: "kind" }], destination: "/studio?kind=image", permanent: false },
       { source: "/studio/videos", missing: [{ type: "query", key: "kind" }], destination: "/studio?kind=video", permanent: false },
       { source: "/runs", destination: "/history", permanent: false },
-      { source: "/tutorials", destination: "/studio?kind=video", permanent: false },
+      // TU3 (2026-12-15): no /tutorials rule any more: Tutorials is a page again (the fifth top tab).
     ];
   },
 };

@@ -1,7 +1,7 @@
 /* The Carousel engine (CB2, 2026-12-01): the Nano Banana carousel in the Image Studio. The bar reuses Character swap's
    panel (composer.css .cp-*) for her picture and her face; the positions are CR1's rows (carousel.css at 375eb55: the
-   box, the name and what it means, − n +). The try (CB3, 2026-12-02 "less text more visual"): a grid of pictures, a tap
-   → one big with ‹ › and the dots; no side column.
+   box, the name and what it means, − n +). The try (PS1, 2026-12-17): one slide big, as a plain try's picture; every
+   slide is its own tile in the session.
    DS1 tokens only (docs/DESIGN.md): corners --r-*, heights --h-*, colours --m-*. Loaded by the Image Studio's page. */
 
 /* ── the bar: the positions ── */
@@ -30,29 +30,11 @@
 /* CB4: the Grid's row — its stepper reads "× n"; without her bust picture a line under it says so */
 .cb-gnote{font-size:11.5px;line-height:16px;color:var(--m-ink);margin:2px 0 0;padding:0 1px}
 
-/* ── the try: the grid (her picture first, then the slides; no words on a tile); a tap opens THE lightbox (LB1) ── */
-.st-view>.stage.cb-gstage{display:block;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;padding:16px}
-.cb-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;max-width:978px;margin:0 auto}
-.cb-tile{appearance:none;position:relative;display:block;width:100%;aspect-ratio:3/4;margin:0;padding:0;border:0;border-radius:var(--r-thumb);overflow:hidden;
-  background:var(--m-tile);font:inherit;color:inherit;cursor:pointer}
-.cb-tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.cb-tile:hover img{filter:brightness(.92)}
-.cb-tile.on,.bp .cb-tile.on:focus-visible{box-shadow:0 0 0 2px var(--m-ink)}
-/* her picture: a hairline and a small picture badge top left */
-.cb-tile.pic::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px var(--m-edge-2);pointer-events:none}
-.cb-tile .cb-badge{position:absolute;left:6px;top:6px;width:22px;height:22px;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);color:#fff;display:flex;
-  align-items:center;justify-content:center}
-/* a slide waiting: her picture ghosted on the skeleton; being made: the sweep along its foot; not made: the empty tile, a × */
-.cb-tile.working img{opacity:.35}
-.cb-tile .cb-tbar{position:absolute;left:10px;right:10px;bottom:10px}
-.cb-tile.failed:not(.on){box-shadow:inset 0 0 0 1px var(--m-edge)}
-.cb-tile .cb-x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--m-red);opacity:.85}
+/* ── the try (PS1, 2026-12-17: one slide per try, as a plain try's picture; the grid of every slide is gone) ── */
 .st-view>.stage.cb-fstage{flex-direction:column;gap:12px}
 .cb-big{position:relative}
 .bp-media .cb-ghost{position:absolute;inset:0;opacity:.35}
 .bp-media .cb-ghost img{width:100%;height:100%;object-fit:cover;display:block}
-/* LB1: a tile not made opens nothing (its title says why) */
-.cb-tile[aria-disabled="true"]{cursor:default}
 /* the Engine menu's pane: its first two notes sit under their heads (a .vp-note goes to the pane's foot by default) */
 .vp-note.cb-in{color:var(--m-ink);margin-top:0;padding-top:4px}
 .vp-note.cb-pnote{margin-top:0;padding-top:2px}
@@ -64,21 +46,28 @@
   .sc-step button{width:34px;font-size:17px}
   .sc-styles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px;row-gap:2px}
   .sc-check .n{width:auto}
-  .cb-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
-  .st-view>.stage.cb-gstage{padding:12px}
   /* the header keeps room for its line on a phone: Cancel and Download as their icons (their titles say the words) */
   .bp-hbtn.cb-ic{flex:none;width:var(--h-ctl);padding:0;justify-content:center}
   .bp-hbtn.cb-ic .w{display:none}
 }
 
 /* ── CB6 (2026-12-14): the try is laid out as a Character swap try (swap.css .cs-side: Use again and the shared live step
-   list, steps/liveSteps.css) — the grid 3 across beside it so the pictures stay big; the foot's model rows keep
-   Describe & generate's label width (its foot class is PromptFoot's now) ── */
+   list, steps/liveSteps.css); the foot's model rows keep Describe & generate's label width (its foot class is
+   PromptFoot's now) ── */
 .st-view.cb-view>.stage{min-width:0}
-.cb-view .cb-grid{grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px}
-.cb-picks .cs-setr .l{width:96px}
-/* the bar: no grey bust picture — the slot spans the row, its words in full */
-.cp-slots .cp-cell.cp-slot:has(>.w[aria-label^="No grey bust picture"]){grid-column:1/-1;aspect-ratio:auto;height:48px}
+.cb-picks .cs-setr .l{width:64px}
+/* CB7 (2026-12-16, the shorter bar): the models one row each — the label, the picker on one line (32 high, the reader's
+   chip's height), its Quality beside it (Settings folded away) */
+.cb-mrow .dg-ctl{gap:6px}
+.cb-eng{flex:1;min-width:0;display:flex}
+.cb-eng .bp-model.vp-compact{width:100%;min-height:0;height:32px;padding:0 8px 0 6px;gap:8px;align-items:center}
+.cb-eng .vp-compact .tx{gap:0}
+.cb-eng .vp-compact .n{font-size:13px;font-weight:500;letter-spacing:0}
+.cb-eng .vp-compact .vp-mark{border-radius:var(--r-icon)}
+.cb-q{flex:none;display:flex}
+.cb-q .bp-mbtn{height:32px;min-width:58px}
+/* the bar: no bust-up picture — the slot spans the row, its words in full */
+.cp-slots .cp-cell.cp-slot:has(>.w[aria-label^="No bust-up picture"]){grid-column:1/-1;aspect-ratio:auto;height:48px}
 
 /* ── CM1 (2026-12-12): the models are Describe & generate's rows as they are (swap.css .dg-*); the template manager
    (DescribeBar's MetaEditor) with two or three parts — each part its line over its text; the texts scroll, the buttons

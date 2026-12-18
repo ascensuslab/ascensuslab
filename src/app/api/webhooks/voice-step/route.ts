@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { voiceStore } from "@/lib/voice/store";
 import { depthStartStep, depthStatusStep, dubStartStep, dubStatusStep, lipStartStep, lipStatusStep, sayStep } from "@/lib/voiceEngine/server";
 import { verifyStep, type StepOp } from "@/lib/voiceEngine/stepCall";
-import { SIMILARITY_MAX, SIMILARITY_MIN } from "@/lib/voiceEngine/model";
+import { SIMILARITY_MAX, SIMILARITY_MIN, dubInfo, isDubModel } from "@/lib/voiceEngine/model";
 import { voiceEngineFailure } from "./_failure";
 
 export const maxDuration = 300;
@@ -26,9 +26,9 @@ function readOp(raw: unknown): StepOp | null {
       // wave 4 A10: the person who pressed (the run's started_by) — the voice cap is theirs; absent = the account
       return (o.actorId === undefined || (isStr(o.actorId) && UUID_RE.test(o.actorId))) && isStr(o.characterId) && isStr(o.text, 1500) && isStr(o.place, 80) && isStr(o.preset, 20) ? (o as StepOp) : null;
     case "dubStart":
-      return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.target, 12) && isStr(o.name, 200) && typeof o.similarity === "number" && Number.isInteger(o.similarity) && o.similarity >= SIMILARITY_MIN && o.similarity <= SIMILARITY_MAX && (o.projectId === undefined || isStr(o.projectId, 120)) ? (o as StepOp) : null;
+      return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.target, 12) && isStr(o.name, 200) && typeof o.similarity === "number" && Number.isInteger(o.similarity) && o.similarity >= SIMILARITY_MIN && o.similarity <= SIMILARITY_MAX && (o.projectId === undefined || isStr(o.projectId, 120)) && (o.model === undefined || isDubModel(o.model)) ? (o as StepOp) : null;
     case "dubStatus":
-      return isStr(o.projectId, 120) && isStr(o.languageId, 120) && isStr(o.runId, 80) ? (o as StepOp) : null;
+      return isStr(o.projectId, 120) && isStr(o.languageId, 120) && isStr(o.runId, 80) && (o.model === undefined || isDubModel(o.model)) ? (o as StepOp) : null;
     case "lipStart":
       return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.audio) && isOwnStorageUrl(o.audio) ? (o as StepOp) : null;
     case "lipStatus":
@@ -72,6 +72,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(await depthStatusStep(op));
     }
   } catch (err) {
-    return voiceEngineFailure(err, op.op === "say" ? "line" : op.op.startsWith("dub") ? "dub" : op.op.startsWith("depth") ? "depth" : "lip");
+    return voiceEngineFailure(err, op.op === "say" ? "line" : op.op.startsWith("dub") ? "dub" : op.op.startsWith("depth") ? "depth" : "lip", op.op === "dubStart" || op.op === "dubStatus" ? dubInfo(op.model).name : undefined);
   }
 }

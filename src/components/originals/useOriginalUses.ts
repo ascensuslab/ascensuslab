@@ -10,7 +10,9 @@ import { useEffect, useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { noteRun, refreshCounts } from "./outputCounts";
-import { NO_USES, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
+import { readItems } from "./readItems";
+import { NO_USES, idsWithoutPost, segId, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
+import { postKeyOfItem } from "@/lib/trending/postKey";
 
 const PAGE = 1000;
 /** at most this many runs are read (newest first); new runs stream in live via Realtime below */
@@ -18,14 +20,43 @@ const MAX_ROWS = 3_000;
 const FRESH_MS = 5 * 60_000;
 
 const rows = new Map<string, UseRow>();
+/** UB1: the post keys of the used ids that carry none (Telegram pushes), by stored id — read once a page load */
+const posts = new Map<string, string | null>();
 let uses: OriginalUses = NO_USES;
 let readAt = 0;
 let reading: Promise<void> | null = null;
+let finding = false;
 const listeners = new Set<() => void>();
 const changed = () => {
-  uses = usesOf([...rows.values()]);
+  uses = usesOf([...rows.values()], posts);
   for (const l of listeners) l();
+  findPosts();
 };
+
+/** UB1: the posts of the ids that carry none, from their items (GET /api/originals, the "By original" view's read), so
+ *  the same reel's tile in a profile's library or All content counts the runs made from its Trending-tab copy. An id the
+ *  answer leaves out has no post (gone); a failed read leaves its ids to the next read of the uses. */
+function findPosts(): void {
+  if (finding) return;
+  const ids = idsWithoutPost(rows.values(), posts);
+  if (!ids.length) return;
+  finding = true;
+  void readItems(ids)
+    .then(({ items, error }) => {
+      for (const id of ids) {
+        const it = items.get(segId(id));
+        if (it) posts.set(segId(id), postKeyOfItem(it));
+        else if (!error) posts.set(segId(id), null);
+      }
+      if (error) console.warn("originals: the posts could not be read", error);
+    })
+    .catch((e: unknown) => console.warn("originals: the posts could not be read", e instanceof Error ? e.message : e))
+    .finally(() => {
+      finding = false;
+      // what was found counts at once; ids heard while it read are asked next (changed calls back here)
+      if (ids.some((id) => posts.has(segId(id)))) changed();
+    });
+}
 
 async function readAll(): Promise<void> {
   const sb = createClient();

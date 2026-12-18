@@ -8,6 +8,9 @@
 // VE7 (2026-12-14, several reels at once): a start the provider refuses only for now (no slot free, nothing started —
 // lib/voiceEngine/turn.ts) waits its turn the same way instead of failing (inTurn); the mark it keeps on the row says
 // whether a paid start was being asked, so a task that stops there never asks for a second one.
+// DF1 (2026-12-17, docs/changes/2026-12-17-dub-failure-df1.md): a dub that failed where ElevenLabs says the same reel
+// could work when sent again (its error's `retryable`) is sent ONCE more as a new project (DUB_AGAIN_MAX); a failure
+// that names the reel or the account is not — it fails with ElevenLabs' own reason (dubV2.ts reads the project's).
 //   voice    the reel's speech dubbed (ElevenLabs Dubbing v2, the speaker's own voice, at the bar's Speaker similarity)
 //            or her line said (her CRM voice) → audio (an MP3 on our storage). Instant, free here (the agency's plan).
 //   lipsync  LatentSync on WaveSpeed (TEMPORARY, until it is on Atlas): the audio onto the reel → the video, copied to our
@@ -18,9 +21,9 @@
 import { isOwnStorageUrl } from "@/lib/media";
 import { NO_ESTIMATE, RUN_MODE, type RunParams } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
-import { DUB_V2_NAME, LATENTSYNC_MODEL, lipInfo, readVoiceAsk, stepError, type VoiceAsk } from "@/lib/voiceEngine/model";
+import { DUB_V2_NAME, LATENTSYNC_MODEL, dubInfo, lipInfo, readVoiceAsk, stepError, type VoiceAsk } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
-import { SETTLED_MS, TURN_MAX_MS, turnDelayMs, turnOf, turnValue, type Turn } from "@/lib/voiceEngine/turn";
+import { SETTLED_MS, TURN_MAX_MS, againOf, turnDelayMs, turnOf, turnValue, type Turn } from "@/lib/voiceEngine/turn";
 import { DEPTH_NAME } from "@/lib/voiceEngine/wavespeed";
 import { isTaskStop, type NodeCtx, type NodeDef, type NodeInput, type NodeStartResult } from "@/lib/workflows/types";
 
@@ -64,12 +67,15 @@ async function until<T extends Look>(ctx: NodeCtx, look: () => Promise<T>, every
   }
 }
 
-type Look = { state: string; error?: string | null; queued?: boolean };
+type Look = { state: string; error?: string | null; queued?: boolean; retryable?: boolean };
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-/** the job kept on the step's row → its ids (null = none usable) */
-type DubJob = { projectId: string; languageId: string };
-const dubJobOf = (v: Record<string, unknown>): DubJob | null => (str(v.projectId) && str(v.languageId) ? { projectId: str(v.projectId), languageId: str(v.languageId) } : null);
+/** the job kept on the step's row → its ids (null = none usable); `again` (DF1) = which sending it is (0 = the first) */
+type DubJob = { projectId: string; languageId: string; again: number };
+const dubJobOf = (v: Record<string, unknown>): DubJob | null => (str(v.projectId) && str(v.languageId) ? { projectId: str(v.projectId), languageId: str(v.languageId), again: againOf(v.again) } : null);
+const dubJobValue = (j: DubJob): Record<string, unknown> => ({ projectId: j.projectId, languageId: j.languageId, ...(j.again ? { again: j.again } : {}) });
+/** DF1: a dub ElevenLabs calls retryable is sent again this many times at most (each sending is a new, billed project) */
+const DUB_AGAIN_MAX = 1;
 const lipJobOf = (v: Record<string, unknown>): string | null => str(v.job) || null;
 
 /** keep the submitted job before the first wait; a write that fails is said, and the node goes on (its result still
@@ -94,7 +100,7 @@ async function inTurn<T>(ctx: NodeCtx, ask: (projectId: string | null) => Promis
       } catch (e) {
         if (!(e instanceof StepCallError && e.busy)) throw e;
         words = e.message;
-        t = { state: "waiting", since: t?.since ?? ctx.now(), n: t?.n ?? 0, projectId: e.projectId ?? t?.projectId ?? null };
+        t = { ...t, state: "waiting", since: t?.since ?? ctx.now(), n: t?.n ?? 0, projectId: e.projectId ?? t?.projectId ?? null };
         await keep(ctx, turnValue(t));
       }
     }
@@ -104,24 +110,32 @@ async function inTurn<T>(ctx: NodeCtx, ask: (projectId: string | null) => Promis
     t = { ...t, n: t.n + 1 };
   }
 }
+/** VX2: the dub's model in the words (no ask known = Dubbing v2, what every older run used) */
+const dubNameOf = (ask: VoiceAsk | null): string => (ask ? dubInfo(ask.dubModel).name : DUB_V2_NAME);
 const MAYBE_STARTED = "the server stopped while it was being started, so it was not started a second time (it may have been paid). Press Generate again";
 
-/** the dub looked at until ElevenLabs is done → the step's answer */
-async function followDub(ctx: NodeCtx, job: DubJob): Promise<NodeStartResult> {
+/** the dub looked at until ElevenLabs is done → the step's answer. DF1: a failure ElevenLabs calls retryable is sent
+ *  again (a new project) while `ask` is known and DUB_AGAIN_MAX allows; the words say when it was sent twice */
+async function followDub(ctx: NodeCtx, job: DubJob, ask: VoiceAsk | null): Promise<NodeStartResult> {
+  const name = dubNameOf(ask);
+  let done: Look & { audioUrl?: string };
   try {
-    const done = await until(ctx, () => callStep<Look & { audioUrl?: string }>({ op: "dubStatus", userId: ctx.userId, projectId: job.projectId, languageId: job.languageId, runId: ctx.runId }), DUB_POLL_MS, DUB_MAX_MS);
-    if (done.state !== "done" || !done.audioUrl) return failed(stepError("Dub", DUB_V2_NAME, done.error ?? "it failed"));
-    return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
+    done = await until(ctx, () => callStep<Look & { audioUrl?: string }>({ op: "dubStatus", userId: ctx.userId, projectId: job.projectId, languageId: job.languageId, runId: ctx.runId, ...(ask ? { model: ask.dubModel } : {}) }), DUB_POLL_MS, DUB_MAX_MS);
   } catch (e) {
     if (isTaskStop(e)) throw e; // the run ended or passed to a newer task: never a failure
-    return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
+    return failed(e instanceof StepCallError ? e.message : stepError("Dub", name, why(e)), e instanceof StepCallError && e.transient);
   }
+  if (done.state === "done" && done.audioUrl) return { ok: true, outputs: { audio: done.audioUrl, dubbedVideo: null } };
+  // the mark goes on the row before the new project is asked (inTurn): a task that stops there never sends a third
+  if (done.retryable === true && ask && job.again < DUB_AGAIN_MAX) return startDub(ctx, ask, { state: "waiting", since: ctx.now(), n: 0, projectId: null, again: job.again + 1 });
+  const words = done.error ?? "it failed";
+  return failed(stepError("Dub", name, job.again ? `${words.replace(/[.\s]+$/, "")}. It was sent twice.` : words));
 }
 
 export const voiceNode: NodeDef = {
   kind: "voice",
   title: "Voice",
-  description: "The reel's speech dubbed into another language in the speaker's own voice (ElevenLabs Dubbing v2), or her line in her voice.",
+  description: "The reel's speech dubbed into another language in the speaker's own voice (ElevenLabs Dubbing v2 or v2.5), or her line in her voice.",
   paid: false,
   timeoutS: 3600,
   maxTimeoutS: 3600,
@@ -132,6 +146,7 @@ export const voiceNode: NodeDef = {
     F("characterId", "text", "Character", { nullable: true }),
     F("target", "text", "Dub into", { nullable: true }),
     F("similarity", "integer", "Speaker similarity", { nullable: true, min: 0, max: 10 }),
+    F("dubModel", "text", "Dub model", { nullable: true }),
     F("voiceId", "text", "Her voice", { nullable: true }),
     F("spoken", "boolean", "Rewrite out loud", { nullable: true }),
     F("place", "text", "Place", { nullable: true }),
@@ -151,14 +166,14 @@ export const voiceNode: NodeDef = {
   // turn (nothing started) waits on; one that stopped while asking never asks for a second project or line, only for the
   // language of a project that has none
   resume: async (ctx, w, saved): Promise<NodeStartResult> => {
-    const job = dubJobOf(saved);
-    if (job) return followDub(ctx, job);
-    const turn = turnOf(saved);
-    if (!turn) return failed(stepError("Dub", DUB_V2_NAME, "the dub it started could not be found again"));
     const ask = readVoiceAsk(w, isOwnStorageUrl);
+    const job = dubJobOf(saved);
+    if (job) return followDub(ctx, job, "error" in ask ? null : ask);
+    const turn = turnOf(saved);
+    if (!turn) return failed(stepError("Dub", dubNameOf("error" in ask ? null : ask), "the dub it started could not be found again"));
     if ("error" in ask) return failed(ask.error);
     if (turn.state === "asking") {
-      if (!turn.projectId) return failed(ask.mode === "sayOn" ? stepError("Her line", "ElevenLabs", MAYBE_STARTED) : stepError("Dub", DUB_V2_NAME, MAYBE_STARTED));
+      if (!turn.projectId) return failed(ask.mode === "sayOn" ? stepError("Her line", "ElevenLabs", MAYBE_STARTED) : stepError("Dub", dubNameOf(ask), MAYBE_STARTED));
       await (ctx.wait ?? sleep)(SETTLED_MS);
     }
     return startVoice(ctx, ask, turn);
@@ -177,15 +192,24 @@ async function startVoice(ctx: NodeCtx, ask: VoiceAsk, turn: Turn | null): Promi
       return failed(e instanceof StepCallError ? e.message : stepError("Her line", "ElevenLabs", why(e)), e instanceof StepCallError && e.transient);
     }
   }
+  return startDub(ctx, ask, turn);
+}
+
+/** the dub started (one project + its language; `turn` = what an earlier wait kept, its `again` = which sending) and
+ *  followed */
+async function startDub(ctx: NodeCtx, ask: VoiceAsk, turn: Turn | null): Promise<NodeStartResult> {
+  const again = turn?.again ?? 0;
   let job: DubJob;
   try {
-    job = await inTurn(ctx, (projectId) => callStep<DubJob>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}`, ...(projectId ? { projectId } : {}) }), turn);
+    // VX2: `model` only when it is v2.5, so a run on v2 sends what it always sent
+    const j = await inTurn(ctx, (projectId) => callStep<{ projectId: string; languageId: string }>({ op: "dubStart", userId: ctx.userId, video: ask.video, target: ask.target, similarity: ask.similarity, name: `Dubbing + Lip-sync · ${dubLanguageName(ask.target)} · run ${ctx.runId}${again ? ` · again ${again}` : ""}`, ...(projectId ? { projectId } : {}), ...(ask.dubModel !== "v2" ? { model: ask.dubModel } : {}) }), turn);
+    job = { projectId: j.projectId, languageId: j.languageId, again };
   } catch (e) {
     if (isTaskStop(e)) throw e;
-    return failed(e instanceof StepCallError ? e.message : stepError("Dub", DUB_V2_NAME, why(e)), e instanceof StepCallError && e.transient);
+    return failed(e instanceof StepCallError ? e.message : stepError("Dub", dubNameOf(ask), why(e)), e instanceof StepCallError && e.transient);
   }
-  await keep(ctx, { projectId: job.projectId, languageId: job.languageId });
-  return followDub(ctx, job);
+  await keep(ctx, dubJobValue(job));
+  return followDub(ctx, job, ask);
 }
 
 const LIP = lipInfo("latentsync");

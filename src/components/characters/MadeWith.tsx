@@ -23,6 +23,7 @@ import Link from "next/link";
 import { FeedTile } from "@/components/feed/FeedGrid";
 import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { ROW_FILLER, feedItemsOf, feedJobsOf, lightboxItemsOf, type FeedShape } from "@/components/feed/feedItems";
+import { useByOf } from "@/components/feed/rowMakers";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Portal from "./Portal";
 import type { CharacterWithAssets } from "@/lib/characters";
@@ -71,7 +72,9 @@ export default function MadeWith({ c, characters, jobs, shape, size, phone = fal
   const finals = useMemo(() => (showSheet || !hiddenN ? all : all.filter((j) => !sheet.hidden.has(rowOf(j)))), [all, showSheet, hiddenN, sheet.hidden]);
   const runs = useFeedRuns(finals);
   const items = useMemo(() => feedItemsOf(finals, runs, characters), [finals, runs, characters]);
-  const walk = useMemo(() => lightboxItemsOf(items.filter((it) => it.status === "done" && it.url), items), [items]);
+  // BY1: an opened output says who made it (the Feed's By row, team mode only)
+  const byOf = useByOf(items);
+  const walk = useMemo(() => lightboxItemsOf(items.filter((it) => it.status === "done" && it.url), items, byOf), [items, byOf]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const z = Math.max(0, Math.min(4, Math.round(size)));
   const square = !phone && shape === "square";

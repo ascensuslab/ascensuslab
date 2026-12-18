@@ -15,13 +15,12 @@
 
 import { memo, useMemo, useRef, useState, type ReactNode } from "react";
 import { TrendingHub, type HubEmbed, type TrQuery } from "@/components/trending/TrendingPage";
-import type { BarItem } from "@/lib/studio/source";
 import type { StudioKind } from "@/lib/studio/play";
 import type { KeptView } from "@/lib/studio/keep";
 import type { TrendingItem } from "@/lib/trending/types";
 import { Icon } from "@/components/blueprints/bits";
 import { useBar, useDragItem } from "../useBar";
-import { dropOfItem, firstTrq, stillOf } from "./model";
+import { barOfItem, firstTrq, stillOf } from "./model";
 import "./hub.css";
 
 export type TrendingKeep = { start: Pick<KeptView, "trq">; set: (p: Pick<KeptView, "trq">) => void };
@@ -30,10 +29,6 @@ const PUT = "Put it in the bar";
 /** CSW2's per-Studio kind, read once as the first query when nothing is kept yet */
 const oldKindKey = (studio: StudioKind) => `studio-src:v1:${studio}:trending-kind`;
 
-const barItemOf = (item: TrendingItem, slide: number): BarItem | null => {
-  const t = dropOfItem(item, slide);
-  return t ? { from: "trending", t } : null;
-};
 
 /** a tile's media, draggable into the bar. OG1 (2026-12-03, the owner: "instead of this little plus button … an indicator
  *  showing how many times it has been used as reference"): its bottom right is the Hub's use badge now; on the desktop a
@@ -41,7 +36,7 @@ const barItemOf = (item: TrendingItem, slide: number): BarItem | null => {
  *  lightbox button, no Put N) keeps its + at the bottom left. */
 function TileDrag({ item, slide, select, children }: { item: TrendingItem; slide: number; select: boolean; children: ReactNode }) {
   const bar = useBar();
-  const drop = barItemOf(item, slide);
+  const drop = barOfItem(item, slide);
   // DS1: in Select mode a drag paints the selection (the Hub's), never lifts the tile into the bar
   const d = useDragItem(select ? null : drop, `trh:${item.id}#${slide}`, stillOf(item, slide));
   return (
@@ -69,7 +64,7 @@ function TileDrag({ item, slide, select, children }: { item: TrendingItem; slide
 function LbPut({ item, slide }: { item: TrendingItem; slide: number }) {
   const bar = useBar();
   const [put, setPut] = useState(false);
-  const drop = barItemOf(item, slide);
+  const drop = barOfItem(item, slide);
   if (!drop) return null;
   return (
     <button
@@ -127,7 +122,7 @@ export default memo(function TrendingSource({ studio, keep, character = null, ac
         </TileDrag>
       ),
       lbAction: (item, slide) => <LbPut key={`${item.id}#${slide}`} item={item} slide={slide} />,
-      putAll: (picks) => void landAll(picks.map((p) => barItemOf(p.item, p.slide)).filter((x) => x !== null)),
+      putAll: (picks) => void landAll(picks.map((p) => barOfItem(p.item, p.slide)).filter((x) => x !== null)),
       character,
       active,
     }),

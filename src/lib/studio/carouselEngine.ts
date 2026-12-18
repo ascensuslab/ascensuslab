@@ -29,15 +29,22 @@
 // quality (CarouselPicks, kept in the page only where they differ from the defaults). The press sends the run's model
 // inputs (lib/carousel/makers.ts) ONLY when they differ (carouselModelInputs) — a default press is today's body byte for
 // byte; a run read back gives the picks (carouselOfRun) and its models' names (carouselModelsOf) for the try's words.
+// CB7 (2026-12-16 — the owner: "it should just be able to do more at once, and then each one is a separate generation …
+// it's just allowing us to run more at a time, so there's no special UI for the bulk"): the place takes up to 20 of her
+// pictures (Pose control's BK1 cap); one press = one run of builtin:carousel PER picture, each its own try, exactly the
+// run one picture makes (carouselPressBodies). Her face, bust, the positions and the models go with every one. The page
+// keeps the first picture in today's keys and the rest in `morePictures` (one picture = today's keys only). The bar: her
+// pictures on top, her face and bust-up below as before (the owner 10:03Z: "references below, just like before").
 
+import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
 import {
   CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, NOW_MAX, PER_STYLE, isCarouselStyle, isDeclinedReason, planSlides, readPlan, withCount,
   type CarouselPlan, type CarouselStyle,
 } from "@/lib/carousel/types";
 import { CAROUSEL_GRID_USD, GRID_MAX, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
 import { ownKeysOf, ownNameOf, type CarouselTemplatesInput } from "@/lib/carousel/templates";
-import { SWAP_BUST_LABEL } from "@/lib/characterSwap/herBody";
-import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_QUALITIES, swapSize, type SwapQuality } from "@/lib/studio/characterSwap";
+import { herBustUp } from "@/lib/characterSwap/herBody";
+import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_BULK_MAX, SWAP_QUALITIES, swapSize, type SwapQuality } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
 import { CAROUSEL_GRID_SIZE, CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE } from "@/lib/carousel/makers";
 import { makerNameOf, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
@@ -82,6 +89,8 @@ export const BUILTIN_POSITIONS: readonly PositionDef[] = [
   ...ENGINE_STYLES.map((s) => ({ key: s, ...STYLE_COPY[s], grid: false, own: false, edited: false })),
   { key: "grid", ...GRID_COPY, grid: true, own: false, edited: false },
 ];
+/** CB7: the most pictures one press takes (Pose control's BK1 cap) — one carousel each */
+export const CAROUSEL_MAX = SWAP_BULK_MAX;
 export const CAROUSEL_WORDS = {
   name: CAROUSEL_NAME,
   /** the Engine menu's row */
@@ -94,7 +103,13 @@ export const CAROUSEL_WORDS = {
   picture: "Her picture",
   pictureNote: "a Character swap result or one of hers",
   pictureEmpty: "Drop her picture",
-  pictureTip: "Trending, Saved and your tries on the right: drag one in, or press + on it. A drop replaces it.",
+  pictureTip: "Trending, Saved and your tries on the right: drag one in, or press + on it. Several make one carousel each.",
+  /** CB7: several pictures in the place ("Her pictures 4 · Bulk · one carousel each") */
+  pictures: "Her pictures",
+  picturesNote: "one carousel each",
+  more: "Drop more",
+  moreCount: (n: number) => `${n} of ${CAROUSEL_MAX}`,
+  full: `The ${CAROUSEL_NAME} takes at most ${CAROUSEL_MAX} pictures at once. Remove one first.`,
   face: "Her face",
   faceNote: "sent only when her face shows",
   noFace: "She has no face picture yet: add one on her page.",
@@ -107,7 +122,7 @@ export const CAROUSEL_WORDS = {
   gridCount: (n: number) => `× ${n}`,
   gridSlides: (n: number) => `${n} × 4 slides`,
   /** the Grid's row when she has no bust picture */
-  noBust: "Needs her “Bust, clothes grey” picture",
+  noBust: "Needs her Bust-up picture (06)",
   /** CB5b: the Positions header's door to the templates, and an edited built-in's mark (CM1: "Edit", the manager) */
   templates: "Edit",
   templatesTip: "The positions' templates: what the prompt model is asked and the picture prompts. Edit one, show or hide it, or make a new position.",
@@ -115,14 +130,20 @@ export const CAROUSEL_WORDS = {
   own: (name: string) => `${name}: your own position`,
   reset: "Default · 4 × 2 + Grid",
   fewer: "One fewer",
-  more: "One more",
+  oneMore: "One more",
   count: (n: number) => (n === 1 ? "1 slide" : `${n} slides`),
+  /** CB7: the foot's count for several pictures ("4 carousels · 48 slides"); one = the slides as before */
+  bulkCount: (pictures: number, n: number) => (pictures > 1 ? `${pictures} carousels · ${n * pictures} slides` : n === 1 ? "1 slide" : `${n} slides`),
+  /** CB7: the price's words for several ("4 carousels, each: …") */
+  bulkTip: (pictures: number, tip: string) => (pictures > 1 ? `${pictures} carousels, one run each; each: ${tip}` : tip),
+  /** CB7: the Positions header with several pictures ("12 slides each") */
+  countEach: (n: number, pictures: number) => `${n === 1 ? "1 slide" : `${n} slides`}${pictures > 1 ? " each" : ""}`,
   /** blocked (Generate's title, the foot's line) */
   noCharacter: "Pick her first",
   noPicture: "Put her picture in first",
   noFaceBlock: "She has no face picture: add one on her page",
   noStyle: "Pick at least one position",
-  noBustBlock: `The Grid needs her “${SWAP_BUST_LABEL}” picture: add it on her page, or turn the Grid off`,
+  noBustBlock: "The Grid needs her Bust-up picture (06): add it on her page, or turn the Grid off",
   /** CM1: a picked model is named after the rate ("× $0.042 (Nano Banana 2 Dev · 2K)"); the defaults' words as before */
   breakdown: (n: number, rate: string, m?: { read?: string; reader?: string; slides?: string | null }) =>
     `${n} ${n === 1 ? "slide" : "slides"} × ${rate}${m?.slides ? ` (${m.slides})` : ""} on your Atlas key, plus the read ≈ ${m?.read ?? `$${CAROUSEL_READ_USD}`} (${m?.reader ?? CAROUSEL_READ_MODEL})`,
@@ -130,9 +151,9 @@ export const CAROUSEL_WORDS = {
   gridBreakdown: (n: number, rate: string, m?: { read?: string; quality?: string; grid?: string | null }) =>
     `${n} ${n === 1 ? "grid" : "grids"} × ${rate}${m?.grid ? ` (${m.grid})` : ""} at ${m?.quality ?? "4K"} (four slides each), plus its read ≈ ${m?.read ?? `$${GRID_READ_USD}`}`,
   /** CM1: the models' rows (Describe & generate's pickers) and why a pick cannot go */
-  readerRow: "Prompts with",
-  slidesRow: "Slides with",
-  gridRow: "Grid with",
+  readerRow: "Prompts",
+  slidesRow: "Slides",
+  gridRow: "Grid",
   qualityRow: "Quality",
   sizeRow: "Size",
   /** the Settings row's words: each call's quality ("Slides 1K · Grid 4K"); a model that picks its own size: "auto" */
@@ -246,11 +267,9 @@ export function positionsOf(p: PlanState, bust = true, defs: readonly PositionDe
   };
   return [...defs.filter((d) => !d.grid).map(row), ...defs.filter((d) => d.grid).map(row)];
 }
-/** her bust picture (the Grid's third): her extra labelled “Bust, clothes grey” (no case, no outer spaces); null = none */
-export function bustOf(c: { assets?: { extra?: readonly { id: string; url: string; label?: string | null }[] } } | null | undefined): { id: string; url: string } | null {
-  const a = (c?.assets?.extra ?? []).find((x) => (x.label ?? "").trim().toLowerCase() === SWAP_BUST_LABEL.toLowerCase() && !!x.url);
-  return a ? { id: a.id, url: a.url } : null;
-}
+/** her bust picture (the Grid's third): NG1 (2026-12-15, no default shows her grey bikini pair) her bust-up, slot 06
+ *  (herBustUp), no longer her “Bust, clothes grey” extra; null = none */
+export const bustOf = (c: Parameters<typeof herBustUp>[0]): { id: string; url: string } | null => herBustUp(c);
 /** a slide's name: "Pro 2" */
 export const slideTag = (style: string, n: number): string => `${isCarouselStyle(style) ? STYLE_COPY[style].name : style} ${n}`;
 /** a grid's slide: "Grid 1 · 2/4" */
@@ -258,19 +277,40 @@ export const gridSlideTag = (grid: number, panel: number): string => `${GRID_COP
 
 // ── the engine's state in the page (draft.settings["custom:carousel"] — values only, so the stored page keeps them) ──
 export type CarouselState = {
-  /** her picture (on our storage); null = none yet */
-  picture: StudioPic | null;
+  /** CB7: her pictures (on our storage), in order, at most CAROUSEL_MAX — one carousel each; [] = none yet */
+  pictures: readonly StudioPic[];
   plan: PlanState;
   /** her face picked (an ASSET id); null = her ★ default */
   face: string | null;
   /** CM1: the models picked where they differ from the defaults (absent = every default) */
   picks?: CarouselPicks;
 };
-export const emptyCarousel = (): CarouselState => ({ picture: null, plan: copyPlanState(DEFAULT_PLAN_STATE), face: null });
+export const emptyCarousel = (): CarouselState => ({ pictures: [], plan: copyPlanState(DEFAULT_PLAN_STATE), face: null });
+const httpUrl = (u: string): boolean => /^https?:\/\//.test(u);
+/** CB7: the pictures after the first, as the page keeps them (`morePictures`: a JSON list of { url, label, from }) */
+function morePicturesOf(v: StudioValue | undefined): StudioPic[] {
+  if (typeof v !== "string" || !v) return [];
+  try {
+    const a: unknown = JSON.parse(v);
+    if (!Array.isArray(a)) return [];
+    return a.flatMap((x): StudioPic[] => (isObj(x) && httpUrl(str(x.url)) ? [{ url: str(x.url), kind: "image", label: str(x.label), from: str(x.from) }] : []));
+  } catch {
+    return [];
+  }
+}
+/** CB7: a picture added to the place — after the others; one already there stays where it is; null = full. Pure. */
+export function withPicture(list: readonly StudioPic[], pic: StudioPic): StudioPic[] | null {
+  if (list.some((p) => p.url === pic.url)) return [...list];
+  if (list.length >= CAROUSEL_MAX) return null;
+  return [...list, { url: pic.url, kind: "image", label: pic.label, from: pic.from }];
+}
 /** the page's stored values → the state (unknown keys ignored, counts clamped). Pure. */
 export function carouselStateOf(v: Record<string, StudioValue> | undefined | null): CarouselState {
   const o = v ?? {};
   const url = str(o.picture);
+  const first: StudioPic | null = httpUrl(url) ? { url, kind: "image", label: str(o.pictureLabel), from: str(o.pictureFrom) } : null;
+  const pictures: StudioPic[] = [];
+  for (const p of first ? [first, ...morePicturesOf(o.morePictures)] : []) if (pictures.length < CAROUSEL_MAX && !pictures.some((x) => x.url === p.url)) pictures.push(p);
   const plan = copyPlanState(DEFAULT_PLAN_STATE);
   if (typeof o.styles === "string") {
     const on = new Set(o.styles.split(",").map((x) => x.trim()));
@@ -289,7 +329,7 @@ export function carouselStateOf(v: Record<string, StudioValue> | undefined | nul
   }
   const picks = picksOf({ reader: o.reader, maker: o.maker, quality: o.quality, gridMaker: o.gridMaker, gridQuality: o.gridQuality });
   return {
-    picture: /^https?:\/\//.test(url) ? { url, kind: "image", label: str(o.pictureLabel), from: str(o.pictureFrom) } : null,
+    pictures,
     plan,
     face: str(o.face) || null,
     ...(picks ? { picks } : {}),
@@ -303,7 +343,10 @@ export function carouselSettingsOf(s: CarouselState): Record<string, StudioValue
   out.grids = s.plan.grids;
   const own = Object.entries(s.plan.own ?? {}).map(([k, v]) => `${k}:${v.on ? 1 : 0}:${v.n}`);
   if (own.length) out.own = own.join(",");
-  if (s.picture) Object.assign(out, { picture: s.picture.url, pictureLabel: s.picture.label, pictureFrom: s.picture.from });
+  const [first, ...more] = s.pictures;
+  if (first) Object.assign(out, { picture: first.url, pictureLabel: first.label, pictureFrom: first.from });
+  // CB7: the rest (one picture = today's keys only)
+  if (first && more.length) out.morePictures = JSON.stringify(more.slice(0, CAROUSEL_MAX - 1).map((p) => ({ url: p.url, label: p.label, from: p.from })));
   if (s.face) out.face = s.face;
   // CM1: only the picks that differ from the defaults (a default page keeps today's keys)
   for (const [k, v] of Object.entries(picksOf(s.picks) ?? {})) out[k] = v;
@@ -421,10 +464,12 @@ export const modelAt = (name: string, q: SwapQuality | null): string => (q ? `${
 /** CB6: what one Generate sends, for the foot's Inputs popup (lib/studio/sentView's shape): her picture (img1) and her
  *  face (img2) with every slide, her grey bust (img3) with every grid; no prompt of the bar's — the reader writes each
  *  slide's prompt from its position's template during the run; the models and qualities as the settings. Pure. */
-export function carouselSentView(o: { photo: string | null; face: string | null; bust: string | null; slides: number; grids: number; names: CarouselModelNames }): SentView {
+export function carouselSentView(o: { photo: string | null; face: string | null; bust: string | null; slides: number; grids: number; names: CarouselModelNames; pictures?: number }): SentView {
   const m = o.names;
+  // CB7: several pictures = a run each; the popup shows the first one's (the others' differ only in her picture)
+  const many = (o.pictures ?? 1) > 1;
   const refs: SentView["refs"] = [
-    ...(o.photo ? [{ tag: "img1", url: o.photo, kind: "image" as const, label: "Her picture" }] : []),
+    ...(o.photo ? [{ tag: "img1", url: o.photo, kind: "image" as const, label: many ? `Her picture · 1 of ${o.pictures}, one carousel each` : "Her picture" }] : []),
     ...(o.face ? [{ tag: "img2", url: o.face, kind: "image" as const, label: "Her face" }] : []),
     ...(o.grids > 0 && o.bust ? [{ tag: "img3", url: o.bust, kind: "image" as const, label: "Her bust · the Grid only" }] : []),
   ];
@@ -495,6 +540,35 @@ export function carouselPriceOf(o: {
   ].filter(Boolean).join("; ");
   return { usd, rate, gridRate, tip };
 }
+/** PB1: a Carousel press step by step (Generate's hover; the price = their total): per picture, the read that writes the
+ *  slides' prompts and the slides, then the Grid's read and its grids (the rates as carouselPriceOf takes them); several
+ *  pictures = each line × their count. Pure. */
+export function carouselPriceLines(o: {
+  n: number; rate?: number | null; grids?: number; gridRate?: number | null; readUsd?: number | null; pictures?: number;
+  names: { reader: string; slides: string; slideQuality?: string; grid: string; gridQuality?: string };
+}): PriceLine[] {
+  const p = carouselPriceOf(o);
+  const n = Math.max(0, o.n);
+  const g = Math.max(0, o.grids ?? 0);
+  const picked = !!o.readUsd && o.readUsd > 0;
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  const at = (name: string, q?: string) => [name, q].filter(Boolean).join(" · ");
+  const lines: PriceLine[] = [
+    ...(n > 0 || g === 0
+      ? [
+        { name: "Slide prompts", model: o.names.reader, usd: picked ? o.readUsd! : CAROUSEL_READ_USD, approx: true, payer: "openrouter" as const },
+        ...(n > 0 ? [{ name: n === 1 ? "Slide" : "Slides", times: n, model: at(o.names.slides, o.names.slideQuality), usd: r4(n * p.rate), payer: "atlas" as const }] : []),
+      ]
+      : []),
+    ...(g > 0
+      ? [
+        { name: "Grid prompts", model: o.names.reader, usd: picked ? o.readUsd! : GRID_READ_USD, approx: true, payer: "openrouter" as const },
+        { name: g === 1 ? "Grid" : "Grids", times: g, model: at(o.names.grid, o.names.gridQuality ?? "4K"), usd: r4(g * p.gridRate), payer: "atlas" as const },
+      ]
+      : []),
+  ];
+  return lines.map((l) => timesLine(l, o.pictures ?? 1));
+}
 /** CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters"): the dry run's cache
  *  key — her, the models as the press sends them (carouselModelInputs: a model, a quality, the reader), which calls the
  *  press makes. A count is not in it: a rate is per call, the counts multiply on the page at once. "" = nothing to ask. Pure. */
@@ -564,6 +638,11 @@ export function carouselRunBody(p: CarouselPress, id: string): {
     },
   };
 }
+/** CB7: one press with several pictures — one run per picture, in order, each exactly the run that picture alone makes
+ *  (carouselRunBody); `id` gives each its run id. Pure. */
+export function carouselPressBodies(pictures: readonly StudioPic[], base: Omit<CarouselPress, "picture">, id: () => string): ReturnType<typeof carouselRunBody>[] {
+  return pictures.slice(0, CAROUSEL_MAX).map((picture) => carouselRunBody({ ...base, picture }, id()));
+}
 /** a run's params.studio is a Carousel try (the Nano Banana carousel): its model is the Carousel's and it carries NO
  *  swap part (CB1's one-swap-per-slide runs carry one: they are Character swap tries). Pure. */
 export function isCarouselRun(studio: unknown): boolean {
@@ -588,7 +667,7 @@ export function carouselOfRun(view: { inputs?: unknown; studio?: unknown }): { s
   });
   return {
     state: {
-      picture: { url, kind: "image", label: str(pic0?.label) || "From the run", from: str(pic0?.from) || CAROUSEL_NAME },
+      pictures: [{ url, kind: "image", label: str(pic0?.label) || "From the run", from: str(pic0?.from) || CAROUSEL_NAME }],
       plan: planStateOf(plan, gridCountOf(inputs.grid), none),
       face: str(inputs.faceAssetId) || null,
       ...(picks ? { picks } : {}),

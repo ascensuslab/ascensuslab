@@ -27,11 +27,11 @@ import { strict as assert } from "node:assert";
 import { readFileSync, statSync } from "node:fs";
 import {
   HW_VIDEO_TOTAL_S, HW_VIDEOS_MAX, hwVideoRoleOf, hwVideosOf,
-  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
+  HW_CLAY_MODEL, HW_CLAY_USD_PER_S, clayUsdOf, hwPriceLines, HW_SCENE_USD, HW_SORT_USD, hwClayPrompt, hwHasScene, HW_CLIP_MAX_S, HW_CONTROL_DEFAULT, HW_CONTROLS, HW_EXTRAS_MAX, HW_MODEL, HW_NO_HER, HW_PROMPT_MAX, HW_REEL_MAX_S, HW_REF_KEYS, HW_SAM, HW_SCENE_ASK, HW_SCENE_TOKEN, hwFillScene, HW_SCENE_MODEL, HW_SCENE_SYSTEM, HW_SLUG, HW_STEP, clipSecondsOf, controlUsdOf, depthUsdOf, hwControlOf, hwDefinition, hwDepthKey, hwImagesOf, hwIsDepth, hwMenuPrice, hwPrompt, hwUsdOf, readHwAsk, samUsdOf,
   HW_NOTES_MAX, HW_PROPS_MAX, hwNotesOf,
   HW_BODY_PARTS, HW_BODY_WORDS, HW_OUTFITS_MAX, HW_SORT_FORMAT, HW_SORT_MAX_PICS, HW_SORT_MODEL, HW_SORT_SYSTEM, HW_SOUND_LINE, hwBodyWordsOf, hwHourglassOf, hwNeedsSort, hwSortAsk, hwSortList, hwSortPics, hwSortedOf,
   HW_ADD_MAX, hwAddTo, hwReadAsk, HW_OUTFIT_LINE_MAX,
-  HW_MODELS, HW_PRIME_MODEL, hwInRateOf, hwModelName, hwModelOf, hwModelTip,
+  HW_MODELS, HW_PRIME_MODEL, hwInRateOf, hwModelName, hwModelOf, hwModelTip, hwWatchUsdPerS,
   type HwAsk, type HwOutfit, type HwRefs,
 } from "@/lib/happywan/model";
 import { happywan, hwPromptOf } from "@/lib/recipes/happywan";
@@ -643,11 +643,12 @@ await ok("W6 HFD7 the 3D previs: clip → Wan 3.0 480p on Atlas (the clip as @Vi
   assert.ok(!("error" in r) && r.control === "clay" && r.scene === true);
   assert.ok(hwHasScene("clay") && !hwIsDepth("clay"));
   // the price (the owner: "when that is selected it should reflect in the cost"): Wan 3.0 480p $0.04/s of the video made
+  // PB1 (Atlas's quotes 12-16): and of the clip it watches, at most 15 s of it
   assert.equal(HW_CLAY_USD_PER_S, 0.04);
-  assert.equal(clayUsdOf(8), 0.32);
-  assert.equal(clayUsdOf(15), 0.6);
-  assert.equal(controlUsdOf(8, "clay"), 0.32);
-  assert.equal(hwUsdOf(8, 0.36, "clay"), 1.04, "HappyWan 8 s (+ the driver's 8 s) $0.72 + the 3D previs $0.32");
+  assert.equal(clayUsdOf(8), 0.64);
+  assert.equal(clayUsdOf(15), 1.2);
+  assert.equal(controlUsdOf(8, "clay"), 0.64);
+  assert.equal(hwUsdOf(8, 0.36, "clay"), 1.36, "HappyWan 8 s (+ the driver's 8 s) $0.72 + the 3D previs $0.64 (8 s made + the 8 s it watches)");
   // nothing of WaveSpeed in it (the owner 12-13: "dont ever use wavespeed except for that dubbing model"): a model step on
   // the account's Atlas key
   const st = wf.definition.steps.find((x) => x.key === HW_STEP.clay)!;
@@ -753,9 +754,9 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   // three places only — the angle and expressions places start empty, whatever she has. OF9 (08:48Z "i rather have the
   // references from the references page be used"): her face 01, her bust-up 06 and her body front 08, not the grey swap pair
   assert.deepEqual(hwHerDefaults(elena), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/06.png"), body: S("e/b8.png") }, "OF9: 01 · 06 · 08 by default");
-  // an empty 06 / 08: her grey swap picture; no grey body either: her body ★
+  // NG1 (the owner 12-15: no default shows her grey bikini pair): an empty 06 = no bust, an empty 08 = her body ★ — never the grey pair
   const noSlots = her(elena.assets!.extra!.filter((a) => a.slot !== 6) as unknown as Asset[], { body: [asset({ url: S("e/b-star.png"), role: "body", is_default: true })] });
-  assert.deepEqual(hwHerDefaults(noSlots), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/bust.png"), body: S("e/body.png") }, "the grey pair when 06 / 08 are empty");
+  assert.deepEqual(hwHerDefaults(noSlots), { face: S("e/face.png"), angle: null, expressions: null, bust: null, body: S("e/b-star.png") }, "NG1: never the grey pair when 06 / 08 are empty");
   // Aria: no 06, no grey pair → no bust; her 08; her three-quarter and her Expressions ★ are not picked
   const aria = her([asset({ url: S("a/13.png"), role: "extra", label: "Face three-quarter" }), asset({ url: S("a/14.png"), role: "extra", slot: 14, label: "Soft smile" })], { expressions: [asset({ url: S("a/x.png"), role: "expressions", is_default: true })] });
   assert.deepEqual(hwHerDefaults(aria), { face: S("e/face.png"), angle: null, expressions: null, bust: null, body: S("e/b8.png") });
@@ -763,10 +764,16 @@ await ok("S1 the engine: a Video Studio engine; her pictures by default as round
   assert.equal(hwHerDefaults(her([asset({ url: S("p/03.png"), role: "extra", slot: 3 }), asset({ url: S("p/02.png"), role: "extra", slot: 2 })])).angle, null);
   // the prompt of the three: @Image1 her face, @Image2 + @Image3 her body
   assert.match(hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: GREY }), /^Create a new video\. Use @Image1 for her face and identity, @Image2 and @Image3 for her body shape, and @Image4 for her outfit\./);
+  // KU1 (the owner 12-15: "I want the default to be the knee-up instead of the full body for the third image"): her
+  // knee-up 07 first, then her body front 08
+  const knee = her([...(elena.assets!.extra! as unknown as Asset[]), asset({ url: S("e/07.png"), role: "extra", slot: 7, label: "Half body" })]);
+  assert.deepEqual(hwHerDefaults(knee), { face: S("e/face.png"), angle: null, expressions: null, bust: S("e/06.png"), body: S("e/07.png") }, "KU1: 01 · 06 · 07 by default");
+  assert.deepEqual(hwGreyOf(knee, hwHerDefaults(knee)), { bust: false, body: false }, "KU1: her knee-up is not grey");
   assert.deepEqual(hwHerDefaults(null), { face: null, angle: null, expressions: null, bust: null, body: null });
   // OF1: her grey words only for her grey swap pictures (her "Bust, clothes grey" / "Body, no face, clothes grey")
   assert.deepEqual(hwGreyOf(elena, hwHerDefaults(elena)), { bust: false, body: false }, "OF9: her 06 and 08 are not grey");
-  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(noSlots)), GREY);
+  assert.deepEqual(hwGreyOf(elena, hwHerDefaults(noSlots)), { bust: false, body: false }, "NG1: no default is grey");
+  assert.deepEqual(hwGreyOf(elena, { bust: S("e/bust.png"), body: S("e/body.png") }), GREY, "her grey pair picked by hand is grey");
   assert.deepEqual(hwGreyOf(elena, { bust: S("x.png"), body: S("e/body.png") }), { bust: false, body: true });
   // OF9: her References pictures there: no grey words; BODY says their clothes only show her shape, OUTFIT never wears them
   const refsPrompt = hwPrompt({ control: "depthFace", refs: hwHerDefaults(elena), outfits: [{ url: S("w/o.jpg"), words: "pink top" }], grey: { bust: false, body: false } }).split("\n");
@@ -952,7 +959,7 @@ await ok("$1 the price: the video and the driver at HappyWan's rate, + SAM 3 per
   const m = hwMenuPrice((u) => `$${u.toFixed(2)}`);
   assert.equal(m.full, 0.95);
   assert.equal(m.chip, "480p ≈ $0.10/s");
-  assert.match(m.tip, /^A 10 s reel at 480p with the depth map \+ face ≈ \$0\.95: .* \+ the depth map \$0\.05 .* Skeleton: \+ SAM 3 \$0\.10 instead; 3D previs: \+ \$0\.40; None: HappyWan alone\.$/);
+  assert.match(m.tip, /^A 10 s reel at 480p with the depth map \+ face ≈ \$0\.95: .* \+ the depth map \$0\.05 .* Skeleton: \+ SAM 3 \$0\.10 instead; 3D previs: \+ \$0\.80; None: HappyWan alone\.$/);
 });
 
 // ── V · HFD4: her 360° videos ──
@@ -1408,5 +1415,50 @@ await ok("MP1 the Model pick: HappyWan by default, HappyWan Prime when picked �
   const bar = readFileSync("src/components/studio/play/happywan/HappyWanBar.tsx", "utf8");
   assert.match(bar, /<span className="l">Model<\/span>\s*<Menu wide label="Which HappyWan makes the video" value=\{c\.settings\.model\} options=\{MODEL_OPTIONS\}/);
   assert.match(bar, /const MODEL_OPTIONS = HW_MODELS\.map\(\(m\) => \(\{ value: m\.id, label: m\.name, note: m\.tag, tip: hwModelTip\(m\.id, money\) \}\)\);/);
+});
+await ok("PB1 Generate's breakdown: the Control, Gemini's reads, the video, the reel it watches, her videos — their total = the price", async () => {
+  const { linesTotal } = await import("../src/lib/studio/priceLines");
+  const l = hwPriceLines({ seconds: 10, outUsd: 0.45, control: "depthFace", model: HW_MODEL, resolution: "480p", scene: true, sort: true });
+  assert.deepEqual(l.map((x) => x.name), ["Depth map + face", "Scene description", "Reads her pictures", "Video", "The reel it watches"]);
+  assert.deepEqual(l.map((x) => x.payer), ["app", "openrouter", "openrouter", "atlas", "atlas"]);
+  assert.equal(linesTotal(l), Math.round((hwUsdOf(10, 0.45, "depthFace") + HW_SCENE_USD + HW_SORT_USD) * 10000) / 10000);
+  // the 3D previs: what it makes and the clip it watches
+  const clay = hwPriceLines({ seconds: 10, outUsd: 0.45, control: "clay", model: HW_MODEL, resolution: "480p" });
+  assert.equal(clay[0].usd, 0.8);
+  assert.equal(clay[0].model, "Wan 3.0 · 480p · 10 s + the 10 s it watches");
+  assert.equal(linesTotal(clay), hwUsdOf(10, 0.45, "clay"));
+  // Prime: the reel it watches and her videos at 60 %; her videos' length not read yet = no total
+  const pri = hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, videos: 2, videoSeconds: 12 });
+  assert.equal(linesTotal(pri), hwUsdOf(10, 0.646, "none", 12, 0.6));
+  assert.equal(pri[1].model, "HappyWan Prime · 10 s at 60 %");
+  assert.equal(pri[2].times, 2);
+  assert.equal(linesTotal(hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, videos: 1, videoSeconds: null })), null);
+  assert.equal(linesTotal(hwPriceLines({ seconds: 10, outUsd: null, control: "skeleton", model: HW_MODEL, resolution: "480p" })), null, "the quote not read yet");
+});
+await ok("HP1 a second watched = Atlas's own quotes (video alone vs with the reel), Prime on ESR included", async () => {
+  const { linesTotal } = await import("../src/lib/studio/priceLines");
+  // Atlas's calculate on the team key, 12-18, a 15 s reel: Prime 720p-ESR 15 s alone $1.35, with the reel $1.932692
+  // (the reel at 60 % of 480p's rate, not of 720p-ESR's — inRate × the output rate said $2.16)
+  const w = hwWatchUsdPerS(1.35, 1.932692, 15)!;
+  assert.ok(Math.abs(w - 0.0388461) < 1e-6);
+  const esr = hwPriceLines({ seconds: 15, outUsd: 1.35, control: "none", model: HW_PRIME_MODEL, resolution: "720p-esr", inRate: 0.6, watchUsdPerS: w });
+  assert.equal(linesTotal(esr), 1.9327, "Atlas's own $1.932692");
+  assert.equal(esr[1].model, "HappyWan Prime · 15 s at 43 %");
+  // HappyWan 720p 15 s: $1.35 alone, $2.703 with the reel → the reel at the output rate, no "at …"
+  const hw = hwPriceLines({ seconds: 15, outUsd: 1.35, control: "none", model: HW_MODEL, resolution: "720p", watchUsdPerS: hwWatchUsdPerS(1.35, 2.703, 15.0333) });
+  assert.equal(hw[1].model, "HappyWan · 15 s");
+  assert.ok(Math.abs(linesTotal(hw)! - 2.7) < 0.001);
+  // a longer reel than the clip kept: billed per second watched, the clip's seconds only; her videos at the same rate
+  const long = hwPriceLines({ seconds: 15, outUsd: 0.675, control: "none", model: HW_MODEL, resolution: "480p", watchUsdPerS: hwWatchUsdPerS(0.675, 0.675 + 0.045 * 40, 40), videos: 1, videoSeconds: 8 });
+  assert.equal(long[1].usd, 0.675);
+  assert.equal(long[2].usd, 0.36);
+  // no quote with the reel (not read yet, unreadable, the list's figure): the model's share as before
+  assert.equal(hwWatchUsdPerS(1.35, null, 15), null);
+  assert.equal(hwWatchUsdPerS(1.35, 1.35, 15), null, "a quote that ignored the reel");
+  assert.equal(hwWatchUsdPerS(null, 2, 15), null);
+  assert.equal(hwWatchUsdPerS(1.35, 2.7, null), null);
+  assert.ok(Math.abs(hwWatchUsdPerS(0.675, 0.675 + 0.045 * 45, 60)! - 0.045) < 1e-9, "Atlas measures 45 s at most");
+  const fall = hwPriceLines({ seconds: 10, outUsd: 0.646, control: "none", model: HW_PRIME_MODEL, resolution: "480p", inRate: 0.6, watchUsdPerS: null });
+  assert.equal(linesTotal(fall), hwUsdOf(10, 0.646, "none", 0, 0.6));
 });
 console.log(`happywan:golden ${n}/${n}`);

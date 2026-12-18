@@ -375,10 +375,10 @@ class Fake {
   check("F with no templates the rows are CB4's five (BUILTIN_POSITIONS = the merged built-ins' defs, the same words)",
     same(E.positionsOf(E.DEFAULT_PLAN_STATE).map((r) => [r.style, r.name, r.phone, r.meaning]), E.positionsOf(E.DEFAULT_PLAN_STATE, true, CT.positionDefsOf(LIST0)).map((r) => [r.style, r.name, r.phone, r.meaning])) &&
     same(E.planOf(E.DEFAULT_PLAN_STATE), E.planOf(E.DEFAULT_PLAN_STATE, CT.positionDefsOf(LIST0))));
-  const stored = E.carouselSettingsOf({ picture: null, face: null, plan: st });
+  const stored = E.carouselSettingsOf({ pictures: [], face: null, plan: st });
   const again = E.carouselStateOf(stored);
   check("F the page keeps an own position (own: \"pool:1:3\") and reads it back; a page without one is as before; a bad key is dropped",
-    stored.own === "pool:1:3" && same(again.plan.own, { pool: { on: true, n: 3 } }) && !("own" in E.carouselSettingsOf({ picture: null, face: null, plan: E.DEFAULT_PLAN_STATE })) &&
+    stored.own === "pool:1:3" && same(again.plan.own, { pool: { on: true, n: 3 } }) && !("own" in E.carouselSettingsOf({ pictures: [], face: null, plan: E.DEFAULT_PLAN_STATE })) &&
     same(E.carouselStateOf({ own: "Big!:1:2,grid:1:2,big:1:2,pool:0:9" }).plan.own, { pool: { on: false, n: 6 } }));
   check("F Default resets the own positions off; an own position off is still the default; one on whose template is gone is too",
     E.isDefaultPlan(E.togglePlan(E.togglePlan(E.DEFAULT_PLAN_STATE, "pool"), "pool")) && !E.isDefaultPlan(st) &&
@@ -439,7 +439,7 @@ class Fake {
   check("G refusals: a slide model that takes 1 picture (a slide sends 2), a grid model that takes 2 (a grid sends 3), reading the model, no reference pictures, reading the sizes, no size at that quality in 3:4 — each in plain words, none sent",
     r1.why === "One Pic takes at most 1 picture; this sends 2 (her picture, her face) — pick another model" && r1.call === null &&
     gTwo.why === "Two Pic takes at most 2 pictures; this sends 3 (her picture, her face, her bust) — pick another model" &&
-    reading.why === "Reading the model…" && none.why === "No Pics takes no reference pictures: pick another in Grid with" &&
+    reading.why === "Reading the model…" && none.why === "No Pics takes no reference pictures: pick another in Grid" &&
     whRead.why === "Reading the sizes…" && noSize.why === "Seedream 5.0 Pro has no 2K size in 3:4: pick another quality or model" && gGrok.why === null,
     [r1.why, gTwo.why, reading.why, none.why, whRead.why, noSize.why, gGrok.why]);
   check("G a grid model with no 4K goes at its highest, said in plain view (never a silent block): Grok → 2K",
@@ -508,9 +508,11 @@ class Fake {
   const bar = readFileSync(join(ROOT, "src/components/studio/play/carousel/CarouselBar.tsx"), "utf8");
   const mgr = readFileSync(join(ROOT, "src/components/studio/play/carousel/TemplateManager.tsx"), "utf8");
   const page = readFileSync(join(ROOT, "src/components/studio/play/StudioPlay.tsx"), "utf8");
-  check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image), CB6 the plain model's foot (PromptFoot: the Qualities as its Settings rows, why Generate can't go, the Inputs popup), its MetaEditor's dialog for the manager (Shown ticks, + New template); CB6 the try's slide steps open as their model",
-    /className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 2 &&
-    /<PromptFoot\s/.test(bar) && /sent=\{c\.sent\}/.test(bar) && /onValue: \(name, v\) => void \(v !== "auto" && c\.setPick\(name === "grid" \? "gridQuality" : "quality", String\(v\)\)\)/.test(bar) && !/TemplatesDialog/.test(bar) &&
+  // CB7 (2026-12-16, the shorter bar): each model one row, its Quality beside it (no Settings rows: PromptFoot's panel null)
+  check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image), CB6 the plain model's foot (PromptFoot: why Generate can't go, the Inputs popup), CB7 each model's Quality beside it (no Settings rows), its MetaEditor's dialog for the manager (Shown ticks, + New template); CB6 the try's slide steps open as their model",
+    /className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker compact kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 2 &&
+    /<PromptFoot\s/.test(bar) && /sent=\{c\.sent\}/.test(bar) && /settings=\{\{ panel: null,/.test(bar) &&
+    /<Quality v=\{s\} label=\{CAROUSEL_WORDS\.slidesRow\} onPick=\{\(q\) => c\.setPick\("quality", q\)\} \/>/.test(bar) && /<Quality v=\{g\} label=\{CAROUSEL_WORDS\.gridRow\} onPick=\{\(q\) => c\.setPick\("gridQuality", q\)\} \/>/.test(bar) && !/TemplatesDialog/.test(bar) &&
     /className="rs-dialog dg-editor"/.test(mgr) && /label="Shown"/.test(mgr) && /\+ New template/.test(mgr) && /<CarouselFoot c=\{carousel\} shared=\{foot\} \/>/.test(page) && /onOpenStep=\{\(key\) => carouselOpenStep\(shown\.id, key, shownNo\)\}/.test(page));
 
   // the manager's list: every template, its Shown tick

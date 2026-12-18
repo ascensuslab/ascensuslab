@@ -14,8 +14,8 @@
 //      button's letter + its ring only while open, the view-tools slot (empty → nothing inside; a node → rendered)
 //   C  MenuView: the identity (TM1: in team mode "<person> · <account>" + the role), "This week" + the spend → /credits, the key row (label, ····last4, the balance; no key →
 //      "not saved"), the theme seg (System · Light · Dark, the pref checked), Costs → /credits, Settings → /settings (ST1, 2026-11-05),
-//      Connect → /settings#connect (R2 moved the box to Costs; ST1 to Settings),
-//      Sign out; no host name in any menu or strip string
+//      Connect → /settings#connect (R2 moved the box to Costs; ST1 to Settings — SR1, 2026-12-15: the row went, Connect
+//      lives in Settings only), Sign out; no host name in any menu or strip string
 //   D  Palette (A2 filled it, 2026-10-13 — CHANGES §2): the dialog label, the placeholder + the input's label, "esc", the
 //      footer; the groups in order with their labels, the first row selected, ids in mono, the 18 × 32 crop, a failed row
 //      (grey still + red sub-line), "Running" on the right, a note match's marked words, "Show more" past 8, the Ask row
@@ -152,20 +152,22 @@ const itemsOf = (html: string) =>
   // US1 REPIN (2026-12-05 — Daniel: "i wanna merge video and image studio"): Image Studio and Video Studio merged into one
   // plain Studio tab → /studio (/studio/images and /studio/videos redirect there)
   check("the nine tabs, in order (US1: one Studio tab → /studio; CB1: no Carousels; BK1: no Blueprints; TU2: no Tutorials; no Agent; SV1: Saved after Trending; LB1: Library after Saved; TR1: Trash after History; no Workflows)", STRIP_TABS.map((t) => [t.label, t.href]), [
-    ["All generations", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"],
-  ]);
+    ["All generations", "/feed"], ["Studio", "/studio"], ["Playground", "/playground"], ["Characters", "/characters"], ["Trending Hub", "/trending"], ["Saved", "/saved"], ["Library", "/library"], ["History", "/history"], ["Trash", "/trash"], ["Tutorials", "/tutorials"],
+  ]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   // NV1 + US1: the four top tabs (dest.ts STRIP_GROUPS); Studio is now a plain tab → /studio
   check("US1 the four top tabs, in order: Trending Hub · Studio · Media (Characters · Saved · Library · History · All generations · Trash) · Playground", STRIP_GROUPS.map((g) => [g.key, g.label, g.href ?? null, (g.items ?? []).map((t) => t.dest), g.dests]), [
     ["trending", "Trending Hub", "/trending", [], ["trending"]],
     ["studio", "Studio", "/studio", [], ["studio"]],
     ["media", "Media", null, ["characters", "saved", "library", "history", "feed", "trash"], ["characters", "saved", "library", "history", "feed", "trash"]],
     ["playground", "Playground", "/playground", [], ["playground"]],
-  ]);
+    ["tutorials", "Tutorials", "/tutorials", [], ["tutorials"]],
+  ]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   check("NV1 every page sits in exactly one top tab; the items are STRIP_TABS' own entries (label + href)", [
     STRIP_TABS.map((t) => STRIP_GROUPS.filter((g) => g.dests.includes(t.dest)).length),
     STRIP_GROUPS.flatMap((g) => g.items ?? []).every((it) => STRIP_TABS.some((t) => t.dest === it.dest && t.label === it.label && t.href === it.href)),
-  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1], true]);
+  ], [[1, 1, 1, 1, 1, 1, 1, 1, 1, 1], true]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   const DESTS = ["feed", "studio", "playground", "characters", "saved", "library", "history", "trending", null];
+  check("TU3 /tutorials lights the Tutorials tab (desktop and phone); its title is its own name", [destOf("/tutorials"), groupOf("tutorials"), groupTitleOf("tutorials")], ["tutorials", "tutorials", "Tutorials"]);
   check("NV1 groupOf: each page → its top tab; none → null", DESTS.map((d) => groupOf(d)), ["media", "studio", "playground", "media", "media", "media", "media", "trending", null]);
   check("NV1 groupTitleOf: \"<group> · <page>\" inside a group, the plain label for plain tabs, \"\" for none", DESTS.map((d) => groupTitleOf(d)), [
     "Media · All generations", "Studio", "Playground", "Media · Characters", "Media · Saved", "Media · Library", "Media · History", "Trending Hub", "",
@@ -183,24 +185,25 @@ const itemsOf = (html: string) =>
     "/runs/x": "Media · History", "/": null, "/bulk": null, "/credits": null, "/settings": null,
   });
   const feed = render("strip feed", StripView, { ...base, active: "feed" });
-  check("rendered tabs: labels + hrefs (US1: four — Studio → /studio, Media links to its first page)", tabsOf(feed).map((t) => [t[0], t[1]]), [["Trending Hub", "/trending"], ["Studio", "/studio"], ["Media · All generations", "/characters"], ["Playground", "/playground"]]);
+  check("rendered tabs: labels + hrefs (US1: four — Studio → /studio, Media links to its first page)", tabsOf(feed).map((t) => [t[0], t[1]]), [["Trending Hub", "/trending"], ["Studio", "/studio"], ["Media · All generations", "/characters"], ["Playground", "/playground"], ["Tutorials", "/tutorials"]]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   const lib = render("strip library", StripView, { ...base, active: "library" });
-  check("NV1 inside a group: the tab reads \"Media · Library\" and links to its first page (TB1); the others read their names", tabsOf(lib).map((t) => [t[0], t[1], t[2]]), [["Trending Hub", "/trending", false], ["Studio", "/studio", false], ["Media · Library", "/characters", true], ["Playground", "/playground", false]]);
+  check("NV1 inside a group: the tab reads \"Media · Library\" and links to its first page (TB1); the others read their names", tabsOf(lib).map((t) => [t[0], t[1], t[2]]), [["Trending Hub", "/trending", false], ["Studio", "/studio", false], ["Media · Library", "/characters", true], ["Playground", "/playground", false], ["Tutorials", "/tutorials", false]]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   check("US1 the plain tabs carry data-tab (trending, studio, playground); Media carries data-group + aria-haspopup=menu + aria-expanded=false; no menu while closed", [
     [...feed.matchAll(/class="hl-tab[^"]*"[^>]*data-tab="([^"]+)"/g)].map((m) => m[1]),
     [...feed.matchAll(/<a [^>]*class="hl-tab hl-group"[^>]*aria-haspopup="menu" aria-expanded="false" data-group="([^"]+)"/g)].map((m) => m[1]),
     count(feed, "hl-gmenu"), count(feed, 'role="menuitem"'), count(feed, "aria-controls"),
-  ], [["trending", "studio", "playground"], [], 0, 0, 0]);
+  ], [["trending", "studio", "playground", "tutorials"], [], 0, 0, 0]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   check("NV1 a group sits in its wrapper (the hover's box — the menu opens inside it)", [...feed.matchAll(/<div class="hl-gwrap" data-gwrap="([^"]+)"><a /g)].map((m) => m[1]), ["media"]);
   // the marks: one per top tab, before the word — 16 px, stroke 1.6, round caps + joins, currentColor, no fill
   const marks = [...feed.matchAll(/<a [^>]*class="hl-tab[^"]*"[^>]*><svg class="mk" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="([^"]+)"><\/path><\/svg>([^<]+)/g)].map((m) => [m[2], m[1]]);
   check("NV1 the marks: one per top tab, first in the link, 16 px / 1.6 / round, no fill — the grid, the sparkle, the picture stack, the rising line", marks, [
     ["Trending Hub", STRIP_MARKS.trending], ["Studio", STRIP_MARKS.studio], ["Media · All generations", STRIP_MARKS.media], ["Playground", STRIP_MARKS.playground],
+    ["Tutorials", STRIP_MARKS.tutorials], // TU3 REPIN: lucide circle-play
   ]);
   check("NV1 the marks are hairline paths (no fill, no circle / rect / image); Lucide's shapes since 2026-11-05 (Daniel's picks) — Studio = square-plus, Media = image, Trending Hub = signal (CB1: the Carousels mark went with its tab)", [
     count(feed, 'class="mk"'), /<svg class="mk"[^>]*fill="(?!none)/.test(feed), /<svg class="mk"[^>]*>(?:(?!<\/svg>)[\s\S])*<(circle|rect|image)/.test(feed),
     !("carousel" in STRIP_MARKS), STRIP_MARKS.studio, STRIP_MARKS.media.startsWith("M5 3h14a2 2 0 0 1 2 2v14"), STRIP_MARKS.trending,
-  ], [4, false, false, true, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8", true, "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16"]);
+  ], [5, false, false, true, "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M8 12h8 M12 8v8", true, "M2 20h.01 M7 20v-4 M12 20v-8 M17 20V8 M22 4v16"]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   // the open menu
   const mOpen = render("strip media menu", StripView, { ...base, active: "library", group: "media" });
   check("NV1 the open menu: under the Media tab (inside its wrapper), role menu + its label + id, the tab expanded + .open + aria-controls; one menu", [
@@ -213,7 +216,8 @@ const itemsOf = (html: string) =>
   const cOpen = render("strip media menu from studio", StripView, { ...base, active: "studio", group: "media" });
   check("NV1 a group opened from outside: the tab reads its name, not lit, .open; its items, none lit; Studio stays lit", [
     tabsOf(cOpen).map((t) => [t[0], t[2]]), /class="hl-tab hl-group open"[^>]*data-group="media"/.test(cOpen), itemsOf(cOpen),
-  ], [[["Trending Hub", false], ["Studio", true], ["Media", false], ["Playground", false]], true, [
+  ], [[["Trending Hub", false], ["Studio", true], ["Media", false], ["Playground", false], ["Tutorials", false]], true, [ // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
+
     ["Characters", "/characters", false, "characters"],
     ["Saved", "/saved", false, "saved"],
     ["Library", "/library", false, "library"],
@@ -282,8 +286,10 @@ const itemsOf = (html: string) =>
   check("menu: the theme seg, the pref checked", [...menu.matchAll(/<button type="button" role="radio" aria-checked="(true|false)"[^>]*>(\w+)<\/button>/g)].map((m) => [m[2], m[1]]), [["System", "false"], ["Light", "true"], ["Dark", "false"]]);
   // ST1 REPIN (2026-11-05 — Costs splits into Costs and Settings): the rows read Costs → /credits · Settings → /settings (new,
   // data-menu-settings) · Connect → /settings#connect (the Claude connector box moved with Settings; was /credits#connect) · Sign out
-  check("menu: the rows", [/<div class="rows"><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(menu), count(menu, "/credits#connect"), count(menu, "data-menu-settings")], [true, 0, 1]);
-  check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsSettingsConnectSign out");
+  // SR1 REPIN (2026-12-15 — Bartolic's pick: Connect lives in Settings only): the Connect row went — Costs · Settings · Sign out;
+  // /settings#connect still opens Settings › Connections (SettingsPage.sectionOf)
+  check("menu: the rows", [/<div class="rows"><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(menu), count(menu, "/credits#connect"), count(menu, "/settings#connect"), count(menu, "data-menu-settings")], [true, 0, 0, 1]);
+  check("menu: the strings in order", t, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkCostsSettingsSign out");
   const nokey = render("menu no key", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: null, themePref: "system" });
   check("menu: no key → \"not saved\", no balance; no email line", [text(nokey).includes("Atlas keynot saved"), count(nokey, "data-acct-key-balance"), count(nokey, "daniel@")], [true, 0, 0]);
   const reading = render("menu reading", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: undefined, themePref: "dark" });
@@ -421,21 +427,21 @@ const GROUPS: Group[] = [
   const bar = render("tab bar", TabBar, { active: "media", current: "history" });
   const tabs = [...bar.matchAll(/<a ([^>]*)>[\s\S]*?<span class="l">([\s\S]*?)<\/span><\/a>/g)].map((m) => [text(m[2]), /href="([^"]+)"/.exec(m[1])?.[1], /class="on"/.test(m[1])]);
   check("tab bar: Trending Hub · Studio · Media · Playground, Media lit on /history (US1: Studio → /studio)", tabs, [
-    ["Trending Hub", "/trending", false], ["Studio", "/studio", false], ["Media", "/history", true], ["Playground", "/playground", false],
-  ]);
+    ["Trending Hub", "/trending", false], ["Studio", "/studio", false], ["Media", "/history", true], ["Playground", "/playground", false], ["Tutorials", "/tutorials", false],
+  ]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   check("tab bar: the strip's marks as the icons (NV1 — the grid, the sparkle, the picture stack, the rising line; the Studio's frame + play gone)", [
     [...bar.matchAll(/<path d="([^"]+)"><\/path>/g)].map((m) => m[1]), bar.includes("M3.5 5.5h17v13h-17z M10 9.25v5.5l4.75-2.75z"),
-  ], [[STRIP_MARKS.trending, STRIP_MARKS.studio, STRIP_MARKS.media, STRIP_MARKS.playground], false]);
-  check("tab bar: 22 px icons (1.7), the glass span; four columns in the CSS (NV1)", [
+  ], [[STRIP_MARKS.trending, STRIP_MARKS.studio, STRIP_MARKS.media, STRIP_MARKS.playground, STRIP_MARKS.tutorials], false]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
+  check("tab bar: 22 px icons (1.7), the glass span; five columns in the CSS (NV1; TU3 REPIN: five)", [
     count(bar, 'width="22" height="22"'), count(bar, 'stroke-width="1.7"'), /<nav class="hl-tabbar" aria-label="Tabs"><span class="hl-glass up" aria-hidden="true"><\/span>/.test(bar),
-    /\.hl-tabbar\{display:grid;[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/.test(readFileSync("src/app/hairline.css", "utf8")),
-  ], [4, 4, true, true]);
+    /\.hl-tabbar\{display:grid;[^}]*grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/.test(readFileSync("src/app/hairline.css", "utf8")),
+  ], [5, 5, true, true]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   check("tab bar: no count at 0", count(bar, 'class="n"'), 0);
   const bar1 = render("tab bar 1", TabBar, { active: "studio", current: "studio" });
   check("tab bar: the Media label carries no count; Studio lit as a plain tab on /studio (US1)", [/<span class="l">Media<\/span>/.test(bar1), count(bar1, 'class="n"'), /<a [^>]*class="on" aria-current="page"[^>]*data-tab="studio"/.test(bar1)], [true, 0, true]);
   check("tab bar: the plain tabs are links with data-tab (trending, studio, playground); Media carries data-group + aria-haspopup=dialog + aria-expanded (US1)", [
     [...bar.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]), [...bar.matchAll(/aria-haspopup="dialog" aria-expanded="(true|false)" data-group="([^"]+)"/g)].map((m) => [m[2], m[1]]),
-  ], [["trending", "studio", "playground"], [["media", "false"]]]);
+  ], [["trending", "studio", "playground", "tutorials"], [["media", "false"]]]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   const barS = render("tab bar sheet open", TabBarView, { active: "media", current: "library", sheet: "media" });
   check("tab bar: the open sheet's tab is aria-expanded (US1)", [...barS.matchAll(/aria-expanded="(true|false)" data-group="([^"]+)"/g)].map((m) => [m[2], m[1]]), [["media", "true"]]);
   check("tab bar: the lit tab per route = the page's group (NV1 — Playground / Studio → Create; Characters / Saved / History → Media; a pushed screen → none)", [
@@ -444,8 +450,8 @@ const GROUPS: Group[] = [
   const none = render("tab bar none", TabBar, { active: null });
   check("tab bar: nothing lit on Costs", count(none, 'class="on"'), 0);
   check("tab bar: the Library lights Media (NV1 — a tab root now; LB1 lit none); four tabs; TAB_BAR = the strip's top tabs (US1: Studio → /studio)", [phoneTabOf("library"), phoneTabOf("library", true), tabs.length, TAB_BAR.map((t) => [t.tab, t.label, t.href ?? null])], [
-    "media", null, 4, [["trending", "Trending Hub", "/trending"], ["studio", "Studio", "/studio"], ["media", "Media", null], ["playground", "Playground", "/playground"]],
-  ]);
+    "media", null, 5, [["trending", "Trending Hub", "/trending"], ["studio", "Studio", "/studio"], ["media", "Media", null], ["playground", "Playground", "/playground"], ["tutorials", "Tutorials", "/tutorials"]],
+  ]); // TU3 REPIN (2026-12-15): + Tutorials, the fifth top tab after the Playground
   // NV1: a group's sheet (a tap on Media)
   const gs = render("group sheet media", GroupSheetView, { group: "media", current: "library" });
   const rows = [...gs.matchAll(/<a ([^>]*)>([\s\S]*?)<\/a>/g)].map((m) => [text(m[2]), /href="([^"]+)"/.exec(m[1])?.[1], /class="on"/.test(m[1]) && /aria-current="page"/.test(m[1]), /data-tab="([^"]+)"/.exec(m[1])?.[1], m[2].includes('d="M5 12.5l4.5 4.5L19 7.5"')]);
@@ -497,7 +503,7 @@ const GROUPS: Group[] = [
   check("phone menu: the scrim, the popover, the same contents + Library first in the rows (LB1)", [
     /^<button type="button" class="hl-popm-scrim" aria-label="Close the menu"><\/button><section class="hl-popm hl-pop" aria-label="Account"><div class="hl-menu phone"/.test(pm),
     text(pm),
-  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsSettingsConnectSign out"]); // ST1 REPIN: + Settings
+  ], [true, "Ddanieldaniel@clients.realstagram.aiThis week$98.83Atlas key····f3a1$16.34SystemLightDarkLibraryCostsSettingsSign out"]); // ST1 REPIN: + Settings; SR1 REPIN: no Connect
   // TM1e (2026-11-04 late): the same switch rows in the phone's popover (one markup — MenuBody); none for a solo person
   const pmP = render("phone menu personal + a team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", switches: [{ to: TEAM_ID, label: "Ascensus Lab · team" }] });
   const pmT = render("phone menu in the team (TM1e)", MenuView, { phone: true, name: "daniel", email: "daniel@ascensuslab.com", spend: "$—", keyLast4: "f3a1", themePref: "light", team: { line: "Daniel · Ascensus Lab", role: "Owner" }, switches: [{ to: "personal", label: "Daniel · personal" }] });
@@ -507,7 +513,7 @@ const GROUPS: Group[] = [
     count(pm, "data-switch-to"),
   ], [true, true, 0]);
   check("phone menu: Library → /library, before Costs; none in the desktop menu (LB1)", [
-    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><a href="\/settings#connect">Connect<\/a>/.test(pm), // ST1 REPIN
+    /<div class="rows"><a href="\/library">Library<\/a><a href="\/credits">Costs<\/a><a data-menu-settings="true" href="\/settings">Settings<\/a><button type="button" class="dim">Sign out<\/button><\/div>/.test(pm), // ST1 REPIN; SR1 REPIN: no Connect
     /href="\/library"/.test(render("menu desktop (LB1)", MenuView, { name: "daniel", email: null, spend: "$—", keyLast4: "f3a1", themePref: "light" })),
   ], [true, false]);
 

@@ -20,6 +20,10 @@
 // rewrites it (sent with `rewrite: true` — the server keeps the old text so its tries still count). With the box no
 // longer holding the picked template's text, the line under the menu says so ("edited · won't count for it": a try made
 // now goes under No template, based on it); "Back to template" puts its text back.
+// TN1 (2026-12-17, Adam: "for template we should add a note section where we can add extra infos"): a Note box under the
+// Prompt box (the pencil, the new-template form; "Save as new template" copies it). A template's note shows as one
+// italic line in its row and in full under the Template button once picked. Only the prompt goes in the box: the note
+// is never sent to a model.
 
 import Link from "next/link";
 import { useRef, useState } from "react";
@@ -27,7 +31,7 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { toast } from "@/components/ui/feedback";
 import { Icon } from "@/components/blueprints/bits";
 import type { VideoFamily } from "@/lib/models/videoPicker";
-import { templatesByEngine, templatesFor, type StudioTemplate, type StudioTemplateRef, type TemplateKind } from "@/lib/studio/play";
+import { TEMPLATE_LIMITS, templatesByEngine, templatesFor, type StudioTemplate, type StudioTemplateRef, type TemplateKind } from "@/lib/studio/play";
 import { engineChoicesFor, engineFamily, fitsKind } from "@/lib/studio/templateKind";
 import { isTemplateText, TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { tipAttrs } from "@/components/ui/HoverTips";
@@ -123,6 +127,42 @@ export function EngineChips({ kind = "video", choices, value, onChange, disabled
 
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
 const sameTags = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+/** TN1: a note's mark (a page with a folded corner) */
+export const noteIcon = (n = 12) => (
+  <svg className="st-nticon" width={n} height={n} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M5 4h14v10l-6 6H5z" />
+    <path d="M13 20v-6h6" />
+  </svg>
+);
+/** TN1: the Note box (the picker's pencil, its new-template form) — the team's words about the template, never sent */
+export function NoteBox({ value, onChange, onEscape, onSubmit, label, disabled }: { value: string; onChange: (v: string) => void; onEscape?: () => void; onSubmit?: () => void; label: string; disabled?: boolean }) {
+  return (
+    <label className="st-tplprompt st-tplnotebox">
+      <span className="l">
+        Note <span className="h">· for the team, never sent to the model</span>
+      </span>
+      <textarea
+        value={value}
+        rows={3}
+        maxLength={TEMPLATE_LIMITS.noteMax}
+        placeholder="Extra info: the best model, sizes, what to drop in…"
+        aria-label={label}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && onEscape) {
+            e.stopPropagation();
+            onEscape();
+          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && onSubmit) {
+            e.preventDefault();
+            onSubmit();
+          }
+        }}
+      />
+    </label>
+  );
+}
+
 /** a pencil (12 px stroke) */
 export const pencil = (n = 12) => (
   <svg width={n} height={n} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -146,7 +186,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   prompt: string;
   /** a template picked (its text goes in the box), or none; `keepPrompt` = a rename: the name changes, the box stays */
   onPick: (t: StudioTemplate | null, keepPrompt?: boolean) => void;
-  onSave: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind; rewrite?: boolean }) => Promise<StudioTemplate>;
+  onSave: (t: { id?: string; name: string; prompt: string; characters?: string[]; engines?: string[]; kind?: TemplateKind; rewrite?: boolean; note?: string }) => Promise<StudioTemplate>;
   onRemove: (id: string) => Promise<void>;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
@@ -154,6 +194,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   const [naming, setNaming] = useState<string | null>(null);
   const [newTags, setNewTags] = useState<string[]>([]);
   const [newEngines, setNewEngines] = useState<string[]>([]);
+  const [newNote, setNewNote] = useState("");
   const [showOther, setShowOther] = useState(false);
   /** the engine tags are in play (TE1 Video Studio, TE2 Image Studio): a kind and its current engine family */
   const tagKind: TemplateKind | null = kind && typeof engine === "string" ? kind : null;
@@ -162,8 +203,8 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   // TE2: only this Studio's templates (the one picked stays findable through `cur` below even if it is another kind's)
   const list = all && kind ? all.filter((t) => fitsKind(t, kind)) : all;
   const [sure, setSure] = useState<string | null>(null);
-  /** the template being edited: the name typed, its text (TPR1) and its tags */
-  const [ren, setRen] = useState<{ id: string; name: string; prompt: string; characters: string[]; engines: string[] } | null>(null);
+  /** the template being edited: the name typed, its text (TPR1), its tags and its note (TN1) */
+  const [ren, setRen] = useState<{ id: string; name: string; prompt: string; characters: string[]; engines: string[]; note: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const cur = value ? (all?.find((t) => t.id === value.id) ?? null) : null;
   const gone = !!value && all !== null && !cur;
@@ -178,6 +219,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
     setNaming(`${cur.name} 2`.slice(0, 80));
     setNewTags(cur.characters);
     setNewEngines(video ? cur.engines : []);
+    setNewNote(cur.note ?? "");
     setOpen(true);
   };
 
@@ -194,7 +236,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
   };
   const saveNew = () =>
     run(async () => {
-      const t = await onSave({ name: naming ?? "", prompt, characters: newTags, ...(video ? { engines: newEngines } : {}), ...(kind ? { kind } : {}) });
+      const t = await onSave({ name: naming ?? "", prompt, characters: newTags, ...(video ? { engines: newEngines } : {}), ...(kind ? { kind } : {}), ...(newNote.trim() ? { note: newNote } : {}) });
       setNaming(null);
       setOpen(false);
       onPick(t);
@@ -207,7 +249,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
       // TPR1: a changed text is a rewrite on purpose (the server refuses a changed text without it)
       const rewrite = ren.prompt !== t.prompt;
       // TE2: tags are this kind's families, so a kind-less template given some is stamped with this Studio's kind
-      const out = await onSave({ id: t.id, name: ren.name, prompt: rewrite ? ren.prompt : t.prompt, characters: ren.characters, ...(video ? { engines: ren.engines } : {}), ...(tagKind && !t.kind && ren.engines.length ? { kind: tagKind } : {}), ...(rewrite ? { rewrite: true } : {}) });
+      const out = await onSave({ id: t.id, name: ren.name, prompt: rewrite ? ren.prompt : t.prompt, characters: ren.characters, ...(video ? { engines: ren.engines } : {}), ...(tagKind && !t.kind && ren.engines.length ? { kind: tagKind } : {}), ...(rewrite ? { rewrite: true } : {}), note: ren.note });
       setRen(null);
       // the picked one: its new text goes in the box when the box held its text; an edited box stays as it is
       if (value?.id === t.id) onPick(out, !rewrite || !isTemplateText(prompt, t));
@@ -245,8 +287,8 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         <button
           type="submit"
           className="ok"
-          disabled={busy || !ren?.name.trim() || !ren.prompt.trim() || (ren.name.trim() === t.name && ren.prompt === t.prompt && sameTags(ren.characters, t.characters) && (!video || sameTags(ren.engines, t.engines)))}
-          {...tipAttrs({ name: "Save", say: ren && ren.prompt !== t.prompt ? "Saves the new name, tags and prompt. Tries made with the earlier prompt still count for it." : "Saves the name and tags." })}
+          disabled={busy || !ren?.name.trim() || !ren.prompt.trim() || (ren.name.trim() === t.name && ren.prompt === t.prompt && ren.note.trim() === (t.note ?? "") && sameTags(ren.characters, t.characters) && (!video || sameTags(ren.engines, t.engines)))}
+          {...tipAttrs({ name: "Save", say: ren && ren.prompt !== t.prompt ? "Saves the new name, note, tags and prompt. Tries made with the earlier prompt still count for it." : "Saves the name, note and tags." })}
         >
           Save
         </button>
@@ -271,6 +313,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
           }}
         />
       </label>
+      <NoteBox value={ren?.note ?? ""} label={`Note of ${t.name}`} disabled={busy} onChange={(v) => setRen((r) => r && { ...r, note: v })} onEscape={() => setRen(null)} onSubmit={() => void rename()} />
       <TagChips characters={characters} value={ren?.characters ?? []} onChange={(v) => setRen((r) => r && { ...r, characters: v })} disabled={busy} />
       {tagKind ? <EngineChips kind={tagKind} choices={engineChoicesFor(tagKind, engine, ...t.engines)} value={ren?.engines ?? []} onChange={(v) => setRen((r) => r && { ...r, engines: v })} disabled={busy} /> : null}
     </div>
@@ -299,15 +342,21 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
               <TagList tags={tags} />
               {firstLine(t.prompt)}
             </span>
+            {t.note ? (
+              <span className="nt2">
+                {noteIcon(11)}
+                <span>{firstLine(t.note)}</span>
+              </span>
+            ) : null}
           </span>
           <span className="ck">{value?.id === t.id ? Icon.check(13) : null}</span>
         </button>
         <button
           type="button"
           className="del"
-          aria-label={`Edit the name, prompt, characters${video ? " and engines" : ""} of ${t.name}`}
-          title={video ? "Name, prompt, characters and engines" : "Name, prompt and characters"}
-          onClick={() => (setSure(null), setRen({ id: t.id, name: t.name, prompt: t.prompt, characters: t.characters, engines: t.engines }))}
+          aria-label={`Edit the name, prompt, note, characters${video ? " and engines" : ""} of ${t.name}`}
+          title={video ? "Name, prompt, note, characters and engines" : "Name, prompt, note and characters"}
+          onClick={() => (setSure(null), setRen({ id: t.id, name: t.name, prompt: t.prompt, characters: t.characters, engines: t.engines, note: t.note ?? "" }))}
         >
           {pencil(12)}
         </button>
@@ -355,6 +404,15 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
           </span>
         </span>
       ) : null}
+      {/* TN1: the picked template's note, in full — for whoever writes with it; the box gets the prompt only */}
+      {cur?.note ? (
+        <span className="st-tplnote">
+          {noteIcon(12)}
+          <span className="tx" title={cur.note}>
+            {cur.note}
+          </span>
+        </span>
+      ) : null}
       <AnchoredPop anchor={btn} open={open} onClose={() => (setOpen(false), setNaming(null), setSure(null), setRen(null))} align="left" className="bp-menu st-tplmenu" label="Prompt templates">
         <button type="button" className={!value ? "on" : undefined} onClick={() => (onPick(null), setOpen(false))}>
           <span className="v">No template</span>
@@ -378,7 +436,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
         ) : null}
         {showOther ? other.map((t) => row(t)) : null}
         {naming === null ? (
-          <button type="button" className="st-tpladd" disabled={!prompt.trim()} onClick={() => (setNaming(""), setNewTags(who ? [who.id] : []), setNewEngines(video && engine ? [engine] : []))} title={prompt.trim() ? "Keep the prompt in the box as a template" : "Write a prompt first"}>
+          <button type="button" className="st-tpladd" disabled={!prompt.trim()} onClick={() => (setNaming(""), setNewTags(who ? [who.id] : []), setNewEngines(video && engine ? [engine] : []), setNewNote(""))} title={prompt.trim() ? "Keep the prompt in the box as a template" : "Write a prompt first"}>
             {Icon.plus(12)}
             <span className="v">Save this prompt as a template</span>
           </button>
@@ -396,6 +454,7 @@ export default function TemplatePicker({ list: all, value, prompt, characters, c
             </button>
           </form>
         )}
+        {naming !== null ? <NoteBox value={newNote} label="Note of the new template" disabled={busy} onChange={setNewNote} onSubmit={() => naming.trim() && void saveNew()} /> : null}
         {naming !== null ? <TagChips characters={characters} value={newTags} onChange={setNewTags} disabled={busy} /> : null}
         {naming !== null && tagKind ? <EngineChips kind={tagKind} choices={engineChoicesFor(tagKind, engine)} value={newEngines} onChange={setNewEngines} disabled={busy} /> : null}
         <Link className="st-tplall" href={value ? `/studio/templates?t=${value.id}` : "/studio/templates"} onClick={() => setOpen(false)}>

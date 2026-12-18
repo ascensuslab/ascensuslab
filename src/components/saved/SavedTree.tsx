@@ -8,6 +8,11 @@
 // the drag is lit; a closed folder held over for SPRING_MS opens, so its subfolders can be reached); All saved and Trash
 // take nothing. `Trash` last: no chevron, no menu, no drop —
 // never renamed, moved, nested or deleted; a click opens Saved › Trash.
+// SVS1 (2026-12-16): without `edit` the same pane only browses (the Studio's Saved source): no ⋯ menu, no New folder.
+// SU1 (2026-12-17): with `files` a row also takes files dragged from the computer (lit the same; onDrop gets them — the
+// page uploads them into that folder, savedUpload.ts).
+// SL6 (2026-12-17): with `generated`, an `All generations` row under All saved — every generation wherever it is filed
+// (the page: All saved with From = Generated); it takes no drop.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import AnchoredPop from "@/components/ui/AnchoredPop";
@@ -15,6 +20,7 @@ import { MAX_DEPTH, SAVED_COPY, type SavedFolderNode } from "@/lib/saved/model";
 import { TRASH_COPY } from "@/lib/saved/trashModel";
 import { paneRowsOf, type PaneRow } from "@/components/saved/savedView";
 import { Glyph } from "@/components/saved/SavePicker";
+import { isFileDrag } from "@/lib/saved/upload";
 
 /** the drag's payload (savedView dragDataOf) */
 export const DRAG_TYPE = "application/x-rs-saved";
@@ -23,9 +29,21 @@ export const SPRING_MS = 600;
 
 type Edit = { kind: "rename"; id: string } | { kind: "new"; parent: string | null } | null;
 
-export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, onCreate, onRename, onMoveFolder, onDelete, onDrop, trash, trashOn = false, onTrash }: {
+/** what the pane may change (the Saved page's); absent = the pane only browses */
+export type TreeEdits = {
+  /** a new folder (parent null = the top) → null, or a refusal's words */
+  onCreate: (name: string, parent: string | null) => Promise<string | null>;
+  /** → null, or a refusal's words */
+  onRename: (id: string, name: string) => Promise<string | null>;
+  onMoveFolder: (id: string, anchor: DOMRect | null) => void;
+  onDelete: (id: string, count: number) => Promise<string | null>;
+};
+
+export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, edit: edits, onDrop, files = false, trash, trashOn = false, onTrash, generated, className, navRef }: {
   tree: readonly SavedFolderNode[];
   reels: number;
+  /** SL6: the All generations row — its count, lit when it is the view, and what a click does (absent = no row) */
+  generated?: { count: number; on: boolean; onPick: () => void } | null;
   selected: string | null;
   /** the Trash row's count (absent = no Trash row) */
   trash?: { count: number } | null;
@@ -35,13 +53,13 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   open: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onSelect: (id: string | null) => void;
-  /** a new folder (parent null = the top) → null, or a refusal's words */
-  onCreate: (name: string, parent: string | null) => Promise<string | null>;
-  /** → null, or a refusal's words */
-  onRename: (id: string, name: string) => Promise<string | null>;
-  onMoveFolder: (id: string, anchor: DOMRect | null) => void;
-  onDelete: (id: string, count: number) => Promise<string | null>;
+  edit?: TreeEdits;
   onDrop?: (folderId: string, e: React.DragEvent) => void;
+  /** SU1: the rows take files from the computer too (onDrop's event carries them) */
+  files?: boolean;
+  /** added to the pane's own class (the Studio places it in its source pane) */
+  className?: string;
+  navRef?: React.Ref<HTMLElement>;
 }) {
   const rows = paneRowsOf(tree, open);
   const [edit, setEdit] = useState<Edit>(null);
@@ -86,9 +104,9 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
   );
 
   return (
-    <nav className="svd-tree" aria-label="Folders">
+    <nav ref={navRef} className={`svd-tree${className ? ` ${className}` : ""}`} aria-label="Folders">
       <div className="list">
-        <button type="button" className={`lib-frow${selected === null && !trashOn ? " on" : ""}`} aria-current={selected === null && !trashOn ? "true" : undefined} onClick={() => onSelect(null)} data-folder="">
+        <button type="button" className={`lib-frow${selected === null && !trashOn && !generated?.on ? " on" : ""}`} aria-current={selected === null && !trashOn && !generated?.on ? "true" : undefined} onClick={() => onSelect(null)} data-folder="">
           <span className="svd-cv" />
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true" className="ic">
             <path d="M6.5 3.5h11v17l-5.5-4-5.5 4z" />
@@ -96,10 +114,20 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
           <span className="n">{SAVED_COPY.allSaved}</span>
           {reels > 0 && <span className="k" title={SAVED_COPY.countTip(reels)}>{reels.toLocaleString("en-US")}</span>}
         </button>
+        {generated && (
+          <button type="button" className={`lib-frow svd-allgen${generated.on ? " on" : ""}`} aria-current={generated.on ? "true" : undefined} title={SAVED_COPY.allGeneratedTip} onClick={generated.onPick} data-all-generated>
+            <span className="svd-cv" />
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true" className="ic">
+              <path d="M12 3l2.1 5.9L20 11l-5.9 2.1L12 19l-2.1-5.9L4 11l5.9-2.1L12 3z" />
+            </svg>
+            <span className="n">{SAVED_COPY.allGenerated}</span>
+            {generated.count > 0 && <span className="k">{generated.count.toLocaleString("en-US")}</span>}
+          </button>
+        )}
         {rows.map((r) => (
           <div key={r.id} className="svd-frow-wrap">
-            {edit?.kind === "rename" && edit.id === r.id ? (
-              field(r.name, (name) => onRename(r.id, name), r.level)
+            {edits && edit?.kind === "rename" && edit.id === r.id ? (
+              field(r.name, (name) => edits.onRename(r.id, name), r.level)
             ) : (
               <Row
                 r={r}
@@ -110,9 +138,10 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                 onDragOver={
                   onDrop
                     ? (e) => {
-                        if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                        const up = files && isFileDrag(e.dataTransfer.types);
+                        if (!up && !e.dataTransfer.types.includes(DRAG_TYPE)) return;
                         e.preventDefault();
-                        e.dataTransfer.dropEffect = "move";
+                        e.dataTransfer.dropEffect = up ? "copy" : "move";
                         if (over !== r.id) setOver(r.id);
                         if (r.kids && !r.open) springOpen(r.id);
                       }
@@ -134,19 +163,23 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                       }
                     : undefined
                 }
-                menu={(close) => (
-                  <FolderMenu
-                    r={r}
-                    close={close}
-                    onRename={() => (setEdit({ kind: "rename", id: r.id }), setError(null))}
-                    onNew={() => (setEdit({ kind: "new", parent: r.id }), setError(null), !open.has(r.id) && onToggle(r.id))}
-                    onMove={(a) => onMoveFolder(r.id, a)}
-                    onDelete={() => onDelete(r.id, r.count)}
-                  />
-                )}
+                menu={
+                  edits
+                    ? (close) => (
+                        <FolderMenu
+                          r={r}
+                          close={close}
+                          onRename={() => (setEdit({ kind: "rename", id: r.id }), setError(null))}
+                          onNew={() => (setEdit({ kind: "new", parent: r.id }), setError(null), !open.has(r.id) && onToggle(r.id))}
+                          onMove={(a) => edits.onMoveFolder(r.id, a)}
+                          onDelete={() => edits.onDelete(r.id, r.count)}
+                        />
+                      )
+                    : undefined
+                }
               />
             )}
-            {edit?.kind === "new" && edit.parent === r.id && field("", (name) => onCreate(name, r.id), r.level + 1)}
+            {edits && edit?.kind === "new" && edit.parent === r.id && field("", (name) => edits.onCreate(name, r.id), r.level + 1)}
           </div>
         ))}
         {error && (
@@ -166,8 +199,8 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
           </>
         )}
       </div>
-      {edit?.kind === "new" && edit.parent === null ? (
-        field("", (name) => onCreate(name, null), 1)
+      {!edits ? null : edit?.kind === "new" && edit.parent === null ? (
+        field("", (name) => edits.onCreate(name, null), 1)
       ) : (
         <button type="button" className="lib-newf" onClick={() => (setEdit({ kind: "new", parent: null }), setError(null))} data-new-folder>
           {Glyph.plus(14)}
@@ -187,7 +220,8 @@ function Row({ r, on, over, onToggle, onSelect, onDragOver, onDragLeave, onDrop,
   onDragOver?: (e: React.DragEvent) => void;
   onDragLeave?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
-  menu: (close: () => void) => ReactNode;
+  /** the ⋯ menu (absent = none: the pane only browses) */
+  menu?: (close: () => void) => ReactNode;
 }) {
   const dots = useRef<HTMLButtonElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -208,12 +242,16 @@ function Row({ r, on, over, onToggle, onSelect, onDragOver, onDragLeave, onDrop,
         <span className="n">{r.name}</span>
         {r.count > 0 && <span className="k" title={SAVED_COPY.countTip(r.count)}>{r.count.toLocaleString("en-US")}</span>}
       </button>
-      <button ref={dots} type="button" className="svd-dots" aria-label={SAVED_COPY.folderMenu(r.name)} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} data-folder-menu={r.id}>
-        {Glyph.dots(14)}
-      </button>
-      <AnchoredPop anchor={dots} open={menuOpen} onClose={() => setMenuOpen(false)} className="tr-menu svd-menu" label={SAVED_COPY.folderMenu(r.name)}>
-        {menu(() => setMenuOpen(false))}
-      </AnchoredPop>
+      {menu ? (
+        <>
+          <button ref={dots} type="button" className="svd-dots" aria-label={SAVED_COPY.folderMenu(r.name)} aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} data-folder-menu={r.id}>
+            {Glyph.dots(14)}
+          </button>
+          <AnchoredPop anchor={dots} open={menuOpen} onClose={() => setMenuOpen(false)} className="tr-menu svd-menu" label={SAVED_COPY.folderMenu(r.name)}>
+            {menu(() => setMenuOpen(false))}
+          </AnchoredPop>
+        </>
+      ) : null}
     </div>
   );
 }

@@ -11,11 +11,14 @@
 //   video plays on this page).
 // The data: fetchCharacters (the client cache) + useCharacterStats (the same "made with" match as the page's grid) +
 // useAgencyVoices (ONE read of the agency's voices for every card; a failed read = "No voice").
+// CH4 (2026-12-14): the numbers are asked on arrival (useCharacterStats' `early` form, `?all=1`), beside the list read,
+// not once the list is in; a document load of /characters starts both with the document (lib/early/charactersEarly.ts).
 // New character (a name + Woman / Man → created and opened) on the popup glass.
 
 import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { useAmbient } from "@/components/shell/Ambient";
 import { CHARACTER_NAME_MAX, characterAvatar, createCharacter, fetchCharacters, type CharacterWithAssets } from "@/lib/characters";
 import { thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
@@ -39,6 +42,8 @@ export const PlusIcon = ({ size = 11, w = 2.6 }: { size?: number; w?: number }) 
 export default function Characters() {
   const router = useRouter();
   const phone = useIsPhone();
+  // KS1: back on Characters lands where it was left
+  const placeRef = useScrollPlace("characters");
   const [list, setList] = useState<CharacterWithAssets[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -59,7 +64,7 @@ export default function Characters() {
   }, []);
 
   const ids = useMemo(() => (list ?? []).map((c) => c.id), [list]);
-  const stats = useCharacterStats(ids);
+  const stats = useCharacterStats(ids, { early: true });
   const { voices } = useAgencyVoices();
   const total = ids.reduce((s, id) => s + (stats[id]?.videos ?? 0), 0);
   const counted = ids.length > 0 && ids.every((id) => stats[id]);
@@ -72,7 +77,7 @@ export default function Characters() {
   const meta = !list || loadError ? "" : counted ? CH_COPY.allMeta(list.length, total) : CH_COPY.allMeta(list.length, 0).split(" · ")[0];
 
   return (
-    <div className="ch-scroll" data-flush="1" data-testid="characters">
+    <div className="ch-scroll" data-flush="1" data-testid="characters" ref={placeRef}>
       {phone ? (
         <div className="ch-pmeta tnum">{meta}</div>
       ) : (

@@ -30,7 +30,6 @@ const G = await import("@/lib/carousel/grid");
 const { splitGridPngs } = await import("@/lib/workflows/nodes/media");
 const readingScript = (await import("@/lib/workflows/builtins/scripts/carousel/grid-reading.js")).default as (i: Obj) => Any;
 const promptScript = (await import("@/lib/workflows/builtins/scripts/carousel/grid-prompt.js")).default as (i: Obj) => Any;
-const { SWAP_BUST_LABEL } = await import("@/lib/characterSwap/herBody");
 const { BUILTINS } = await import("@/lib/workflows/builtins");
 const { registry } = await import("@/lib/workflows/nodes/index");
 const { estimateRun } = await import("@/lib/workflows/estimate");
@@ -76,16 +75,17 @@ const schemaObj = new Function(`${schemaMd.replace(/^const SCHEMA = /, "return "
 check("A the strict schema = the template's SCHEMA, key for key (the order too); its name grid_reading", same(G.GRID_SCHEMA, schemaObj) && G.GRID_SCHEMA_NAME === "grid_reading",
   { app: G.GRID_SCHEMA, md: schemaObj });
 const bodyMd = JSON.parse(blockAfter("Image request (Atlas, POST /api/v1/model/generateImage)", "```json")) as Obj;
-const body = G.gridRequestBody("<grid prompt>", ["<source>", "<face ref>", "<bust ref: the character's extra labelled 'Bust, clothes grey'>"]);
+const body = G.gridRequestBody("<grid prompt>", ["<source>", "<face ref>", "<bust ref: the character's Bust-up, slot 06 (NG1)>"]);
 check("A the Atlas body = the template's, key for key in its order, value for value (4k, 3:4, seed -1, top_p 0.95, temperature 1, thinking default, sync / web / base64 off)",
   same(body, bodyMd) && same(Object.keys(body), Object.keys(bodyMd)), { app: body, md: bodyMd });
-check("A the template's numbers: $0.056 a 4k grid, 4 slides a grid, at most 3, 4k / 3:4 / edit-developer; her bust = the swap's label",
+check("A the template's numbers: $0.056 a 4k grid, 4 slides a grid, at most 3, 4k / 3:4 / edit-developer; her bust = her Bust-up 06 (NG1)",
   G.CAROUSEL_GRID_USD === 0.056 && /\$0\.056 per 4k grid/.test(MD) && G.GRID_SLIDES === 4 && G.GRID_MAX === 3 && G.GRID_RESOLUTION === "4k" && G.GRID_ASPECT === "3:4" &&
-  G.GRID_MODEL === "google/nano-banana-2/edit-developer" && SWAP_BUST_LABEL === "Bust, clothes grey" && MD.includes(`labelled '${SWAP_BUST_LABEL}'`));
-// a change to the .md and grid.ts together still lands here (the owner's words change only on his word)
+  G.GRID_MODEL === "google/nano-banana-2/edit-developer" && MD.includes("character's Bust-up (slot 06"));
+// a change to the .md and grid.ts together still lands here (the owner's words change only on his word — NG1 12-15:
+// "its grey clothes" → "its clothes", the bust picture being his Bust-up 06 since his "no grey bikinis" ask)
 check("A PIN the owner's wording: sha256(reader) · sha256(paragraph) · sha256(schema)", same([sha(G.GRID_READER), sha(G.GRID_BASE), sha(JSON.stringify(G.GRID_SCHEMA))], [
   "e49a161494726260f108648a074ed98b1d02f487626c8217570314a276918a21",
-  "8132b5ed4e8c99f8635049c6a7e666d7a958ba7969889a4359b38a4cdb1857c8",
+  "fc29236a274cf493fe61a5809392848b750a334e5f0f9d9f8758be025ae38abd",
   "3d9c3a552c8d3347e0ca34ccc90fca8a6182f607b026f2a604e7fe675e873b23",
 ]), [sha(G.GRID_READER), sha(G.GRID_BASE), sha(JSON.stringify(G.GRID_SCHEMA))]);
 const gridStep = BUILTINS.carousel.steps.find((s) => s.key === "grid")!;
@@ -113,13 +113,13 @@ check("B a wrong shape → why (3 shots, keep not a list, not an object)",
 const PHOTO = "https://storage.ascensuslab.com/uploads/u/her.jpg";
 const FACE = "https://storage.ascensuslab.com/characters/u/c/face.png";
 const BUST = "https://storage.ascensuslab.com/characters/u/c/bust.png";
-const ask = readingScript({ photo: PHOTO, face: FACE, extras: [{ url: "https://storage.ascensuslab.com/x.png", label: "Left side" }, { url: BUST, label: "bust, CLOTHES grey", assetId: "a" }] });
-check("B grid-reading.js: [the reader prompt, her picture at 1536] in order, strict grid_reading with grid.ts's schema; the pictures [her picture, her face, the extra labelled “Bust, clothes grey” (any case)]",
+const ask = readingScript({ photo: PHOTO, face: FACE, extras: [{ url: BUST, label: "Bust-up", assetId: "a" }] });
+check("B grid-reading.js: [the reader prompt, her picture at 1536] in order, strict grid_reading with grid.ts's schema; the pictures [her picture, her face, the bust extra the run was given (NG1: her Bust-up 06, any label)]",
   same(ask.parts, [{ text: G.GRID_READER }, { file: PHOTO, kind: "image", image: { edge: 1536 } }]) && ask.text === G.GRID_READER &&
   same(ask.response_format, { type: "json_schema", json_schema: { name: "grid_reading", strict: true, schema: G.GRID_SCHEMA } }) && same(ask.images, [PHOTO, FACE, BUST]), ask);
 const refuse = (i: Obj) => { try { readingScript(i); return ""; } catch (e) { return e instanceof Error ? e.message : String(e); } };
 check("B grid-reading.js refuses before the paid reading: no bust extra (says where to add it), no face, a video",
-  refuse({ photo: PHOTO, face: FACE, extras: [{ url: BUST, label: "Bust" }] }) === "The grid needs her “Bust, clothes grey” picture: add it to her extras on her page." &&
+  refuse({ photo: PHOTO, face: FACE, extras: [] }) === "The grid needs her Bust-up picture (06): add it on her page." && refuse({ photo: PHOTO, face: FACE, extras: [{ label: "Bust-up" }] }) === "The grid needs her Bust-up picture (06): add it on her page." &&
   refuse({ photo: PHOTO, extras: [{ url: BUST, label: "Bust, clothes grey" }] }) === "The grid needs her face picture." &&
   refuse({ photo: "https://storage.ascensuslab.com/a.mp4", face: FACE }) === "The photo must be a picture, not a video.");
 const out = promptScript({ answer: ANSWER, grid: 3, images: [PHOTO, FACE, BUST], usd: 0.0041 });
@@ -282,7 +282,7 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
     JSON.stringify(sd) === JSON.stringify({ model: "bytedance/seedream-v5.5/edit", reference_images: imgs, prompt: "P", size: "1728*2304", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), sd);
   const gp = call("grid", { maker: "openai/gpt-image-2.6-flare/edit", size: "1024x1536", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"] });
   check("F carouselCallFields, GPT Image 2.6 Flare on the grid: images (3), size, its fixed quality / moderation / format + analysisUsd",
-    JSON.stringify(gp) === JSON.stringify({ model: "openai/gpt-image-2.6-flare/edit", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"], prompt: "P", size: "1024x1536", quality: "medium", moderation: "low", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), gp);
+    JSON.stringify(gp) === JSON.stringify({ model: "openai/gpt-image-2.6-flare/edit", images: [...imgs, "https://storage.ascensuslab.com/characters/c/bust.png"], prompt: "P", size: "1024x1536", quality: "high", moderation: "low", output_format: "png", characterId: "C1", analysisUsd: 0.004 }), gp); // ST6: high
   const spec = call("slide", { maker: "vendor/some-model/edit", makerSpec: "image_urls|1|ratio", size: "3:4@2k" });
   check("F carouselCallFields, a picked catalog model by its spec (at most 1 picture, ratio): its field, the first picture only, the ratio + resolution",
     JSON.stringify(spec) === JSON.stringify({ model: "vendor/some-model/edit", image_urls: [imgs[0]], prompt: "P", aspect_ratio: "3:4", resolution: "2k", characterId: "C1", analysisUsd: 0.004 }), spec);
@@ -311,7 +311,7 @@ check("E the `when`s: the grid's first two on $inputs.grid (0 → no; 1–3 → 
       skip: async () => {},
       node: async (k: string, f: Obj) => {
         put(k, f);
-        if (k === "who" || k === "gridRefs") return { job: { characters: [{ face: { url: imgs[1] } }] }, extras: [{ url: "https://storage.ascensuslab.com/characters/c/bust.png", label: SWAP_BUST_LABEL }] };
+        if (k === "who" || k === "gridRefs") return { job: { characters: [{ face: { url: imgs[1] } }] }, extras: [{ url: "https://storage.ascensuslab.com/characters/c/bust.png", label: "Bust-up" }] };
         if (k === "read" || k === "gridRead") return { json: { ok: true }, usd: 0.004 };
         if (k === "split") return { urls: ["a", "b", "c", "d"] };
         return {};

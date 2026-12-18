@@ -879,8 +879,9 @@ export const ADDED_PROFILES = "profile";
 export type LibKind = "reels" | "posts" | "highlights";
 /** `sort`: absent = Newest */
 export type LibFilters = { kind: LibKind; status: TrStatus; character: string | null; sort?: TrSort; win?: TrWindow };
-/** `accountType`: a profile in that account type (its stored `account_types`) — `account_type=<id>` */
-export type ProfFilters = { network: Platform | null; country: string | null; character: string | null; accountType?: string | null };
+/** `accountType`: a profile in that account type (its stored `account_types`) — `account_type=<id>`. `q` (US1): the
+ *  search, a profile's @handle or name (a leading @ ignored), client-side — `q=`, present only when typed */
+export type ProfFilters = { network: Platform | null; country: string | null; character: string | null; accountType?: string | null; q?: string };
 /** Account types: `country` (US | FR …), `model` (an agency model name — the URL keeps the agency's spelling), `q` (the
 *  search: a type's name or an account's @handle, client-side), `type` (one account type by id — a profile's tag) */
 export type TypeFilters = { country: string | null; model: string | null; q: string; type: string | null };
@@ -966,12 +967,14 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     ...(csort ? { sort: csort } : {}),
     ...(win ? { win } : {}),
   };
+  const pq = (sp.get("q") ?? "").slice(0, 80);
   const prof: ProfFilters = {
     network: view === "profiles" ? platformParam(sp.get("network")) : null,
     country: countryParam(sp.get("country")),
     character: ch === "all" || !ID.test(ch) ? null : ch,
     // only when named
     ...(ID.test(at) ? { accountType: at.toLowerCase() } : {}),
+    ...(view === "profiles" && pq ? { q: pq } : {}),
   };
   const model = (sp.get("model") ?? "").trim().slice(0, 80);
   const type = (sp.get("type") ?? "").trim();
@@ -1007,6 +1010,7 @@ export function profSearch(f: ProfFilters): string {
   if (f.country) sp.set("country", f.country);
   if (f.character) sp.set("character", f.character);
   if (f.accountType) sp.set("account_type", f.accountType);
+  if (f.q) sp.set("q", f.q);
   return sp.toString();
 }
 /** Account types' filters → "view=types&…" (the search kept as typed) */
@@ -1307,7 +1311,7 @@ export const libRows = (rows: readonly ReelRow[], f: LibFilters, c: OurCharacter
 
 /** the filters that differ from the defaults (the phone's Filter badge — a chosen character counts) */
 export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> & { types?: TypeFilters; content?: ContentFilters }): number {
-  if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType;
+  if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType + +!!u.prof.q?.trim();
   if (view === "content") {
     const c = u.content;
     return c ? +!!c.network + +!!c.country + +(c.kind !== "reels") + +(c.status !== "all") + +!!c.character + +(contentSortOf(c.kind, c.sort) !== contentDefaultSort(c.kind)) + +(!!c.win && c.win !== "all") : 0;
@@ -1388,11 +1392,21 @@ export function profileCardOf(p: TrendingProfile, index: Map<string, OurCharacte
     types: p.account_types ?? [],
   };
 }
+/** US1: the Profiles search — the @handle (a leading @ ignored) or the name, case aside (the strip's Search palette's
+ *  Trending Hub rule, lib/search/server.ts matchTrending) */
+export function profileMatchesSearch(card: Pick<ProfileCard, "handle" | "name">, q: string | undefined): boolean {
+  const s = (q ?? "").trim().toLowerCase();
+  const h = s.replace(/^@/, "");
+  // nothing typed yet past the @: every profile still
+  if (!h) return true;
+  return card.handle.toLowerCase().includes(h) || (!!card.name && card.name.toLowerCase().includes(s));
+}
 export const profilePasses = (card: ProfileCard, f: ProfFilters): boolean =>
   (!f.network || card.platform === f.network) &&
   (!f.country || card.region === f.country) &&
   (!f.character || card.character?.id === f.character) &&
-  (!f.accountType || card.types.some((t) => t.id === f.accountType));
+  (!f.accountType || card.types.some((t) => t.id === f.accountType)) &&
+  profileMatchesSearch(card, f.q);
 
 /** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, by name */
 export function profileTypeChoices(profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TrendingRef[] {

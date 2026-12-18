@@ -17,19 +17,24 @@
 // earlier texts are kept, so their tries still count). Its tries are only those that count for it (lib/studio/
 // templatePrompts.ts: not edited from it, not removed by hand); "Show n edited" lists the edited ones too, marked.
 // "Select" picks tries, "Remove n from template" (asked inline first) takes them out of it — History keeps them.
+// TT1 (2026-12-15, the owner: "0 tries" under templates that made videos): the tries come from GET
+// /api/studio/template-tries — every one the templates need, whatever its age (before: the newest 1,000 Studio runs
+// only); a template shows its newest TRIES_PAGE, then "Show more"; the references are read for the shown tries.
+// TN1 (2026-12-17, Adam: "a note section where we can add extra infos"): the picked template's note above its prompt,
+// with Edit note (Add note beside Edit prompt when it has none); saved as values.note, never sent to a model.
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { studioHref } from "@/lib/studio/studioHref";
-import { picNumbers, readStudioStamp, readTemplateRef, ratioOf, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { picNumbers, readStudioStamp, ratioOf, TEMPLATE_LIMITS, templateTries, type StudioPic, type StudioTemplate, type StudioTemplateRef } from "@/lib/studio/play";
+import { unpackRuns, type TemplateRun } from "@/lib/studio/templateTriesRead";
 import { TEMPLATE_WORDS } from "@/lib/studio/templatePrompts";
 import { modelLabel } from "@/lib/blueprints";
 import { runShortId } from "@/lib/displayIds";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import VideoStill from "@/components/ui/VideoStill";
-import { posterUrlOf } from "@/lib/poster";
 import { STUDIO_OPEN } from "@/components/studio/fromRow";
 import { useTries } from "@/components/blueprints/useTries";
 import { Icon } from "@/components/blueprints/bits";
@@ -41,39 +46,41 @@ import { mediaReads, useMediaSize } from "./useMediaSize";
 import { Media } from "./shared";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { engineChoicesFor, KIND_LABEL, templateKindOf } from "@/lib/studio/templateKind";
-import { EngineChips, EngineTags, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
+import { EngineChips, EngineTags, noteIcon, pencil, tagsOf, TagAvatar, TagChips, TagList, type TagCharacter } from "./TemplatePicker";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
 
 /** a Studio try: its template when one was picked, and its prompt (ST2c: a try with no template whose prompt is a
- *  template's word for word counts for that template too — templateTries) */
-type StudioRun = { id: string; at: number; model: string; template: StudioTemplateRef | null; basedOn: StudioTemplateRef | null; prompt: string; edited: boolean; pictures: StudioPic[] };
+ *  template's word for word counts for that template too — templateTries); its references are read for the tries shown */
+type StudioRun = TemplateRun & { pictures: StudioPic[] };
 /** a try made from a template; `same` = no template was picked, the prompt is the template's word for word; `hidden` =
  *  edited from it (TPR1: it does not count for it — shown by "Show edited") */
 type TplTry = StudioRun & { template: StudioTemplateRef; same: boolean; hidden: boolean };
-const MAX_TRIES = 1000;
+/** TT1: the tries a template shows at first, and how many more each "Show more" adds (their files and references are
+ *  read for those alone) */
+const TRIES_PAGE = 120;
 
-type Row = { id: string; created_at: string; studio: { model?: unknown; template?: unknown; basedOn?: unknown; prompt?: unknown; edited?: unknown } | null };
+/** TT1 (2026-12-15): every try the templates need, whatever its age (GET /api/studio/template-tries — before, the newest
+ *  1,000 Studio runs only, so past 1,000 an older template's tries fell out of it) */
 async function readStudioRuns(): Promise<StudioRun[]> {
-  const { data, error } = await createClient()
-    .from("workflow_runs")
-    .select("id, created_at, studio:params->studio")
-    .eq("params->>source", "studio")
-    .not("params->studio", "is", null)
-    .is("parent_run_id", null)
-    .order("created_at", { ascending: false })
-    .limit(MAX_TRIES);
-  if (error) throw new Error(error.message);
-  return ((data ?? []) as Row[]).map((r) => ({
-    id: r.id,
-    at: Date.parse(r.created_at) || 0,
-    model: typeof r.studio?.model === "string" ? r.studio.model : "",
-    template: readTemplateRef(r.studio?.template),
-    basedOn: readTemplateRef(r.studio?.basedOn),
-    prompt: typeof r.studio?.prompt === "string" ? r.studio.prompt : "",
-    edited: r.studio?.edited === true,
-    pictures: readStudioStamp(r.studio)?.pictures ?? [],
-  }));
+  const res = await fetch("/api/studio/template-tries", { cache: "no-store" });
+  const body = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  if (!res.ok) throw new Error(typeof body?.error === "string" ? body.error : `HTTP ${res.status}`);
+  return unpackRuns(body).map((r) => ({ ...r, pictures: [] }));
+}
+
+/** the references each of these tries sent (its stamp's pictures), by run id — read under row security, as before */
+async function readPictures(ids: readonly string[]): Promise<Record<string, StudioPic[]>> {
+  const out: Record<string, StudioPic[]> = {};
+  const db = createClient();
+  for (let i = 0; i < ids.length; i += 100) {
+    const part = ids.slice(i, i + 100);
+    const { data, error } = await db.from("workflow_runs").select("id, studio:params->studio").in("id", part);
+    if (error) throw new Error(error.message);
+    for (const id of part) out[id] = [];
+    for (const r of (data ?? []) as { id: string; studio: unknown }[]) out[r.id] = readStudioStamp(r.studio)?.pictures ?? [];
+  }
+  return out;
 }
 
 const firstLine = (s: string) => s.split("\n").find((l) => l.trim())?.trim() ?? "";
@@ -116,6 +123,8 @@ export default function TemplatesPage() {
   const [ren, setRen] = useState<string | null>(null);
   /** TPR1: the prompt being edited (null = not editing), whether the edited tries show, the tries picked (null = not picking) */
   const [text, setText] = useState<string | null>(null);
+  /** TN1: the note being edited (null = not editing) */
+  const [noteText, setNoteText] = useState<string | null>(null);
   const [showEdited, setShowEdited] = useState(false);
   const [picked, setPicked] = useState<Set<string> | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -123,6 +132,10 @@ export default function TemplatesPage() {
   const [busy, setBusy] = useState(false);
   const [lb, setLb] = useState<string | null>(null);
   const [view, setView] = useState<View>("grid");
+  /** TT1: how many of a template's tries show (by template id; TRIES_PAGE at first), and the references read so far */
+  const [moreOf, setMoreOf] = useState<Record<string, number>>({});
+  const [pics, setPics] = useState<Record<string, StudioPic[]>>({});
+  const asked = useRef<Set<string>>(new Set());
   /** a reference opened big: the try it belongs to, and the reference */
   const [ref, setRef] = useState<{ run: string; url: string } | null>(null);
   /** ST2c: the characters templates can be tagged with, and the list's character filter (null = all) */
@@ -174,8 +187,22 @@ export default function TemplatesPage() {
   const shown = only && tagged.some((c) => c.id === only) ? rows.filter((r) => r.characters.includes(only)) : rows;
   const cur = shown.find((r) => r.id === pick) ?? shown[0] ?? null;
   const nEdited = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id && t.hidden).length : 0), [all, cur]);
-  const tries = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id && (showEdited || !t.hidden)) : []), [all, cur, showEdited]);
-  const views = useTries(useMemo(() => tries.map((t) => t.id), [tries]));
+  const allTries = useMemo(() => (cur ? (all ?? []).filter((t) => t.template.id === cur.id && (showEdited || !t.hidden)) : []), [all, cur, showEdited]);
+  // TT1: the first TRIES_PAGE (then "Show more"), each with its references once read
+  const more = (cur && moreOf[cur.id]) || TRIES_PAGE;
+  const tries = useMemo(() => allTries.slice(0, more).map((t) => (pics[t.id] ? { ...t, pictures: pics[t.id] } : t)), [allTries, more, pics]);
+  const shownIds = useMemo(() => allTries.slice(0, more).map((t) => t.id), [allTries, more]);
+  const views = useTries(shownIds);
+  useEffect(() => {
+    const want = shownIds.filter((id) => !asked.current.has(id));
+    if (!want.length) return;
+    for (const id of want) asked.current.add(id);
+    readPictures(want)
+      .then((got) => setPics((p) => ({ ...p, ...got })))
+      .catch(() => {
+        for (const id of want) asked.current.delete(id);
+      });
+  }, [shownIds]);
   const done = tries.filter((t) => views.byId[t.id]?.status === "done" && views.byId[t.id]?.url);
   const sizes = useMediaSize(useMemo(() => done.map((t) => ({ url: views.byId[t.id]!.url!, kind: views.byId[t.id]!.kind })), [done, views.byId]));
 
@@ -268,9 +295,11 @@ export default function TemplatesPage() {
     setRen(null);
     setSure(false);
     setText(null);
+    setNoteText(null);
     setShowEdited(false);
     setPicked(null);
     setRemoving(false);
+    setMoreOf((m) => (m[id] ? { ...m, [id]: TRIES_PAGE } : m));
     router.replace(`/studio/templates?t=${id}`, { scroll: false });
   };
 
@@ -492,6 +521,57 @@ export default function TemplatesPage() {
                   {!saved.engines.length ? <span className="m">any engine · {KIND_LABEL[savedKind]} Studio shows it with every engine</span> : null}
                 </div>
               ) : null}
+              {/* TN1: the note — the team's words about it, never sent to a model */}
+              {saved && noteText !== null ? (
+                <form
+                  className="st-tplsedit st-tplsnoteedit"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (noteText.trim() === (saved.note ?? "")) return setNoteText(null);
+                    void run(async () => {
+                      await templates.save({ id: saved.id, name: saved.name, prompt: saved.prompt, note: noteText });
+                      setNoteText(null);
+                      toast({ kind: "ok", title: noteText.trim() ? "Note saved" : "Note removed" });
+                    });
+                  }}
+                >
+                  <textarea
+                    autoFocus
+                    value={noteText}
+                    maxLength={TEMPLATE_LIMITS.noteMax}
+                    placeholder="Extra info: the best model, sizes, what to drop in…"
+                    aria-label={`Note of ${saved.name}`}
+                    onChange={(e) => setNoteText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setNoteText(null);
+                      else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        e.currentTarget.form?.requestSubmit();
+                      }
+                    }}
+                  />
+                  <span className="b">
+                    <button type="submit" className="bp-hbtn ok" disabled={busy || noteText.trim() === (saved.note ?? "")}>
+                      Save
+                    </button>
+                    <button type="button" className="bp-hbtn" onClick={() => setNoteText(null)}>
+                      Cancel
+                    </button>
+                    <span className="m">For the team · never sent to the model.</span>
+                  </span>
+                </form>
+              ) : saved?.note ? (
+                <div className="st-tplsnote">
+                  {noteIcon(12)}
+                  <span className="tx">
+                    <span className="l">Note · never sent to the model</span>
+                    {saved.note}
+                  </span>
+                  <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setNoteText(saved.note ?? ""))} title="Change this template's note">
+                    {pencil(12)} Edit note
+                  </button>
+                </div>
+              ) : null}
               {/* TPR1: the text, and Edit prompt — a rewrite on purpose (the earlier text is kept: its tries still count) */}
               {saved && text !== null ? (
                 <form
@@ -502,6 +582,10 @@ export default function TemplatesPage() {
                     void run(async () => {
                       const t = await templates.save({ id: saved.id, name: saved.name, prompt: text, rewrite: true });
                       setText(null);
+                      // TT1: a try with no template whose prompt is the new text is now one of its tries — read them again
+                      readStudioRuns()
+                        .then(setRuns)
+                        .catch(() => undefined);
                       toast({ kind: "ok", title: `“${t.name}” · ${TEMPLATE_WORDS.rewritten}`, detail: TEMPLATE_WORDS.rewrittenLine });
                     });
                   }}
@@ -538,6 +622,11 @@ export default function TemplatesPage() {
                       <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setText(saved.prompt))} title="Change this template's prompt (tries made with the earlier one still count for it)">
                         {pencil(12)} Edit prompt
                       </button>
+                      {!saved.note && noteText === null ? (
+                        <button type="button" className="bp-hbtn" onClick={() => (setSure(false), setNoteText(""))} title="Add the team's words about this template (never sent to the model)">
+                          {noteIcon(12)} Add note
+                        </button>
+                      ) : null}
                       {saved.prompts?.length ? (
                         <span className="m" title="Tries made with an earlier prompt of this template still count for it">
                           {saved.prompts.length === 1 ? "1 earlier prompt kept" : `${saved.prompts.length} earlier prompts kept`}
@@ -641,8 +730,8 @@ export default function TemplatesPage() {
                                 </span>
                                 {failed ? <span className="bad">Failed</span> : null}
                               </div>
-                              <span className="l">References · {t.pictures.length}</span>
-                              {t.pictures.length ? (
+                              <span className="l">References · {pics[t.id] ? t.pictures.length : "…"}</span>
+                              {!pics[t.id] ? null : t.pictures.length ? (
                                 <div className="st-tplsrefs">
                                   {t.pictures.map((p, i) => (
                                     <div key={p.url} className="bp-pic st-pic" title={`${p.label} · ${p.from}`}>
@@ -662,6 +751,14 @@ export default function TemplatesPage() {
                       })}
                     </div>
                   )}
+                  {allTries.length > tries.length && cur ? (
+                    <div className="st-tplsmore">
+                      <button type="button" className="bp-hbtn" onClick={() => setMoreOf((m) => ({ ...m, [cur.id]: more + TRIES_PAGE }))} title="Show the older tries made with this template">
+                        {`Show ${Math.min(TRIES_PAGE, allTries.length - tries.length)} more`}
+                      </button>
+                      <span className="m">{`${tries.length} of ${allTries.length} shown`}</span>
+                    </div>
+                  ) : null}
                 </>
               )}
             </>

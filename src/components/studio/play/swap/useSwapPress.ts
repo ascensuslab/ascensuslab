@@ -1,11 +1,11 @@
 "use client";
 
-// Character swap's presses (CSW1): Generate (one run, its tries as one swap step per try) and Swap again (a new try of
+// Character swap's presses (CSW1): Generate (one run, one take — TR1: Tries is gone) and Swap again (a new try of
 // one take that reuses what the try it came from already paid for). Seedream's own size options (its schema, read once)
 // give the size the settings ask for; the price is the press's (≈, since Neon is in it). CSW6: her look (the character's
 // settings.look) goes with the press; none = no look words (her pictures decide), which the try then says.
 // BK1 (2026-12-01, the owner: "same goes for char swap in image studio, it should also be a bulk mode for that"): the
-// place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (its takes = Tries),
+// place takes several pictures (a drop ADDS; at most SWAP_BULK_MAX); Generate = one run per picture (one take each),
 // each at its own size ("the picture's shape" is each one's), the price summed; a refusal stops the rest.
 // CB2 (2026-12-01): CB1's Carousel press (one swap per slide) is gone — the Carousel is the Nano Banana engine
 // (play/carousel/); this press is Character swap's alone again.
@@ -31,12 +31,13 @@ import type { CatalogModel } from "@/lib/models/types";
 import { readModelInfo } from "@/lib/models/readInfo";
 import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import {
-  CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, swapLikeFrom, swapSizedUsd, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
+  CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_OWN_FIELDS, bulkFull, herThree, seedreamSizeName, swapLikeFrom, swapPriceLines, readSwapSettings, swapBlocked, swapBody, swapLegacySize, swapParamsOf, swapPlaces, swapPressBodies,
   swapControlOf, swapLikeSizeOf, swapMakerOf, swapNoteFor, swapOutfitOf, swapOutfitsIn, swapQualitiesOf, swapSentView, swapTakeUsd, type HerThree, type SwapMaker, type SwapQuality, type SwapReuse,
 } from "@/lib/studio/characterSwap";
 import { LIKE_PICTURE, isShapeField, nearestShape, readStudioStamp, sentSettings, studioStarts, type StudioDraft, type StudioPic, type StudioValue } from "@/lib/studio/play";
 import type { CharacterWithAssets } from "@/lib/characters";
 import { pressLook, readStoredLook } from "@/lib/characterSwap/look";
+import { hasCircle } from "@/lib/characterSwap/herBody";
 import { readKrea2Config } from "@/lib/krea2/loras";
 import { runMatch } from "@/lib/studio/characterSwap";
 import type { RunView } from "@/lib/workflows/types";
@@ -45,6 +46,8 @@ import { studioFieldsOf } from "@/lib/studio/freeSize";
 import type { NewTry } from "../useStudioRuns";
 import { startSwap } from "./useSwapViews";
 import { useMakerPick } from "../useMakerPick";
+import { DOT_PNG, useAtlasShare } from "../useAtlasShare";
+import { linesTotal } from "@/lib/studio/priceLines";
 import { makerRefused, makerSpecOf } from "@/lib/describeGenerate/generators";
 
 type Opt = { value: string | number; label: string };
@@ -85,7 +88,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   select: (key: string) => void;
 }) {
   const kept = readSwapSettings(draft?.settings[CHARACTER_SWAP]);
-  // PC1: one of the bar's three Controls (a draft kept on Room only, no longer offered, presses Depth map)
+  // PC1: one of the bar's Controls (PC7: four, Room only back as Blurred depth map; an unknown one presses Depth map)
   const settings = { ...kept, matches: [swapControlOf(kept.matches)], stop: false };
   // PM1: the picked model (none = Seedream 5.5 Edit) and its fields as Describe & generate reads them
   const makerId = swapMakerOf(draft?.settings[CHARACTER_SWAP]?.maker) || SWAP_MODEL;
@@ -122,6 +125,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // PC2: the outfit under each picture still in the bar (Describe & generate's clothing)
   const outfits = swapOutfitsIn(settings, places);
   const her = useMemo(() => ({ ...herThree(character), ...herSwap }), [character, herSwap]);
+  // NG1: the prompt names the white circle only when her body picture is her grey one (picked by hand)
+  const circle = hasCircle(character, her.body);
   // the rows as set: the Studio's starts, the size "Like picture 1" (each picture's own; a draft from before keeps the
   // shape its rows asked for), the bar's own picks over them
   const params = settings.params;
@@ -156,7 +161,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     return { place, size, params: got ? swapParamsOf(got.settings) : {}, waiting: got?.waiting ?? true };
   });
   const firstSent: Record<string, StudioValue> = model ? { ...sentSettings(model.fields, set, places[0] ? sizeOf(places[0].url) : null, undefined, "image").settings, ...(sized[0]?.size ? { size: sized[0].size } : {}) } : {};
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const reading = !model || sized.some((x) => x.waiting);
   const unsized = sized.findIndex((x) => !x.size);
   // PM1: the picked model's name (the catalog's) and what it gets: the Control's map, her pictures, an outfit
@@ -176,7 +182,7 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
   // HD1: her description alone (or none: switched off on her page) — the press's and the Inputs popup's
   const look = pressLook(readStoredLook(character?.settings?.look), "swap", readKrea2Config(character?.settings?.krea2)?.details);
   // EP2 · CS3: what Seedream gets from this press (the Inputs popup beside Generate)
-  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length, modelName: makerName }) : null;
+  const sentView = model ? swapSentView({ place: places[0]?.url ?? null, her, match: settings.matches[0], look, outfit: (places[0] && outfits[places[0].url]) ?? null, note: swapNoteFor(settings, places[0]?.url), sent: firstSent, fields: model0?.fields, count: places.length, modelName: makerName, circle }) : null;
   // the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
@@ -198,10 +204,10 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     if (!draft) return;
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const given = sized.map((x) => ({ place: x.place, size: x.size!, params: x.params }));
-    const base = { characterId: draft.characterId!, her, tries, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
+    const base = { characterId: draft.characterId!, her, circle, tries: 1, settings: { ...settings, outfits }, look, samPrompt: samPromptFor(character?.gender), maker };
     const bodies = swapPressBodies(given, base, () => crypto.randomUUID());
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
-    for (const body of bodies) if (!(await send(body, tries))) break;
+    for (const body of bodies) if (!(await send(body, 1))) break;
   };
 
   const full = bulkFull("pictures");
@@ -234,6 +240,8 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
         place: pic,
         characterId: cid,
         her: { face: i.face, bust: body[0] ?? null, body: body[1] ?? null },
+        // NG1: the run's own circle words
+        circle: i.circle !== false,
         size: i.size,
         // CS3: Seedream's rows as that run sent them
         ...(i.params && typeof i.params === "object" && !Array.isArray(i.params) ? { sent: swapParamsOf(i.params as Record<string, unknown>) } : {}),
@@ -252,6 +260,16 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     );
   };
 
+  // PB1: Seedream's list tiers × the part the account pays (one free quote); another model's table price as it is
+  const share = useAtlasShare(on, SWAP_MODEL, { prompt: "-", reference_images: [DOT_PNG], size: "2048*2048" }) ?? 1;
+  const sizeParams = new Map(sized.map((x) => [x.size, x.params]));
+  const priceLines = swapPriceLines({
+    places: places.length ? sized.map((x) => ({ size: x.size, refs: 1 + herCount + (outfits[x.place.url] ? 1 : 0) })) : [{ size: null, refs: 1 + herCount }],
+    tries: 1, match: settings.matches[0], makerName, share,
+    take: (size, refs) => swapTakeUsd(seedream ? null : pick.maker, size, refs, sizeParams.get(size) ?? {}, share),
+    sizeName: (size) => (seedream ? seedreamSizeName(size) : ""),
+  });
+
   return {
     settings, qualities, places, her, model, panel, formValues, set, sentView, firstSent,
     /** PM1: the picked model's id ("" = Seedream 5.5 Edit) and name */
@@ -263,15 +281,12 @@ export function useSwapPress({ on, draft, character, herSwap, sizeOf, add, drop,
     /** picture 1's size for Shape's Like picture 1 (undefined = still reading, null = none) */
     first: places[0] ? sizeOf(places[0].url) : null,
     // CS3: each picture at Seedream's price for its size (face, bust, body and the map = 4 pictures sent; PC2: + its outfit)
-    // PM1: at the picked model's price
-    price: places.length
-      ? sized.reduce((sum, x) => {
-        const refs = 1 + herCount + (outfits[x.place.url] ? 1 : 0);
-        return sum + swapSizedUsd([x.size], tries, settings.matches[0], refs, (size) => swapTakeUsd(seedream ? null : pick.maker, size, refs, x.params));
-      }, 0)
-      : swapSizedUsd([null], tries, settings.matches[0], 1 + herCount, (size) => swapTakeUsd(seedream ? null : pick.maker, size, 1 + herCount)),
+    // PM1: at the picked model's price. PB1: step by step (Generate's hover), Seedream at the account's share of its list
+    // price (its quote's discount); the price is their total
+    price: linesTotal(priceLines) ?? 0,
+    priceLines,
     outfits,
-    tries: places.length * settings.matches.length * Math.max(1, tries),
+    tries: places.length * settings.matches.length,
     blocked, generate, swapAgain, receive, room,
   };
 }

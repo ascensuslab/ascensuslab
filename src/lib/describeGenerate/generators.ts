@@ -62,8 +62,10 @@ export const MAKERS: readonly Maker[] = [
   { id: "bytedance/seedream-v5.0-pro/edit", name: "Seedream 5.0 Pro", images: "images", max: 10, size: "wh", usd: { "1K": 0.045, "2K": 0.085 }, fixed: { output_format: "png" } },
   { id: "google/nano-banana-2/edit-developer", name: "Nano Banana 2 Dev", images: "images", max: 14, size: "ratio", ratios: NANO_RATIOS, resolutions: ["1k", "2k", "4k"], usd: { "1K": 0.028, "2K": 0.042, "4K": 0.056 }, fixed: {} },
   { id: "google/nano-banana-pro/edit-developer", name: "Nano Banana Pro Dev", images: "images", max: 10, size: "ratio", ratios: NANO_RATIOS, resolutions: ["1k", "2k", "4k"], usd: { "1K": 0.049, "2K": 0.049, "4K": 0.084 }, fixed: {} },
-  { id: "openai/gpt-image-2.6-sunburst/edit", name: "GPT Image 2.6 Sunburst", images: "images", max: 16, size: "wh", usd: { "1K": 0.13, "2K": 0.26 }, fixed: { quality: "medium", moderation: "low", output_format: "png" } },
-  { id: "openai/gpt-image-2.6-flare/edit", name: "GPT Image 2.6 Flare", images: "images", max: 16, size: "wh", usd: { "1K": 0.13, "2K": 0.26 }, fixed: { quality: "medium", moderation: "low", output_format: "png" } },
+  // ST6 (2026-12-17, Bartolic: GPT at high by default — Adam's pictures came out at medium): quality high, priced at the
+  // catalog's High row (1024² $0.26; 2K twice that)
+  { id: "openai/gpt-image-2.6-sunburst/edit", name: "GPT Image 2.6 Sunburst", images: "images", max: 16, size: "wh", usd: { "1K": 0.26, "2K": 0.52 }, fixed: { quality: "high", moderation: "low", output_format: "png" } },
+  { id: "openai/gpt-image-2.6-flare/edit", name: "GPT Image 2.6 Flare", images: "images", max: 16, size: "wh", usd: { "1K": 0.26, "2K": 0.52 }, fixed: { quality: "high", moderation: "low", output_format: "png" } },
   { id: "xai/grok-imagine-image-2.0-developer/edit", name: "Grok Image 2.0 Dev", images: "image_urls", max: 3, size: "ratio", ratios: GROK_RATIOS, resolutions: ["1k", "2k"], usd: { "1K": 0.0245, "2K": 0.0315 }, fixed: { quality: "medium", num_images: 1 } },
 ];
 export const MAKER_DEFAULT = MAKERS[0];

@@ -263,7 +263,8 @@ await open();
 check("0 no filter: the button has no number", await count(), []);
 await btn.click();
 await wait(250);
-check("1 the popover's sections, in order", await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Outputs", "Content Tracker", "Remade", "Saved"]);
+// SL1 REPIN (2026-12-16): the Outputs section left the popover — Kind (both kinds) and From are the row's now
+check("1 the popover's sections, in order", await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Content Tracker", "Remade", "Saved"]);
 const names = () => page.locator('.flt-pop [data-filter="Person"] .row .nm').allTextContents();
 check("1 Person: one closed dropdown, Everyone", [(await who.innerText()).trim(), await names()], ["Everyone", []]);
 await who.click();
@@ -278,24 +279,38 @@ check("2 Made by Joris: outputs only, by their run's person", [await shown(), aw
 await person("");
 check("2 Everyone: no filter left", [await count(), search()], [[], ""]);
 await person(DAN);
-check("2 … the side stays: Made by Daniel", [await shown(), search()], [["", "7 8"], `who=${DAN}&by=made`.split("&").reverse().join("&")]);
+// SL1 REPIN: Made by a person sets From = Our generations (the row says the grid holds outputs only)
+check("2 … the side stays: Made by Daniel", [await shown(), search()], [["", "7 8"], `by=made&who=${DAN}&from=ours`]);
 await page.locator(".flt-pop [data-filters-clear]").click();
-check("3 Clear all: everything back, the popover still open, the URL bare", [(await shown())[0].length > 0, await count(), search(), await pop.count()], [true, [], "", 1]);
-await key("Outputs", "video").click();
-check("4 Videos", await shown(), ["", "7 8"]);
-await key("Outputs", "photo").click();
+check("3 Clear all: everything back (From too: Made by had set it), the popover still open, the URL bare", [(await shown())[0].length > 0, await count(), search(), await pop.count()], [true, [], "", 1]);
+// SL1 REPIN: Kind is the row's and holds both kinds (every fake reel is a video)
+const seg = (label: string, k: string) => page.locator(`.tr-h2 [data-seg="${label}"] [data-key="${k}"]`);
+await page.keyboard.press("Escape");
+await seg("Kind", "video").click();
+check("4 Videos: the reels and the two video outputs", [await shown(), search()], [["1 2 3 4 5 6", "7 8"], "kind=video"]);
+await seg("Kind", "photo").click();
+check("4 Photos: no reel (all videos here), the picture outputs", await shown(), ["", "1 2 3 4 5 6"]);
+await seg("From", "trending").click();
+check("4 Photos from Trending: nothing", await shown(), ["", ""]);
+await seg("From", "all").click();
+await btn.click();
 await key("Content Tracker", "sent").click();
-check("4 Photos and Sent: there, or on its way", [await shown(), await count()], [["", "1 2"], ["2"]]);
+check("4 Photos and Sent: there, or on its way; From = Our generations", [await shown(), await count(), search()], [["", "1 2"], ["1"], "kind=photo&from=ours&ct=sent"]);
 await key("Content Tracker", "unsent").click();
 check("4 Not sent yet: never sent, and the failed one", await shown(), ["", "3 4 5 6"]);
 await page.locator(".flt-pop [data-filters-clear]").click();
+check("4 Clear: From back to All, Kind kept", search(), "kind=photo");
+await page.keyboard.press("Escape");
+await seg("Kind", "all").click();
+await btn.click();
 await key("Remade", "yes").click();
 check("5 Already remade, any character: the Done one and the one with two outputs; never an output", [await shown(), await doneN()], [["1 2", ""], 1]);
 await page.locator('[data-filter="Remade"] .flt-pick .cur').click();
 await wait(100);
 await shot("remade-with-open-dark");
 await page.locator(`.flt-pick [data-key="${V}"]`).click();
-check("5 … with Valentine: only hers (1 was done with Elena)", [await shown(), search()], [["2", ""], `remade=yes&with=${V}`]);
+// SL1 REPIN: Remade sets From = Trending
+check("5 … with Valentine: only hers (1 was done with Elena)", [await shown(), search()], [["2", ""], `from=trending&remade=yes&with=${V}`]);
 await key("Remade", "no").click();
 check("5 Not remade yet with Valentine: the rest, a run without an output included", await shown(), ["1 3 4 5 6", ""]);
 check("5 no tile here wears a Done mark", await doneN(), 0);
@@ -383,7 +398,7 @@ ctOff = true;
 await open(`folder=${VAL}&solo=1&who=${DAN}&ct=sent`);
 await btn.click();
 await wait(200);
-check("11 alone and off the Content Tracker: neither section, and a link's filters of theirs do nothing", [await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), await count()], [["Outputs", "Remade", "Saved"], []]);
+check("11 alone and off the Content Tracker: neither section, and a link's filters of theirs do nothing", [await page.locator(".flt-pop [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), await count()], [["Remade", "Saved"], []]);
 ctOff = false;
 
 // row 2 on one line
@@ -412,7 +427,7 @@ await ph.waitForSelector(".tr-tile, .fd-tile");
 await ph.waitForTimeout(700);
 await ph.locator('[data-tool="filter"]').click();
 await ph.waitForTimeout(500);
-check("13 the phone's sheet holds the same sections", await ph.locator(".flt.ph [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Outputs", "Content Tracker", "Remade", "Saved"]);
+check("13 the phone's sheet holds the same sections", await ph.locator(".flt.ph [data-filter]").evaluateAll((e: Element[]) => e.map((x) => (x as HTMLElement).dataset.filter)), ["Person", "Content Tracker", "Remade", "Saved"]);
 await shot("phone-sheet-dark", ph);
 await ph.locator('.flt.ph [data-filter="Person"] .flt-pick .cur').click();
 await shot("phone-person-open-dark", ph);

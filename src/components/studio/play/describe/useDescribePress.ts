@@ -6,9 +6,13 @@
 // again = a new run of one take that reuses what the try it came from already paid for (Neon's words or the prompt).
 
 import { useEffect, useMemo, useState } from "react";
-import { swapPlaces, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
+import { seedreamEditUsd, seedreamSizeName, swapPlaces, swapSize, type SwapQuality, type SwapReuse } from "@/lib/studio/characterSwap";
+import { SWAP_MODEL } from "@/lib/characterSwap/definition";
+import { readerNameOf } from "@/lib/llm-models";
+import { joinLines, linesTotal, type PriceLine } from "@/lib/studio/priceLines";
+import { DOT_PNG, useAtlasShare } from "../useAtlasShare";
 import {
-  DESCRIBE_ENGINE, addRefs, clothingOf, describeRefsOf, describeBlocked, describeBody, describePressUsd, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
+  DESCRIBE_ENGINE, addRefs, clothingOf, describeRefsOf, describeBlocked, describeBody, describeSystemOf, describeSettingsValue, readDescribeSettings, readerUsdOf, templateSystemOf,
   type DescribeSettings,
 } from "@/lib/studio/describeEngine";
 import { MAKERS, makerRefused, makerSpecOf, makerUsd, ratioSize } from "@/lib/describeGenerate/generators";
@@ -103,7 +107,8 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     // "none": the model picks its own size (the run sends none; "auto" only fills the run's size input)
     size: maker.size === "none" ? "auto" : maker.size === "ratio" ? ratioSize(maker, settings, sizeOf(place.url) ?? null) : options ? swapSize(options, settings, sizeOf(place.url) ?? null) : null,
   }));
-  const tries = draft?.tries ?? 1;
+  // TR1 (2026-12-17, Bartolic: "remove tries … if we wanna just click generate twice, we will click generate twice"): a
+  // press makes one take per run — a second picture is a second press
   const reading = (wh && options === null) || (settings.shape === "picture" && places.some((p) => sizeOf(p.url) === undefined));
   const unsized = sized.findIndex((x) => !x.size);
   const blocked =
@@ -128,10 +133,10 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     if (blocked) return toast({ kind: "err", title: "Not sent", detail: blocked });
     const { system, name } = describeSystemOf(settings, own);
     const bodies = sized.map((x) =>
-      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), makerName: maker.name, size: x.size!, tries, settings, clothing: clothing[x.place.url] ?? null }),
+      describeBody({ id: crypto.randomUUID(), place: x.place, characterId: draft.characterId!, refs, system, metaName: name, makerSpec: tabled ? undefined : makerSpecOf(maker), makerName: maker.name, size: x.size!, tries: 1, settings, clothing: clothing[x.place.url] ?? null }),
     );
     // GN1: never a lock — each press sends in the background (its tries show at once); the next press can follow straight away
-    for (const body of bodies) if (!(await send(body, tries))) break;
+    for (const body of bodies) if (!(await send(body, 1))) break;
   };
 
   /** a new try from a try's run, one take, with what it reuses (the instructions and ask as the run had them) */
@@ -215,11 +220,26 @@ export function useDescribePress({ on, draft, character, setDraft, sizeOf, add, 
     return { id };
   };
 
+  const share = useAtlasShare(on, SWAP_MODEL, { prompt: "-", reference_images: [DOT_PNG], size: "2048*2048" }) ?? 1;
+  const r4 = (v: number) => Math.round(v * 10000) / 10000;
+  const priceLines = joinLines((sized.length ? sized : [{ place: null, size: null }]).flatMap((x): PriceLine[] => {
+    const sent = refs.length + (x.place && clothing[x.place.url] ? 1 : 0);
+    const seedream = maker.id === SWAP_MODEL;
+    const one = seedream ? seedreamEditUsd(x.size, sent, share) : makerUsd(maker, settings.quality);
+    return [
+      { name: "Description", model: readerNameOf(readerId), usd: readerUsd, approx: true, payer: "openrouter" },
+      { name: "Picture", model: [maker.name, seedream ? seedreamSizeName(x.size) : settings.quality].filter(Boolean).join(" · "), usd: r4(one), payer: "atlas" },
+    ];
+  }));
+
   return {
     templateText, refCap, saveTemplate, hidden, setHidden,
     settings, setSettings, own, maker, llms, readerUsd, qualities, places, refs, putRef, removeRef, clothing, clothingFor, setClothingFor, putClothing, removeClothing,
-    price: Math.max(1, places.length) * describePressUsd(tries, readerUsd, makerUsd(maker, settings.quality)),
-    tries: places.length * Math.max(1, tries),
+    // PB1: step by step (Generate's hover), the price their total — Seedream at each picture's size and pictures sent, at
+    // the account's share of its list price (it was one flat $0.054 at every size); another model at its table's price
+    price: linesTotal(priceLines) ?? 0,
+    priceLines,
+    tries: places.length,
     blocked, generate, again,
   };
 }

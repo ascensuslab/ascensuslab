@@ -29,6 +29,7 @@ import { downloadUrl } from "@/lib/download";
 import { zipFiles } from "@/lib/zip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useHistoryRuns } from "@/components/history/useHistoryRuns";
+import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import {
   ACT_COPY,
   HistDrawMore,
@@ -338,6 +339,8 @@ export default function HistoryPage() {
 
   // ── the phone ──
   const phone = useIsPhone();
+  // KS1: Back to History (from a run's page) lands where it was left, per layout (the desktop page or the phone's scroller)
+  const placeRef = useScrollPlace(`history:${phone ? "phone" : "desk"}:${layout}`);
   // OP11: on the desktop the rest of what is loaded is drawn in the background, a step per idle moment (each step arms the
   // next), so one jump to the end (End, a scrollbar drag) reaches Show older and the browser's find sees every row; the end
   // marker stays the fast path. Not on the phone frame (no End key or scrollbar drag; a slow CPU makes the steps rough).
@@ -394,7 +397,7 @@ export default function HistoryPage() {
           ))}
           <span className="end" aria-hidden />
         </div>
-        <div className="hp-scroll" data-flush>
+        <div className="hp-scroll" data-flush ref={placeRef}>
           {empty}
           {shown.length > 0 &&
             (layout === "list" ? (
@@ -435,7 +438,7 @@ export default function HistoryPage() {
     );
   }
   return (
-    <div className="hh-page" data-history>
+    <div className="hh-page" data-history ref={placeRef}>
       <div className="hh-title" ref={barRef}>
         <span className="t">{PAGE_COPY.title}</span>
         {data.runs && <span className="m">{weekMeta(all, now)}</span>}

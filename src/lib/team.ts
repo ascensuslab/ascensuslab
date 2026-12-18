@@ -1,5 +1,5 @@
 // The team account (docs/TEAM.md). PURE: the shapes, the words and the rules both sides read (teamStore / memberCap /
-// apiRoute on the server; useTeam, MembersBox, the Saved page, the account menu in the browser). An individual account
+// apiRoute on the server; useTeam, Settings › Team, the Saved page, the account menu in the browser). An individual account
 // looks exactly like a single-user app.
 //
 // The ACCOUNT = the owner's user id (every row's user_id); a person = an auth user whose profiles.account_id is the
@@ -8,7 +8,7 @@
 //   teamMode(people)    ≥ 2 live people → "Saved by X" and the menu's "<person> · <account>" show
 //   actorOf(who)        the id the actor columns are written with — null when the columns are missing
 //   saverName / whoRowOf  who saved / did it, team mode only (once opened; a Library tile also wears its adder)
-//   readInviteInput     the Members box's add-by-email form (also `npm run login:make`)
+//   readInviteInput     the Invite dialog's fields (POST /api/account/invites; also `npm run login:make`)
 //   usernameCandidates  the profile name a new login gets, then numbered fallbacks for the unique rule
 //   missingColumn(e, c) a read / write refused because column `c` is missing
 //   switchRowsOf(seed)  the account menu's rows, one per OTHER workspace the person can act for
@@ -70,32 +70,32 @@ export function actorOf(who: { actorId?: string | null; actorColumns?: boolean }
   return who && who.actorColumns && typeof who.actorId === "string" && who.actorId ? who.actorId : null;
 }
 
-/** one person of the account as GET /api/account/members answers it (the owner sees the list) */
+/** one person of the account as GET /api/account/members answers it (the owners see the list — Settings › Team) */
 export type MemberView = {
   /** the person's user id */
   id: string;
   name: string;
   username: string | null;
   role: TeamRole;
-  /** members only (owners are not capped) */
+  /** managers only (owners are not capped) */
   dailyCapUsd: number | null;
-  /** today's spend (UTC day) of what they started — memberCap.memberSpendToday */
+  /** today's spend (UTC day) of what they started — memberCap.memberSpendToday (owners too: the amount alone, no cap) */
   spentTodayUsd: number;
   addedAt: string;
   removedAt: string | null;
+  /** who removed the seat (SR2 — account_members.removed_by; null before it, or not a person of the account) */
+  removedBy: { id: string; name: string | null } | null;
+  /** their newest event on the account (account_events — one read for everyone; null = none recorded) */
+  lastActiveAt: string | null;
 };
 
 export type MembersAnswer = {
   members: MemberView[];
   /** the cap a new member gets */
   defaultCapUsd: number;
-  /** the team migration not applied → the words (the box shows them, Add is off) */
+  /** the team migration not applied → the words (the section shows them, Invite is off) */
   notSetUp?: string;
 };
-
-/** POST /api/account/members' answer — which path the add took + the list as GET: "existing" (a login that exists got the
- *  seat) or "new" (the login made, the seat, the invitation emailed — the toast picks its words by it). No credential. */
-export type MemberAddedAnswer = MembersAnswer & { added: "new" | "existing" };
 
 // ── the rules (create_member's, checked first in the app for the words) ──
 export const MEMBER_USERNAME_RE = /^[a-z0-9._-]{2,32}$/;
@@ -111,32 +111,19 @@ export const TEAM_COPY = {
   /** the keys' writes (the keys are the OWNER's to manage; a manager reads them) */
   keysOwnerOnly: "Only the owner manages the account's keys.",
   notSetUp: `Team accounts are not set up yet — run ${TEAM_MIGRATION_FILE} first.`,
-  intro: "Each person signs in with their own login and works on this account's characters, saves and runs. Paid runs use this account's keys, up to each manager's daily cap.",
   owner: "Owner",
   manager: "Manager",
   you: "you",
-  noCap: "no cap",
+  noCap: "No cap",
   capOf: (usd: string) => `${usd} a day`,
-  spentToday: (usd: string) => `${usd} today`,
-  addedOn: (date: string) => `added ${date}`,
-  removed: "removed",
-  add: "Add someone",
-  addTitle: "Add someone",
   displayName: "Name",
   username: "Login",
   loginHint: `the part before @${CLIENT_EMAIL_DOMAIN}`,
   password: "Password",
   cap: "Daily cap (USD)",
-  create: "Add",
   cancel: "Cancel",
-  setCap: "Set cap",
   save: "Save",
   remove: "Remove",
-  removeTitle: (name: string) => `Remove ${name}?`,
-  removeBody: "They fall back to their personal account. What they made in the team stays, signed with their name.",
-  removed1: (name: string) => `${name} removed`,
-  added1: (name: string) => `${name} added`,
-  shownOnce: (username: string) => `${username}@${CLIENT_EMAIL_DOMAIN} can sign in now. The password is not shown again — hand it over yourself.`,
   couldNot: "Could not change the members",
   badUsername: `The login is 2–32 lower-case letters, digits, dots, dashes or underscores — the part before @${CLIENT_EMAIL_DOMAIN}.`,
   badPassword: `The password is at least ${MEMBER_PASSWORD_MIN} characters.`,
@@ -145,25 +132,61 @@ export const TEAM_COPY = {
   usernameTaken: "That login is taken — pick another.",
   notMember: "That person is not on this team.",
   ownerFixed: "The owner is not capped and cannot be removed.",
-  // add by email: a login that exists → the seat + "you're on the team"; an address with no login → the login made, the
-  // seat, the invitation with a first password (lib/mail.ts)
-  invite: "Add to the team",
-  inviteTitle: "Add someone by email",
-  inviteHint: "They get an email. No login yet? We make one and send a first password.",
-  email: "Email",
+  // Settings › Team (SR2, 2026-12-15 — the approved mock-up): the members list, its menus, Removed, the confirm
+  members: "Members",
+  removedGroup: "Removed",
+  find: "Find someone",
+  person: "Person",
   role: "Role",
-  inviteSend: "Add",
-  /** a login that exists got the seat (`added: "existing"`) */
-  invited1: (name: string) => `${name} added — the email is on its way`,
-  /** an address with no login — the login made, the seat, the invitation sent (`added: "new"`) */
-  invitedNew1: (name: string) => `${name} invited — the email is on its way`,
+  today: "Today",
+  dailyCap: "Daily cap",
+  lastActive: "Last active",
+  email: "Email",
+  /** "6 people · 2 waiting to join" (none waiting → the people alone) */
+  peopleMeta: (people: number, waiting: number) => `${people} ${people === 1 ? "person" : "people"}${waiting > 0 ? ` · ${waiting} waiting to join` : ""}`,
+  /** a manager's today: "$63.10" + " of $100" */
+  ofCap: (usd: string) => `of ${usd}`,
+  capReached: "Cap reached",
+  changeRole: "Change role",
+  setCap: "Set daily cap",
+  sendReset: "Send password reset",
+  exportActivity: "Export their activity",
+  removeFromTeam: "Remove from team",
+  moreFor: (name: string) => `More for ${name}`,
+  roleFor: (name: string) => `Role for ${name}`,
+  capFor: (name: string) => `Daily cap for ${name}`,
+  ownRole: "You cannot change your own role",
+  removeTitle: (name: string) => `Remove ${name} from the team?`,
+  removeBody: (name: string) =>
+    `${name} loses access right away and goes back to their personal account. What ${name} made stays in the team, signed with their name. You can add them back from Removed at any time.`,
+  removed1: (name: string) => `${name} removed`,
+  addBack: "Add back",
+  restored1: (name: string) => `${name} is back on the team`,
+  /** a removed seat: "Was a manager · $100 a day · removed 12 Nov by Daniel" */
+  wasLine: (role: TeamRole, capUsd: string | null, day: string, by: string | null) =>
+    [`Was ${role === "owner" ? "an owner" : "a manager"}`, capUsd ? `${capUsd} a day` : null, `removed ${day}${by ? ` by ${by}` : ""}`].filter(Boolean).join(" · "),
+  foot: "Daily caps reset at midnight UTC. Owners are never capped.",
+  resetSent: (name: string) => `Reset email sent to ${name}`,
+  resetFailed: "The reset email was not sent. Try again.",
+  roleChanged: (name: string, role: TeamRole) => `${name} is now ${role === "owner" ? "an owner" : "a manager"}`,
+  capSaved: (name: string, usd: string) => `${name}'s cap is ${usd} a day`,
+  /** PATCH /api/account/members/role on your own seat */
+  notYourRole: "You cannot change your own role.",
+  /** a role change or a removal that would leave the team with no live owner seat */
+  lastOwner: "The team needs at least one owner.",
+  /** the team account's own self row (it is the team, not a person) */
+  teamRowFixed: "The team's own row cannot be changed.",
+  /** a write with no person's id */
+  which: "Which person? (id)",
+  /** POST /api/account/members/restore on a seat that is not removed */
+  notRemoved: "That person was not removed.",
   /** POST from a personal account (the person acts for themself) — a personal account adds nobody */
   inviteFromTeam: "Add members from inside a team.",
   /** makeLogin for an address a login already has (409) — nothing created, nothing sent */
   loginExists: "A login with that email exists.",
   /** the server has no sending key (lib/mail.ts mailReady) — answered BEFORE anything is written (503) */
   mailNotSetUp: "Email is not set up on this server.",
-  /** the email did not go — what the add wrote is undone (502) */
+  /** the email did not go — what the write did is undone (502) */
   mailFailed: "The email was not sent — nothing was changed. Try again.",
   /** DELETE of the signed-in person's own seat */
   notYourself: "You cannot remove yourself.",
@@ -216,14 +239,14 @@ export function readMemberInput(v: unknown): { ok: MemberInput } | { error: stri
   return { ok: { displayName, username, password, dailyCapUsd: cap } };
 }
 
-// ── add by email (makeLogin reads the same input) ──
+// ── an invite's fields (POST /api/account/invites; makeLogin reads the same input) ──
 /** a plausible address (Supabase Auth checks for real); 254 characters at most */
 export const INVITE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const INVITE_EMAIL_MAX = 254;
 
-/** what the Add form sends, read and checked: POST /api/account/members { email, display_name, role, daily_cap_usd? } */
+/** what the Invite dialog sends, read and checked: POST /api/account/invites { email, display_name, role, daily_cap_usd? } */
 export type InviteInput = { email: string; displayName: string; role: TeamRole; dailyCapUsd: number };
-/** The Add form's input → the values, or the refusal's words. The email trimmed and lower-cased; the name folded
+/** The Invite dialog's input → the values, or the refusal's words. The email trimmed and lower-cased; the name folded
  *  (1–40); the role Owner or Manager (none given → Manager); the cap for a manager (none given → the default $25) — an
  *  owner is never capped (the column's default is written). */
 export function readInviteInput(v: unknown): { ok: InviteInput } | { error: string } {

@@ -1,144 +1,73 @@
-import { NextRequest, NextResponse } from "next/server";
-import { failed, forgetSession, requireActiveUser, sessionAdmin } from "@/lib/apiRoute";
-import { createAdminClient } from "@/lib/supabase/server";
-import { memberSpendToday } from "@/lib/memberCap";
-import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, readInviteInput, type MemberAddedAnswer, type MembersAnswer, type MemberView } from "@/lib/team";
-import { TeamNotSetUp, TeamRefusal, addByEmail, listMembers, removeMember, setMemberCap } from "@/lib/teamStore";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { NextRequest } from "next/server";
+import { forgetSession, sessionAdmin } from "@/lib/apiRoute";
+import { MEMBER_CAP_DEFAULT_USD, TEAM_COPY, readCapValue, type MembersAnswer } from "@/lib/team";
+import { TeamNotSetUp, removeMember, setMemberCap } from "@/lib/teamStore";
+import { answer, idOf, membersState as state, readBody, requireTeamOwner, teamRefusal } from "@/lib/teamGate";
 
-// The account's members (docs/TEAM.md "The Members page"). OWNER ONLY: a member gets 403 { error: "Only the account's
-// owner manages its members." }. Session auth (requireActiveUser — `user.id` is the account, `user.actorId` the signed-in
-// person, `user.role` theirs). POST ADDS by email and the app emails the person itself (teamStore.addByEmail →
-// lib/mail.ts); an address with no login gets one made here.
-//   GET                                                    → { members, defaultCapUsd } (members: MemberView — today's spend
-//                                                            per person, memberSpendToday; a figure that cannot be read = 0)
-//   POST   { email, display_name, role, daily_cap_usd? }   → { added: "new" | "existing", members, defaultCapUsd }
-//            only INSIDE A TEAM (the person acting for another account): a personal account → 403 inviteFromTeam;
-//            400 in words for a bad email / name / role / cap; then teamStore.addByEmail (the inviter's name handed on for
-//            the email — owner() reads it from the session): no sending key → 503 mailNotSetUp (nothing written); no login
-//            with that email → the login made, the seat, the profile (the team), the invitation email → "new"; a login
-//            (confirmed or not) → the seat + the "you're on the team" email (the login never touched) → "existing";
-//            already on the team → 409; the email not sent → 502 mailFailed (what the add wrote undone). No credential
-//            anywhere (MemberAddedAnswer); the log line names the ids and the path only.
-//   PATCH  { id, daily_cap_usd }                           → { members, defaultCapUsd }            (not a member → 404)
-//   DELETE { id }                                          → { members, defaultCapUsd }            (soft: removed_at; they
-//                                                            fall back to their personal account — the login is never
-//                                                            switched off; what they made in the team stays, signed).
-//                                                            any live seat, owner or member — not the account's self
-//                                                            row (400 ownerFixed), not your own (400 notYourself)
-// The team migration missing → GET 200 { members: [], notSetUp } (the box shows the words); the writes 503 with the same
-// words.
+// The team's people (docs/TEAM.md "The Members page" — Settings › Team). OWNER ONLY (lib/teamGate requireTeamOwner — a
+// manager gets 403 { error: "Only the account's owner manages its members." }); every WRITE only inside a team (a personal
+// account → 403 "Add members from inside a team."). Session auth: `user.id` is the account, `user.actorId` the person.
+// People JOIN through an invite (SR2 — /api/account/invites; EM4's add-by-email POST went with it).
+//   GET                          → { members, defaultCapUsd } — MemberView: the role, the cap, today's spend (memberSpendToday;
+//                                  a figure that cannot be read = 0 — owners' too: the Today column shows it uncapped), the
+//                                  last active time (account_events), who removed a removed one
+//   PATCH  { id, daily_cap_usd } → a live manager's cap (400 bad cap · 400 an owner · 404 not a member)
+//   DELETE { id }                → soft (removed_at, removed_by): they fall back to their personal account at once — the
+//                                  login is never switched off; what they made in the team stays, signed. Not the team's
+//                                  own row (400 teamRowFixed), not your own seat (400 notYourself), never the last owner
+//                                  (400 lastOwner)
+// The role, Add back and the password reset have their own paths (…/role, …/restore, …/reset) so Activity names each.
+// The team migration missing → GET 200 { members: [], notSetUp } (the section shows the words); the writes 503.
 
 export const dynamic = "force-dynamic";
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-type Obj = Record<string, unknown>;
-const readBody = async (req: NextRequest): Promise<Obj> => {
-  const raw: unknown = await req.json().catch(() => null);
-  return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Obj) : {};
-};
-const NO_STORE = { "Cache-Control": "no-store" };
-const answer = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: NO_STORE });
-
-function refusal(err: unknown): NextResponse {
-  if (err instanceof TeamRefusal) return answer({ error: err.message }, err.status);
-  if (err instanceof TeamNotSetUp) return answer({ error: err.message, setup: true }, 503);
-  return failed(err);
-}
-
-/** the gate: a session, and an OWNER of the account — the account itself or an owner seat (a member → 403 in words).
-*  `actorId` = the signed-in person (the one adding; = accountId in a personal account); `actorName` = their name (the
-*  invitation's "<name> added you to …"; null = none) */
-async function owner(): Promise<{ accountId: string; actorId: string; actorName: string | null; refused: null } | { accountId: null; actorId: null; refused: NextResponse }> {
-  const { user, refusal } = await requireActiveUser();
-  if (!user) return { accountId: null, actorId: null, refused: refusal };
-  if (user.role !== "owner") return { accountId: null, actorId: null, refused: answer({ error: TEAM_COPY.notOwner }, 403) };
-  return { accountId: user.id, actorId: user.actorId, actorName: user.actorName, refused: null };
-}
-
-async function state(admin: SupabaseClient, accountId: string): Promise<MembersAnswer> {
-  const rows = await listMembers(admin, accountId);
-  const now = new Date();
-  const members: MemberView[] = await Promise.all(
-    rows.map(async (m) => {
-      // the box shows a live MEMBER's figure only (owners are not capped)
-      if (m.removedAt || m.role !== "manager") return { ...m, spentTodayUsd: 0 };
-      const spent = await memberSpendToday(admin, accountId, m.id, now).catch((e: unknown) => {
-        console.error(`members: ${m.id}'s spend not read: ${e instanceof Error ? e.message : String(e)}`);
-        return 0;
-      });
-      return { ...m, spentTodayUsd: spent };
-    }),
-  );
-  return { members, defaultCapUsd: MEMBER_CAP_DEFAULT_USD };
-}
-
 export async function GET() {
-  const o = await owner();
-  if (o.refused) return o.refused;
+  const g = await requireTeamOwner({ inTeam: false });
+  if (g.refused) return g.refused;
   try {
-    return answer(await state(createAdminClient(), o.accountId));
+    return answer(await state(sessionAdmin(), g.owner.accountId));
   } catch (err) {
-    // the box's read on every visit: the table missing is a state, not a failure
+    // the section's read on every visit: the table missing is a state, not a failure
     if (err instanceof TeamNotSetUp) return answer({ members: [], defaultCapUsd: MEMBER_CAP_DEFAULT_USD, notSetUp: err.message } satisfies MembersAnswer);
-    return refusal(err);
-  }
-}
-
-export async function POST(req: NextRequest) {
-  const o = await owner();
-  if (o.refused) return o.refused;
-  // a personal account (the person acting for themself) adds nobody — the team is its own account
-  if (o.accountId === o.actorId) return answer({ error: TEAM_COPY.inviteFromTeam }, 403);
-  const read = readInviteInput(await readBody(req));
-  if ("error" in read) return answer({ error: read.error }, 400);
-  // where the email's buttons land: APP_URL in production (the request origin can be the internal deployment URL), else
-  // the request's own origin (as /auth/callback does)
-  const appUrl = process.env.APP_URL?.replace(/\/$/, "") || new URL(req.url).origin;
-  try {
-    const admin = sessionAdmin();
-    const done = await addByEmail(admin, o.accountId, read.ok, appUrl, o.actorId, o.actorName);
-    console.info(`members: ${o.actorId} added ${done.id} to ${o.accountId} (${done.added})`);
-    return answer({ added: done.added, ...(await state(admin, o.accountId)) } satisfies MemberAddedAnswer);
-  } catch (err) {
-    return refusal(err);
+    return teamRefusal(err);
   }
 }
 
 export async function PATCH(req: NextRequest) {
-  const o = await owner();
-  if (o.refused) return o.refused;
+  const g = await requireTeamOwner({ inTeam: true });
+  if (g.refused) return g.refused;
   const body = await readBody(req);
-  const id = typeof body.id === "string" && UUID_RE.test(body.id) ? body.id.toLowerCase() : "";
-  if (!id) return answer({ error: "which member? (id)" }, 400);
+  const id = idOf(body);
+  if (!id) return answer({ error: TEAM_COPY.which }, 400);
   const cap = readCapValue(body.daily_cap_usd);
   if (cap === null) return answer({ error: TEAM_COPY.badCap }, 400);
   try {
-    const admin = createAdminClient();
-    await setMemberCap(admin, o.accountId, id, cap);
-    return answer(await state(admin, o.accountId));
+    const admin = sessionAdmin();
+    await setMemberCap(admin, g.owner.accountId, id, cap);
+    // the person's next request on this instance reads the cap again
+    forgetSession(id);
+    return answer(await state(admin, g.owner.accountId));
   } catch (err) {
-    return refusal(err);
+    return teamRefusal(err);
   }
 }
 
 export async function DELETE(req: NextRequest) {
-  const o = await owner();
-  if (o.refused) return o.refused;
-  const body = await readBody(req);
-  const id = typeof body.id === "string" && UUID_RE.test(body.id) ? body.id.toLowerCase() : "";
-  if (!id) return answer({ error: "which member? (id)" }, 400);
-  if (id === o.accountId) return answer({ error: TEAM_COPY.ownerFixed }, 400);
-  // any other seat goes, owner or member — but never your own (another owner removes you)
-  if (id === o.actorId) return answer({ error: TEAM_COPY.notYourself }, 400);
+  const g = await requireTeamOwner({ inTeam: true });
+  if (g.refused) return g.refused;
+  const id = idOf(await readBody(req));
+  if (!id) return answer({ error: TEAM_COPY.which }, 400);
+  if (id === g.owner.accountId) return answer({ error: TEAM_COPY.teamRowFixed }, 400);
+  // any other seat goes, owner or manager — but never your own (another owner removes you)
+  if (id === g.owner.actorId) return answer({ error: TEAM_COPY.notYourself }, 400);
   try {
     const admin = sessionAdmin();
-    await removeMember(admin, o.accountId, id);
+    await removeMember(admin, g.owner.accountId, id, g.owner.actorId);
     // their next request on this instance reads the profile again (now their personal account)
     forgetSession(id);
-    console.info(`members: ${o.accountId} removed ${id}`);
-    return answer(await state(admin, o.accountId));
+    console.info(`members: ${g.owner.actorId} removed ${id} from ${g.owner.accountId}`);
+    return answer(await state(admin, g.owner.accountId));
   } catch (err) {
-    return refusal(err);
+    return teamRefusal(err);
   }
 }

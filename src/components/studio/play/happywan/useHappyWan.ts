@@ -24,9 +24,11 @@ import { picUsed, sentSettings, stampOf, studioStarts, type StudioDraft, type St
 import { appTagOf } from "@/lib/studio/tags";
 import type { CharacterWithAssets } from "@/lib/characters";
 import type { CatalogModel } from "@/lib/models/types";
-import { HW_EXTRAS_MAX, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwInRateOf, hwModelName, hwUsdOf, type HwRefKey } from "@/lib/happywan/model";
+import { HW_EXTRAS_MAX, HW_OUTFITS_MAX, HW_OWN_FIELDS, HW_PROPS_MAX, HW_REF_KEYS, HW_REF_NAMES, HW_STARTS, clipSecondsOf, hwImagesOf, hwInRateOf, hwModelName, hwNeedsSort, hwPriceLines, hwWatchUsdPerS, type HwRefKey } from "@/lib/happywan/model";
+import { linesTotal } from "@/lib/studio/priceLines";
+import { isOwnStorageUrl } from "@/lib/media";
 import {
-  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwIsPropPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwPropsOf, hwRunInputs, hwSetExtra, hwSetHer,
+  HW_ENGINE, HW_NAME, hwBoxPrompt, hwControlPreview, hwSentView, hwBlocked, hwDescriptionOf, hwExtrasOf, hwGreyOf, hwHerOf, hwIsOutfitPic, hwIsPropPic, hwOutfitPicksOf, hwOutfitsOf, hwOwnOf, hwPropsOf, hwRunInputs, hwSceneOn, hwSetExtra, hwSetHer,
   hwSetOutfit, hwSetProp, hwSetVids, hwSettingsValue, hwTagOf, hwVideoTagOf, hwVidsOf, readHwSettings, type HwSettings,
 } from "@/lib/studio/happywanEngine";
 import type { NewTry } from "../useStudioRuns";
@@ -34,6 +36,28 @@ import { startVideoSwap } from "../swapVideo/useSwapVideo";
 import { useMediaSize } from "../useMediaSize";
 
 const PRICE_PAUSE_MS = 400;
+
+/** one price through /api/models/estimate (Atlas's quote on the account's key, free), asked a moment after `key`
+ *  changes; "" asks nothing. null = not read yet or none. `quotedOnly`: the price list's figure (no key, no answer) is
+ *  not taken — it prices the video alone and knows nothing of a reference video. */
+function useQuote(key: string, quotedOnly = false): number | null {
+  const [got, setGot] = useState<{ key: string; usd: number | null } | null>(null);
+  useEffect(() => {
+    if (!key) return;
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: key });
+        const b = (await r.json().catch(() => null)) as { estimate?: { usd?: number; quoted?: boolean } | null } | null;
+        const n = b?.estimate?.usd;
+        setGot({ key, usd: typeof n === "number" && n > 0 && (!quotedOnly || b?.estimate?.quoted === true) ? n : null });
+      } catch {
+        setGot({ key, usd: null });
+      }
+    }, PRICE_PAUSE_MS);
+    return () => clearTimeout(t);
+  }, [key, quotedOnly]);
+  return got && got.key === key ? got.usd : null;
+}
 
 export function useHappyWan(opts: {
   on: boolean;
@@ -176,29 +200,26 @@ export function useHappyWan(opts: {
     [setSettings],
   );
 
-  // ── the price: HappyWan's quote for the video (on the account's key, free), billed twice (the driver's seconds and
-  //    the video's), + what drives her (SAM 3, the depth map, nothing) ──
+  // ── the price: HappyWan's quote for the video (on the account's key, free), + the reel it watches and her videos
+  //    (billed by the second too), + what drives her (SAM 3, the depth map, nothing) ──
   const res = typeof sent.settings.resolution === "string" ? sent.settings.resolution : HW_STARTS.resolution;
   const priceKey = on && model && seconds ? JSON.stringify({ model: modelId, inputs: { prompt: "-", resolution: res, duration: seconds } }) : "";
-  const [quote, setQuote] = useState<{ key: string; usd: number | null } | null>(null);
-  useEffect(() => {
-    if (!priceKey) return;
-    const t = setTimeout(async () => {
-      try {
-        const r = await fetch("/api/models/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: priceKey });
-        const b = (await r.json().catch(() => null)) as { estimate?: { usd?: number } | null } | null;
-        const n = b?.estimate?.usd;
-        setQuote({ key: priceKey, usd: typeof n === "number" && n > 0 ? n : null });
-      } catch {
-        setQuote({ key: priceKey, usd: null });
-      }
-    }, PRICE_PAUSE_MS);
-    return () => clearTimeout(t);
-  }, [priceKey]);
-  const outUsd = quote && quote.key === priceKey ? quote.usd : null;
-  // HFD4: her videos' seconds billed at the input rate (not known yet = no price shown); MP1: HappyWan bills what it
-  // watches at its output rate, HappyWan Prime at 60 % of it
-  const usd = seconds && outUsd !== null && (!videos.length || videoSeconds !== null) ? hwUsdOf(seconds, outUsd, settings.control, videoSeconds ?? 0, hwInRateOf(modelId)) : null;
+  // HP1 (2026-12-18): the same quote with the reel as its reference video — what Atlas bills a second watched (Prime's
+  // 60 %, an ESR tier's source rate) is read off the two, not off a table (lib/happywan/model.ts hwWatchUsdPerS). A
+  // reel Atlas cannot read (not on our storage) keeps the model's share.
+  const watchKey = priceKey && isOwnStorageUrl(reelUrl) ? JSON.stringify({ model: modelId, inputs: { prompt: "-", resolution: res, duration: seconds, reference_videos: [reelUrl] } }) : "";
+  const outUsd = useQuote(priceKey);
+  const withReelUsd = useQuote(watchKey, true);
+  const watchUsdPerS = hwWatchUsdPerS(outUsd, withReelUsd, reelSeconds);
+  // HFD4: her videos' seconds billed like the reel (not known yet = no price shown); MP1: HappyWan bills what it watches
+  // at its output rate, HappyWan Prime at 60 % of it
+  // PB1: the press step by step (Generate's hover) — what drives her, Gemini's reads when the press makes them, HappyWan;
+  // the price is their total
+  const priceLines = useMemo(
+    () => (seconds ? hwPriceLines({ seconds, outUsd, control: settings.control, model: modelId, resolution: res, inRate: hwInRateOf(modelId), watchUsdPerS, videos: videos.length, videoSeconds, scene: hwSceneOn(settings), sort: hwNeedsSort(refs, extras, outfits, props) }) : null),
+    [seconds, outUsd, settings, modelId, res, watchUsdPerS, videos.length, videoSeconds, refs, extras, outfits, props],
+  );
+  const usd = priceLines ? linesTotal(priceLines) : null;
 
   // EP2: what HappyWan gets from this press (the Inputs popup beside Generate) — the driver made during the run says so
   const sentView = model
@@ -250,7 +271,7 @@ export function useHappyWan(opts: {
   return {
     settings, setSettings, reel, setReel, seconds, own, refs, setHer, picked, removedOwn, restoreOwn, extras, setExtra, extrasFull, outfitPicks, setOutfit, outfitsFull, propPicks, setProp, propsFull, pickFor, setPickFor, put, tagOf, description,
     videos, dropVideo, vtagOf, videoSeconds, videoSecondsOf,
-    prompt, sentView, model, panel, formValues, sent, set, setParam, usd, blocked, generate, lbExtra,
+    prompt, sentView, model, panel, formValues, sent, set, setParam, usd, priceLines, blocked, generate, lbExtra,
   };
 }
 export type HwApi = ReturnType<typeof useHappyWan>;

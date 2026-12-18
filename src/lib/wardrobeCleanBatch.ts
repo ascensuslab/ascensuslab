@@ -23,8 +23,8 @@ import { isRawIntakeUrl, isStudioCopyUrl, type LinkAt } from "@/lib/wardrobeAllO
 import { normalizeTags } from "@/lib/studio/tags";
 import { kindOfUrl, isShapeField, shapeOf, stampOf, startShapeOf, type StudioDraft, type StudioStamp, type StudioTemplate, type StudioValue } from "@/lib/studio/play";
 import { classicSize, isSizeField, offeredSizeField } from "@/lib/models/sizeClass";
-import { makerFields, makerOf } from "@/lib/describeGenerate/generators";
-import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATE_KEYS, type OutfitEngine, type OutfitTemplate } from "@/lib/outfitClean/definition";
+import { makerFields } from "@/lib/describeGenerate/generators";
+import { OUTFIT_ENGINES, OUTFIT_ENGINE_KEYS, OUTFIT_TEMPLATE_KEYS, outfitMakerOf, type OutfitEngine, type OutfitTemplate } from "@/lib/outfitClean/definition";
 import { cleanTraceOf, type OutfitStepRow, type OutfitTrace } from "@/lib/outfitClean/decide";
 import { isSortedProduct } from "@/lib/rawSort/decide";
 
@@ -213,7 +213,7 @@ const SETTING_RE = /^[a-z0-9_][a-z0-9_.#-]{0,63}$/i;
 /** the class a batch starts on */
 export const CLEAN_DEFAULT_CLASS = "2K";
 /** a model setting as these rules read it (lib/models/types.ts FieldSpec) */
-export type CleanField = { name: string; kind?: string; hidden?: boolean; default?: unknown; options?: { value: string | number; label: string }[]; min?: number; max?: number; maxLength?: number };
+export type CleanField = { name: string; kind?: string; hidden?: boolean; default?: unknown; options?: { value: string | number; label: string }[]; min?: number; max?: number; maxLength?: number; ownTiers?: boolean };
 
 /** The engine's resolution setting as a batch offers it: the first shown size / resolution setting (lib/models/sizeClass
  *  isSizeField) whose Studio options (SZ1b: one true option per class) read as picture classes — for a shape setting
@@ -234,7 +234,7 @@ export function cleanResolutionOf(fields: readonly CleanField[]): { field: strin
       });
     }
     const sized = opts
-      .map((o) => ({ o, c: classicSize(o.value, "image", f.name) }))
+      .map((o) => ({ o, c: classicSize(o.value, "image", f.name, !!f.ownTiers) }))
       .filter((x): x is { o: (typeof opts)[number]; c: NonNullable<ReturnType<typeof classicSize>> } => !!x.c && !x.c.suffix)
       .sort((a, b) => a.c.rank - b.c.rank || a.c.px - b.c.px);
     const seen = new Set<string>();
@@ -347,8 +347,7 @@ export function characterOfPick(dest: CleanDestination | null, links: readonly L
 export const cleanLabelOf = (it: Pick<CleanCandidate, "description" | "name">): string => (it.description || it.name || "Library picture").slice(0, 120);
 
 /** The Studio page a Generate of the template on this one photo would have (RD1j's hand-off + the template picked:
- *  StudioPlay's onPick — prompt = normalizeTags(its text)): the bar = the photo as a Library pick, her, the engine, one
- *  try; RD2c: the batch's settings as the engine's hand-set ones (none → no hand-set settings). Pure. */
+ *  StudioPlay's onPick — prompt = normalizeTags(its text)): the bar = the photo as a Library pick, her, the engine; RD2c: the batch's settings as the engine's hand-set ones (none → no hand-set settings). Pure. */
 export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">, model: string, pic: Pick<CleanCandidate, "url" | "name" | "description">, characterId: string | null, settings: CleanSettings = {}): StudioDraft {
   return {
     v: 1,
@@ -357,7 +356,6 @@ export function cleanDraftOf(tpl: Pick<StudioTemplate, "id" | "name" | "prompt">
     pictures: [{ url: pic.url, kind: kindOfUrl(pic.url), label: cleanLabelOf(pic), from: "Library" }],
     settings: Object.keys(settings).length ? { [model]: { ...settings } } : {},
     characterId,
-    tries: 1,
     template: { id: tpl.id, name: tpl.name },
   };
 }
@@ -551,7 +549,7 @@ export const cleanPairRefsOf = (pair: Record<OutfitTemplate, Pick<StudioTemplate
 /** An engine's settings as the recipe sends them (Describe & generate's makerFields: the size, the fixed ones) — the
  *  stamp's settings for a try on it (History, Open in Studio). Pure. */
 export function outfitEngineSettingsOf(engine: OutfitEngine): CleanSettings {
-  const m = makerOf(OUTFIT_ENGINES[engine].id);
+  const m = outfitMakerOf(engine);
   const f = makerFields(m, { refs: [], prompt: "", size: OUTFIT_ENGINES[engine].size, characterId: null });
   const out: CleanSettings = {};
   for (const [k, v] of Object.entries(f)) {

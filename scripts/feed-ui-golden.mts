@@ -847,7 +847,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m2) the wiring: the runs read takes place / photo / reel (inputs->>…) as `from`; Saved's lightbox and Made with read the runs; an original's box marks what was made from it", [
     /place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel/.test(runCols) && /const \[id, info\] = runInfoOf\(r\);/.test(runsRead), /from: runFromOf\(r\),/.test(runCols),
     /const outRuns = useFeedRuns\(outJobs\);/.test(saved), /lightboxItemsOf\(withRunFrom\(outItems\.filter\(/.test(saved), /from "@\/components\/feed\/useFeedRuns"/.test(made),
-    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made\)/.test(ogView),
+    // BY1 (2026-12-18) REPIN: By original's walk takes the By row too (rowMakers.ts useByOf)
+    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made, byOf\)/.test(ogView),
   ], [true, true, true, true, true, true, true]);
   // the lightbox: Side by side plays the marked original even when it is not the first of its kind
   const marked = { video: false, sources: [{ label: "Face", meta: "", thumb: P("f.jpg"), url: P("f.jpg") }, { label: "Original", meta: "", thumb: place, url: place, original: true as const }] };
@@ -873,13 +874,17 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {} })));
   const b = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[1].key, onOpen: () => {} })));
   const t = rail(renderToStaticMarkup(h(Lightbox, { items, openKey: items[0].key, onOpen: () => {}, variant: "trending" })));
-  check("(o) the rail: `Open in the Studio` (outline, the sliders glyph, its hint in the title) after Download, before Copy id; the upscale has it too (OS2); never on Trending", [
-    count(a, "data-open-studio"), new RegExp(`<a class="dl ol mk-man" title="Opens Character swap[^"]*" href="/studio\\?from=${rows[0].id}&amp;kind=image" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?from=${rows[0].id}&amp;kind=image"`).test(a),
-    a.indexOf("data-open-studio") > a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in Studio") /* OS2 REPIN: the label */, count(b, "data-open-studio"), count(t, "data-open-studio"),
-  ], [1, true, true, true, 1, 0]); // OS2 REPIN: the upscale opens too
+  // LD1 REPIN (2026-12-17, Adam: "open in studio in first imo instead of download"): the panel's first action and its black
+  // one (dl mk-man main), before Download original (outlined: dl ol)
+  check("(o) the rail: `Open in the Studio` (the black first action, the sliders glyph, its hint in the title) before Download (outlined) and Copy id; the upscale has it too (OS2); never on Trending", [
+    count(a, "data-open-studio"), new RegExp(`<a class="dl mk-man main" title="Opens Character swap[^"]*" href="/studio\\?from=${rows[0].id}&amp;kind=image" data-open-studio="true"><svg`).test(a) || new RegExp(`href="/studio\\?from=${rows[0].id}&amp;kind=image"`).test(a),
+    a.indexOf("data-open-studio") < a.indexOf(">Download") && a.indexOf("data-open-studio") < a.indexOf("data-copy"), text(a).includes("Open in Studio") /* OS2 REPIN: the label */, count(b, "data-open-studio"), count(t, "data-open-studio"),
+    count(a, '<button type="button" class="dl ol">'), count(t, '<button type="button" class="dl">'),
+  ], [1, true, true, true, 1, 0, 1, 1]); // OS2 REPIN: the upscale opens too
   const p1 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, infoOpen: true }));
   const p2 = renderToStaticMarkup(h(PhoneLightbox, { items, index: 1, onOpen: () => {}, infoOpen: true }));
-  check("(o) the phone details sheet: the 48 px outline row under Download (the upscale too, OS2)", [count(p1, 'class="ol big mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in Studio"), count(p2, "data-open-studio")], [1, true, 1]); // OS2 REPIN: the upscale opens too
+  // LD1 REPIN (2026-12-17): the sheet's black 48 px first action (dl mk-man), Download original outlined under it
+  check("(o) the phone details sheet: Open in the Studio the black first action, Download outlined under it (the upscale too, OS2)", [count(p1, 'class="dl mk-man"'), /data-open-studio/.test(p1) && text(p1).includes("Open in Studio"), count(p2, "data-open-studio"), p1.indexOf("data-open-studio") < p1.indexOf('class="dl ol"')], [1, true, 1, true]); // OS2 REPIN: the upscale opens too
 }
 
 // ── (n) the live progress (PG1) ──────────────────────────────────────────────────────────────────────────────────
@@ -1477,7 +1482,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const off = lbShownOf(lb0, false);
   const on = lbShownOf(lb0, true);
   check("(t) lbShownOf off: the graded file, the LUT row before File (\"0.3\"), the rest as built", [off.url, off.thumb, kv(off.info).slice(-2), off.info.map((r) => r.label), off.file], [
-    o0, o0, ["LUT: 0.3", "File: output_0.png"], ["Run", "Date", "Output", "Length", "Cost", "LUT", "File"], lb0.file,
+    // AO2 REPIN (2026-12-17): this fixture's row was run through the connector (params.via) — its Details now say so ("Made · MCP")
+    o0, o0, ["LUT: 0.3", "File: output_0.png"], ["Run", "Date", "Output", "Length", "Made", "Cost", "LUT", "File"], lb0.file,
   ]);
   check("(t) lbShownOf on: the raw file (stage, Download, the current row's thumb), File names it, \"off (raw) · graded 0.3\", PNG with no size; the id and the sources kept", [
     on.url, on.thumb, kv(on.info).slice(-2), on.file, on.id, on.sources.map((x) => x.label), on.key,
@@ -1498,17 +1504,17 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = lbHtml({ openKey: lb0.key });
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
-    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
-    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-mid"), count(a, "data-original"), railRows(a).slice(-2),
+    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="No LUT" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>No LUT<\/button>/.test(ta), // LT2 REPIN (2026-12-18): a picture graded with a known LUT (0.3) says "No LUT"
+    count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-fade"), count(a, "data-original"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   // OP12 REPIN (2026-12-08): the stage's first paint is the tile's preview (lb-light); the original output_0 comes after the
   // rest, in the browser (StagePicture), so the server's markup names none yet. Raw on keeps the raw file (no light).
-  // LS1 REPIN (2026-12-14): the tile's preview (lb-tile) under the file's screen-sized picture (lb-mid, displayUrl); the
+  // LS1 REPIN (2026-12-14): the tile's preview (lb-tile) under the file's screen-sized picture (lb-mid, displayUrl; BB1 REPIN 2026-12-17: lb-fade); the
   // original still after both, in the browser
   ], [["Without the LUT (l)", "Side by side (c)", "Edit this picture — the original stays as it is", "Details · i", "Download", "Close · esc"], true, 1, tilePreviewOf(o0), displayUrl(o0), 0, ["LUT: 0.3", "File: output_0.png"]]);
   const b = lbHtml({ openKey: lb0.key, rawOpen: true });
   check("(t) desktop, on: .on + aria-pressed, the stage = raw_0, the rail: \"off (raw) · graded 0.3\", File raw_0.png, Download original's PNG", [
-    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img lb-light"), railRows(b).slice(-2), /class="dl"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b),
+    count(top(b), 'class="lb-btn lb-raw on"'), count(top(b), 'aria-pressed="true" data-raw'), stageSrc(b, "lb-img lb-light"), railRows(b).slice(-2), /class="dl ol"[^>]*>[\s\S]*?Download original<span class="m">PNG<\/span>/.test(b) /* LD1 REPIN: outlined, under Open in Studio */,
   // LS1 REPIN (2026-12-14): the raw file's own screen-sized picture first (no tile: that preview is the graded one's), raw_0 after it
   ], [1, 1, displayUrl(r0), ["LUT: off (raw) · graded 0.3", "File: raw_0.png"], true]);
   const c = lbHtml({ openKey: lb1.key, rawOpen: true });
@@ -1517,16 +1523,16 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const w = lbHtml({ openKey: lbW.key, rawOpen: true });
   const tr = lbHtml({ openKey: lb0.key, rawOpen: true, variant: "trending" });
   check("(t) never on a Wan video (its own file, no l), on Trending (the graded file)", [
-    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light lb-tile"), stageSrc(tr, "lb-img lb-light lb-mid"),
+    count(w, "data-raw"), count(top(w), " · l · "), (w.match(/<video [^>]*src="([^"]+)"/) ?? [])[1], count(tr, "data-raw"), stageSrc(tr, "lb-img lb-light lb-tile"), stageSrc(tr, "lb-img lb-light lb-fade"),
   ], [0, 0, lbW.url, 0, tilePreviewOf(o0), displayUrl(o0)]); // OP12 REPIN: the graded file's tile preview first (Trending's variant has no Raw); LS1 REPIN: under its screen picture
   const pOff = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {} }));
   const pOn = renderToStaticMarkup(h(PhoneLightbox, { items, index: 0, onOpen: () => {}, onCompare: () => {}, onRaw: () => {}, raw: true }));
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));
   const pTop = (html: string) => html.slice(html.indexOf('<div class="plb-top"'), html.indexOf('<div class="plb-media"'));
   check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
-    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too
+    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>No LUT<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too; LT2 REPIN: "No LUT"
     // LS1 REPIN (2026-12-14): the tile under the screen picture; Raw on → the raw's own screen picture
-    stageSrc(pOff, "plb-img lb-light lb-mid"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
+    stageSrc(pOff, "plb-img lb-light lb-fade"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
   ], [true, tilePreviewOf(o0), displayUrl(o0), 1, displayUrl(r0), 0]);
   const src0 = compareSourceOf(lb0)!;
   const pair = renderToStaticMarkup(h(ComparePair, { item: on, source: src0, maxH: compareHeightOf(on.ar) }));
@@ -1765,7 +1771,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const tv = src("src/components/saved/TrashView.tsx");
   const hk = src("src/lib/ui/useHold.ts");
   check("(u) FeedNext: the mode = selectModeOn(sel); Clear = Done (the phone's too); a paint sets rows (setRow); Move empties → null; the grid gets onPaint", [
-    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} keptTags=\{keptTags\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next),
+    /const selOn = selectModeOn\(sel\);/.test(next), /const clearSel = endSelect;/.test(next), /setSel\(\(s\) => \(s \? setRow\(s, it, value\) : s\)\)/.test(next), /store\.dropRows\(rows\);\s*\/\/[^\n]*\n\s*setSel\(null\);/.test(next), /onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} onUnsave=\{onUnsave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} keptTags=\{keptTags\} \/>/.test(next), /phone \? new Set\(\) : null/.test(next), // UN1 REPIN (2026-12-17): the grid also gets the one-click Unsave
   ], [true, true, true, true, true, false]);
   check("(u) FeedGrid: one usePaint per grid (the tile under the pointer by its data-key), handed to every tile; the tile paints through its hold's own action", [
     /const paint = usePaint\(onPaint, /.test(fg), /el\.closest\("\.fd-tile\[data-key\]"\)/.test(fg), /paint=\{paint\}/.test(fg), /if \(held\(\) === false\) return false;\s*paint\.start\(it\.key, value, p\);/.test(fg),
@@ -2036,7 +2042,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(y) FeedNext: the tiles' handlers keep their identity — useCallback over itemOf (a ref of `all`, set in a layout effect); open with no deps; the grid gets them", [
     /const allRef = useRef\(all\);\s*useLayoutEffect\(\(\) => \{\s*allRef\.current = all;\s*\}, \[all\]\);/.test(next), /const itemOf = useCallback\(\(key: string\) => allRef\.current\.find\(\(x\) => x\.key === key\), \[\]\);/.test(next),
     ["onToggle", "onHold", "onPaint"].every((f) => new RegExp(`const ${f} = useCallback\\(\\([^)]*\\) => \\{\\s*const it = itemOf\\(key\\);[\\s\\S]*?\\}, \\[itemOf\\]\\);`).test(next)),
-    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} keptTags=\{keptTags\} \/>/.test(next),
+    /const open = useCallback\(\(key: string\) => \{\s*setFilterOpen\(false\);\s*setOpenKey\(key\);\s*\}, \[\]\);/.test(next), /onOpen=\{open\} select=\{selOn\} selectedRows=\{sel \?\? NO_ROWS\} onToggle=\{onToggle\} onHold=\{onHold\} onPaint=\{onPaint\} savedIn=\{savedIn\} onQuickSave=\{onQuickSave\} onUnsave=\{onUnsave\} ctMarks=\{ct\.connected \? ct\.marks : undefined\} keptTags=\{keptTags\} \/>/.test(next), // UN1 REPIN (2026-12-17): + onUnsave (a useCallback over itemOf)
     /all\.find\(\(x\) => x\.key === key\)/.test(next),
   ], [true, true, true, true, true, false]);
 }
@@ -2123,7 +2129,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /const cols = flags\.byCol \? RUN_COLS_BY : RUN_COLS_BASE;/.test(sharedRead) && /read\(colsOf\(embed\)\)/.test(sharedRead),
     /if \(error && flags\.byCol && missingColumn\(error, "started_by"\)\) \{\s*flags\.byCol = false;/.test(sharedRead) && /const flags: RunsReadFlags = \{ byCol: true, embed: true \};/.test(runsRead) && /await readRunRounds\(runsClient\(\), ids, asked, flags, /.test(runsRead),
     /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
-    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
+    // BY1 (2026-12-18) REPIN: the rows' read moved unchanged to rowMakers.ts (one store, shared with the other Lightboxes)
+    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(readFileSync("src/components/feed/rowMakers.ts", "utf8")) && /return useRowMakers\(ids, on\);/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
   ], [true, true, true, true, true, true, true]);
 }
@@ -2488,9 +2495,76 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     g({ ...drag, ...mode }).replaceAll(' draggable="true"', "").replaceAll(' data-selbox=""', "") === g(mode),
   ], [0, true, 0, true, true, true]);
   const uses = ["src/components/feed/FeedNext.tsx", "src/components/saved/TrashView.tsx", "src/components/saved/SavedPage.tsx"].map((f) => (readFileSync(f, "utf8").match(/<FeedGrid\b[\s\S]*?\/>/g) ?? []).map((x) => x.includes("onDragStart=")));
-  check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone)", [uses.slice(0, 2).flat().includes(true), uses[2], /onDragStart=\{phone \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")), /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true], true, true]);
+  check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone or in the Studio)", [uses.slice(0, 2).flat().includes(true), uses[2] /* SL6 REPIN: two grids — the Generated shelf's and the uploads' */, /onDragStart=\{phone \|\| embed \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")) /* SL2 REPIN: none in the Studio either */, /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true, true], true, true]);
   const css = readFileSync("src/components/trending/trending.css", "utf8");
   check("(sd1) trending.css: the 20 px checkbox's hit zone grows 4 px each side (28), its look untouched", [/\.tr-chk\[data-selbox\]\{pointer-events:auto;cursor:pointer\}/.test(css), /\.tr-chk\[data-selbox\]::after\{content:"";position:absolute;inset:-4px\}/.test(css)], [true, true]);
+}
+
+// ── AO2 (2026-12-17): work made through the connector — the original it was made from (params.outside.source, that
+//    exact file: never the request's first video, which may be a depth map), its engine, the MCP mark (tile, Details) ──
+{
+  const FI = await import("@/components/feed/feedItems");
+  const REEL = `${S}/trends/profiles/instagram_x/DeaHQ-gSCSV.mp4`;
+  const DEPTH = `${S}/generations/${USER}/a0a0/input_3.mp4`;
+  const sent = { reference_videos: [DEPTH], images: [`${S}/characters/${USER}/c/face.jpg`], duration: 9 };
+  const outside = (o: Record<string, unknown>) => ({
+    run: { model: "atlascloud/happywan/reference-to-video", name: "HappyWan Reference-to-video", kind: "video", inputs: sent, sent },
+    outside: { model: "atlascloud/happywan/reference-to-video", provider: "atlas", request: sent, copied: [], added: { token: "t1", tokenName: "Agent", at: "2026-12-17T11:15:00.000Z" }, ...o },
+    atlasUsd: 1.62,
+  });
+  const ao = row("a0a0a0a0-0000-4000-8000-000000000001", 100, outside({ engine: "Motion control", source: REEL }), { mode: "model", model: "atlas" });
+  const bare = row("a0a0a0a0-0000-4000-8000-000000000002", 90, outside({}), { mode: "model", model: "atlas" });
+  const viaRow = row("a0a0a0a0-0000-4000-8000-000000000003", 80, { via: VIA("Agent") });
+  check("AO2 mcpOf: an outside row (its engine, its source), a connector run (params.via), an app row (null)", [FI.mcpOf(ao.params), FI.mcpOf(bare.params), FI.mcpOf(viaRow.params), FI.mcpOf({ wan: true })], [
+    { token: "Agent", outside: true, engine: "Motion control", source: REEL }, { token: "Agent", outside: true, engine: null, source: null }, { token: "Agent", outside: false, engine: null, source: null }, null,
+  ]);
+  const items = FI.feedItemsOf([ao, bare, viaRow], new Map());
+  const it = (id: string) => items.find((x) => x.job.id === id)!;
+  check("AO2 the outside row's original: its source, exact (no run read); none without a source", [it(ao.id).from, it(bare.id).from ?? null, FI.withRunFrom([{ ...it(ao.id), from: undefined }], new Map())[0].from?.url], [
+    { url: REEL, video: true, label: "Original", meta: "The reel it was made from", exact: true }, null, REEL,
+  ]);
+  const lb = FI.lightboxItemOf(it(ao.id));
+  const orig = lb.sources.find((x) => x.original);
+  check("AO2 Side by side's Original = the reel itself (a row of its own first), not the request's video (the depth map's Clip stays listed)", [orig?.url, lb.sources[0].url, lb.sources.some((x) => x.url === DEPTH && !x.original)], [REEL, REEL, true]);
+  const made = (id: string) => FI.infoOf(it(id)).find((r) => r.label === "Made");
+  check("AO2 Details' Made row: the engine, MCP, outside the app (MCP before the cut); a connector run: MCP; an app row: none", [made(ao.id)?.value, made(bare.id)?.value, made(viaRow.id)?.value, made(viaRow.id)?.title, FI.infoOf(FI.feedItemsOf([row("a0a0a0a0-0000-4000-8000-000000000004", 70)], new Map())[0]).some((r) => r.label === "Made")], [
+    "Motion control · MCP · outside the app", "MCP · outside the app", "MCP", "Run through the connector (MCP) · token Agent", false,
+  ]);
+  check("AO2 the tile's name: the engine said (Motion control), else the run's model name", [it(ao.id).name, it(bare.id).name], ["Motion control", "HappyWan Reference-to-video"]);
+  const tagged = FI.withByTags([it(ao.id), it(viaRow.id)], () => FI.byTagOf("daniel", "2026-12-17T11:15:00.000Z"));
+  check("AO2 withByTags: the MCP mark and the tooltip's words (outside / a connector run)", tagged.map((x) => [x.by?.mark, x.by?.tip]), [
+    ["mcp", "By daniel · 17 Dec · made outside the app, added through MCP"], ["mcp", "By daniel · 17 Dec · through MCP"],
+  ]);
+  const html = renderToStaticMarkup(h(FeedGrid, { sections: sectionsOf(tagged, "all", NOW), shape: "rows", size: 2 }));
+  check("AO2 the tile draws the MCP mark first in Saved's tag", [count(html, '<span class="mcp" data-mark="mcp">MCP</span><span class="nm">daniel</span>')], [2]);
+}
+
+// ── AO3 (2026-12-18): a connector run that reproduces a custom engine (run's source + recipe on params.via) shows as
+//    an outside row does: Side by side = that exact original, the tile named by the engine, Details "<engine> · MCP" ──
+{
+  const FI = await import("@/components/feed/feedItems");
+  const REEL = `${S}/trends/media/-1004285810078_8826.mp4`;
+  const RUN = "a0a0a0a0-0000-4000-8000-0000000000a3";
+  const sent = { reference_videos: [`${S}/uploads/${USER}/reel-faceMarks-1.mp4`], reference_images: [`${S}/characters/${USER}/c/face.jpg`], duration: 14 };
+  const stamp = { workflow: { runId: RUN, stepId: "a0a0a0a0-0000-4000-8000-0000000000b3", key: "run", final: true } };
+  const runP = { run: { model: "alibaba/happywan/reference-to-video", name: "HappyWan Reference-to-video", kind: "video", inputs: sent, sent } };
+  const told = row("a0a0a0a0-0000-4000-8000-0000000000c3", 100, { ...stamp, ...runP, via: { ...VIA("Agent"), source: REEL, recipe: "Motion control" } }, { mode: "model", model: "atlas" });
+  const plain = row("a0a0a0a0-0000-4000-8000-0000000000c4", 90, { ...stamp, ...runP, via: VIA("Agent") }, { mode: "model", model: "atlas" });
+  const runs = new Map([[RUN, { parent: null, workflowId: null, slug: null, name: "HappyWan Reference-to-video", from: null }]]);
+  check("AO3 mcpOf: a connector run's recipe and source (via.recipe, via.source); none told → null as before", [FI.mcpOf(told.params), FI.mcpOf(plain.params)], [
+    { token: "Agent", outside: false, engine: "Motion control", source: REEL }, { token: "Agent", outside: false, engine: null, source: null },
+  ]);
+  const items = FI.feedItemsOf([told, plain], runs);
+  const it = (id: string) => items.find((x) => x.job.id === id)!;
+  check("AO3 the told run: named by the engine, its original exact; the plain run: its model's name, no original", [it(told.id).name, it(told.id).from, it(plain.id).name, it(plain.id).from ?? null], [
+    "Motion control", { url: REEL, video: true, label: "Original", meta: "The reel it was made from", exact: true }, "HappyWan Reference-to-video", null,
+  ]);
+  const made = (id: string) => FI.infoOf(it(id)).find((r) => r.label === "Made");
+  check("AO3 Details' Made row: \"Motion control · MCP\" for the told run, \"MCP\" for the plain one", [made(told.id)?.value, made(plain.id)?.value, made(told.id)?.title], [
+    "Motion control · MCP", "MCP", "Run through the connector (MCP) · token Agent",
+  ]);
+  const lb = FI.lightboxItemOf(it(told.id));
+  check("AO3 Side by side's Original = the reel told, not the request's control video", [lb.sources.find((x) => x.original)?.url], [REEL]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

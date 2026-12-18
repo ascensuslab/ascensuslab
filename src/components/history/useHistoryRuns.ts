@@ -15,8 +15,8 @@
 // readers are lib/history/read.ts, shared with the route; historyRoute.ts), the characters beside it; an answer that is
 // not a clean 200 of the right shape → the browser makes the same reads itself, once. Show older aborts a route read of a
 // smaller page; the unmount aborts too (an abort never falls back). Live (audit 12-07 PF-5, historyLive.ts): a generations Realtime row History already holds is laid
-// over its copy (no read); any other row, a workflow_runs change and the 10 s poll while anything runs start a LIVE
-// re-read after a short pause: the workflow runs + the bar rows only (the old batches too while one of them runs), and
+// over its copy (no read); any other row, a workflow_runs change (HB1: but one that moves nothing History reads —
+// historyLive.runEventMovesNothing) and the 10 s poll while anything runs start a LIVE re-read after a short pause: the workflow runs + the bar rows only (the old batches too while one of them runs), and
 // of the workflow runs only those still moving or changed since the last read have their children and outputs read
 // again. The characters and the Trash ids stay as the full read left them. The character list (names + avatars) is
 // the shared fetchCharacters cache.
@@ -31,7 +31,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
-import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
+import { useUserRowsChannel, type RowEvent } from "@/lib/useUserRowsChannel";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
 import { HISTORY_K_MAX, readBatchGens, readHistoryPage, type HistoryRead } from "@/lib/history/read";
 import { readHistoryFirst, readHistoryRoute } from "@/components/history/historyRoute";
@@ -41,7 +41,7 @@ import { KEPT_FRESH_WAIT_MS, keeperOk } from "@/lib/keptList";
 import { HISTORY_KEPT_READ, historyKept, keptOfRaw, rawOfKept } from "@/components/history/historyKept";
 import { passQueue, type PassQueue } from "@/components/history/passQueue";
 import { aggsOf, withAgg, type Agg } from "@/components/history/batchAggs";
-import { patchRows } from "@/components/history/historyLive";
+import { patchRows, runEventMovesNothing, type RunImages } from "@/components/history/historyLive";
 import { readTrashedIds } from "@/components/saved/useSaved";
 import { groupCarousels } from "@/components/carousel/carouselJobs";
 import { upscaleOf, upscaleUsdOf } from "@/lib/upscaleView";
@@ -365,11 +365,22 @@ export function useHistoryRuns(): HistoryData {
   useEffect(() => () => {
     if (lateTimer.current) clearTimeout(lateTimer.current);
   }, []);
-  useUserRowsChannel<{ id: string }>("workflow_runs", "history-runs", () => soon(), async ({ cancelled }) => {
+  // HB1 (historyLive.runEventMovesNothing): a run event that moves nothing History reads (the worker's heartbeat, a
+  // lease) starts no re-read. `images` = each row's last event; a (re)join or an error of the channel forgets them, since
+  // events may have been missed while it was away
+  const runImages = useRef<RunImages>(new Map());
+  const onRunEvent = useCallback(
+    (row: Obj, ev: RowEvent) => {
+      if (!runEventMovesNothing(rawRef.current, { eventType: ev.eventType, new: row, errors: ev.errors }, runImages.current)) soon();
+    },
+    [soon],
+  );
+  const forgetRunImages = useCallback(() => runImages.current.clear(), []);
+  useUserRowsChannel<{ id: string }>("workflow_runs", "history-runs", onRunEvent, async ({ cancelled }) => {
     const mode = earlyFirst.current ? "live" : "full";
     earlyFirst.current = false;
     if (!cancelled()) await load(mode);
-  });
+  }, forgetRunImages);
   useUserRowsChannel<{ id: string }>("generations", "history-rows", (row) => onGeneration(row), () => {});
 
   const held = useMemo<{ runs: HistRun[]; want: string[] } | null>(() => {

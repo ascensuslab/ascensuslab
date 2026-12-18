@@ -192,7 +192,7 @@ ok("the setup's key: model, her, the pictures in use in order — not the prompt
   assert.notEqual(enhanceBarKey({ ...bar, pictures: [bar.pictures[1], bar.pictures[0]] }), k);
 });
 ok("opened: the bar as pressed over what is open, the enhanced prompt in the box, the template gone with it", () => {
-  const open: StudioDraft = { ...newDraft(), model: "bytedance/seedream-v5.5/edit", prompt: "something else", characterId: "66666666-6666-4666-8666-666666666666", tries: 2, settings: { "bytedance/seedream-v5.5/edit": { size: "4K" } } };
+  const open: StudioDraft = { ...newDraft(), model: "bytedance/seedream-v5.5/edit", prompt: "something else", characterId: "66666666-6666-4666-8666-666666666666", settings: { "bytedance/seedream-v5.5/edit": { size: "4K" } } };
   const d = enhancedDraftOf(bar, "@img1 wears the dress of @img2, candid mirror selfie", open);
   assert.equal(d.model, "openai/gpt-image-2.6/edit");
   assert.equal(d.prompt, "@img1 wears the dress of @img2, candid mirror selfie");
@@ -201,7 +201,6 @@ ok("opened: the bar as pressed over what is open, the enhanced prompt in the box
   assert.equal(d.pictures.length, 3);
   assert.deepEqual(d.settings["openai/gpt-image-2.6/edit"], { quality: "high", size: "1024x1536" });
   assert.deepEqual(d.settings["bytedance/seedream-v5.5/edit"], { size: "4K" });
-  assert.equal(d.tries, 2);
   assert.equal(enhanceBarKey({ model: d.model, characterId: d.characterId, pictures: d.pictures }), enhanceBarKey(bar));
   // still writing: the prompt as typed, the template as it counted
   const w = enhancedDraftOf(bar, "", open);

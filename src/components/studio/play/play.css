@@ -255,6 +255,22 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplprompt textarea,.st-tplsedit textarea{width:100%;min-height:96px;max-height:240px;resize:vertical;padding:8px;border-radius:var(--r-ctl);border:0;
   box-shadow:inset 0 0 0 1px var(--m-edge-2);background:transparent;font:inherit;font-size:12.5px;line-height:1.5;color:var(--m-ink);outline:0;box-sizing:border-box}
 .st-tplprompt textarea:focus,.st-tplsedit textarea:focus{box-shadow:inset 0 0 0 1px var(--m-ink)}
+/* TN1 · a template's note (the team's words, never sent): the pencil's / new form's Note box, the row's italic line,
+   the full note under the Template button once picked, the Templates page's block above the prompt */
+.st-tplprompt .l .h{font-weight:400;color:var(--m-faint)}
+.st-tplnotebox textarea{min-height:58px}
+.st-nticon{flex:none;color:var(--m-mute);margin-top:1px}
+.bp-mrow .tx .nt2{display:flex;align-items:flex-start;gap:5px;min-width:0;font-size:11.5px;font-style:italic;color:var(--m-mute)}
+.bp-mrow .tx .nt2>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-tplnote{flex-basis:100%;min-width:0;display:flex;align-items:flex-start;gap:6px;font-size:12px;line-height:1.45;color:var(--m-mute)}
+.st-tplnote .tx{min-width:0;white-space:pre-wrap;word-break:break-word;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:6;overflow:hidden}
+.st-tplsnote{margin:0 0 12px;padding:9px 12px;border-radius:var(--r-ctl);background:var(--m-tile);display:flex;align-items:flex-start;gap:8px;
+  font-size:12.5px;line-height:1.5;color:var(--m-ink)}
+.st-tplsnote .st-nticon{margin-top:3px}
+.st-tplsnote .tx{flex:1;min-width:0;white-space:pre-wrap;word-break:break-word}
+.st-tplsnote .tx .l{display:block;font-size:11px;font-weight:600;color:var(--m-mute);margin-bottom:2px}
+.st-tplsnote .bp-hbtn{flex:none}
+.st-tplsedit.st-tplsnoteedit textarea{min-height:72px;max-height:240px}
 .st-tplsedit{display:flex;flex-direction:column;gap:8px;margin:0 0 16px}
 .st-tplsedit textarea{min-height:140px;max-height:420px}
 .st-tplsedit .b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -266,6 +282,9 @@ a.bp-hbtn.st-use:hover{background:var(--m-btn);opacity:.9}
 .st-tplsview .m{font-size:12px;color:var(--m-mute)}
 .st-tplsview .bp-hbtn[aria-pressed="true"],.bp-runs .hd .bp-hbtn[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--m-ink);font-weight:600}
 .st-tplsview .bp-hbtn[aria-disabled="true"]{opacity:.4;cursor:default}
+/* TT1: a template's older tries, TRIES_PAGE more at a time */
+.st-tplsmore{display:flex;align-items:center;justify-content:center;gap:10px;margin:14px 0 4px}
+.st-tplsmore .m{font-size:12px;color:var(--m-mute)}
 .st-tagav{display:inline-block;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile);flex:none;vertical-align:middle}
 .st-tagav img{width:100%;height:100%;object-fit:cover;display:block}
 .st-tags{display:inline-flex;gap:8px;margin-right:6px;vertical-align:middle}
@@ -417,7 +436,9 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
   .st-info{width:auto;padding:12px;gap:12px;box-shadow:inset 0 1px 0 var(--m-edge)}
   .st-info>.st-infoprsec{min-height:0}
   .st-infoprompt{max-height:min(220px,32vh)}
-  .bp-foot.st-s3{padding:10px 12px 12px;gap:8px}
+  /* LY1: one column that never wraps — a wrapped column is as wide as its widest row's content (GPT Image's Quality and
+     shape row pushed the foot past the screen) */
+  .bp-foot.st-s3{padding:10px 12px 12px;gap:8px;flex-wrap:nowrap}
   /* the pinned step stays short: the pictures sent as small faces in its title row, no @ hint, a 3-line prompt */
   .st-s3pics{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden}
   .st-s3pics .c{display:none}
@@ -495,8 +516,29 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
 .st-play .bp-try{height:100%}
 .st-play .bp-try>.tr-sv{left:6px;bottom:6px;max-width:calc(100% - 12px)}
 .st-play .bp-try>.tr-chk{left:6px;top:6px}
+/* PS2 (2026-12-17): the tiles of one try of N (one Carousel) — close together (2 px), one line under them across the
+   group, each tile's place in it bottom right ("2/5", the maker's tag kept clear of it). The session in full (a grid):
+   the group's tiles are grid tiles as any (display: contents), the place marks stay */
+.st-play .bp-strip .st-grp{position:relative;flex:none;display:flex;gap:2px;height:100%}
+.st-play .bp-strip .st-grp::after{content:"";position:absolute;left:1px;right:1px;bottom:-7px;height:2px;border-radius:1px;background:var(--m-mute);opacity:.55;pointer-events:none}
+.st-play .bp-strip .st-grp:has(.bp-try.on)::after{background:var(--m-ink);opacity:1}
+.st-play .bp-try>.st-tpart{position:absolute;right:6px;bottom:6px;z-index:2;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--r-thumb);background:rgba(0,0,0,.6);
+  color:#fff;font-size:10px;font-weight:600;line-height:16px;font-variant-numeric:tabular-nums;pointer-events:none}
+.st-play .bp-try:has(>.st-tpart)>.tr-sv:not(.st-svd){max-width:calc(100% - 44px)}
 /* SV2 · saved: All generations' saved tag (feed.css .fd-svd) — the filled bookmark, top right, clear of the tick box */
 .st-play .bp-try>.tr-sv.st-svd{left:auto;bottom:auto;top:6px;right:6px;max-width:calc(100% - 36px)}
+/* UN1 (2026-12-17): a saved try's one-click Unsave — the white square in the top-right corner on hover (the saved tag
+   steps left beside it); never on a touch screen (the Lightbox / the output's header Unsave there) */
+.st-play .bp-try>.st-unsave{position:absolute;z-index:4;top:6px;right:6px;width:18px;height:18px;box-sizing:border-box;border-radius:3px;
+  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;cursor:pointer;
+  opacity:0;pointer-events:none;transition:opacity 120ms ease-out}
+.st-play .bp-try>.st-unsave:hover{background:#fff;color:var(--m-red,#c0392b)}
+@media (hover:hover){
+  .st-play .bp-try:hover>.st-unsave{opacity:1;pointer-events:auto}
+  .st-play .bp-try:hover>.st-unsave~.tr-sv.st-svd{right:28px;max-width:calc(100% - 58px)}
+}
+.st-play .bp-try>.st-unsave:focus-visible{opacity:1;pointer-events:auto;outline:2px solid var(--m-ink);outline-offset:1px}
+@media (hover:none){.st-play .bp-try>.st-unsave{display:none}}
 .st-play .bp-try>.tr-chk.hov{opacity:0;pointer-events:auto;cursor:pointer;transition:opacity 120ms ease-out}
 @media (hover:hover){.st-play .bp-try:hover>.tr-chk.hov{opacity:1}}
 @media (hover:none){.st-play .bp-try>.tr-chk.hov{display:none}}
@@ -531,6 +573,9 @@ html.st-resizing,html.st-resizing *{cursor:ns-resize !important;user-select:none
      aspect-ratio tiles inside a scrolling grid), Show older's too — as tall as a try */
   .st-play .bp-main.st-sessfull .bp-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-auto-rows:max-content;align-content:start;overflow:hidden auto;gap:8px;padding:12px 16px 16px}
   .st-play .bp-main.st-sessfull .bp-try{height:auto;width:auto;aspect-ratio:auto}
+  /* PS2: a group's tiles are grid tiles as any; each keeps its place mark and a short line under it */
+  .st-play .bp-main.st-sessfull .bp-strip .st-grp{display:contents}
+  .st-play .bp-main.st-sessfull .bp-strip .st-grp>.bp-try,.st-play .bp-main.st-sessfull .bp-strip .st-grp>.src-dragw>.bp-try{box-shadow:inset 0 0 0 1px var(--m-edge),0 6px 0 -4px var(--m-mute)}
   .st-play .bp-main.st-sessfull .bp-try::before{content:"";display:block;padding-top:133.333%}
   .st-play .bp-main.st-sessfull[data-studio="video"] .bp-try::before{padding-top:177.778%}
   .st-play .bp-main.st-sessfull .st-sessempty{grid-column:1/-1;margin:24px 0}

@@ -5,7 +5,7 @@
 //      Trending frame, an upload, a try, a depth map, another character's picture) untouched; a picture without its mark
 //      is found by its file; nothing doubles; no change of character → nothing
 //   D  the draft restore (lib/studio/play.ts readDraft): the pictures' mark, ticks and order, the prompt, the template,
-//      the settings and the tries come back as they were written; a bad mark is dropped
+//      the settings come back as they were written (TR1 2026-12-17: no Tries any more); a bad mark is dropped
 //   K  the keeping (lib/studio/keep.ts): whose key, a key from before taken over once, the view read back part by part
 //   S  the seams: Her photos marks her pictures; the character menu switches through followHer; the bar, the feeds and
 //      the tools keep per account
@@ -15,7 +15,7 @@ import type { CharacterAsset, CharacterRole } from "@/lib/characters";
 import { herSwitchWords, roleOfSlot, switchHerPictures, switchHerRefs, type Her } from "@/lib/studio/herSwitch";
 import { describeHerRefs, describeRefsOf } from "@/lib/studio/describeEngine";
 import { keeperOf, keptKey, newKeptView, readAdopt, readKeptView } from "@/lib/studio/keep";
-import { newDraft, readDraft, type StudioDraft, type StudioPic } from "@/lib/studio/play";
+import { STARTS_V, newDraft, readDraft, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 
 let pass = 0;
 const fails: string[] = [];
@@ -145,6 +145,11 @@ const A3 = describeHerRefs(aria as never);
 eq("H DG11 her three: face front, bust-up, body front, named as Her photos", A3.map((r) => [r.url.replace(S, ""), r.label]), [
   [`/characters/${ACCT}/${ARIA}/s1.png`, "Face front"], [`/characters/${ACCT}/${ARIA}/s6.png`, "Bust-up"], [`/characters/${ACCT}/${ARIA}/s8.png`, "Body front"],
 ]);
+// KU1 (the owner 12-15: "I want the default to be the knee-up instead of the full body for the third image"): her
+// knee-up 07 ("Half body") in place of her body front 08 when she has one
+eq("H KU1 her three: the third is her knee-up 07 when she has one", describeHerRefs(elena as never).slice(-1).map((r) => [r.url.replace(S, ""), r.label]), [
+  [`/characters/${ACCT}/${ELENA}/s7.png`, "Half body"],
+]);
 eq("H DG11 empty → her three; the model's cap trims them, her face first", [describeRefsOf({ refs: [], refsFor: "" }, aria as never, 8).length, describeRefsOf({ refs: [], refsFor: ELENA }, aria as never, 2).map((r) => r.label)], [3, ["Face front", "Bust-up"]]);
 eq("H DG11 emptied for her stays empty; a kept field and Nobody stay as they are", [describeRefsOf({ refs: [], refsFor: ARIA }, aria as never, 8), describeRefsOf({ refs: [{ url: "u", label: "x" }], refsFor: "" }, aria as never, 8).length, describeRefsOf({ refs: [], refsFor: "" }, null, 8)], [[], 1, []]);
 
@@ -170,10 +175,10 @@ const draft: StudioDraft = {
   pictures: [r1.pics[0], frame, r1.pics[2], upload],
   settings: { "bytedance/seedream-v5.5/edit": { size: "1536*2048" } },
   characterId: ELENA,
-  tries: 4,
   template: { id: "44444444-4444-4444-8444-444444444444", name: "Swap" },
+  starts: STARTS_V,
 };
-eq("D the draft written and read back is the same (marks, ticks, order, prompt, template, settings, tries)", readDraft(JSON.parse(JSON.stringify(draft))), draft);
+eq("D the draft written and read back is the same (marks, ticks, order, prompt, template, settings)", readDraft(JSON.parse(JSON.stringify(draft))), draft);
 eq("D a bad mark is dropped, the picture stays", readDraft({ ...draft, pictures: [{ ...frame, her: { id: "nope", ref: "slot:1" } }, { ...upload, her: { id: ARIA, ref: "slot:40" } }] }).pictures, [frame, upload]);
 eq("D junk → a fresh draft", readDraft("x"), newDraft());
 
@@ -195,14 +200,17 @@ eq("K its own key first", readAdopt(store({ "k@A": '{"own":1}', "old": '{"a":1}'
 eq("K unreadable → null", readAdopt(store({ "k@A": "{" }), "k@A"), null);
 // ST1 REPIN (2026-12-01, Bartolic: "the Trending section should have … the full Accounts, Account Types, and Profiles"):
 // the Studio's Trending is the Hub — its kept filter is the Hub's whole query (`trq`), not the old feed's "Which"
-const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trq: "view=profiles&network=instagram", folder: "66666666-6666-4666-8666-666666666666", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
+const view = { v: 1, sel: "55555555-5555-4555-8555-555555555555#2", side: "trending", places: { trending: 2400, saved: 0, her: 310.6 }, trq: "view=profiles&network=instagram", folder: "66666666-6666-4666-8666-666666666666", svq: "folder=66666666-6666-4666-8666-666666666666&kind=video&from=ours", bar: 120, tplShow: "none", her: { cid: ELENA, pics: { face: url(ELENA, "x.png") } }, at: 4.25 };
 eq("K the view read back", readKeptView(JSON.parse(JSON.stringify(view))), { ...view, places: { trending: 2400, her: 311 } });
-eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trq: "a b<script>", folder: "a b", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
+eq("K bad parts → their defaults", readKeptView({ v: 1, sel: "<b>", side: "elsewhere", places: { trending: -4, nope: 9 }, trq: "a b<script>", folder: "a b", svq: "q=<img src=x>", bar: "9", tplShow: "x", her: { cid: "x", pics: { face: url(ELENA, "x.png") } }, at: -1 }), newKeptView());
 eq("K CA1: a view kept on the old Templates source opens Her photos (Templates is one of its tabs now)", readKeptView({ ...view, side: "templates" }).side, "her");
 eq("K junk → a fresh view", [readKeptView(null), readKeptView({ v: 2 })], [newKeptView(), newKeptView()]);
 // ST1: a view kept before (the old feed's "Which", no query) reads safely — the query is the Studio's first one
 eq("K an older view's Which → no query (the Studio's first)", [readKeptView({ ...view, trq: undefined, trending: "todo" }).trq, "trending" in readKeptView({ ...view, trending: "todo" })], ["", false]);
 eq("K a query too long → none", readKeptView({ ...view, trq: `type=carousels&${"tag=x&".repeat(400)}` }).trq, "");
+// SL2 (2026-12-16): the Studio's Saved is the Saved page — its kept filter is the page's whole query (`svq`), read like trq
+eq("K SL2 a view kept before svq → no query (the folder alone opens it)", [readKeptView({ ...view, svq: undefined }).svq, readKeptView({ ...view, svq: undefined }).folder], ["", view.folder]);
+eq("K SL2 a Saved query too long → none", readKeptView({ ...view, svq: `folder=x&${"with=x&".repeat(400)}` }).svq, "");
 
 // ── S ──
 const src = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
@@ -218,7 +226,9 @@ eq("S the draft, the tools, Neon's draft and the view are kept per account", [
 ], [true, true, true, true]);
 // ST1 REPIN: Trending's kept start is the Hub's query, read by the Hub's host (source/trending/TrendingSource.tsx)
 const hub = src("components/studio/play/source/trending/TrendingSource.tsx");
-eq("S the feeds get their places and filters back", [/keep=\{srcKeep\}/.test(play), /keep\?\.onPlace\(on,/.test(pane), /firstTrq\(studio, keep\?\.start\.trq, old\)/.test(hub) && /set\?\.\(\{ trq: n \}\)/.test(hub), /keep\?\.start\.folder/.test(pane)], [true, true, true, true]);
+// SL2 REPIN: Saved's kept start is the Saved page's query (svq, else the kept folder), read by its host (source/saved/SavedSource.tsx)
+const sv = src("components/studio/play/source/saved/SavedSource.tsx");
+eq("S the feeds get their places and filters back", [/keep=\{srcKeep\}/.test(play), /keep\?\.onPlace\(on,/.test(pane), /firstTrq\(studio, keep\?\.start\.trq, old\)/.test(hub) && /set\?\.\(\{ trq: n \}\)/.test(hub), /useState\(\(\) => firstSvq\(keep\?\.start\)\)/.test(sv) && /set\?\.\(\{ svq: n \}\)/.test(sv) && /<SavedSource keep=\{keep\}/.test(pane)], [true, true, true, true]);
 
 if (fails.length) {
   console.log(fails.join("\n"));

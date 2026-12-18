@@ -1,12 +1,14 @@
 // Recipe · Qwen 2.1 (Q21, 2026-12-14) — the Image Studio's Qwen 2.1 engine (src/lib/qwen21/definition.ts):
 //   1. who        — her face, body and expressions (the bar's picks by id, else her picks for Qwen 2.1); the face is required.
-//   2. message    — the Image built-in's writer message script (the pictures after their <imageN> tags, the sheet for them).
+//   2. message    — the Image built-in's writer message script (the pictures after their <imageN> tags, the sheet for them;
+//                   Q21o: the outfit after her pictures when one is given — the old Image Studio's Clothing).
 //   3. describe   — Gemini 3.8 Flash writes the swap prompt (the Image built-in's writer, unchanged). Skipped when a
 //                   written prompt is reused or a finished prompt is given.
 //   4. paragraph  — the written prompt as it came back (or the reused one).
 //   5. swapPrompt — the Image built-in's final prompt (the realism and camera appends, the head-swap opening, the written
 //                   prompt) and one take per try.
-//   6. swaps      — one Qwen 2.1 job per try on the account's RunPod endpoint (batch 1, a new seed each).
+//   6. swaps      — one Qwen 2.1 job per try on the account's RunPod endpoint (batch 1, a new seed each; the outfit as the
+//                   worker's clothing picture).
 //   7. swapCheck  — the graded pictures that came back.
 
 import { MODELS } from "@/lib/llm-models";
@@ -66,6 +68,8 @@ export const qwen21: Recipe = {
     const givenParagraph = str(input("paragraph")).trim();
     const givenPrompt = str(input("prompt")).trim();
     const steps = Math.round(num(input("steps")) ?? QWEN21_DEFAULT_STEPS);
+    // Q21o: the outfit she wears (none = the photo's clothes stay)
+    const outfit = str(input("outfit")).trim() || null;
 
     const who = await node("who", {
       characters: [{ characterId: input("characterId"), refAssets: input("refAssets") }],
@@ -77,7 +81,7 @@ export const qwen21: Recipe = {
     const expressions = get(her, "expressions", "url");
 
     const message = await code("message", writerMessage, {
-      photo: place, face, body, expressions,
+      photo: place, face, body, expressions, outfit,
       herExtras: who.extras, kinds: who.kinds, override: givenPrompt,
       sheet: composeSystem(BFS_FULLBODY_TEMPLATE).system,
     });
@@ -99,6 +103,7 @@ export const qwen21: Recipe = {
     const made = await map<number>("swaps", sp.takes, () => ({
       worker: SETTINGS.worker,
       canvas: place, head: face, body, expressions,
+      clothing: outfit,
       extras: message.extras,
       prompt: sp.prompt,
       steps,

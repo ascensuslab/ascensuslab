@@ -181,6 +181,51 @@
 .cp-sets .st-shapes button.on .lb{font-weight:600}
 .cp-sets .st-shapenote{grid-column:2;margin:-2px 0 0;font-size:11px}
 .cp-sets .st-shapesize{grid-column:1 / -1;margin:2px 0 0;display:grid;grid-template-columns:88px minmax(0,1fr);gap:8px;align-items:center}
+/* LY1 · the shape slots (every model alike): eight places in one row — Auto, the six everyday shapes, +N — each a
+   rectangle over its ratio; a shape the model lacks stays in its place, greyed; the niche ones in a row under them */
+.cp-sets .st-slots .st-shapes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:0}
+.cp-sets .st-slots .st-shapes button{width:auto;min-width:0;height:46px;padding:0;flex-direction:column;gap:4px}
+.cp-sets .st-slots .st-shapes .rc{display:flex;width:22px;height:22px;align-items:center;justify-content:center}
+.cp-sets .st-slots .st-shapes .rc>span{display:block;border-radius:2px;box-shadow:inset 0 0 0 1.5px currentColor;opacity:1}
+.cp-sets .st-slots .st-shapes .rc>span.d{box-shadow:none;outline:1.5px dashed currentColor;outline-offset:-1.5px}
+.cp-sets .st-slots .st-shapes .lb{font-size:11px;line-height:1;font-variant-numeric:tabular-nums}
+.cp-sets .st-slots .st-shapes button.off{opacity:.28;cursor:default}
+.cp-sets .st-slots .st-shapes .big{height:22px;display:flex;align-items:center;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+/* the shape picked is one of the hidden ones: +N says which */
+.cp-sets .st-slots .st-shapes button.more.has{color:var(--m-ink)}
+.cp-sets .st-slots .st-shapes button.more.has .lb{font-weight:600}
+.cp-sets .st-slots .st-extras{grid-column:2;margin-top:-2px}
+/* a tier the shape picked lacks (GPT Image's 2:3 has 1K only): greyed in its place */
+.cp-sets .pg-seg button.off{opacity:.32;cursor:default}
+/* LY1 · a row of buttons keeps to its column and never widens the foot (GPT Image's six Qualities on a phone) */
+.cp-sets .pg-seg:not(.ly-modes){contain:inline-size}
+@media (max-width:700px){
+  .cp-sets .pg-row,.cp-sets .st-shapesize{grid-template-columns:72px minmax(0,1fr)}
+  .cp-sets .pg-row.seed{grid-template-columns:72px minmax(0,1fr) auto}
+  .cp-sets .pg-seg button{padding:0 2px;font-size:11.5px}
+}
+/* LY1 · Pictures: − n + (the n on the raised glass), how many one press can make beside it */
+.cp-sets .ly-countc{display:flex;align-items:center;gap:8px;min-width:0}
+.cp-sets .ly-step{flex:none;width:112px;height:28px}
+.cp-sets .ly-step button{font-size:15px;line-height:1}
+.cp-sets .ly-step button:disabled{opacity:.3;cursor:default}
+.cp-sets .ly-step .n{flex:1;min-width:0;border-radius:var(--r-thumb);background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--m-ink)}
+.cp-sets .ly-note{font-size:11.5px;color:var(--m-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* LY1 · Duration: Auto · Smart, one slider over the lengths, the length it sends */
+.cp-sets .pg-range.with-auto{width:100%;gap:8px}
+.cp-sets .ly-modes{flex:none;width:auto;height:28px}
+.cp-sets .ly-modes button{flex:none;padding:0 9px}
+.cp-sets .ly-secs{display:flex;align-items:center;justify-content:center;font-size:12px;font-variant-numeric:tabular-nums;color:var(--m-ink)}
+/* LY1 · More settings: one line that folds the rare rows and the Seed (closed to start) */
+.cp-sets .ly-morebtn{appearance:none;border:0;margin:0;background:transparent;font:inherit;color:var(--m-ink);cursor:pointer;height:26px;padding:0 2px;border-radius:var(--r-ctl);
+  display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;text-align:left;min-width:0}
+.cp-sets .ly-morebtn:hover{background:var(--m-glass-2)}
+.cp-sets .ly-morebtn .ch{display:flex;color:var(--m-mute)}
+.cp-sets .ly-morebtn .ch svg{transform:rotate(-90deg);transition:transform .12s}
+.cp-sets .ly-morebtn[aria-expanded="true"] .ch svg{transform:none}
+.cp-sets .ly-morebtn .l{flex:none}
+.cp-sets .ly-morebtn .c{flex:1;min-width:0;color:var(--m-mute);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* a menu setting (Duration's "Auto · 8 s", a model's long option list): its button as wide as the row */
 .cp-sets .pg-mbtn{width:100%;max-width:none;height:28px;box-sizing:border-box;padding:0 8px 0 10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2);
   font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:6px}
@@ -273,3 +318,17 @@
 .cp-enhbtn .pr{color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
 .cp-enhbtn[aria-busy="true"]{opacity:1}
 @media (max-width:700px){.cp-enhl>.l{display:none}}
+/* ── PB1 · Generate's price, step by step, on hover: the popup glass above the button (HoverTips' place and timing), a
+   row per step — its name and count, its price at the right, the model and who bills it under it — then the total ── */
+.pt-wrap{display:contents}
+.pt-pop{position:fixed;z-index:90;pointer-events:none;width:max-content;min-width:220px;max-width:min(340px,calc(100vw - 16px));box-sizing:border-box;
+  padding:8px 10px;border-radius:var(--r-pop);display:flex;flex-direction:column;gap:6px;color:var(--m-ink);font-family:var(--font-ui);font-size:12px;line-height:1.35}
+.pt-rows{display:flex;flex-direction:column;gap:5px}
+.pt-r{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px}
+.pt-r .n{font-weight:500}
+.pt-r .x{margin-left:5px;color:var(--m-mute);font-weight:400;font-variant-numeric:tabular-nums}
+.pt-r .u{text-align:right;font-variant-numeric:tabular-nums}
+.pt-r .m{grid-column:1 / -1;color:var(--m-mute);font-size:11px}
+.pt-tot{display:flex;justify-content:space-between;gap:14px;padding-top:6px;border-top:1px solid var(--m-edge-2);font-variant-numeric:tabular-nums}
+.pt-tot span{color:var(--m-mute)}
+.pt-tot b{font-weight:600}

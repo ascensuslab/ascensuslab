@@ -105,10 +105,10 @@ check("B the stage: display → Still, else light → StagePicture (inside ZoomB
 ], [true, true, true]);
 check("B StagePicture: the original only after ORIGINAL_REST_MS, shown on load + decode, the light hidden after, the download dropped on leave", [
   // SP-W5 3 REPIN (2026-12-12): the rest is ORIGINAL_REST_MS unless `rest` is false (the opening item; C)
-  // LS1 REPIN: the decode wait is whenDecoded's (the light picture's load uses it too); the light class carries the tile's lb-mid first
+  // LS1 REPIN: the decode wait is whenDecoded's (the light picture's load uses it too); the light class carries the tile's lb-mid first (BB1 REPIN 2026-12-17: lb-fade — lb-mid is the stage row's name)
   /setTimeout\(\(\) => setWant\(true\), rest \? ORIGINAL_REST_MS : 0\)/.test(sp), /clearTimeout/.test(sp), /\{ask && \(/.test(sp),
   /im\.decode\(\)[\s\S]{0,80}\.then\(then\)/.test(sp) && /markOriginalLoaded\(url\);\s*whenDecoded\(e\.currentTarget, \(\) => setOn\(true\)\);/.test(sp),
-  /removeAttribute\("src"\)/.test(sp), /lb-light\$\{tile \? ` lb-mid\$\{lit \? " in" : ""\}` : ""\}\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
+  /removeAttribute\("src"\)/.test(sp), /lb-light\$\{tile \? ` lb-fade\$\{lit \? " in" : ""\}` : ""\}\$\{on \? " off" : ""\}/.test(sp), /lb-orig\$\{on \? " on" : ""\}/.test(sp),
 ], [true, true, true, true, true, true, true]);
 const css = css0;
 check("B the CSS: the original invisible until on, the light leaves only after the fade (no flash, no see-through cut-out)", [
@@ -242,10 +242,10 @@ check("B Trending's Do manually row in the Lightbox is not prefetched (live: 2 S
   ], [true, true, true]);
   check("D the tile (when the page gives one) draws at once under the light picture, which stays invisible until decoded then fades in; the tile goes after that fade", [
     /\{tile && \([\s\S]{0,120}<img src=\{tile\} alt="" aria-hidden="true" className=\{`\$\{className\} lb-light lb-tile\$\{lit \? " off" : ""\}`\}/.test(sp),
-    /lb-light\$\{tile \? ` lb-mid\$\{lit \? " in" : ""\}` : ""\}\$\{on \? " off" : ""\}/.test(sp),
-    /img\.lb-mid\{opacity:0\}/.test(css0), /img\.lb-mid\.in\{opacity:1;transition:opacity \.12s ease-out\}/.test(css0),
-    // same specificity: .lb-light.off must come AFTER .lb-mid.in, so the light picture still leaves under the original
-    css0.indexOf("img.lb-mid.in{") >= 0 && css0.indexOf("img.lb-mid.in{") < css0.indexOf("img.lb-light.off{"),
+    /lb-light\$\{tile \? ` lb-fade\$\{lit \? " in" : ""\}` : ""\}\$\{on \? " off" : ""\}/.test(sp),
+    /img\.lb-fade\{opacity:0\}/.test(css0), /img\.lb-fade\.in\{opacity:1;transition:opacity \.12s ease-out\}/.test(css0),
+    // same specificity: .lb-light.off must come AFTER .lb-fade.in, so the light picture still leaves under the original
+    css0.indexOf("img.lb-fade.in{") >= 0 && css0.indexOf("img.lb-fade.in{") < css0.indexOf("img.lb-light.off{"),
   ], [true, true, true, true, true]);
   check("D the phone's reference stage draws its screen picture first too (stagePictureOf on the reference, the copy while cut), keyed by its file", [
     /const light = stagePictureOf\(item, \{ feed: false, raw: false, original: !cut \}\)\?\.light \?\? null;/.test(phone),

@@ -37,6 +37,7 @@
 // validation.
 
 import type { CatalogEntry, FieldSpec, ModelEndpoint, ResultPath } from "./types";
+import { OWN_TIER_MODELS } from "./sizeClass";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.isArray(v);
@@ -439,6 +440,7 @@ export function normalizeSchema(entry: Pick<CatalogEntry, "id" | "kind">, json: 
     if (f) fields.push(f);
   }
   markOnlyWith(fields);
+  markOwnTiers(entry.id, fields);
   return { endpoint: paths.endpoint, resultPath: paths.resultPath, fields, ...(paths.unsupported ? { unsupported: paths.unsupported } : {}) };
 }
 
@@ -449,6 +451,14 @@ const ONLY_WITH: Readonly<Record<string, { field: string; value: string }>> = {
   frame_count: { field: "output_format", value: "gif" },
   frame_duration_ms: { field: "output_format", value: "gif" },
 };
+
+/** PL3 (2026-12-15, Bartolic: "like everywhere where seedream is used it must show all of this ffs, … does atlas not
+ *  offer this??" — it does: Seedream 5.5's size lists its 2K, 1.5K and 1K presets and its largest per shape): a Seedream
+ *  model's size field keeps its own tiers (FieldSpec.ownTiers) */
+function markOwnTiers(id: string, fields: FieldSpec[]): void {
+  if (!OWN_TIER_MODELS.test(id)) return;
+  for (const f of fields) if (f.name === "size" && f.options?.length) f.ownTiers = true;
+}
 
 /** OW1: `onlyWith` on each ONLY_WITH setting whose other setting is there and offers that value */
 function markOnlyWith(fields: FieldSpec[]): void {

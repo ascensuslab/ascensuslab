@@ -1,7 +1,8 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
 import { runsOf, type OriginalUses } from "@/lib/originals";
-import { MAX_DEPTH, SAVED_COPY, findByPath, flatTree, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow } from "@/lib/saved/model";
+import { postKeyOfItem } from "@/lib/trending/postKey";
+import { MAX_DEPTH, MORE_NONE, SAVED_COPY, findByPath, flatTree, moreCount, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow, type SavedFrom, type SavedMore, type SavedOutput, type SavedUrl } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -254,11 +255,71 @@ export function dropPlanOf(
  *  carousel's (`n` null = every slide's) */
 export function runsOfEntry(uses: OriginalUses, e: Pick<SavedEntry, "slide" | "item">): { n: number | null; runs: readonly string[] } {
   const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-  return { n, runs: runsOf(uses, e.item.id, n) };
+  // UB1: the post's runs under its other id count too (a reel saved from the Trending tab is also in its profile's library)
+  return { n, runs: runsOf(uses, e.item.id, n, postKeyOfItem(e.item)) };
 }
 /** remade = the tile is marked Done (trendingModel isDoneFor) OR its ✦ badge counts a finished output (`made`, null = not
  *  read, "failed" = could not be read). undefined = the page can't say yet */
 export function remadeOf(t: { done: boolean; marksRead: boolean; usesRead: boolean; made: number | null | "failed" }): boolean | undefined {
   if (t.done || (typeof t.made === "number" && t.made > 0)) return true;
   return t.marksRead && t.usesRead && t.made === 0 ? false : undefined;
+}
+
+// ── SVS1 (2026-12-16): the folders shown open — one list for the Saved page's pane and the Studio's Saved source ──
+/** localStorage: the ids of the open folders (JSON) */
+export const SAVED_OPEN_KEY = "rs.saved.open";
+
+// ── SL1 (2026-12-16 — the owner: "we dont know whats where … when u click on the model folder it doesnt actually shwo
+// subfolders … the filtering doesnt really work well"): a folder opens on its folders (cards), then what sits in it; a
+// filter or a search looks through everything inside; a tile shown outside its own folder says where it is ──
+
+/** the page's reading of an address: the retired Type (Reels / Carousels / Outputs) becomes Kind + From, and the retired
+ *  Character filter (a hidden "saved for" tag that ignored the folders) filters nothing — the folder pane picks her */
+export function pageUrlOf(u: SavedUrl): SavedUrl {
+  const base = u.more ?? MORE_NONE;
+  const fromType: Partial<SavedMore> =
+    u.type === "reel" ? { kind: base.kind ?? "video", from: base.from ?? "trending" } : u.type === "carousel" ? { kind: base.kind ?? "photo", from: base.from ?? "trending" } : u.type === "output" ? { from: base.from ?? "ours" } : {};
+  const more = { ...base, ...fromType };
+  return { ...u, type: null, character: null, ...(moreCount(more) ? { more } : { more: undefined }) };
+}
+
+/** the kind a popover filter keeps on its own (Remade → Trending; Content Tracker or Made by a person → our outputs) */
+const sideOf = (m: SavedMore): SavedFrom | null =>
+  m.remade ? "trending" : m.ct || (m.by === "made" && m.who.length > 0) ? "ours" : null;
+
+/** SL1: From's partners — a popover filter that keeps one kind sets From to it, and From set to the other kind (or All)
+ *  clears it, so the row always says which kinds the grid holds. That filter turned off again (Everyone, Any, Clear)
+ *  gives From back to All. `patch` = what the person changed */
+export function withFromOf(m: SavedMore, patch: Partial<SavedMore>): SavedMore {
+  const n = { ...m, ...patch };
+  if ("from" in patch) {
+    // From picked: what keeps the other kind goes
+    if (n.from !== "trending") Object.assign(n, { remade: null, with: null });
+    if (n.from !== "ours") Object.assign(n, { ct: null, ...(n.by === "made" ? { who: [] } : {}) });
+    return n;
+  }
+  if (n.remade) return { ...n, from: "trending", ct: null, ...(n.by === "made" ? { who: [] } : {}) };
+  if (sideOf(n) === "ours") return { ...n, from: "ours", remade: null, with: null };
+  const was = sideOf(m);
+  return was && n.from === was ? { ...n, from: null } : n;
+}
+
+/** the top folder a folder sits in (itself at the top) — its character (CF1), or null for a free folder */
+export function herOfFolder(tree: readonly SavedFolderNode[], id: string | null): string | null {
+  if (!id) return null;
+  const top = ancestorsOf(tree, id)[0] ?? id;
+  return tree.find((n) => n.id === top)?.character_id ?? null;
+}
+
+/** a folder card's pictures: the newest `n` saves inside it (both kinds, by the save's day), each its tile's still */
+export function previewStillsOf(a: { entries: readonly SavedEntry[]; outputs: readonly SavedOutput[] }, stillOfEntry: (e: SavedEntry) => string | null, stillOfOutput: (o: SavedOutput) => string | null, n = 4): string[] {
+  const all = [...a.entries.map((e) => ({ at: e.saved_at, still: () => stillOfEntry(e) })), ...a.outputs.map((o) => ({ at: o.saved_at, still: () => stillOfOutput(o) }))];
+  all.sort((x, y) => (x.at < y.at ? 1 : x.at > y.at ? -1 : 0));
+  const out: string[] = [];
+  for (const x of all) {
+    if (out.length >= n) break;
+    const s = x.still();
+    if (s && !out.includes(s)) out.push(s);
+  }
+  return out;
 }

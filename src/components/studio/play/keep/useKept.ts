@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type UIEvent } from "react";
 import { useTeam } from "@/lib/useTeam";
 import { keeperOf, keptKey, newKeptView, readAdopt, readKeptView, type Feed, type KeptView } from "@/lib/studio/keep";
 import type { StudioKind } from "@/lib/studio/play";
-import { useScrollBack } from "./useScrollBack";
+import { useScrollBack } from "@/lib/ui/useScrollBack";
 
 /** whose work this browser keeps: the account and the person signed in */
 export const useKeeper = (): string => keeperOf(useTeam());
@@ -117,7 +117,7 @@ export function useKeptView(studio: StudioKind, who: string, now: Tracked) {
     bar: { ref: barRef, onScroll: onBarScroll },
     /** a feed's scroll place */
     place: useCallback((f: Feed, top: number) => save({ places: { ...cur.current.places, [f]: Math.max(0, Math.round(top)) } }), [save]),
-    /** the Trending Hub's query (ST1), Saved's folder */
-    filter: useCallback((p: Partial<Pick<KeptView, "trq" | "folder">>) => save(p), [save]),
+    /** the Trending Hub's query (ST1), Saved's folder and (SL2) its whole query */
+    filter: useCallback((p: Partial<Pick<KeptView, "trq" | "folder" | "svq">>) => save(p), [save]),
   };
 }

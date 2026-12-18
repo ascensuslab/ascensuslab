@@ -6,6 +6,7 @@
 // beside it; any one opens THE Lightbox (the owner's rule: every full open of media is the Lightbox).
 
 import { useCallback, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import OriginalFamily from "./OriginalFamily";
 import { noteOutputs, useOutputCount } from "./outputCounts";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
@@ -26,12 +27,15 @@ import "./originals.css";
 export type MadeItem = FeedItem & { engine?: string };
 
 /** SB2: the original as the Made from row of what was made from it — a reel, or the picture `n` (a whole post: its one
- *  picture, else none — which picture each output took is not known here) */
+ *  picture, else none — which picture each output took is not known here). BY1 (2026-12-18): its line names who posted
+ *  it, "Reel by @handle" (no handle: "The reel it was made from") */
 export function originalFromOf(item: TrendingItem, n: number | null): ItemFrom | null {
   const m = n !== null ? item.media[n] : item.media.length === 1 ? item.media[0] : undefined;
   if (!m?.url) return null;
   const video = m.kind === "video";
-  return { url: m.url, video, label: "Original", meta: video ? "The reel it was made from" : "The picture it was made from" };
+  const handle = item.author_handle?.trim().replace(/^@/, "");
+  const meta = handle ? `${video ? "Reel" : "Picture"} by @${handle}` : video ? "The reel it was made from" : "The picture it was made from";
+  return { url: m.url, video, label: "Original", meta };
 }
 
 /** SB2: outputs made from an original, Made from it — an output of its kind (a video beside the reel, a picture beside
@@ -103,7 +107,11 @@ export function originalLbItems(item: TrendingItem, n: number | null): LbItem[] 
 export type OriginalTarget = { item: TrendingItem; n: number | null; runs: readonly string[] };
 
 /** the badge's view (MF1, OriginalFamily.tsx): `open(target)` shows the original apart from what was made from it, then
- *  reads its outputs; `node` is drawn by the host once */
+ *  reads its outputs; `node` is drawn by the host once. MF2 (2026-12-18 — the owner's screenshot: on Saved the view was
+ *  see-through, the page's header, folder tree and top bar drawn over it, its own title and × hidden): the node goes on
+ *  the page's body, as the Studio's (MadeView.tsx) always did. Saved draws it inside its grid's scroll pane, a fixed
+ *  layer (trending.css .tr-scroll) that is its own stacking context, so the view's z 39 ranked under .tr-heads (5) and
+ *  .svd-tree (4) and the top strip (20). On the body it is over every host's layers. */
 export function useOriginalBox(): { open: (t: OriginalTarget) => void; node: ReactNode } {
   const [on, setOn] = useState<{ head: LbItem[]; where: string; outs: MadeItem[] | null } | null>(null);
   const seq = useRef(0);
@@ -124,7 +132,7 @@ export function useOriginalBox(): { open: (t: OriginalTarget) => void; node: Rea
     seq.current++;
     setOn(null);
   }, []);
-  return { open, node: on ? <OriginalFamily original={on.head} outs={on.outs} where={on.where} onClose={close} /> : null };
+  return { open, node: on ? createPortal(<OriginalFamily original={on.head} outs={on.outs} where={on.where} onClose={close} />, document.body) : null };
 }
 
 /** the badge of these runs: nothing when they made nothing that is still there, or while they are being counted (never a

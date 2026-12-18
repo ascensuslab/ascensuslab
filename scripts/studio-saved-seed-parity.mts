@@ -1,11 +1,12 @@
-// SV-seed (2026-12-14): run BY HAND, READ ONLY — the views answer's Saved seed (lib/saved/rowsOfFiles.ts readSavedSeed
-// over seedFilesOf of the DONE runs, the real code) against what the Studio's own browser reads answer for the same tiles
-// (readRowsOfFiles over the tiles' files, then readSavedMarks over the rows found — the same two readers), on the
-// production data. It is not part of the app and no golden runs it.
+// SV-seed (2026-12-14; b the same day): run BY HAND, READ ONLY — the views answer's Saved seed (lib/saved/rowsOfFiles.ts
+// readSeedRows by run id with the folders embedded, then seedOfRows kept to the DONE runs — the real code) against what the
+// Studio's own browser reads answer for the same tiles (readRowsOfFiles over the tiles' files, then readSavedMarks over the
+// rows found — the same two readers), on the production data. It is not part of the app and no golden runs it.
 //   - the runs: `--runs <id,id,…>` (one account's engine tries, as a strip asks them) or `--recent <n>` (the account's
 //     newest n top-level runs of the Studio's engines, any status); `--account <uuid>` = whose rows and marks are read.
 //   - row security is played by the SQL: every generations / saved_items read is the account's rows only (the browser's
-//     and the session client's `user_id = acting_account_id()`).
+//     and the session client's `user_id = acting_account_id()`), the embed included (PostgREST's saved_items(folder_id)
+//     as a json_agg of the account's marks of each row).
 //   - the tiles' files: each engine run's child steps' output file (`swaps`, a map step: outputs.url / .image), the
 //     carousel's slides and the video swap's video come from the same run outputs (counted, not compared, when absent).
 //   - compared, file by file: the seed's row = the browser's row; the seed's folders for that row = the browser's (sorted);
@@ -14,7 +15,7 @@
 // Reads through the Supabase Management API (SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF from the environment; nothing is
 // printed of them). Every statement is a SELECT / WITH (checked before it is sent).
 //     npx tsx scripts/studio-saved-seed-parity.mts --account <uuid> (--runs <ids> | --recent <n>)    (exit 0 = no DIFF)
-import { readRowsOfFiles, readSavedSeed, seedFilesOf, type RowsOfFilesClient } from "@/lib/saved/rowsOfFiles";
+import { readRowsOfFiles, readSeedRows, seedOfRows, SAVED_SEED_COLS, type RowsOfFilesClient, type SeedClient } from "@/lib/saved/rowsOfFiles";
 import { readSavedMarks, type MarksReadClient } from "@/lib/saved/marksRead";
 
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN;
@@ -48,7 +49,7 @@ const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 /** the two readers' queries as SQL, the account's rows only (row security) */
 let reads = 0;
-const client: RowsOfFilesClient & MarksReadClient = {
+const client: RowsOfFilesClient & MarksReadClient & SeedClient = {
   from(table: string) {
     if (table === "generations")
       return {
@@ -58,6 +59,16 @@ const client: RowsOfFilesClient & MarksReadClient = {
               if (cols !== "id, image_urls" || col !== "archived_at" || v !== null || fcol !== "image_urls" || op !== "ov") throw new Error("unexpected generations read");
               reads++;
               return sql(`select id, image_urls from generations where user_id = ${lit(account)} and archived_at is null and image_urls && ${lit(arr)}::text[]`).then((data) => ({ data, error: null }));
+            },
+          }),
+          // SV-seed b: by run id, saved_items(folder_id) embedded — the account's marks of each row (row security)
+          in: (col: string, ids: string[]) => ({
+            is: (icol: string, v: null) => {
+              if (cols !== SAVED_SEED_COLS || col !== "run_id" || icol !== "archived_at" || v !== null || !ids.every((x) => UUID.test(x))) throw new Error("unexpected generations read");
+              reads++;
+              return sql(
+                `select g.id, g.run_id, g.image_urls, coalesce((select json_agg(json_build_object('folder_id', s.folder_id)) from saved_items s where s.generation_id = g.id and s.user_id = ${lit(account)}), '[]'::json) as saved_items from generations g where g.user_id = ${lit(account)} and g.archived_at is null and g.run_id = any(array[${ids.map(lit).join(",")}]::text[])`,
+              ).then((data) => ({ data, error: null }));
             },
           }),
         }),
@@ -94,11 +105,19 @@ const steps = await sql<{ run_id: string; outputs: { url?: unknown; image?: unkn
 );
 const tileFiles = new Set<string>();
 const own = (v: unknown): v is string => typeof v === "string" && /^https?:\/\//.test(v);
+const filesOf = (v: unknown, out: Set<string>) => {
+  if (own(v)) out.add(v);
+  else if (Array.isArray(v)) for (const x of v) filesOf(x, out);
+  else if (v && typeof v === "object") for (const x of Object.values(v)) filesOf(x, out);
+};
 for (const s of steps) for (const u of [s.outputs?.url, s.outputs?.image]) if (own(u)) tileFiles.add(u);
-for (const r of runs) if (r.status === "done" && (r.workflow_slug === "builtin:carousel" || r.workflow_slug === "character-swap-video")) for (const f of seedFilesOf([r])) tileFiles.add(f);
+for (const r of runs) if (r.status === "done" && (r.workflow_slug === "builtin:carousel" || r.workflow_slug === "character-swap-video")) filesOf(r.outputs, tileFiles);
 
+// the route's way: ONE read by the asked run ids, then only the rows of this account's DONE runs (the runs read above is
+// the account's own, as the route's is)
 const t0 = performance.now();
-const seed = await readSavedSeed(client, seedFilesOf(runs));
+const seedRows = await readSeedRows(client, runs.map((r) => r.id));
+const seed = seedOfRows(seedRows, new Set(runs.filter((r) => r.status === "done").map((r) => r.id.toLowerCase())));
 const seedMs = performance.now() - t0;
 const seedReads = reads;
 const browserRows = await readRowsOfFiles(client, [...tileFiles].sort());
@@ -130,6 +149,6 @@ for (const f of [...tileFiles].sort()) {
 }
 const tilesWithRow = [...tileFiles].filter((f) => browserRows.has(f)).length;
 const tagged = [...tileFiles].filter((f) => (browserMarks.get(browserRows.get(f) ?? "") ?? []).length).length;
-console.log(JSON.stringify({ runs: runs.length, byStatus, seedFiles: seedFilesOf(runs).length, seedRows: Object.keys(seed.rows).length, seedRowsInFolders: Object.keys(seed.marks).length, seedReads, seedMs: Math.round(seedMs), tileFiles: tileFiles.size, tilesWithRow, tilesInAFolder: tagged, same, miss, diff }, null, 1));
+console.log(JSON.stringify({ runs: runs.length, byStatus, seedRowsRead: seedRows.length, seedFiles: Object.keys(seed.rows).length, seedRows: new Set(Object.values(seed.rows)).size, seedRowsInFolders: Object.keys(seed.marks).length, seedReads, seedMs: Math.round(seedMs), tileFiles: tileFiles.size, tilesWithRow, tilesInAFolder: tagged, same, miss, diff }, null, 1));
 for (const n of notes.slice(0, 20)) console.log(n);
 process.exit(diff ? 1 : 0);

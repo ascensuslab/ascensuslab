@@ -1,7 +1,8 @@
 // Originals golden (OG1, 2026-12-03 — src/lib/originals.ts): which Trending originals a run names, and the tiles'
 // counts; AM2 (2026-12-14): how many outputs they made, what is saved, what a tile says (the reads, and the agreement with
 // AM1's line: already-made-golden.mts). Offline, pure.                                                   npm run originals:golden   (exit 0 = all passed)
-import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf, doneTip, usedTip } from "@/lib/originals";
+import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf, doneTip, usedTip, idsWithoutPost } from "@/lib/originals";
+import { postKeyOfId, postKeyOfItem } from "@/lib/trending/postKey";
 import { readFileSync } from "node:fs";
 import { MAX_SHOWN, outputsOfRow, readCountBody, savedForHer, tallyOf, type FolderLite } from "@/lib/madeOutputs";
 import { engineLabel } from "@/lib/studio/engineLabel";
@@ -71,6 +72,28 @@ const tgRun = originalsOf({ reel: "https://storage.ascensuslab.com/trending/tele
 const tu = usesOf([{ id: "t1", at: "2026-12-03T01:00:00Z", originals: tgRun }, { id: "t2", at: "2026-12-03T02:00:00Z", originals: ["-1004285810078_7712#0"] }]);
 eq("a Telegram reel's tile counts both runs, once each", [runsOf(tu, tg, 0), runsOf(tu, tg, null)], [["t2", "t1"], ["t2", "t1"]]);
 
+// UB1: the same reel under its two ids — the Trending tab's Telegram push and the creator's library item — counts the
+// runs made from either, once each, newest first; a carousel's picture by its index; no post known = its own runs only
+const lib = "profile:instagram:Df2TTRvMe-y";
+const push = "-1004285810078:7638";
+const pushUrl = "https://www.instagram.com/reel/Df2TTRvMe-y/?bqrl=x";
+eq("UB1 a post's key: a library id (as it is, as storage writes it), a push's URL; a push's id says none", [postKeyOfId(lib), postKeyOfId(segId(lib)), postKeyOfId("profile:tiktok:7704842604734713118"), postKeyOfId(push), postKeyOfItem({ id: push, original_url: pushUrl })], ["post:instagram:Df2TTRvMe-y", "post:instagram:Df2TTRvMe-y", "post:tiktok:7704842604734713118", null, "post:instagram:Df2TTRvMe-y"]);
+const twinRows = [
+  { id: "p1", at: "2026-12-17T17:20:00Z", originals: [`${push}#0`] },
+  { id: "p2", at: "2026-12-17T18:00:00Z", originals: [`${segId(push)}#0`] },
+  { id: "l1", at: "2026-12-17T19:00:00Z", originals: [`${segId(lib)}#0`] },
+  { id: "x1", at: "2026-12-17T20:00:00Z", originals: ["-1004285810078:9999#0", "-1004285810078:9999#2"] },
+];
+eq("UB1 the ids whose post is not known yet: the pushes, each once, as stamped", idsWithoutPost(twinRows, new Map()), [push, "-1004285810078:9999"]);
+eq("UB1 … none once looked up (found, or gone)", idsWithoutPost(twinRows, new Map([[segId(push), "post:instagram:Df2TTRvMe-y"], ["-1004285810078_9999", null]])), []);
+const twins = usesOf(twinRows, new Map([[segId(push), "post:instagram:Df2TTRvMe-y"], ["-1004285810078_9999", null]]));
+const libPost = postKeyOfItem({ id: lib, original_url: "https://www.instagram.com/reel/Df2TTRvMe-y/" });
+eq("UB1 the library tile counts the push's runs, the push's tile the library's; the whole post too", [runsOf(twins, lib, 0, libPost), runsOf(twins, push, 0, postKeyOfItem({ id: push, original_url: pushUrl })), runsOf(twins, lib, null, libPost)], [["l1", "p2", "p1"], ["l1", "p2", "p1"], ["l1", "p2", "p1"]]);
+eq("UB1 a library id finds its post without being told; a push without its URL: its own runs only", [runsOf(twins, lib, 0), runsOf(twins, push, 0)], [["l1", "p2", "p1"], ["p2", "p1"]]);
+eq("UB1 posts not read yet: each tile its own runs (as before UB1)", [runsOf(usesOf(twinRows), lib, 0, libPost), runsOf(usesOf(twinRows), push, 0, postKeyOfItem({ id: push, original_url: pushUrl }))], [["l1"], ["l1", "p2", "p1"]]);
+eq("UB1 a picture of a post counts by its index only", [runsOf(twins, "-1004285810078:9999", 2), runsOf(twins, "-1004285810078:9999", 1)], [["x1"], []]);
+eq("UB1 a list that holds the other is the same list", runsOf(twins, push, 0) === twins.byKey.get(`${segId(push)}#0`), true);
+
 // OG2: done by the character picked — only her runs
 const cu = usesOf([
   { id: "c1", at: "2026-12-03T01:00:00Z", originals: ["R#0"], character: "val" },
@@ -130,6 +153,37 @@ eq("AM2 one rule: the page, the badge's route and AM1 read madeOutputs.ts; no ho
   src("components/originals/OriginalBox.tsx").includes("outputsOfGeneration(r) > 0"), src("lib/madeOutputsServer.ts").includes("n: outputsOfRow(r)"), src("lib/studio/alreadyMadeServer.ts").includes("readOutputs("), src("app/api/originals/route.ts").includes("countOutputs("),
   ["components/trending/TrendingPage.tsx", "components/studio/play/source/SourcePane.tsx", "components/saved/SavedPage.tsx", "components/originals/OriginalsView.tsx"].some((p) => /<(UsesBadge|DoneTag)[^>]* n=/.test(src(p))),
 ], [true, true, true, true, false]);
+
+// BY1 (2026-12-18 — the owner: "we dont see who made the reel in lightbox"): an opened generation's last Info row says who
+// made it (the Feed's "By | Simon · 17 Dec", team mode only: feed/rowMakers.ts useByOf) wherever the Lightbox of our
+// outputs is built off the Feed's items; the original's Made from line says who posted it
+const { originalFromOf } = await import("@/components/originals/OriginalBox");
+const post = (handle: string, kind: string) => ({ author_handle: handle, media: [{ url: "https://storage.ascensuslab.com/trending/instagram/x/0.mp4", kind }] }) as never;
+eq("BY1 the original's line: who posted it (a reel, a picture; the @ never doubled); no handle → as before", [
+  originalFromOf(post("carolinezalog", "video"), 0)?.meta, originalFromOf(post("@carolinezalog", "image"), 0)?.meta, originalFromOf(post("", "video"), 0)?.meta, originalFromOf(post(" ", "image"), 0)?.meta,
+], ["Reel by @carolinezalog", "Picture by @carolinezalog", "The reel it was made from", "The picture it was made from"]);
+eq("BY1 the By row in every Lightbox of our outputs: Made from this (the badge, Already made), By original, her page's Made with, ⌘K's opened id", [
+  /const byOf = useByOf\(outs \?\? NO_OUTS\);/.test(src("components/originals/OriginalFamily.tsx")) && /lightboxItemsOf\(outs, outs, byOf\)/.test(src("components/originals/OriginalFamily.tsx")),
+  /const byOf = useByOf\(made \?\? NO_MADE\);/.test(src("components/originals/OriginalsView.tsx")),
+  /const byOf = useByOf\(items\);/.test(src("components/characters/MadeWith.tsx")) && /, items, byOf\), \[items, byOf\]\)/.test(src("components/characters/MadeWith.tsx")),
+  /const byOf = useByOf\(all\);/.test(src("components/mediaOpen/MediaOpener.tsx")) && /all,\s*byOf,\s*\)\.map/.test(src("components/mediaOpen/MediaOpener.tsx")),
+], [true, true, true, true]);
+{
+  const { useByOf } = await import("@/components/feed/rowMakers");
+  const { TeamProvider } = await import("@/lib/useTeam");
+  const { soloSeed } = await import("@/lib/team");
+  let got: unknown[] = [];
+  const Probe = () => {
+    const byOf = useByOf([made]);
+    got = [typeof byOf, byOf ? byOf(made) : null];
+    return null;
+  };
+  renderToStaticMarkup(createElement(Probe));
+  const solo = got;
+  const two = { ...soloSeed("acc", "Ascensus Lab"), mode: true, people: [{ id: "p1", name: "daniel" }, { id: "p2", name: "Simon" }] } as never;
+  renderToStaticMarkup(createElement(TeamProvider, { team: two, children: createElement(Probe) }));
+  eq("BY1 useByOf: an individual account → no row (undefined, nothing read); a team before its read → no row yet (null, never a wrong name)", [solo, got], [["undefined", null], ["function", null]]);
+}
 
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

@@ -4,10 +4,13 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { readGenerationsSaveBody } from "@/lib/saved/model";
 import { dbSaved, findOutputs } from "@/lib/saved/store";
 import { bad, savedFail } from "@/lib/saved/route";
+import { actorOf } from "@/lib/team";
 
 // Saved · the Studio's Save (SS3, 2026-12-03; docs/SAVED.md "Generations"). The outputs named by their files → the
 // account's generation rows (what the Save picker then saves into the folder picked — POST /api/saved/items) and the
-// folder the picker starts on: "<her folder>/Generations" (made by the picker on Save when it is not there). Reads only.
+// folder the picker starts on: "<her folder>/Generations" (made by the picker on Save when it is not there) — SL6
+// (2026-12-17): the folder of hers that holds the reels they were made from, else the one this person last saved an
+// output into (store.homeInside). The Feed's quick Save asks it too. Reads only.
 // Session auth; service-role reads scoped to the account.
 //   POST { urls: string[] (1–200) } → { rows: string[] (in the files' order), missing: number, home: string (a path) }
 
@@ -17,7 +20,7 @@ export async function POST(req: NextRequest) {
   const b = readGenerationsSaveBody(await req.json().catch(() => null));
   if ("error" in b) return bad(b.error);
   try {
-    return NextResponse.json(await findOutputs(dbSaved(createAdminClient()), user.id, b.ok.urls));
+    return NextResponse.json(await findOutputs(dbSaved(createAdminClient(), { columns: user.actorColumns }), user.id, b.ok.urls, actorOf(user)));
   } catch (err) {
     return savedFail(err);
   }

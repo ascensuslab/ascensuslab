@@ -7,6 +7,7 @@
 import { notFound } from "next/navigation";
 import "@/components/characters/characters.css";
 import "@/components/lightbox/lightbox.css";
+import "@/components/saved/saved.css"; // reaches the Studio's Saved source (SVS1: its folder pane) through the Studio's tries
 import MannequinPreview from "./MannequinPreview";
 
 export const dynamic = "force-dynamic";

@@ -236,7 +236,9 @@ change** in this slice. Brief + notes + patch: `opus5-changes/2026-10-14-trendin
   - Its `kind` stays `"agency"`.
   - List: the same whitelist as `readQuery`, a keyset cursor `k1.<base64url [created_at, id]>` in the agency's order
     (created desc, id asc), `total` = the count under the filters.
-  - meta = the agency's when it answers, else the table's distinct values.
+  - meta = the agency's when it answers, else the table's distinct values. The agency's answer is held 10 min per
+    instance, and a read in flight is shared (MH1, `lib/trending/metaHold.ts`). A failure and the table fallback are never
+    held. GET /api/trending/meta sends Server-Timing auth / held / agency / json.
   - Libraries answer as the library answers (source profile, the profile's current models).
   - Highlights come from the agency first (they are stored and their copies queued); the table when it fails.
   - Every media URL is **our copy when `files[n]` was copied from the item's current URL, else the agency's**.
@@ -657,6 +659,9 @@ Read-only toward the agency.
     not clickable. Any other card opens the library, whose crumb goes back to Account types.
   - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&type=<id>`. An Account type ▾ filter
     (`account_type=<id>`) is on the row and in the phone sheet.
+  - US1 (2026-12-17): Profiles has the same search box (`q=`, a profile's @handle or name, client-side — the strip's
+    Search palette's rule) on the row and in the phone sheet; Enter opens the first card it leaves. The Studio's
+    Trending (the Hub embedded) has it too, so a username is found there without leaving the Studio.
   - Empty states: "No account types yet" / "Nothing matches".
 - **MCP**: `list_account_types {country?, model?, full?}` returns the table, compact.
 - **Goldens**: `trending:store-golden` (i), `trending:ui-golden` (l), `mcp:read-golden` AT1. Walk:
@@ -827,7 +832,8 @@ made it**, and comes back by the mirror (the `item.*` webhook within seconds, `/
   etag) overwrites it within seconds and the hourly mirror heals a lost one. The MCP's `mark_done` / `mark_trending` keep the app's
   path (a follow-up — `docs/TO_IMPLEMENT.md`).
 - **Settings** (`src/components/costs/HubConnectBox.tsx`, under the Claude connector; `/settings#hub` — ST1, 2026-11-05: on Costs,
-  `/credits#hub`, before; `docs/SETTINGS.md`): "Trend Hub" · one line of state
+  `/credits#hub`, before; since SR1, 2026-12-15, the Trend Hub CARD in Settings › Connections — its words: `docs/SETTINGS.md`
+  "Connections"; the text below is ST1's box): "Trend Hub" · one line of state
   (Not connected / Connected since <date> · as the account you signed in with / The connection expired — connect again) · "Connect my
   CRM account" (a plain link, a full navigation) or "Disconnect" · "Edits you make on Trending are sent to Trend Hub under your name.
   Only CRM accounts with the Ascensus Lab switch can connect." After the sign-in, one line: "Connected." / "Trend Hub said no: your CRM
@@ -915,7 +921,7 @@ page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the pa
   `trending_now` | `trending` | `newest` | `views` | `likes` | `oldest`; posts: `newest` | `likes` | `oldest`; default
   newest) `&period` (`30` | `90` | `365` | `all` — posted within, default all) `&cursor` `&limit` (1–100, default 48; out
   of range clamped). A value that is present but not offered → 400; no agency configured → 503; the CRM's failures as the
-  agency source's (401 / 403 → 502 "refused our key", 503 / other → 502 with its words, > 15 s → 504); `maxDuration` 30 s.
+  agency source's (401 / 403 → 502 "refused our key", a 503 is asked once more after ≤ 3 s (RT1, every agency read), then it and the others → 502 with its words, > 15 s → 504); `maxDuration` 30 s.
 - **The CRM call** (`crmFeedSearch`): `team` = the country (`all` = every market), `platform` = the network, `kind`, `sort`
   (Newest = the CRM's `latest`, the others the same name), `period`, `offset` (our cursor's), `limit`. Its items are read
   by the libraries' reader (`readItems` "library", the kind's type) + `profile_handle` / `profile_network` from its

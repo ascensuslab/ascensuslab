@@ -439,6 +439,8 @@ check("A–C made no network call", fetchCalls.length === 0, show(fetchCalls));
 const snapshot = JSON.parse(readFileSync(fileURLToPath(new URL("../src/lib/models/catalog.snapshot.json", import.meta.url)), "utf8")) as { syncedAt: string; models: CatalogEntry[] };
 const curated = JSON.parse(readFileSync(fileURLToPath(new URL("../src/lib/models/curated.json", import.meta.url)), "utf8")) as Record<string, { vertical: string[] }>;
 const snapIds = new Set(snapshot.models.map((m) => m.id));
+// VX2 (2026-12-17): VEED's models stay in the snapshot but are left out of the catalog (cat.isRemovedModel)
+const listed = snapshot.models.filter((m) => !cat.isRemovedModel(m.id));
 {
   const missing = Object.keys(curated).filter((id) => !snapIds.has(id));
   check(`D the drift gate: every curated id (${Object.keys(curated).length}) is in the snapshot`, missing.length === 0, missing.join(", "));
@@ -446,7 +448,8 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   check("D listCatalog(): the curated set, in curated.json's order", eq(def.map((e) => e.id), Object.keys(curated).filter((id) => snapIds.has(id))), `${def.length}`);
   check("D listCatalog(): each carries its curation", def.every((e) => Array.isArray(e.curated?.vertical)));
   const all = cat.listCatalog({ all: true });
-  check(`D listCatalog({ all }): the whole snapshot (${snapshot.models.length})`, all.length === snapshot.models.length && eq(all.map((e) => e.id), snapshot.models.map((m) => m.id)));
+  check(`D listCatalog({ all }): the whole snapshot (${snapshot.models.length}) less VEED's ${snapshot.models.length - listed.length} (VX2)`, all.length === listed.length && listed.length > 0 && listed.length < snapshot.models.length && eq(all.map((e) => e.id), listed.map((m) => m.id)));
+  check("D VX2: no VEED model in the catalog, none found by id", all.every((e) => !/^veed\//.test(e.id)) && cat.getCatalogEntry("veed/lipsync") === null && cat.isRemovedModel("veed/fabric-1.0/image-to-video") && !cat.isRemovedModel("sync/lipsync-v3"));
   const vids = cat.listCatalog({ kind: "video" });
   check("D kind video: curated videos only", vids.length > 0 && vids.every((e) => e.kind === "video" && e.curated) && vids.length === def.filter((e) => e.kind === "video").length, `${vids.length}`);
   const audio = cat.listCatalog({ all: true, kind: "audio" });
@@ -497,7 +500,7 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
     else for (const r of p.rows) {
       if (typeof r.label !== "string" || typeof r.unit !== "string" || !Number.isFinite(r.usd) || r.usd < 0 || !Number.isFinite(r.officialUsd) || typeof r.discountText !== "string" || typeof r.estimated !== "boolean" || !(r.quoteDefaults === null || (typeof r.quoteDefaults === "object" && !Array.isArray(r.quoteDefaults)))) why.push(`row ${r.label}`);
     }
-    if (!!m.curated !== m.id in curated) why.push("curated flag");
+    if (!!m.curated !== m.id in curated && !cat.isRemovedModel(m.id)) why.push("curated flag");
     if (namesProvider(m.name) || namesProvider(m.vendor) || namesProvider(m.profile) || /atlas\s?cloud/i.test(`${m.name} ${m.vendor}`)) why.push("names the provider");
     if (why.length) bad.push(`${m.id}: ${why.join(", ")}`);
   }
@@ -567,8 +570,8 @@ const snapIds = new Set(snapshot.models.map((m) => m.id));
   const all = uni.listUnified({ all: true });
   const listable = llmSnap.models.filter((m) => !m.imageOutput && m.modalities.output.includes("text")).length;
   // MS1 (2026-11-29): the media count is the live snapshot's (the daily models-sync Action adds models); MU1: the chat count too
-  check(`E listUnified({ all }): the snapshot's ${snapshot.models.length} + every listable chat model (${listable} of ${llmSnap.models.length}) + ${nGpu} = ${snapshot.models.length + listable + nGpu}`,
-    all.length === snapshot.models.length + listable + nGpu && all.filter((e) => e.kind === "llm").length === listable && listLlmModels({ all: true }).length === listable, `${all.length} (${listable})`);
+  check(`E listUnified({ all }): the snapshot's ${listed.length} (less VEED's, VX2) + every listable chat model (${listable} of ${llmSnap.models.length}) + ${nGpu} = ${listed.length + listable + nGpu}`,
+    all.length === listed.length + listable + nGpu && all.filter((e) => e.kind === "llm").length === listable && listLlmModels({ all: true }).length === listable, `${all.length} (${listable})`);
   check("E the keys are unique across the providers (a media id · llm:<id> · worker:<id>)", new Set(all.map((e) => e.id)).size === all.length);
   check("E every row carries its provider = providerOfKey(its key)", all.every((e) => !!e.provider && e.provider === providerOfKey(e.id)), all.filter((e) => e.provider !== providerOfKey(e.id)).slice(0, 3).map((e) => e.id).join(", "));
   check(`E providers: openrouter → the ${nLlm} (all → ${listable}) · runpod → ${nGpu} · atlas → listCatalog · "all" = absent`,

@@ -1,14 +1,17 @@
-// SV-seed (2026-12-14, the audit's GO (a)-(f) on b-results/studio-chain-plan2.md): the Studio's Saved tags come with the
-// engine tries' views. A views hook's FIRST read asks GET /api/workflows/runs?views=1&saved=1; the route reads the rows of
-// the DONE runs' output files and their folders with the SESSION client beside the steps read (which itself starts beside
-// the runs read on that read), and the answer carries `saved`; useSavedFiles shows it as a first paint until its own reads
-// (and useSavedMarks') answer.
-//   (a) lib/saved/rowsOfFiles.ts: the one rows reader (the browser's query, moved unchanged), seedFilesOf, readSavedSeed
-//       (lanes, order, marks), savedSeedOf, joinSavedSeeds
+// SV-seed (2026-12-14, the audit's GO (a)-(f) on b-results/studio-chain-plan2.md; b: the audit's GO (a)-(e) on
+// b-results/seed-b-plan.md): the Studio's Saved tags come with the engine tries' views. A views hook's FIRST read asks
+// GET /api/workflows/runs?views=1&saved=1; the route reads the asked runs' rows with their folders embedded in ONE read by
+// run id with the SESSION client, beside the runs read and the early steps read; after the runs read it keeps only the rows
+// of this account's DONE runs, and the answer carries `saved`; useSavedFiles shows it as a first paint until its own
+// reads (and useSavedMarks') answer.
+//   (a) lib/saved/rowsOfFiles.ts: the one rows reader (the browser's query, moved unchanged), readSeedRows (one read by
+//       run id: its shape, the ids it asks, row security, archived out, a failed read throws), seedOfRows (the keep
+//       filter, the first row wins, folders once), savedSeedOf, joinSavedSeeds
 //   (b) the route by behaviour (fake deps): without saved=1 the answer's body is byte for byte today's and its reads are
-//       today's (runs → steps, no seed); with saved=1 the steps read starts beside the runs read, the seed beside the
-//       steps read, only from done runs; a foreign run id's steps never leave; a live run's steps are read after its
-//       tick; a failed seed → no `saved`, the views as ever; Server-Timing parts
+//       today's (runs → steps, no seed); with saved=1 the steps read and the seed read start beside the runs read and the
+//       answer waits for the last of the three (not their sum); a foreign run id's steps and rows never leave; a live
+//       run's steps are read after its tick and its rows never seed; a failed seed → no `saved`, one line logged, the
+//       views as ever; Server-Timing parts
 //   (c) the client: getRunViews' URL as before, getRunViewsFirst's `&saved=1`, readViews (the first read only, the seed
 //       kept when the round that asked has ended)
 //   (d) the hooks by behaviour: useSwapViews' first read carries saved=1, a poll and a later read never; useSavedFiles'
@@ -63,10 +66,10 @@ const F = (n: number) => `f0000000-0000-4000-8000-${String(n).padStart(12, "0")}
 const FILE = (n: number) => `https://storage.ascensuslab.com/characters/${ACC}/c/images/${n}/output_0.png`;
 
 // ── the fake world (row security: every read sees the account's rows only) ──
-type Gen = { id: string; user_id: string; image_urls: string[]; archived_at: string | null };
+type Gen = { id: string; user_id: string; run_id: string | null; image_urls: string[]; archived_at: string | null };
 type Mark = { user_id: string; generation_id: string; folder_id: string };
 type World = { account: string; gens: Gen[]; saved: Mark[] };
-type Read = { table: string; n: number; files?: string[]; ids?: string[] };
+type Read = { table: string; n: number; files?: string[]; ids?: string[]; runs?: string[] };
 const parseLiteral = (lit: string): string[] => [...lit.slice(1, -1).matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => m[1].replace(/\\(.)/g, "$1"));
 function fakeDb(w: World, opts: { hold?: boolean; failRows?: boolean } = {}) {
   const log: Read[] = [];
@@ -89,6 +92,18 @@ function fakeDb(w: World, opts: { hold?: boolean; failRows?: boolean } = {}) {
                 const files = parseLiteral(lit);
                 const want = new Set(files);
                 return answer({ table, n: log.length, files }, () => w.gens.filter((r) => r.user_id === w.account && r.archived_at === null && r.image_urls.some((u) => want.has(u))).map((r) => ({ id: r.id, image_urls: r.image_urls })));
+              },
+            }),
+            // SV-seed b: by run id, the folders embedded (row security on both tables: the account's rows, its own marks)
+            in: (col: string, runIds: string[]) => ({
+              is: (icol: string, v: null) => {
+                if (cols !== "id, run_id, image_urls, saved_items(folder_id)" || col !== "run_id" || icol !== "archived_at" || v !== null) throw new Error(`unexpected generations read ${cols} ${col} ${icol}`);
+                const want = new Set(runIds);
+                return answer({ table, n: log.length, runs: [...runIds] }, () =>
+                  w.gens
+                    .filter((r) => r.user_id === w.account && r.archived_at === null && r.run_id !== null && want.has(r.run_id))
+                    .map((r) => ({ id: r.id, run_id: r.run_id, image_urls: r.image_urls, saved_items: w.saved.filter((m) => m.user_id === w.account && m.generation_id === r.id).map((m) => ({ folder_id: m.folder_id })) })),
+                );
               },
             }),
           }),
@@ -118,11 +133,11 @@ function fakeDb(w: World, opts: { hold?: boolean; failRows?: boolean } = {}) {
 const WORLD = (): World => ({
   account: ACC,
   gens: [
-    { id: ROW(1), user_id: ACC, image_urls: [FILE(1), FILE(101)], archived_at: null },
-    { id: ROW(2), user_id: ACC, image_urls: [FILE(2)], archived_at: null },
-    { id: ROW(3), user_id: ACC, image_urls: [FILE(3)], archived_at: "2026-12-01" }, // archived: not found
-    { id: ROW(4), user_id: OTHER, image_urls: [FILE(4)], archived_at: null }, // another account's: not seen
-    { id: ROW(5), user_id: ACC, image_urls: [FILE(5)], archived_at: null },
+    { id: ROW(1), user_id: ACC, run_id: U(1), image_urls: [FILE(1), FILE(101)], archived_at: null },
+    { id: ROW(2), user_id: ACC, run_id: U(2), image_urls: [FILE(2)], archived_at: null },
+    { id: ROW(3), user_id: ACC, run_id: U(1), image_urls: [FILE(3)], archived_at: "2026-12-01" }, // archived: not found
+    { id: ROW(4), user_id: OTHER, run_id: U(9), image_urls: [FILE(4)], archived_at: null }, // another account's: not seen
+    { id: ROW(5), user_id: ACC, run_id: U(5), image_urls: [FILE(5)], archived_at: null },
   ],
   saved: [
     { user_id: ACC, generation_id: ROW(1), folder_id: F(1) },
@@ -136,7 +151,7 @@ const RF = await import("@/lib/saved/rowsOfFiles");
 
 // ── (a) the lib ──
 {
-  check("(a) the knobs", [RF.ROWS_OF_FILES_MAX, RF.SAVED_SEED_FILES_MAX, RF.SAVED_SEED_LANES], [50, 200, 4]);
+  check("(a) the knobs", [RF.ROWS_OF_FILES_MAX, RF.SAVED_SEED_RUNS_MAX, RF.SAVED_SEED_COLS], [50, 100, "id, run_id, image_urls, saved_items(folder_id)"]);
   check("(a) arrayLiteral quotes each file (a comma, a quote, a backslash)", RF.arrayLiteral(["a,b", 'c"d', "e\\f"]), '{"a,b","c\\"d","e\\\\f"}');
   const x = fakeDb(WORLD());
   const got = await RF.readRowsOfFiles(x.db as never, [FILE(1), FILE(2), FILE(3), FILE(4), FILE(101), FILE(9)]);
@@ -147,44 +162,52 @@ const RF = await import("@/lib/saved/rowsOfFiles");
   check("(a) readRowsOfFiles: 50 files a read, one after the other, in order", y.log.map((r) => [r.table, r.files?.length, r.files?.[0]]), [["generations", 50, many[0]], ["generations", 50, many[50]], ["generations", 20, many[100]]]);
   // the first row that holds a file wins (two rows holding one file: the read's order)
   const w2 = WORLD();
-  w2.gens.push({ id: ROW(6), user_id: ACC, image_urls: [FILE(2)], archived_at: null });
+  w2.gens.push({ id: ROW(6), user_id: ACC, run_id: U(2), image_urls: [FILE(2)], archived_at: null });
   check("(a) readRowsOfFiles: the first row read that holds a file is its row", [...(await RF.readRowsOfFiles(fakeDb(w2).db as never, [FILE(2)]))], [[FILE(2), ROW(2)]]);
   let threw = "";
   await RF.readRowsOfFiles(fakeDb(WORLD(), { failRows: true }).db as never, [FILE(1)]).catch((e: { message: string }) => (threw = e.message));
   check("(a) readRowsOfFiles: a failed read throws", threw, "rows read failed");
 
-  const runs = [
-    { status: "done", outputs: { swaps: [{ url: FILE(1), image: FILE(1) }], prompt: "a photo", paragraph: "https-not a url" } },
-    { status: "running", outputs: { swaps: [{ url: FILE(7) }] } },
-    { status: "failed", outputs: { swaps: [{ url: FILE(8) }] } },
-    { status: "paused", outputs: { url: FILE(9) } },
-    { status: "done", outputs: [[{ deep: { url: FILE(2) } }], "http://x.test/a.png", 3, null] },
-    { status: "done", outputs: null },
-  ];
-  check("(a) seedFilesOf: every http(s) string of the DONE runs' outputs, nested, once, in order", RF.seedFilesOf(runs), [FILE(1), FILE(2), "http://x.test/a.png"]);
-  const big = Array.from({ length: 30 }, (_, k) => ({ status: "done", outputs: { slides: Array.from({ length: 10 }, (_, i) => FILE(k * 10 + i)) } }));
-  const capped = RF.seedFilesOf(big);
-  check("(a) seedFilesOf: at most SAVED_SEED_FILES_MAX, the first ones", [capped.length, capped[0], capped[199]], [200, FILE(0), FILE(199)]);
-
-  // readSavedSeed: lanes side by side, joined in the files' order; then the marks of the rows found
-  const z = fakeDb(WORLD(), { hold: true });
-  const files = [FILE(1), FILE(2), FILE(3), FILE(4), FILE(5), ...Array.from({ length: 245 }, (_, i) => FILE(2000 + i))];
-  const p = RF.readSavedSeed(z.db as never, files);
-  await wait(1);
-  check("(a) readSavedSeed: 250 files → the first 4 reads of 50 start together (lanes)", z.log.map((r) => [r.table, r.files?.length]), [["generations", 50], ["generations", 50], ["generations", 50], ["generations", 50]]);
-  await z.release("generations");
-  await wait(1);
-  check("(a) readSavedSeed: the 5th read once a lane is free", z.log.length, 5);
-  await z.release("generations");
-  await wait(1);
-  check("(a) readSavedSeed: the marks read after the rows, for the rows found (once each)", z.log.slice(5).map((r) => [r.table, r.ids]), [["saved_items", [ROW(1), ROW(2), ROW(5)]]]);
-  await z.release();
-  const seed = await p;
-  check("(a) readSavedSeed: file → row, row → folders (only rows in a folder listed)", seed, { rows: { [FILE(1)]: ROW(1), [FILE(2)]: ROW(2), [FILE(5)]: ROW(5) }, marks: { [ROW(1)]: [F(1), F(2)], [ROW(5)]: [F(3)] } });
-  check("(a) readSavedSeed: no file → no read, an empty seed", [await RF.readSavedSeed(fakeDb(WORLD()).db as never, []), 0], [{ rows: {}, marks: {} }, 0]);
+  // readSeedRows (b): ONE read by run id, the folders embedded; row security answers the account's rows and its marks
+  const z = fakeDb(WORLD());
+  const rows = await RF.readSeedRows(z.db as never, [U(1), U(2), U(5), U(9)]);
+  check("(a) readSeedRows: one read — select(SAVED_SEED_COLS).in(\"run_id\", ids).is(\"archived_at\", null) (the fake refuses any other shape)", z.log.map((r) => [r.table, r.runs]), [["generations", [U(1), U(2), U(5), U(9)]]]);
+  check(
+    "(a) readSeedRows: the account's rows not archived, each with its OWN folders embedded (another account's row and mark not seen; a row in no folder has [])",
+    rows,
+    [
+      { id: ROW(1), run_id: U(1), image_urls: [FILE(1), FILE(101)], saved_items: [{ folder_id: F(1) }, { folder_id: F(2) }] },
+      { id: ROW(2), run_id: U(2), image_urls: [FILE(2)], saved_items: [] },
+      { id: ROW(5), run_id: U(5), image_urls: [FILE(5)], saved_items: [{ folder_id: F(3) }] },
+    ],
+  );
+  const y2 = fakeDb(WORLD());
+  const many2 = Array.from({ length: 120 }, (_, i) => U(1000 + i));
+  const HX = "abcdef00-0000-4000-8000-0000000000aa"; // a run id with letters
+  await RF.readSeedRows(y2.db as never, [` ${HX.toUpperCase()} `, U(2), "not-a-run", "", U(2), ...many2]);
+  check("(a) readSeedRows: the ids trimmed, lower case, run ids only, once each, at most SAVED_SEED_RUNS_MAX, in order", [y2.log.length, y2.log[0]?.runs?.length, y2.log[0]?.runs?.slice(0, 3), y2.log[0]?.runs?.[99]], [1, 100, [HX, U(2), U(1000)], U(1097)]);
+  const y3 = fakeDb(WORLD());
+  check("(a) readSeedRows: no run id → no read, no rows", [await RF.readSeedRows(y3.db as never, ["x", ""]), y3.log.length], [[], 0]);
   let failed = "";
-  await RF.readSavedSeed(fakeDb(WORLD(), { failRows: true }).db as never, [FILE(1)]).catch((e: { message: string }) => (failed = e.message));
-  check("(a) readSavedSeed: a failed read throws (the route then sends no seed)", failed, "rows read failed");
+  await RF.readSeedRows(fakeDb(WORLD(), { failRows: true }).db as never, [U(1)]).catch((e: { message: string }) => (failed = e.message));
+  check("(a) readSeedRows: a failed read throws (the route then sends no seed)", failed, "rows read failed");
+
+  // seedOfRows: the keep filter (done runs of this account), the first row wins per file, folders once, in order
+  check("(a) seedOfRows: the world's rows, every run kept → file → row, row → its folders (only rows in a folder listed)", RF.seedOfRows(rows, new Set([U(1), U(2), U(5)])), { rows: { [FILE(1)]: ROW(1), [FILE(101)]: ROW(1), [FILE(2)]: ROW(2), [FILE(5)]: ROW(5) }, marks: { [ROW(1)]: [F(1), F(2)], [ROW(5)]: [F(3)] } });
+  const R = (id: string, run: string | null, files: unknown[], folders: unknown) => ({ id, run_id: run, image_urls: files as string[], saved_items: folders as { folder_id: string }[] | null });
+  const mixed = [
+    R(ROW(11), HX.toUpperCase(), [FILE(1)], [{ folder_id: F(1) }, { folder_id: F(1) }, { folder_id: F(2) }]), // kept (any case), folders once
+    R(ROW(12), U(3), [FILE(3)], [{ folder_id: F(3) }]), // a run not kept (live, or not this account's)
+    R(ROW(13), null, [FILE(4)], [{ folder_id: F(4) }]), // no run
+    R(ROW(14), HX, [FILE(1), FILE(6), 7, null], null), // FILE(1) already ROW(11)'s; non-strings skipped; no folders
+    R(ROW(15), U(2), [FILE(6)], [{ folder_id: F(5) }, null, { folder_id: 3 }]), // FILE(6) already ROW(14)'s; bad marks skipped
+  ];
+  check(
+    "(a) seedOfRows: rows of runs not kept and rows with no run out; the first row read that holds a file wins; folders once; broken entries skipped",
+    RF.seedOfRows(mixed, new Set([HX, U(2)])),
+    { rows: { [FILE(1)]: ROW(11), [FILE(6)]: ROW(14) }, marks: { [ROW(11)]: [F(1), F(2)], [ROW(15)]: [F(5)] } },
+  );
+  check("(a) seedOfRows: nothing kept → an empty seed", RF.seedOfRows(mixed, new Set()), { rows: {}, marks: {} });
 
   check("(a) savedSeedOf: a clean seed", RF.savedSeedOf({ rows: { a: "r" }, marks: { r: ["f"] } }), { rows: { a: "r" }, marks: { r: ["f"] } });
   const bad: unknown[] = [null, undefined, [], "x", {}, { rows: {} }, { marks: {} }, { rows: [], marks: {} }, { rows: { a: 1 }, marks: {} }, { rows: { a: "" }, marks: {} }, { rows: {}, marks: { r: "f" } }, { rows: {}, marks: { r: [1] } }, { rows: {}, marks: { r: [""] } }];
@@ -208,12 +231,20 @@ type StepRow = { id: string; run_id: string; marker: string };
   ];
   const STEPS = (tag: string): StepRow[] => RUNS.map((r) => ({ id: `s-${r.id.slice(-2)}`, run_id: r.id, marker: `${tag}-${r.user_id === OTHER ? "FOREIGN" : r.id.slice(-2)}` }));
   type Ev = string;
+  // the seed read's rows (as if row security were off: the route's keep filter alone must hold another account's and a
+  // live run's rows back)
+  const SEED_ROWS = [
+    { id: ROW(1), run_id: U(1), image_urls: [FILE(1)], saved_items: [{ folder_id: F(1) }] },
+    { id: ROW(2), run_id: U(2), image_urls: [FILE(2)], saved_items: [] },
+    { id: ROW(3), run_id: U(3), image_urls: [FILE(5)], saved_items: [{ folder_id: F(3) }] }, // the live run's partial row
+    { id: ROW(4), run_id: U(9), image_urls: [FILE(4)], saved_items: [{ folder_id: F(9) }] }, // another account's run
+  ];
   const world = (o: { holdRuns?: boolean; holdSteps?: boolean; holdSeed?: boolean; seedFails?: boolean; stepsFail?: boolean } = {}) => {
     const ev: Ev[] = [];
     const gates = { runs: gate<void>(), steps: gate<void>(), seed: gate<void>() };
     let stepReads = 0;
     let ticked = false;
-    const seedFiles: string[][] = [];
+    const seedRuns: string[][] = [];
     const deps = {
       requireUser: async () => ({ id: ACC }),
       admin: () => ({}) as never,
@@ -240,16 +271,16 @@ type StepRow = { id: string; run_id: string; marker: string };
       },
       listChildren: async () => [],
       runView: async (r: RunRow, steps: StepRow[]) => ({ id: r.id, status: r.status, steps: steps.map((s) => ({ key: s.marker })) }),
-      savedSeed: async (files: readonly string[]) => {
-        ev.push(`seed+${files.length}`);
-        seedFiles.push([...files]);
+      savedSeed: async (runIds: readonly string[]) => {
+        ev.push(`seed+${[...runIds].map((i) => i.slice(-2)).join(",")}`);
+        seedRuns.push([...runIds]);
         if (o.holdSeed) await gates.seed.p;
-        if (o.seedFails) throw new Error("rows read failed");
+        if (o.seedFails) throw new Error("Could not find a relationship between 'generations' and 'saved_items' in the schema cache");
         ev.push("seed.");
-        return { rows: Object.fromEntries(files.map((f, i) => [f, ROW(i + 1)])), marks: { [ROW(1)]: [F(1)] } };
+        return SEED_ROWS.filter((r) => runIds.includes(r.run_id));
       },
     };
-    return { ev, gates, deps, seedFiles };
+    return { ev, gates, deps, seedRuns };
   };
   const keysOf = (views: Record<string, { steps: { key: string }[] }>) => Object.fromEntries(Object.entries(views).sort(([a], [b]) => a.localeCompare(b)).map(([id, v]) => [id, v.steps.map((x) => x.key)]));
   const ask = (q: string) => new NextRequest(`https://www.ascensuslab.com/api/workflows/runs?${q}`);
@@ -270,23 +301,29 @@ type StepRow = { id: string; run_id: string; marker: string };
     check("(b1) Server-Timing: bytes = the body's size", st.match(/bytes;dur=(\d+)/)?.[1], String(Buffer.byteLength(body)));
     check("(b1) the knob", H.VIEWS_TIMING_PARTS, ["gate", "runs", "steps", "saved", "tick", "view", "json", "bytes"]);
   }
-  // b2: saved=1, every run done — the steps read beside the runs read, the seed beside the steps read
-  {
+  // b2: saved=1, every run done — the steps read and the seed read start beside the runs read; the answer waits for the
+  // LAST of the three (max, not sum), whichever it is
+  for (const order of [["runs", "seed", "steps"], ["steps", "runs", "seed"], ["seed", "steps", "runs"]] as const) {
     const w = world({ holdRuns: true, holdSteps: true, holdSeed: true });
-    const p = H.listRunsRoute(ask(`views=1&saved=1&${IDS}`), w.deps as never);
+    let answered = false;
+    const p = H.listRunsRoute(ask(`views=1&saved=1&${IDS}`), w.deps as never).then((r) => ((answered = true), r));
     await wait(5);
-    check("(b2) saved=1: the steps read starts beside the runs read (both asked, neither answered)", w.ev, ["steps1+01,02", "runs+2"]);
-    w.gates.runs.open();
-    await wait(5);
-    check("(b2) saved=1: the seed starts as the runs read ends, while the steps read is still out — from the done runs' files", [w.ev, w.seedFiles], [["steps1+01,02", "runs+2", "runs.", "seed+2"], [[FILE(1), FILE(2)]]]);
-    w.gates.steps.open();
-    await wait(5);
-    check("(b2) …the answer waits for the seed", w.ev.includes("seed."), false);
-    w.gates.seed.open();
+    const asked = [...w.ev];
+    const left: boolean[] = [];
+    for (const g of order) {
+      w.gates[g].open();
+      await wait(5);
+      left.push(answered);
+    }
     const res = await p;
     const b = JSON.parse(await res.text());
-    check("(b2) saved=1: the views as without it, plus saved", [Object.keys(b), keysOf(b.views), b.saved], [["views", "saved"], { [U(1)]: ["before-01"], [U(2)]: ["before-02"] }, { rows: { [FILE(1)]: ROW(1), [FILE(2)]: ROW(2) }, marks: { [ROW(1)]: [F(1)] } }]);
-    check("(b2) Server-Timing with the seed", (res.headers.get("server-timing") ?? "").split(", ").map((x) => x.split(";")[0]), ["gate", "runs", "steps", "saved", "view", "json", "bytes"]);
+    check(`(b2) saved=1 (${order.join(" → ")}): all three reads asked before any answered — the run ids to the seed read`, [asked, w.seedRuns], [["steps1+01,02", "seed+01,02", "runs+2"], [[U(1), U(2)]]]);
+    check(`(b2) saved=1 (${order.join(" → ")}): no answer until the last of the three answered`, left, [false, false, true]);
+    check(`(b2) saved=1 (${order.join(" → ")}): no read made twice`, [w.ev.filter((e) => e.startsWith("runs+")).length, w.ev.filter((e) => e.startsWith("steps")).length, w.ev.filter((e) => e.startsWith("seed+")).length], [1, 2, 1]);
+    if (order[0] === "runs") {
+      check("(b2) saved=1: the views as without it, plus saved (the done runs' rows, their folders)", [Object.keys(b), keysOf(b.views), b.saved], [["views", "saved"], { [U(1)]: ["before-01"], [U(2)]: ["before-02"] }, { rows: { [FILE(1)]: ROW(1), [FILE(2)]: ROW(2) }, marks: { [ROW(1)]: [F(1)] } }]);
+      check("(b2) Server-Timing with the seed", (res.headers.get("server-timing") ?? "").split(", ").map((x) => x.split(";")[0]), ["gate", "runs", "steps", "saved", "view", "json", "bytes"]);
+    }
   }
   // b3: a foreign run id in the ask — its steps are read (by id, before the account is known) but never leave
   {
@@ -294,7 +331,8 @@ type StepRow = { id: string; run_id: string; marker: string };
     const res = await H.listRunsRoute(ask(`views=1&saved=1&ids=${[U(1), U(9)].join(",")}`), w.deps as never);
     const body = await res.text();
     check("(b3) a foreign run id: the early steps read asked it…", w.ev.filter((e) => e.startsWith("steps")), ["steps1+01,09", "steps1."]);
-    check("(b3) …but no view of it, no step of it anywhere in the answer, no seed of its files", [Object.keys(JSON.parse(body).views), body.includes("FOREIGN"), body.includes(FILE(4)), w.seedFiles], [[U(1)], false, false, [[FILE(1)]]]);
+    check("(b3) …and the seed read asked it (by id, before the account is known)…", w.seedRuns, [[U(1), U(9)]]);
+    check("(b3) …but no view of it, no step of it, no row, file or folder of it anywhere in the answer (even had the read returned one)", [Object.keys(JSON.parse(body).views), body.includes("FOREIGN"), body.includes(FILE(4)), body.includes(ROW(4)), body.includes(F(9)), JSON.parse(body).saved], [[U(1)], false, false, false, false, { rows: { [FILE(1)]: ROW(1) }, marks: { [ROW(1)]: [F(1)] } }]);
     const w0 = world();
     const r0 = await H.listRunsRoute(ask(`views=1&ids=${[U(1), U(9)].join(",")}`), w0.deps as never);
     check("(b3) without saved=1: as today (the steps read asks the account's runs only)", [w0.ev.filter((e) => e.startsWith("steps")), Object.keys(JSON.parse(await r0.text()).views)], [["steps1+01", "steps1."], [U(1)]]);
@@ -306,7 +344,7 @@ type StepRow = { id: string; run_id: string; marker: string };
     const b = JSON.parse(await res.text());
     check("(b4) a live run: the tick, the runs re-read, the live run's steps read after the tick", w.ev.filter((e) => !e.startsWith("seed")), ["steps1+01,03", "steps1.", "runs+2", "runs.", "tick 03", "runs+2", "runs.", "steps2+03", "steps2."]);
     check("(b4) …its view has the steps after the tick; the done run's are the early read's", [b.views[U(3)].status, keysOf(b.views)], ["done", { [U(1)]: ["before-01"], [U(3)]: ["after-03"] }]);
-    check("(b4) …the seed only of the done run's files (a live run's outputs are not read)", w.seedFiles, [[FILE(1)]]);
+    check("(b4) …the seed only of the done run's rows: the live run's partial row never seeds (it was live when the runs read answered)", [w.seedRuns, b.saved, JSON.stringify(b.saved).includes(FILE(5))], [[[U(1), U(3)]], { rows: { [FILE(1)]: ROW(1) }, marks: { [ROW(1)]: [F(1)] } }, false]);
     const w0 = world();
     const r0 = await H.listRunsRoute(ask(`views=1&ids=${[U(1), U(3)].join(",")}`), w0.deps as never);
     const b0 = JSON.parse(await r0.text());
@@ -322,7 +360,7 @@ type StepRow = { id: string; run_id: string; marker: string };
     const res = await H.listRunsRoute(ask(`views=1&saved=1&${IDS}`), w.deps as never);
     const b = JSON.parse(await res.text());
     console.error = ce;
-    check("(b5) a failed seed read: 200, no saved, the same views, one line logged", [res.status, "saved" in b, Object.keys(b.views), errs.length, /Saved seed read failed/.test(errs[0] ?? "")], [200, false, [U(1), U(2)], 1, true]);
+    check("(b5) a failed or refused seed read (an embed not found): 200, no saved, the same views, one line logged naming it", [res.status, "saved" in b, keysOf(b.views), errs.length, /Saved seed read failed: Could not find a relationship/.test(errs[0] ?? "")], [200, false, { [U(1)]: ["before-01"], [U(2)]: ["before-02"] }, 1, true]);
     for (const q of [`views=1&saved=1&${IDS}`, `views=1&${IDS}`]) {
       const w6 = world({ stepsFail: true });
       console.error = () => {};
@@ -470,7 +508,8 @@ const runPolls = async () => {
   let files: string[] = [];
   let seed: ReturnType<typeof RF.savedSeedOf> = null;
   function Tags() {
-    const of = useSavedFiles(files, seed);
+    // UN1 REPIN (2026-12-17): useSavedFiles answers { pathsOf, rowsOf } (rowsOf = the one-click Unsave's rows)
+    const of = useSavedFiles(files, seed).pathsOf;
     frames.push(Object.fromEntries(files.map((f) => [f, of([f])])));
     return null;
   }
@@ -557,7 +596,7 @@ const runPolls = async () => {
   const play = src("src/components/studio/play/StudioPlay.tsx");
   check("(e) StudioPlay: the three views hooks' seeds joined → useSavedFiles(stripFiles, savedSeed)", [
     /const savedSeed = useMemo\(\(\) => joinSavedSeeds\(swapRuns\.saved, carouselRuns\.saved, vswap\.views\.saved\), \[swapRuns\.saved, carouselRuns\.saved, vswap\.views\.saved\]\);/.test(play),
-    /const savedOfFiles = useSavedFiles\(stripFiles, savedSeed\);/.test(play),
+    /const savedFiles = useSavedFiles\(stripFiles, savedSeed\);/.test(play), // UN1 REPIN (2026-12-17): { pathsOf, rowsOf } — the tags and the one-click Unsave
   ], [true, true]);
   const sv = src("src/components/studio/play/swap/useSwapViews.ts");
   const vv = src("src/components/studio/play/swapVideo/useSwapVideo.ts");
@@ -566,8 +605,8 @@ const runPolls = async () => {
     (sv.match(/getRunViews\(/g) ?? []).length, /getRunViews\b/.test(vv), /return \{ byId, refresh, saved \};/.test(sv), /return \{ byId, refresh, set, saved \};/.test(vv),
   ], [true, true, 1, false, true, true]);
   const hs = src("src/app/api/workflows/_lib/handlers.ts");
-  const seedDep = hs.slice(hs.indexOf("  savedSeed: async (files) => {"), hs.indexOf("  actorOf: async (user) => {"));
-  check("(e) the default seed reader: the SESSION client (lib/supabase/server createClient), never the service role", [/import\("@\/lib\/supabase\/server"\)/.test(seedDep), /\{ createClient \}/.test(seedDep), /createAdminClient|admin/.test(seedDep), /readSavedSeed\(/.test(seedDep)], [true, true, false, true]);
+  const seedDep = hs.slice(hs.indexOf("  savedSeed: async (runIds) => {"), hs.indexOf("  actorOf: async (user) => {"));
+  check("(e) the default seed reader: the SESSION client (lib/supabase/server createClient), never the service role", [/import\("@\/lib\/supabase\/server"\)/.test(seedDep), /\{ createClient \}/.test(seedDep), /createAdminClient|admin/.test(seedDep), /readSeedRows\(/.test(seedDep), seedDep.length > 0], [true, true, false, true, true]);
   const sm = src("src/components/feed/useSavedMarks.ts");
   check("(e) useSavedFiles reads rows through the one reader (lib/saved/rowsOfFiles.ts), with the browser's client", [
     /import \{ readRowsOfFiles, type RowsOfFilesClient, type SavedSeed \} from "@\/lib\/saved\/rowsOfFiles";/.test(sm),

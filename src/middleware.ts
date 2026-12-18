@@ -103,6 +103,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     pathname.startsWith("/login") ||
     pathname.startsWith("/signup") || // built but gated (NEXT_PUBLIC_SIGNUPS_ENABLED)
     pathname.startsWith("/auth") ||
+    pathname.startsWith("/join/") || // SR2: an invite's join page — the person has no session yet (the token is the key)
     pathname.startsWith("/api/webhooks") || // provider callbacks authenticate by signature, not session
     pathname === "/api/trending/webhook" || // the agency's trending push: TRENDING_WEBHOOK_SECRET bearer
     pathname === "/api/mcp" || pathname.startsWith("/api/mcp/") || // the MCP server: a per-user token in the path, resolved by the route
@@ -114,8 +115,9 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
 
   // a browser-navigation /api path (crossSite.isBrowserNavigationApiPath — the OAuth start and callback) goes on to its
   // route without a session: a JSON 401 is a dead end for a browser; the route checks the session itself (none → 302
-  // /login). The public /api paths (crossSite.isPublicApiPath — POST /api/auth/sign-in and /api/auth/forgot) are how a
-  // person without a session gets one: they go on the same way; the cross-site rule above still applies to them.
+  // /login). The public /api paths (crossSite.isPublicApiPath — POST /api/auth/sign-in, /api/auth/forgot and
+  // /api/invites/accept) are how a person without a session gets one: they go on the same way; the cross-site rule above
+  // still applies to them.
   if (!userId && !isPublic && !isBrowserNavigationApiPath(pathname) && !isPublicApiPath(pathname)) {
     if (pathname.startsWith("/api")) {
       return NextResponse.json({ error: "not signed in" }, { status: 401 });

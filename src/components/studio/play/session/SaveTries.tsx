@@ -6,8 +6,11 @@
 // their files' rows, starting on their character's "<her folder>/Generations" when it is there (SP3: never made from the
 // picker; docs/SAVED.md "Generations") — any folder can be picked instead. Pointers only, nothing copied, nothing spent.
 // The toast says where, with Open.
+// UN1 (2026-12-17, Bartolic: "one click to unsave"): a saved try's header wears Unsave beside Save — its files' rows out
+// of every folder (components/saved/unsave.tsx; Undo in the toast). Whether it is saved: the Studio's strip read
+// (useSavedFiles), handed down by SavedFilesContext; without it (or a file the strip doesn't hold) no Unsave.
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicker";
@@ -18,6 +21,10 @@ import { splitDetailOf } from "@/lib/saved/saveSplit";
 import { leftOutWords } from "@/lib/downloadSet";
 import { toast } from "@/components/ui/feedback";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { UNSAVE_COPY, UnsaveGlyph, unsaveNow } from "@/components/saved/unsave";
+
+/** UN1: the Studio's saved read of its tries' files (useSavedFiles): their rows that sit in a folder */
+export const SavedFilesContext = createContext<{ rowsOf: (files: readonly string[]) => readonly string[] } | null>(null);
 
 /** the files that are no output of the account's (a browser-only frame or drawing), in words */
 export const leftOutLine = (n: number): string =>
@@ -70,14 +77,21 @@ export function useSaveTries() {
   return { busy, save, picker };
 }
 
-/** the output header's Save: this try's files → the picker */
+/** the output header's Save: this try's files → the picker; UN1: saved → Unsave beside it (one press, every folder) */
 export function SaveButton({ urls }: { urls: readonly string[] }) {
   const s = useSaveTries();
+  const saved = useContext(SavedFilesContext);
+  const rows = saved?.rowsOf(urls) ?? [];
   return (
     <>
       <button type="button" className="bp-hbtn" disabled={s.busy || !urls.length} onClick={(e) => void s.save(urls, e.currentTarget.getBoundingClientRect())} title="Save to a folder in Saved">
         {Glyph.bookmark(12)} Save
       </button>
+      {rows.length ? (
+        <button type="button" className="bp-hbtn" onClick={() => void unsaveNow({ outputs: rows })} title={UNSAVE_COPY.tip} data-unsave="">
+          <UnsaveGlyph size={12} /> {UNSAVE_COPY.unsave}
+        </button>
+      ) : null}
       {s.picker}
     </>
   );

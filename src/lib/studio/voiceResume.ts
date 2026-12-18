@@ -2,6 +2,7 @@
 // whose lip-sync failed: what its step rows say (the dub kept, why the lip-sync failed), the model offered, the price,
 // the press's body. The server reads the run again and decides (lib/voiceEngine/resume.ts). PURE.
 // VE9 (docs/changes/2026-12-14-lip-sync-again-ve9.md): a finished try lip-synced again too, with the model picked.
+// VX1 (2026-12-17): VEED removed — LatentSync is the one model; a try made with VEED before is not offered again.
 import { DEFAULT_LIP, LIP_MODELS, VOICE_STEP, lipInfo, lipUsdOf, type LipModel } from "@/lib/voiceEngine/model";
 
 /** an ended try's run and steps, as the Studio reads them (components/studio/play/voice/useVoiceResume.ts). `given` = the
@@ -41,7 +42,8 @@ export function resumableOf(run: ResumeRun, rows: readonly ResumeRow[]): Resumab
   return { id: run.id, lip, meant, spent: !!lip && isSpent(raw), why: lip ? lipWhy(raw, lip) : "", raw, reel: run.reel };
 }
 
-/** VE9 · a finished try: the model that made its video; `again` = its dub and reel are kept, so it can be lip-synced again */
+/** VE9 · a finished try: the model that made its video; `again` = its dub and reel are kept, so it can be lip-synced again.
+ *  A try whose video no model of LIP_MODELS made (VEED's, before VX1) is not one */
 export type Relipable = { id: string; made: LipModel; again: boolean; reel: string | null };
 export function relipOf(run: ResumeRun, rows: readonly ResumeRow[]): Relipable | null {
   const mine = rows.filter((r) => r.run_id === run.id);
@@ -49,13 +51,12 @@ export function relipOf(run: ResumeRun, rows: readonly ResumeRow[]): Relipable |
   return made ? { id: run.id, made, again: hasDub(run, mine) && !!run.reel, reel: run.reel } : null;
 }
 
-export const otherLip = (lip: LipModel): LipModel => LIP_MODELS.find((m) => m.id !== lip)?.id ?? lip;
 /** the model offered: the one the try was meant for, ALWAYS, its credits used up or not (VE9: a switch he did not see
- *  made two VEED videos); the panel says what to do (spentHint) */
+ *  made two videos with the other model); the panel says what to do (spentHint) */
 export const resumeLipOf = (r: Pick<Resumable, "meant" | "spent">): LipModel => r.meant;
 /** beside the menu while it is on the model that has no credits; null = nothing to say */
 export const spentHint = (r: Pick<Resumable, "meant" | "spent">, lip: LipModel): string | null =>
-  r.spent && lip === r.meant ? `Top it up, or pick ${lipInfo(otherLip(lip)).name}.` : null;
+  r.spent && lip === r.meant ? `Top up ${lipInfo(lip).via}, then resume.` : null;
 
 /** the lip-syncs' price, nothing else (the dubs are paid); a length not known: no figure */
 export function resumeUsd(lip: LipModel, seconds: readonly (number | null)[]): number | null {
