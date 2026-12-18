@@ -32,6 +32,7 @@ import { SWAP_MODEL } from "@/lib/characterSwap/definition";
 import { Media } from "../shared";
 import { Icon, Menu, Seg } from "@/components/blueprints/bits";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf } from "@/lib/studio/settingsLayout";
 import { SWAP_CONTROLS, SWAP_LIKE_SIZES, SWAP_NOTE_MAX, SWAP_SHAPES, countOf, generateWords, matchesOfControl, swapControlOf, swapHandLine, swapLikeFromOf, swapLikeLine, swapLikeSizeOf, seedreamSizeName, swapNoteFor, swapNoteSet, swapSettingsLine, swapWithMaker, swapWithParam, usd, type SwapQuality, type SwapSettings, type SwapShape } from "@/lib/studio/characterSwap";
 import type { StudioPic } from "@/lib/studio/play";
 import PromptFoot, { type FootShared } from "../composer/PromptFoot";
@@ -167,7 +168,7 @@ export function SwapFoot({ s, settings, onSettings, shared }: {
         shapes: s.makerId ? s.set : { size: s.set.size },
         // PL1: Like picture 1 says its size ("Picture 1 · 1.5K")
         // PL2: a 1.5K picked by hand says so ("1.5K · 3:4")
-        line: s.panel ? swapLikeLine(swapHandLine(settingsLineOf(s.panel.settings, s.formValues, s.firstSent), s.likeSize || s.makerId ? null : s.firstSent.size), s.likeSize) : "",
+        line: s.panel ? swapLikeLine(swapHandLine(settingsLineOf(lineRowsOf(s.panel.settings), s.formValues, s.firstSent), s.likeSize || s.makerId ? null : s.firstSent.size), s.likeSize) : "",
         first: s.first,
         kind: "image",
         onValue: (name, v) => onSettings(swapWithParam(settings, name, v)),

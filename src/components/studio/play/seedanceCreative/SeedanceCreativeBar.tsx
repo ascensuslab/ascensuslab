@@ -21,6 +21,7 @@ import { RangeControl } from "@/components/playground/InputsPanel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { HelpTip } from "@/components/playground/SettingHelp";
 import { settingsLineOf } from "@/lib/studio/settingsLine";
+import { lineRowsOf } from "@/lib/studio/settingsLayout";
 import { appTagOf } from "@/lib/studio/tags";
 import { APPEAL_PRESETS, PHYSICS_PRESETS, SC_LIMITS, SC_MAX_IMAGES } from "@/lib/seedanceCreative/model";
 import { APPEAL_NAMES, APPEAL_SAYS, PHYSICS_NAMES, PHYSICS_SAYS, SC_HER_KEYS, SC_WORDS, type ScItem } from "@/lib/studio/seedanceCreative";
@@ -226,7 +227,7 @@ export function ScFoot({ c, shared }: { c: ScApi; shared: FootShared }) {
   return (
     <PromptFoot
       {...shared}
-      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(c.panel.settings, c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "Seedance 2.5 settings" }}
+      settings={{ panel: c.panel, values: c.formValues, shapes: c.set, line: c.panel ? settingsLineOf(lineRowsOf(c.panel.settings), c.formValues, c.sent.settings) : "", first: null, noPicture: true, kind: "video", onValue: c.setParam, label: "Seedance 2.5 settings" }}
       blocked={c.blocked}
       left={<span className="l">Seedance 2.5</span>}
       gen={{
