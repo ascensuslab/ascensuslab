@@ -73,6 +73,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PicsOf, qwen21PressUsd, readQwen21Settings } from "@/lib/studio/qwen21Engine";
 import { definition as qwen21Def } from "@/lib/qwen21/definition";
+import { swapSteps } from "@/lib/studio/outputLightbox";
+import { rawWordOf } from "@/components/lightbox/lightboxModel";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { composeSystem } from "@/lib/swapPrompt";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
@@ -1263,6 +1265,25 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
     `Q21 a try read back: Original · Meta prompt · Qwen 2.1, no depth map, no Open in (${qt.steps.map((x) => x.name).join(" · ")})`);
   ok(JSON.stringify(qt.sent) === JSON.stringify(["F", "B", "E", "X"]) && JSON.stringify(qt.sentNames) === JSON.stringify(["Her face", "Her body", "Her expressions", "Extra"]) && qt.reader === "Gemini 3.8 Flash" && qt.prompt === "FULL" && JSON.stringify(qt.makerSettings) === JSON.stringify({ steps: 40, seed: 7 }) && Math.abs(qt.total - (0.0087 + 0.032)) < 1e-9,
     `Q21 what went to Qwen 2.1 (her pictures by name), the writer, the full prompt, steps + seed, the cost: ${JSON.stringify([qt.sent, qt.makerSettings, qt.total])}`);
+  // LT2 (2026-12-18, the owner: "we are getting 2 pics from the qwen 2.1 … one has LUT in it and one not? we need to be
+  // able to see both pics"): the GPU step's raw decode is the try's No LUT picture, and its Lightbox walks both
+  ok(qt.noLut === null, "LT2 a Qwen 2.1 try whose GPU step gave no raw has no No LUT picture");
+  const qRaw = qSteps.map((x) => (x.key === "swaps" ? { ...x, outputs: { image: "OUT", graded: ["OUT"], raw: ["RAW"], seed: 7 } } : x));
+  const ql = swapTryOf(run("done", qRaw, q.inputs), 1, place, { qwen21: true });
+  const qItems = swapSteps(ql).filter((x) => x.url);
+  ok(ql.result === "OUT" && ql.noLut === "RAW" && qItems.map((x) => `${x.name}=${x.url}`).slice(0, 3).join(" | ") === `Original=${place.url} | ${QWEN21_NAME} · With LUT=OUT | ${QWEN21_NAME} · No LUT=RAW` && qItems[2].original === place.url && qItems[2].made === true,
+    `LT2 the try keeps both pictures (With LUT = output, No LUT = raw), both in its Lightbox, the No LUT one made from the photo: ${qItems.map((x) => x.name).join(" · ")}`);
+  const qRun = swapTryOf(run("running", qRaw.slice(0, 1), q.inputs), 1, place, { qwen21: true });
+  const notQ = swapTryOf(run("done", qRaw, q.inputs), 1, place, { describe: true });
+  ok(qRun.noLut === null && notQ.noLut === undefined && !swapSteps(notQ).some((x) => / · (With|No) LUT$/.test(x.name)),
+    "LT2 a running Qwen 2.1 try has no No LUT picture yet; another engine's try never has one (its steps keep their names)");
+  ok(rawWordOf({ lut: 0.3 }) === "No LUT" && rawWordOf({ lut: null }) === "Raw" && rawWordOf({}) === "Raw",
+    "LT2 the Lightbox toggle reads No LUT on a Qwen 2.1 picture (a known LUT strength), Raw otherwise (Krea 2, old swaps)");
+  const { lutVersionOf } = await import("@/lib/mcp/appRun");
+  ok(lutVersionOf("https://s/x/swaps/g/output_0.png", [{ url: "https://s/x/swaps/g/output_0.png", prefix: "output" }], 0.3) === "with LUT 0.3" &&
+    lutVersionOf("https://s/x/swaps/g/raw_0.png", null, 0.3) === "no LUT" && lutVersionOf("https://s/x/swaps/g/output_1.png", [], null) === "with LUT" &&
+    lutVersionOf("https://s/x/a.png", [], 0.3) === null,
+    "LT2 the connector's get_run names a Qwen 2.1 file's version: with LUT (its strength) / no LUT, by the worker's list else the file name");
   const qr = swapTryOf(run("running", qSteps.slice(0, 1), q.inputs), 1, place, { qwen21: true });
   ok(qr.status === "running" && JSON.stringify(qr.sent) === JSON.stringify(["F", "B", "E"]) && qr.reader === "Gemini 3.8 Flash", "Q21 before the GPU step: her pictures as the character step picked them, the writer named");
   ok(swapRetry({ ...qt, steps: qt.steps.map((x) => (x.key === "swap" ? { ...x, state: "failed" as const } : x)) }).reuse.paragraph === "WORDS", "Q21 Try again after a failed GPU job reuses Gemini's words (only Qwen 2.1 runs again)");

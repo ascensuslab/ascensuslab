@@ -94,6 +94,8 @@ The engines:
 - **Qwen 2.1** (picture): the agency's own head swap on its GPU (RunPod). The connector runs it as one call:
   \`run { engine: "custom:qwen21", pictures: [the photo], character: her }\`, with \`inputs.outfit\` for clothes she
   wears instead of the photo's. Gemini writes the swap prompt from the photo and her pictures, as in the Studio.
+  Each try makes TWO pictures: \`output_0.png\` with the LUT (its colours matched to the photo) and \`raw_0.png\`, the same
+  picture before the LUT. \`get_run\` names each file's \`version\` ("with LUT 0.3" / "no LUT"); show the person both.
 - **Krea 2** (picture): the agency's own GPU worker with her LoRAs. Only the app runs it: start it in the Studio.
 - **Dubbing + Lip-sync** (video): her voice on a reel. Only the app runs it.
 

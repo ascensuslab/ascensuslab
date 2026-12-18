@@ -1504,7 +1504,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = lbHtml({ openKey: lb0.key });
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
-    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
+    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="No LUT" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>No LUT<\/button>/.test(ta), // LT2 REPIN (2026-12-18): a picture graded with a known LUT (0.3) says "No LUT"
     count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-fade"), count(a, "data-original"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   // OP12 REPIN (2026-12-08): the stage's first paint is the tile's preview (lb-light); the original output_0 comes after the
@@ -1530,7 +1530,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));
   const pTop = (html: string) => html.slice(html.indexOf('<div class="plb-top"'), html.indexOf('<div class="plb-media"'));
   check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
-    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too
+    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>No LUT<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too; LT2 REPIN: "No LUT"
     // LS1 REPIN (2026-12-14): the tile under the screen picture; Raw on → the raw's own screen picture
     stageSrc(pOff, "plb-img lb-light lb-fade"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
   ], [true, tilePreviewOf(o0), displayUrl(o0), 1, displayUrl(r0), 0]);

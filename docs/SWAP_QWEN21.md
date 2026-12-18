@@ -375,6 +375,12 @@ Stone lightbox and did not survive the Hairline redesign. Brief + log: `opus5-ch
 - Golden: `feed:ui-golden` (t) on the real fixture row; `cache:golden` (4) "LT1 the snapshot keeps a swap's raw decodes".
   Walk: `design/showcase/lt1-walk.mjs` (shots `design/showcase/lt1/`).
 
+## Both pictures in sight (LT2, 2026-12-18)
+
+Bartolic: "we need to be able to see both pics". Today's Studio shows a Qwen 2.1 try's graded and raw pictures side by
+side ("With LUT" · "No LUT"), both in its Lightbox; the feed Lightbox's toggle reads "No LUT" on a swap with a known
+LUT strength; the connector's get_run names each file's version. `docs/changes/2026-12-18-qwen21-both-pictures-lt2.md`.
+
 ## NOT here yet (later slices)
 
 - **UI** — in (slice A: the state, slice B: the visible parts, 2026-09-29) — see "The Studio › Image

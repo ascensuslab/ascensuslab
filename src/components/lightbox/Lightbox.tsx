@@ -64,6 +64,7 @@ import {
   lbMetaOf,
   lbShownOf,
   mediaHeightOf,
+  rawWordOf,
   refStageOf,
   stagePictureOf,
   stripWindowOf,
@@ -671,9 +672,9 @@ export default function Lightbox({
             </button>
           )}
           {hasRaw && !gridOn && (
-            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw} {...tipAttrs({ name: LB_COPY.raw, say: TOOL_HINTS.raw })}>
+            <button type="button" className={`lb-btn lb-raw${rawOn ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={rawOn} data-raw onClick={toggleRaw} {...tipAttrs({ name: rawWordOf(item), say: TOOL_HINTS.raw })}>
               <RawGlyph size={15} />
-              {LB_COPY.raw}
+              {rawWordOf(item)}
             </button>
           )}
           {source && !gridOn && (

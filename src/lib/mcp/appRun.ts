@@ -151,23 +151,36 @@ const estimateView = (e: unknown) => {
 };
 
 // ── reading a run back ───────────────────────────────────────────────────────────────────────────────────────────
-type OutFile = { url: string; kind: "image" | "video"; generation_id: string; status: string };
+/** `version` (LT2): which of a Qwen 2.1 swap's two pictures this is — "with LUT" (output_<k>.png, graded towards the
+ *  photo's colours) or "no LUT" (raw_<k>.png, the same picture before it); absent on every other file */
+type OutFile = { url: string; kind: "image" | "video"; generation_id: string; status: string; version?: string };
+/** LT2: a swap row's file → its version, by the worker's own list (swapOutputs: prefix "output" graded, "raw" raw), else
+ *  by its file name; null = not a swap's pair (no version said) */
+export function lutVersionOf(url: string, swapOutputs: unknown, lut: unknown): string | null {
+  const outs = Array.isArray(swapOutputs) ? (swapOutputs as unknown[]).filter(isObj) : [];
+  const prefix = outs.find((o) => o.url === url)?.prefix ?? /\/(output|raw)_\d+\.png(\?|$)/i.exec(url)?.[1]?.toLowerCase() ?? null;
+  const strength = typeof lut === "number" && Number.isFinite(lut) ? ` ${Math.round(lut * 100) / 100}` : "";
+  return prefix === "output" ? `with LUT${strength}` : prefix === "raw" ? "no LUT" : null;
+}
 async function runOutputs(ctx: McpCtx, ids: readonly string[]): Promise<OutFile[]> {
   const { data, error } = await ctx.admin
     .from("generations")
-    .select("id, status, image_urls, created_at, final:params->workflow->final")
+    .select("id, status, mode, image_urls, created_at, final:params->workflow->final, swapOutputs:params->swapOutputs, lut:params->swap->lutStrength")
     .eq("user_id", ctx.userId)
     .in("run_id", [...ids])
     .order("created_at", { ascending: true })
     .limit(200);
   if (error) return [];
-  const rows = (data ?? []) as { id: string; status: string; image_urls: unknown; final?: unknown }[];
+  const rows = (data ?? []) as { id: string; status: string; mode: string | null; image_urls: unknown; final?: unknown; swapOutputs?: unknown; lut?: unknown }[];
   // the run's final outputs (FG1: params.workflow.final); a run without the mark → every row's files
   const finals = rows.some((r) => r.final === true) ? rows.filter((r) => r.final === true) : rows;
   return finals.flatMap((r) =>
     (Array.isArray(r.image_urls) ? r.image_urls : [])
       .filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u))
-      .map((url) => ({ url, kind: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(url) ? ("video" as const) : ("image" as const), generation_id: r.id, status: r.status })),
+      .map((url) => {
+        const version = r.mode === "swap" ? lutVersionOf(url, r.swapOutputs, r.lut) : null;
+        return { url, kind: /\.(mp4|mov|webm|m4v)(\?|$)/i.test(url) ? ("video" as const) : ("image" as const), generation_id: r.id, status: r.status, ...(version ? { version } : {}) };
+      }),
   );
 }
 
@@ -259,7 +272,7 @@ async function waitFor(ctx: McpCtx, id: string, seconds: number): Promise<ReadRu
 async function shown(ctx: McpCtx, views: (Obj & { files: OutFile[] })[], show: boolean): Promise<Content[]> {
   if (!show) return [];
   const files = views.flatMap((v) => v.files.filter((f) => f.status === "completed")).slice(0, SHOW_MAX);
-  const parts = await Promise.all(files.map((f, i) => previewOf(ctx, f, `Output ${i + 1} — ${f.url}`)));
+  const parts = await Promise.all(files.map((f, i) => previewOf(ctx, f, `Output ${i + 1}${f.version ? ` (${f.version})` : ""} — ${f.url}`)));
   return parts.flat();
 }
 

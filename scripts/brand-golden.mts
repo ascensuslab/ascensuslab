@@ -166,8 +166,9 @@ const S = "https://storage.realstagram.ai";
   // AO1 REPIN (2026-12-17): the add tools (work made outside the app) — version 2.2.0
   // AO3 REPIN (2026-12-18): the custom engines as recipes, run's source + recipe — version 2.3.0
   // AO4 REPIN (2026-12-18): run spends only on the person's confirmed dry run, Qwen 2.1 runs — version 2.4.0
-  // AO4b REPIN (2026-12-18): find_media's library source — version 2.5.0
-  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.5.0" }, true, true]);
+  // AO4b REPIN (2026-12-18): find_media's library source — version 2.5.0; LT2 REPIN (2026-12-18): get_run names a Qwen 2.1
+  // picture's version (with LUT / no LUT) — 2.5.1
+  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.5.1" }, true, true]);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
   check("A buckets default to realstagram / realstagram-internal", p.buckets, ["realstagram", "realstagram-internal"]);
   check("A thumbs: our host → the 200 px variant on it; a lookalike passes through", [p.thumb, p.thumbOther], [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
@@ -205,8 +206,8 @@ const S = "https://storage.realstagram.ai";
   // AO1 REPIN (2026-12-17): the add tools — version 2.2.0
   // AO3 REPIN (2026-12-18): the custom engines as recipes — version 2.3.0
   // AO4 REPIN (2026-12-18): the confirmed dry run, Qwen 2.1 — version 2.4.0
-  // AO4b REPIN (2026-12-18): the library source — version 2.5.0
-  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.5.0" }, true]);
+  // AO4b REPIN (2026-12-18): the library source — version 2.5.0; LT2 REPIN: 2.5.1
+  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.5.1" }, true]);
   check("B the whole MCP tool list: never \"realstagram\"", p.toolsMentionRealstagram, false);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
   check("B buckets default to the slug's", p.buckets, ["ascensuslab", "ascensuslab-internal"]);
