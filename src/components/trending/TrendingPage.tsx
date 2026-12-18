@@ -177,6 +177,7 @@ import { SWAP_DO, swapHandoffHref } from "@/lib/characterSwap/video";
 import { useOriginalUses } from "@/components/originals/useOriginalUses";
 import { DoneTag, UsesBadge, useOriginalBox } from "@/components/originals/OriginalBox";
 import { runsFor, runsOf } from "@/lib/originals";
+import { postKeyOfItem } from "@/lib/trending/postKey";
 import { TRENDING_CHAR_KEY, TRENDING_COLS_KEY, TRENDING_SHAPE_KEY } from "@/lib/early/trendingEarly";
 
 // (SP-W5 14: the early boot reads the same two to count the first screen's tiles)
@@ -605,7 +606,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       const p = pictureOf(r);
       if (!p) return null;
       const n = !r.slideOf && p.item.type === "carousel" && p.item.media.length > 1 ? null : p.slide;
-      const runs = runsOf(uses, p.item.id, n);
+      // UB1: by the post too — the same reel's Trending-tab copy and its library item count each other's runs
+      const runs = runsOf(uses, p.item.id, n, postKeyOfItem(p.item));
       return { p, n, runs, hers: her ? runsFor(uses, runs, her.id) : [] };
     },
     [pictureOf, uses, her],
