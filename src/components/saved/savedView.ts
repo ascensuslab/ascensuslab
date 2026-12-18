@@ -1,6 +1,7 @@
 // Saved — the views' pure parts (docs/SAVED.md). Client-safe; the goldens render from them.
 
 import { runsOf, type OriginalUses } from "@/lib/originals";
+import { postKeyOfItem } from "@/lib/trending/postKey";
 import { MAX_DEPTH, MORE_NONE, SAVED_COPY, findByPath, flatTree, moreCount, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow, type SavedFrom, type SavedMore, type SavedOutput, type SavedUrl } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
@@ -254,7 +255,8 @@ export function dropPlanOf(
  *  carousel's (`n` null = every slide's) */
 export function runsOfEntry(uses: OriginalUses, e: Pick<SavedEntry, "slide" | "item">): { n: number | null; runs: readonly string[] } {
   const n = e.slide !== null ? e.slide : e.item.type === "carousel" && e.item.media.length > 1 ? null : 0;
-  return { n, runs: runsOf(uses, e.item.id, n) };
+  // UB1: the post's runs under its other id count too (a reel saved from the Trending tab is also in its profile's library)
+  return { n, runs: runsOf(uses, e.item.id, n, postKeyOfItem(e.item)) };
 }
 /** remade = the tile is marked Done (trendingModel isDoneFor) OR its ✦ badge counts a finished output (`made`, null = not
  *  read, "failed" = could not be read). undefined = the page can't say yet */

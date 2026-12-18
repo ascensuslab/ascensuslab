@@ -12,6 +12,12 @@
 //     reel cut to its first seconds), whose own key says nothing.
 // Pure (the server's stamp, the browser's uses, the goldens: scripts/originals-golden.mts). This file says which runs used an
 // original; how many outputs they made: lib/madeOutputs.ts (AM2).
+// UB1 (2026-12-18 — the owner: the badge showed on the Trending tab only, "it should show if the video has been
+// generated … anywhere else in trending"): the same reel reaches us under two ids — a Telegram push in the Trending tab
+// and the creator's library item (lib/trending/postKey.ts). The uses are also counted by the POST (its key and n), so a
+// tile shows the runs made from it under either id.
+
+import { postKeyOfId } from "@/lib/trending/postKey";
 
 export type Origin = { id: string; n: number };
 
@@ -168,37 +174,94 @@ export type OriginalUses = {
   charOf: ReadonlyMap<string, string>;
   /** "<segId>#<n>" → its newest use (ISO) */
   last: ReadonlyMap<string, string>;
+  /** UB1: "<post key>#<n>" → its runs, newest first, under whichever id the post was used */
+  byPostKey: ReadonlyMap<string, readonly string[]>;
+  /** UB1: a post key → the runs that used any of its files, newest first */
+  byPost: ReadonlyMap<string, readonly string[]>;
+  /** a run → when it was made (ISO): two lists merged newest first */
+  atOf: ReadonlyMap<string, string>;
 };
-export const NO_USES: OriginalUses = { byKey: new Map(), byItem: new Map(), charOf: new Map(), last: new Map() };
+export const NO_USES: OriginalUses = { byKey: new Map(), byItem: new Map(), charOf: new Map(), last: new Map(), byPostKey: new Map(), byPost: new Map(), atOf: new Map() };
 
-/** the rows (any order) → the uses. Pure. */
-export function usesOf(rows: readonly UseRow[]): OriginalUses {
+/** UB1: the post keys of used ids that do not carry theirs (a Telegram push: its item's original_url says it), by stored id
+ *  (segId); null = looked up, none known (gone, or a link that names no post) */
+export type PostsOfIds = ReadonlyMap<string, string | null>;
+const NO_POSTS: PostsOfIds = new Map();
+/** an original's post: its id's own (a library item), else the one looked up; null = none known */
+const postOfOrigin = (id: string, posts: PostsOfIds): string | null => postKeyOfId(id) ?? posts.get(segId(id)) ?? null;
+
+const pushOnce = (m: Map<string, string[]>, key: string, run: string) => {
+  const list = m.get(key) ?? [];
+  if (!list.includes(run)) list.push(run);
+  m.set(key, list);
+};
+
+/** the rows (any order) → the uses; `posts` = the post keys looked up for ids that do not carry one (UB1). Pure. */
+export function usesOf(rows: readonly UseRow[], posts: PostsOfIds = NO_POSTS): OriginalUses {
   const sorted = [...rows].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
   const byKey = new Map<string, string[]>();
   const byItem = new Map<string, string[]>();
+  const byPostKey = new Map<string, string[]>();
+  const byPost = new Map<string, string[]>();
   const last = new Map<string, string>();
   const charOf = new Map<string, string>();
+  const atOf = new Map<string, string>();
   for (const r of sorted) {
     if (typeof r.character === "string" && r.character) charOf.set(r.id, r.character);
     if (!Array.isArray(r.originals)) continue;
-    const items = new Set<string>();
+    atOf.set(r.id, r.at);
     for (const k of r.originals) {
       const o = readOriginKey(k);
       if (!o) continue;
       const key = countKey(o);
-      const list = byKey.get(key) ?? [];
-      if (!list.includes(r.id)) list.push(r.id);
-      byKey.set(key, list);
+      pushOnce(byKey, key, r.id);
       if (!last.has(key)) last.set(key, r.at);
-      items.add(segId(o.id));
+      pushOnce(byItem, segId(o.id), r.id);
+      const post = postOfOrigin(o.id, posts);
+      if (!post) continue;
+      pushOnce(byPostKey, `${post}#${o.n}`, r.id);
+      pushOnce(byPost, post, r.id);
     }
-    for (const id of items) byItem.set(id, [...(byItem.get(id) ?? []), r.id]);
   }
-  return { byKey, byItem, charOf, last };
+  return { byKey, byItem, charOf, last, byPostKey, byPost, atOf };
 }
 
-/** the runs that used a tile's original: a picture or a reel (n), or a whole post (n null — any of its pictures) */
-export const runsOf = (u: OriginalUses, id: string, n: number | null): readonly string[] => (n === null ? u.byItem.get(segId(id)) : u.byKey.get(countKey({ id, n }))) ?? [];
+const NONE: readonly string[] = [];
+/** two lists of runs (each newest first) as one, each run once, newest first; a list that holds the other is kept as it is */
+function mergeRuns(atOf: ReadonlyMap<string, string>, a: readonly string[], b: readonly string[]): readonly string[] {
+  if (!b.length) return a;
+  if (!a.length) return b;
+  const seen = new Set(a);
+  const extra = b.filter((r) => !seen.has(r));
+  if (!extra.length) return a;
+  const at = (r: string) => atOf.get(r) ?? "";
+  return [...a, ...extra].sort((x, y) => (at(x) < at(y) ? 1 : at(x) > at(y) ? -1 : 0));
+}
+
+/** the runs that used a tile's original: a picture or a reel (n), or a whole post (n null — any of its pictures). UB1:
+ *  `post` = the tile's post key (lib/trending/postKey.ts postKeyOfItem; by default what its id carries) — the runs made
+ *  from the same post under its other id count too. */
+export function runsOf(u: OriginalUses, id: string, n: number | null, post: string | null = postKeyOfId(id)): readonly string[] {
+  const own = (n === null ? u.byItem.get(segId(id)) : u.byKey.get(countKey({ id, n }))) ?? NONE;
+  if (!post) return own;
+  return mergeRuns(u.atOf, own, (n === null ? u.byPost.get(post) : u.byPostKey.get(`${post}#${n}`)) ?? NONE);
+}
+
+/** UB1: the ids the runs name whose post is not known yet (they carry none and were not looked up), as stamped, each
+ *  once — what the browser asks the items of (GET /api/originals) */
+export function idsWithoutPost(rows: Iterable<UseRow>, posts: PostsOfIds): string[] {
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    if (!Array.isArray(r.originals)) continue;
+    for (const k of r.originals) {
+      const o = readOriginKey(k);
+      if (!o || postKeyOfId(o.id)) continue;
+      const s = segId(o.id);
+      if (!posts.has(s) && !out.has(s)) out.set(s, o.id);
+    }
+  }
+  return [...out.values()];
+}
 
 /** OG2: of those runs, the ones made for this character (the Studio's "Done by <her>") */
 export const runsFor = (u: OriginalUses, runs: readonly string[], characterId: string | null | undefined): readonly string[] =>

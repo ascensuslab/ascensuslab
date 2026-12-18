@@ -1,7 +1,8 @@
 // Originals golden (OG1, 2026-12-03 — src/lib/originals.ts): which Trending originals a run names, and the tiles'
 // counts; AM2 (2026-12-14): how many outputs they made, what is saved, what a tile says (the reads, and the agreement with
 // AM1's line: already-made-golden.mts). Offline, pure.                                                   npm run originals:golden   (exit 0 = all passed)
-import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf, doneTip, usedTip } from "@/lib/originals";
+import { MAX_ORIGINALS, agencyFilesOf, storagePathOf, runsFor, segId, originKey, originOfUrl, originalsOf, readOriginKey, runsOf, usedOriginals, usesOf, doneTip, usedTip, idsWithoutPost } from "@/lib/originals";
+import { postKeyOfId, postKeyOfItem } from "@/lib/trending/postKey";
 import { readFileSync } from "node:fs";
 import { MAX_SHOWN, outputsOfRow, readCountBody, savedForHer, tallyOf, type FolderLite } from "@/lib/madeOutputs";
 import { engineLabel } from "@/lib/studio/engineLabel";
@@ -70,6 +71,28 @@ eq("segId", segId(tg), "-1004285810078_7712");
 const tgRun = originalsOf({ reel: "https://storage.ascensuslab.com/trending/telegram/-1004285810078_7712/0.mp4" }, [], { pictures: [{ url: "x", origin: { id: tg, n: 0 } }] });
 const tu = usesOf([{ id: "t1", at: "2026-12-03T01:00:00Z", originals: tgRun }, { id: "t2", at: "2026-12-03T02:00:00Z", originals: ["-1004285810078_7712#0"] }]);
 eq("a Telegram reel's tile counts both runs, once each", [runsOf(tu, tg, 0), runsOf(tu, tg, null)], [["t2", "t1"], ["t2", "t1"]]);
+
+// UB1: the same reel under its two ids — the Trending tab's Telegram push and the creator's library item — counts the
+// runs made from either, once each, newest first; a carousel's picture by its index; no post known = its own runs only
+const lib = "profile:instagram:Df2TTRvMe-y";
+const push = "-1004285810078:7638";
+const pushUrl = "https://www.instagram.com/reel/Df2TTRvMe-y/?bqrl=x";
+eq("UB1 a post's key: a library id (as it is, as storage writes it), a push's URL; a push's id says none", [postKeyOfId(lib), postKeyOfId(segId(lib)), postKeyOfId("profile:tiktok:7704842604734713118"), postKeyOfId(push), postKeyOfItem({ id: push, original_url: pushUrl })], ["post:instagram:Df2TTRvMe-y", "post:instagram:Df2TTRvMe-y", "post:tiktok:7704842604734713118", null, "post:instagram:Df2TTRvMe-y"]);
+const twinRows = [
+  { id: "p1", at: "2026-12-17T17:20:00Z", originals: [`${push}#0`] },
+  { id: "p2", at: "2026-12-17T18:00:00Z", originals: [`${segId(push)}#0`] },
+  { id: "l1", at: "2026-12-17T19:00:00Z", originals: [`${segId(lib)}#0`] },
+  { id: "x1", at: "2026-12-17T20:00:00Z", originals: ["-1004285810078:9999#0", "-1004285810078:9999#2"] },
+];
+eq("UB1 the ids whose post is not known yet: the pushes, each once, as stamped", idsWithoutPost(twinRows, new Map()), [push, "-1004285810078:9999"]);
+eq("UB1 … none once looked up (found, or gone)", idsWithoutPost(twinRows, new Map([[segId(push), "post:instagram:Df2TTRvMe-y"], ["-1004285810078_9999", null]])), []);
+const twins = usesOf(twinRows, new Map([[segId(push), "post:instagram:Df2TTRvMe-y"], ["-1004285810078_9999", null]]));
+const libPost = postKeyOfItem({ id: lib, original_url: "https://www.instagram.com/reel/Df2TTRvMe-y/" });
+eq("UB1 the library tile counts the push's runs, the push's tile the library's; the whole post too", [runsOf(twins, lib, 0, libPost), runsOf(twins, push, 0, postKeyOfItem({ id: push, original_url: pushUrl })), runsOf(twins, lib, null, libPost)], [["l1", "p2", "p1"], ["l1", "p2", "p1"], ["l1", "p2", "p1"]]);
+eq("UB1 a library id finds its post without being told; a push without its URL: its own runs only", [runsOf(twins, lib, 0), runsOf(twins, push, 0)], [["l1", "p2", "p1"], ["p2", "p1"]]);
+eq("UB1 posts not read yet: each tile its own runs (as before UB1)", [runsOf(usesOf(twinRows), lib, 0, libPost), runsOf(usesOf(twinRows), push, 0, postKeyOfItem({ id: push, original_url: pushUrl }))], [["l1"], ["l1", "p2", "p1"]]);
+eq("UB1 a picture of a post counts by its index only", [runsOf(twins, "-1004285810078:9999", 2), runsOf(twins, "-1004285810078:9999", 1)], [["x1"], []]);
+eq("UB1 a list that holds the other is the same list", runsOf(twins, push, 0) === twins.byKey.get(`${segId(push)}#0`), true);
 
 // OG2: done by the character picked — only her runs
 const cu = usesOf([
