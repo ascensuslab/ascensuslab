@@ -16,6 +16,9 @@
 // UN1 (2026-12-17, Bartolic: "Should also probably be in a right-click feature, if it's saved"): Unsave beside Save to…
 // once the read made as the menu opens says it sits in a folder (a post: any of its pointers; our file: its row's) — out
 // of every folder, Undo in the toast (components/saved/unsave.tsx).
+// VC1 (2026-12-18, Bartolic: "if I right-click it in inputs, I'm able to see the video editor and timeline and then just
+// cut it"): Cut video after Edit, on a video right-clicked inside the Studio's bar that its bar holds (inputCut.ts) —
+// the Studio opens its cut editor (studio/play/cut/CutPick.tsx) and the cut takes the video's place there.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -35,6 +38,7 @@ import { readRowsOfFiles, type RowsOfFilesClient } from "@/lib/saved/rowsOfFiles
 import { postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsave";
 import { clipTargetNow, setClip } from "./clip";
 import { askEdit } from "./editAsk";
+import { STUDIO_INPUTS, inputCutOf } from "./inputCut";
 import { findItem, pickedNow } from "./registry";
 import {
   CM_WORDS as W,
@@ -61,7 +65,8 @@ const MIN_EDGE = 48;
 const UP = 6;
 
 type Media = HTMLImageElement | HTMLVideoElement;
-type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; studio: boolean; seq: number };
+/** `cut`: VC1 — the Studio's cut editor on this video of its bar (null = not one) */
+type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; studio: boolean; cut: (() => void) | null; seq: number };
 let openSeq = 0;
 type Her = { id: string; name: string; avatar: string | null };
 
@@ -188,7 +193,8 @@ export default function ContentMenu() {
       if (!c) return;
       e.preventDefault();
       wantMediaIds([c.idItem]);
-      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), studio: !!clipTargetNow(), seq: ++openSeq });
+      const cut = c.kind === "video" && t.closest(STUDIO_INPUTS) ? inputCutOf(c.url) : null;
+      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), studio: !!clipTargetNow(), cut, seq: ++openSeq });
     };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("contextmenu", onMenu);
@@ -306,7 +312,7 @@ export default function ContentMenu() {
     const { c, picked, studio } = o;
     const pickedN = picked?.length ?? 0;
     // in Select mode a right-click is about the selection: no Open / Edit there (the page's Lightbox is off)
-    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(pickedN ? { open: false, edit: false } : {}) });
+    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(o.cut ? { cut: true } : {}), ...(pickedN ? { open: false, edit: false, cut: false } : {}) });
     const one = clipItemOf(c);
     const out: ContextMenuItem[] = [];
     let seps = 0;
@@ -328,6 +334,7 @@ export default function ContentMenu() {
             if (!c.shown) c.open?.();
           }),
         );
+      else if (k === "cut" && o.cut) out.push(row(W.cut, { name: W.cut, say: W.cutTip }, o.cut));
       else if (k === "put" && c.bar) {
         const bar = c.bar;
         out.push(row(W.put, { name: W.put, say: W.putTip }, () => clipTargetNow()?.([bar])));
