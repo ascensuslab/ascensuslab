@@ -41,7 +41,10 @@ import { probePicture } from "@/lib/picturePreflight";
 import { BRAND } from "@/lib/brand";
 import { headR2, R2_PUBLIC } from "@/lib/r2";
 import { appEngineOf } from "@/lib/mcp/appEngines";
-import { cut, jsonText, previewOf, resolveFiles, type Content, type UsedFile } from "@/lib/mcp/appMedia";
+import { CONFIRM_TTL_MIN, checkConfirm, confirmCodeOf, confirmRefusal, type ConfirmRequest } from "@/lib/mcp/confirm";
+import { QWEN21_ENGINE, qwen21Body, qwen21PicsOf } from "@/lib/studio/qwen21Engine";
+import { QWEN21_DEFAULT_STEPS, QWEN21_NAME, QWEN21_STEP_CHOICES } from "@/lib/qwen21/constants";
+import { CHARACTER_ARG, characterRef, cut, jsonText, previewOf, resolveFiles, type Content, type UsedFile } from "@/lib/mcp/appMedia";
 import { finalsOf, stepsOf } from "@/lib/mcp/appRecipe";
 import { runFromOf } from "@/lib/feedRunRows";
 import { isSlotRefusal, releaseClaims } from "@/lib/mcp/guard";
@@ -208,6 +211,7 @@ async function runView(ctx: McpCtx, v: RunView, detail?: { only?: string[] }): P
       ? stepsOf(v.steps, detail.only)
       : { steps: v.steps.map((s) => ({ step: s.key, ...(s.title ? { title: s.title } : {}), status: s.status, ...(s.error ? { error: cut(s.error, 300) } : {}), ...(s.usd ? { usd: s.usd } : {}) })) }),
     ...(v.children?.length ? { children: v.children.map((c) => ({ run_id: c.id, item: c.itemIndex, status: c.status, ...(c.error ? { error: c.error } : {}) })) } : {}),
+    ...(stalledOf(v) ? { stalled: stalledOf(v) } : {}),
     cost: v.cost,
     created: v.createdAt,
     ...(v.finishedAt ? { finished: v.finishedAt } : {}),
@@ -223,11 +227,28 @@ async function viaOfRun(ctx: McpCtx, id: string): Promise<Obj | null> {
   return isObj(via) ? via : null;
 }
 
-/** re-read a run until it is over or the wait is up (each read nudges a live run — getRunRoute's look) */
+/** AO4 (2026-12-18: the blank Claude waited call after call for 4½ minutes on a run that never started — Trigger.dev
+ *  had stopped taking runs): a run still queued, never started, this long after it was made is STALLED — the app's
+ *  worker is not taking it; waiting does not help, the agent says so instead */
+export const STALL_S = 120;
+const STALLED_NEXT = "Stalled (see stalled): tell the person and do not call get_run again until they ask.";
+const NOT_YET_NEXT = "Not finished yet (a video takes a few minutes): get_run again with wait_seconds, or tell the person it is running (open_in_app).";
+export function stalledOf(v: Pick<RunView, "status" | "createdAt" | "startedAt">, nowMs: number = Date.now()): string | null {
+  if (v.status !== "queued" || v.startedAt) return null;
+  const s = (nowMs - Date.parse(v.createdAt)) / 1000;
+  if (!Number.isFinite(s) || s < STALL_S) return null;
+  const min = Math.max(2, Math.round(s / 60));
+  return (
+    `This run has waited ${min} minutes and has not started: the app's worker is not taking runs right now. It is not the request, ` +
+    `and nothing is spent while it waits; it starts by itself once the worker is back. Tell the person now and stop waiting for it.`
+  );
+}
+
+/** re-read a run until it is over, stalled (AO4) or the wait is up (each read nudges a live run — getRunRoute's look) */
 async function waitFor(ctx: McpCtx, id: string, seconds: number): Promise<ReadRun> {
   const until = Math.min(Date.now() + seconds * 1000, (ctx.deadlineMs ?? Infinity) - 20_000);
   let v = await readRun(ctx, id);
-  while (v.ok && !isTerminalRun(v.view.status) && v.view.status !== "paused" && Date.now() + WAIT_STEP_MS < until) {
+  while (v.ok && !isTerminalRun(v.view.status) && v.view.status !== "paused" && !stalledOf(v.view) && Date.now() + WAIT_STEP_MS < until) {
     await sleep(WAIT_STEP_MS);
     v = await readRun(ctx, id);
   }
@@ -248,25 +269,36 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
     {
       title: "Make pictures or videos",
       description:
-        "Runs a model (any catalog id from find_engines) or a tool through the app, on the account's own key, exactly as the Studio's Generate: " +
+        "SPENDS MONEY ONLY ON THE PERSON'S YES: first call it with dry_run: true (free) and show the person what it returns — the model, the " +
+        "files (view_media shows them as pictures), the prompt, the settings and the price — then wait for their yes in the chat. Only then call " +
+        "run again with the same request and confirm = the dry run's code (a changed request needs a new dry run and a new yes). Never start a " +
+        "run the person has not confirmed, not even to test or to compare versions: dry runs price them. " +
+        "Runs a model (any catalog id from find_engines), Qwen 2.1 (custom:qwen21) or a tool through the app, on the account's own key, exactly as the Studio's Generate: " +
         "the try shows in the Image / Video Studio's Output (the session open there), in History and the Feed, and its files are kept on our " +
         "storage. prompt = the words with @img1, @img2, @vid1 for the pictures; pictures = files in order (URLs from find_media / characters / " +
         "get_run, or trending:<post>#<n>); settings = the model's settings by name (engine_info lists them), the Studio's own starting values " +
         "otherwise (a video's duration starts on Smart: priced at the most it can be, so set duration in seconds). dry_run: true = the price and what " +
         "the model would get, nothing spent. It spends: the token's daily cap and jobs-in-flight limit apply (Settings › Connectors). " +
-        "The custom engines (Motion control, Pose control, …) are not run here: engine_info gives their recipe; make the same thing with the " +
-        "model of its final call, and pass source (the original) and recipe (the engine's name) so the app records what it was made from.",
+        "Qwen 2.1 (custom:qwen21, the head swap on the account's RunPod GPU): pictures = [the photo], character = her; Gemini writes the swap " +
+        "prompt as in the Studio (engine_info lists its inputs). The other custom engines (Motion control, Pose control, …) are not run here: " +
+        "engine_info gives their recipe; make the same thing with the model of its final call, and pass source (the original) and recipe (the " +
+        "engine's name) so the app records what it was made from.",
       inputSchema: {
-        engine: z.string().min(1).max(200).describe('a model id (e.g. "bytedance/seedream-v5.5/edit") or "tool:cutout"; a custom engine (custom:…) is not run here — engine_info gives its recipe'),
+        engine: z.string().min(1).max(200).describe('a model id (e.g. "bytedance/seedream-v5.5/edit"), "custom:qwen21" (Qwen 2.1) or "tool:cutout"; the other custom engines are not run here — engine_info gives their recipe'),
         prompt: z.string().max(20_000).optional().describe("the prompt; refer to the pictures as @img1, @img2 and to a video as @vid1"),
         pictures: z.array(z.string().min(1).max(1000)).max(FILES_MAX).optional().describe("the input files, in order: @img1 is the first picture, @vid1 the first video"),
         settings: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().describe("the model's settings by field name (size, resolution, duration …); left out = the Studio's defaults"),
         inputs: z.record(z.string(), z.unknown()).optional().describe("a tool's own inputs (engine_info lists them), e.g. tool:cutout { samPrompt }"),
-        character: z.string().regex(UUID_RE).optional().describe("the character this is of (her id from characters): the try is hers in the Feed"),
+        character: z.string().min(1).max(80).optional().describe(`the character this is of (${CHARACTER_ARG}): the try is hers in the Feed`),
         source: z.string().min(1).max(1000).optional().describe("the original this is made from (the reel or picture it reproduces — not a control video such as a depth map): a URL on our storage or trending:<post id>#<n>. Side by side shows it as the Original"),
         recipe: z.string().min(1).max(60).optional().describe('the custom engine this run reproduces, by its name (e.g. "Motion control"): the try is named by it, marked MCP'),
         tries: z.number().int().min(1).max(TRIES_MAX).optional().describe("separate runs of the same request, as calling run again (default 1)"),
-        dry_run: z.boolean().optional().describe("true = the price and the inputs only; nothing is run or spent"),
+        dry_run: z.boolean().optional().describe("true = the price and the inputs only, and the confirm code; nothing is run or spent. Always first"),
+        confirm: z
+          .string()
+          .max(80)
+          .optional()
+          .describe(`the code the dry run of this SAME request gave — pass it only after the person saw that dry run and said yes (valid ${CONFIRM_TTL_MIN} min)`),
         wait_seconds: z.number().int().min(0).max(WAIT_MAX_S).optional().describe(`wait for the result in this call, up to ${WAIT_MAX_S} s (default 0: answer at once, then get_run)`),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -309,7 +341,7 @@ export function registerAppRun(server: McpServer, ctx: McpCtx): void {
       const over = isTerminalRun(got.view.status);
       return {
         content: [
-          jsonText({ ...view, ...(over ? {} : { next: "Not finished yet: get_run again with wait_seconds." }) }),
+          jsonText({ ...view, ...(over ? {} : { next: view.stalled ? STALLED_NEXT : NOT_YET_NEXT }) }),
           ...(over ? await shown(ctx, [view], show !== false) : []),
         ],
       };
@@ -328,11 +360,14 @@ type RunArgs = {
   recipe?: string;
   tries?: number;
   dry_run?: boolean;
+  confirm?: string;
   wait_seconds?: number;
 };
 
 /** one engine's run body and how it is started */
 type Prepared = {
+  /** the engine's id (the confirm code's request: the engine, the inputs the model gets, her id, the tries) */
+  engine: string;
   studio: "image" | "video";
   name: string;
   what: string;
@@ -370,13 +405,14 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
   // "Made from this" counts the try
   const sourceStamp = told.source ? { source: told.source } : {};
   const settings = cleanSettings(a.settings);
-  const characterId = a.character?.toLowerCase() ?? null;
+  const characterId = a.character ? (await characterRef(ctx, a.character)).id : null;
   const live = (studio: "image" | "video") => readLive(ctx.admin, ctx.userId, ctx.actorId ?? ctx.userId, studio).catch(() => null);
   const H = await import("@/app/api/workflows/_lib/handlers");
 
   // ── a tool of the Studio's ──
   const app = appEngineOf(a.engine);
   if (app) {
+    if (app.id === QWEN21_ENGINE) return prepareQwen21(ctx, a, files, characterId, told, sourceStamp, (await live("image"))?.session ?? null);
     if (!app.runs) {
       throw new McpRefusal(
         `${app.name} is a custom engine: the connector does not run it. engine_info { engine: "${app.id}" } gives its recipe and its last run's final ` +
@@ -390,6 +426,7 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
     const session = (await live("image"))?.session ?? null;
     const [{ systemWorkflow }, { samCutoutDefinition }] = await Promise.all([import("@/lib/workflows/system"), import("@/lib/studio/samCutout")]);
     return {
+      engine: app.id,
       studio: "image",
       name: app.name,
       what: "cut-out",
@@ -438,6 +475,7 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
     ...(session ? { session } : {}),
   };
   return {
+    engine: m.id,
     told,
     studio,
     name: m.name,
@@ -455,8 +493,93 @@ async function prepare(ctx: McpCtx, a: RunArgs): Promise<Prepared> {
   };
 }
 
+/** AO4 (2026-12-18, Bartolic: "also has no access to qwen 2.1 … qwen 2.1 is in custom engines"): Qwen 2.1 as the Image
+ *  Studio's Generate makes it (components/studio/play/qwen21/useQwen21Press.ts → POST /api/studio/qwen21): the photo,
+ *  her pictures for Qwen 2.1 by id (qwen21PicsOf: her face, her knee-up body, her expressions — the bar's own), the
+ *  outfit (inputs.outfit: she wears it instead of the photo's clothes), the steps; Gemini 3.8 Flash writes the swap
+ *  prompt unless prompt is a finished one (it skips the writer). One take per run (TR1); tries = more runs. */
+async function prepareQwen21(
+  ctx: McpCtx,
+  a: RunArgs,
+  files: UsedFile[],
+  characterId: string | null,
+  told: Told,
+  sourceStamp: Obj,
+  session: string | null,
+): Promise<Prepared> {
+  const fromInputs = typeof a.inputs?.place === "string" ? (await resolveFiles(ctx, [a.inputs.place]))[0] : null;
+  const photo = fromInputs ?? files.find((f) => f.kind === "image");
+  if (!photo || photo.kind !== "image") throw new McpRefusal(`${QWEN21_NAME} takes one photo: pictures: [<its URL>] (the person in it becomes her). Nothing was run.`);
+  if (!characterId) throw new McpRefusal(`${QWEN21_NAME} needs her: character = her name or id. Nothing was run.`);
+  const { getCharacterForUser } = await import("@/lib/charactersServer");
+  const her = await getCharacterForUser(ctx.admin, ctx.userId, characterId);
+  if (!her) throw new McpRefusal("No such character on this account. Nothing was run.");
+  const pics = qwen21PicsOf(her);
+  if (!pics.some((p) => p.role === "face")) throw new McpRefusal(`${her.name} has no face picture yet: add one on her page. Nothing was run.`);
+  const outfitRef = typeof a.inputs?.outfit === "string" && a.inputs.outfit.trim() ? (await resolveFiles(ctx, [a.inputs.outfit]))[0] : null;
+  if (outfitRef && outfitRef.kind !== "image") throw new McpRefusal("inputs.outfit takes a picture of the clothes. Nothing was run.");
+  const wantSteps = Number(a.inputs?.steps ?? a.settings?.steps ?? QWEN21_DEFAULT_STEPS);
+  if (!(QWEN21_STEP_CHOICES as readonly number[]).includes(wantSteps)) throw new McpRefusal(`steps: one of ${QWEN21_STEP_CHOICES.join(", ")} (default ${QWEN21_DEFAULT_STEPS}). Nothing was run.`);
+  const steps = wantSteps as (typeof QWEN21_STEP_CHOICES)[number];
+  const finished = (a.prompt ?? "").trim();
+  const body = qwen21Body({
+    id: "",
+    place: { url: photo.url, kind: "image", label: photo.label, from: photo.from || "Connector" },
+    characterId: her.id,
+    pics,
+    tries: 1,
+    settings: { stop: false, steps },
+    outfit: outfitRef ? { url: outfitRef.url, label: outfitRef.label || "Outfit" } : null,
+    ...(finished ? { reuse: { prompt: finished } } : {}),
+  });
+  const { id: _id, ...rest } = body;
+  void _id;
+  const [{ systemWorkflow }, { definition }] = await Promise.all([import("@/lib/workflows/system"), import("@/lib/qwen21/definition")]);
+  const H = await import("@/app/api/workflows/_lib/handlers");
+  return {
+    engine: QWEN21_ENGINE,
+    told,
+    studio: "image",
+    name: QWEN21_NAME,
+    what: `${QWEN21_NAME} swap`,
+    body: { ...rest, studio: { ...(rest.studio as unknown as Obj), ...(session ? { session } : {}), ...sourceStamp } },
+    start: (b, gate) => H.runSystemFor(systemWorkflow(definition), QWEN21_ENGINE, b, gate ? { gate } : {}, routeDepsOf(ctx)),
+    notes: [
+      `Her pictures (her picks for ${QWEN21_NAME}, as the Studio's bar): ${pics.map((p) => `${p.role} ${p.asset.url}`).join(" · ")}.`,
+      finished ? "prompt = a finished swap prompt: the writer is skipped." : "Gemini 3.8 Flash writes the swap prompt from the photo and her pictures (in the price).",
+    ],
+  };
+}
+
+/** AO4: what the person is shown before a yes — the model, the files, the prompt, the settings, the price — out of the
+ *  inputs the model gets (a file = a URL on our storage; the prompt by its key; the rest are settings) */
+function askOf(name: string, estimate: unknown, inputs: unknown, tries: number): Obj {
+  const files: string[] = [];
+  const settings: Obj = {};
+  let prompt: string | null = null;
+  const isUrl = (v: unknown): v is string => typeof v === "string" && /^https:\/\//.test(v);
+  for (const [k, v] of Object.entries(isObj(inputs) ? inputs : {})) {
+    if (k === "prompt" && typeof v === "string") prompt = v;
+    else if (isUrl(v)) files.push(`${k}: ${v}`);
+    else if (Array.isArray(v) && v.length && v.every(isUrl)) v.forEach((u, i) => files.push(`${k} ${i + 1}: ${u}`));
+    else if (v !== null && v !== undefined && v !== "" && !(Array.isArray(v) && !v.length)) settings[k] = v;
+  }
+  const est = estimateView(estimate) as Obj | null;
+  const usd = est && typeof est.usd === "number" ? est.usd : null;
+  const price = tries > 1 && usd !== null ? { each_usd: usd, total_usd: Math.round(usd * tries * 10000) / 10000, runs: tries } : est;
+  return { model: name, price, files, ...(prompt ? { prompt } : {}), settings };
+}
+
 async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }> {
   const p = await prepare(ctx, a);
+  const tries = a.tries ?? 1;
+  // AO4: the request the person says yes to — what is sent, not how the agent spelled it
+  const scope = { tokenId: ctx.tokenId, userId: ctx.userId };
+  const asked: ConfirmRequest = { engine: p.engine, inputs: p.body.inputs ?? null, characterId: typeof p.body.characterId === "string" ? p.body.characterId : null, tries };
+  if (!a.dry_run) {
+    const ok = checkConfirm(scope, asked, a.confirm);
+    if (!ok.ok) throw new McpRefusal(confirmRefusal(ok.why));
+  }
   if (a.dry_run) {
     const [res, budget] = await Promise.all([p.start({ ...p.body, dryRun: true }, undefined).then(answerOf), ctx.guard.budget().catch(() => null)]);
     if (!res.ok) throw new McpRefusal(refusalOf(res));
@@ -474,11 +597,16 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
           ...(p.notes ? { notes: p.notes } : {}),
           ...(budget ? { token_today: { cap_usd: budget.capUsd, spent_usd: budget.spentTodayUsd, in_flight: budget.inFlight, max_in_flight: budget.maxInFlight, ...(budget.paused ? { paused: true } : {}) } } : {}),
           note: "Nothing was run.",
+          // AO4: what the person sees and the code their yes unlocks
+          show_the_person: askOf(p.name, res.body.estimate, res.body.inputs, tries),
+          ...(missing.length ? {} : { confirm: confirmCodeOf(scope, asked), confirm_valid_min: CONFIRM_TTL_MIN }),
+          next:
+            "Show the person show_the_person (the files as pictures with view_media) and ask whether to run it. Only after their yes: run " +
+            "again with the same request and confirm. Do not run it on your own.",
         }),
       ],
     };
   }
-  const tries = a.tries ?? 1;
   const started: { run_id: string; status: string }[] = [];
   let estimate: unknown = null;
   let stopped: string | null = null;
@@ -522,7 +650,7 @@ async function runTool(ctx: McpCtx, a: RunArgs): Promise<{ content: Content[] }>
   const over = views.every((v) => typeof v.status === "string" && isTerminalRun(v.status));
   return {
     content: [
-      jsonText({ ...head, runs: views, ...(over ? {} : { next: "Not finished yet: get_run with run_id and wait_seconds." }) }),
+      jsonText({ ...head, runs: views, ...(over ? {} : { next: views.some((v) => "stalled" in v && !!v.stalled) ? STALLED_NEXT : NOT_YET_NEXT }) }),
       ...(await shown(ctx, views, true)),
     ],
   };

@@ -15,6 +15,8 @@
 // video"): the custom engines are recipes (src/lib/mcp/appRecipe.ts: engine_info's steps + last run, get_run's made /
 // original / detail), run takes source + recipe (params.via), the token's jobs-in-flight counts its own jobs, and the
 // `guide` tool (src/lib/mcp/guide.ts: the app, the tools, the recipes, the rules — for a Claude new to it). 2.3.0.
+// AO4 (2026-12-18): run spends only with the confirm code of a dry run of the same request (the person's yes; confirm.ts),
+// Qwen 2.1 runs, get_run says when a run is stalled. 2.4.0.
 // logToolCalls is the account event log's one MCP choke point (src/lib/accountEvents.ts): it wraps registerTool before the
 // tools register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
 // call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer.
@@ -30,7 +32,7 @@ import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows: the brand's slug */
 export const MCP_SERVER_NAME = BRAND.slug;
-export const MCP_SERVER_VERSION = "2.3.0";
+export const MCP_SERVER_VERSION = "2.4.0";
 
 /** One server per request (the HTTP route). */
 export function buildServer(ctx: McpCtx): McpServer {
