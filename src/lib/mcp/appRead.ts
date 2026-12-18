@@ -91,6 +91,22 @@ const postView = (it: TrendingItem) => ({
 });
 const filesOfRow = (urls: unknown): { url: string; kind: "image" | "video" }[] =>
   (Array.isArray(urls) ? urls : []).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).map((url) => ({ url, kind: kindOfUrl(url) }));
+/** Saved's folders at every depth, in the tree's order (a character's folder, then its subfolders) */
+type FolderNode = Awaited<ReturnType<typeof import("@/lib/saved/store").tree>>["folders"][number];
+const FOLDERS_MAX = 200;
+const flatFolders = (nodes: readonly FolderNode[]): FolderNode[] => nodes.flatMap((n) => [n, ...flatFolders(n.children)]);
+const folderView = (f: FolderNode) => ({ id: f.id, path: f.path, total: f.total, ...(f.outputs ? { outputs: f.outputs } : {}), ...(f.children.length ? { subfolders: f.children.length } : {}) });
+/** a name as the agent writes it: any case, spaces and the path's slashes evened out */
+const folderKey = (s: string) => s.toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ").trim();
+/** the folders a name or path names: the exact path, else the exact name, else the ones whose path holds it */
+function foldersNamed(all: readonly FolderNode[], name: string): FolderNode[] {
+  const k = folderKey(name);
+  const byPath = all.filter((f) => folderKey(f.path) === k);
+  if (byPath.length) return byPath;
+  const byName = all.filter((f) => folderKey(f.name) === k);
+  if (byName.length) return byName;
+  return all.filter((f) => folderKey(f.path).includes(k));
+}
 /** a text for PostgREST's ilike: its wildcards and the filter syntax's commas / parentheses taken out */
 const likeText = (q: string) => q.replace(/[%_,()*\\]/g, " ").trim().slice(0, 120);
 
@@ -292,7 +308,8 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       title: "Find references",
       description:
         "The app's references: source trending = the agency's Trending feed (reels and carousels, newest first; filter by type, tag, model, sort), " +
-        "saved = the Saved folders and what is in them, generations = the account's own pictures and videos (the Feed). Each file comes as a URL " +
+        "saved = the Saved folders (every folder and subfolder, by its path: \"Elena / outdoor, lifestyle content\") and what is in them — " +
+        "pick one by folder_name or its id; generations = the account's own pictures and videos (the Feed). Each file comes as a URL " +
         "or a trending:<post>#<n> ref: pass either to view_media to see it, or to run as a picture. Free.",
       inputSchema: {
         source: z.enum(["trending", "saved", "generations"]),
@@ -302,6 +319,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         model: z.string().max(120).optional().describe("trending: the agency model (character) it is for; generations: the model id"),
         sort: z.enum(["newest", "latest", "trending", "trending_now", "views", "likes"]).optional().describe("trending: the order (default newest)"),
         folder: z.string().regex(UUID_RE).optional().describe("saved: a folder's id (with its subfolders); left out = all saved"),
+        folder_name: z.string().min(1).max(200).optional().describe('saved: a folder by its name or path, e.g. "outdoor, lifestyle content" or "Elena / Biker girl" (any case)'),
         character: z.string().regex(UUID_RE).optional().describe("saved / generations: only this character's"),
         kind: z.enum(["image", "video"]).optional().describe("generations: only pictures or only videos"),
         cursor: z.string().max(200).optional().describe("the next page: trending's next_cursor, saved's next offset, generations' before"),
@@ -328,19 +346,37 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         const { entryMedia, entryIdOf } = await import("@/lib/saved/model");
         const db = dbSaved(ctx.admin, { columns: !!ctx.actorColumns });
         const offset = a.cursor && /^\d{1,6}$/.test(a.cursor) ? Number(a.cursor) : 0;
-        const [list, folders] = await Promise.all([
-          listSaved(db, ctx.userId, a.folder ?? null, {
-            recursive: true,
-            filters: { type: a.type ?? null, character: a.character ?? null, q: a.query ?? "" },
-            offset,
-            limit,
-          }),
-          offset === 0 && !a.folder && !a.type && !a.query && !a.character ? tree(db, ctx.userId) : Promise.resolve(null), // the folders once, on the plain first page
-        ]);
+        // AO3 (12-18, his blank-chat test: a character's subfolders were not listed — the tree's children were left out):
+        // every folder at any depth, by its path; a folder by its name or path
+        const all = flatFolders((await tree(db, ctx.userId)).folders);
+        let folderId = a.folder ?? null;
+        if (!folderId && a.folder_name) {
+          const hits = foldersNamed(all, a.folder_name);
+          if (hits.length !== 1) {
+            return {
+              content: [
+                jsonText({
+                  ...(hits.length ? { matches: hits.slice(0, 20).map(folderView) } : { folders: all.slice(0, FOLDERS_MAX).map(folderView) }),
+                  note: hits.length ? `${hits.length} folders match "${a.folder_name}": call again with folder = the id of the one meant.` : `No folder is called "${a.folder_name}". These are the folders.`,
+                }),
+              ],
+            };
+          }
+          folderId = hits[0].id;
+        }
+        const list = await listSaved(db, ctx.userId, folderId, {
+          recursive: true,
+          filters: { type: a.type ?? null, character: a.character ?? null, q: a.query ?? "" },
+          offset,
+          limit,
+        });
+        const here = folderId ? all.find((f) => f.id === folderId) : null;
         return {
           content: [
             jsonText({
-              ...(folders ? { folders: folders.folders.slice(0, 60).map((f) => ({ id: f.id, path: f.path, total: f.total })) } : {}),
+              // the folders: all of them on the first page of all saved; a folder's own subfolders when one is open
+              ...(!folderId && offset === 0 ? { folders: all.slice(0, FOLDERS_MAX).map(folderView), ...(all.length > FOLDERS_MAX ? { more_folders: all.length - FOLDERS_MAX } : {}) } : {}),
+              ...(here ? { path: here.path, ...(here.children.length ? { subfolders: here.children.map(folderView) } : {}) } : {}),
               folder: list.folder,
               // a picture saved with its own copy (our storage: saved_items.file) is used by that URL; the rest by its ref
               posts: list.entries.map((e) => {

@@ -105,6 +105,10 @@ model that is being used and ofc the original video". So:
   (`mcpOf`): Side by side shows that exact original, the tile and Lightbox are named by the engine, Details "Motion
   control · MCP". History keeps the run's model name (its slim read drops `via`). A `custom:*` engine in `run` is refused
   with the way to its recipe.
+- **`find_media saved`** lists every folder at any depth by its path ("Elena / outdoor, lifestyle content"): before,
+  only the top-level folders came (the tree's children were left out), so his blank-chat test found no subfolders.
+  `folder_name` opens a folder by its name or path (any case; several matches → the list to pick from); an open folder
+  shows its `subfolders`.
 - **`guide`** (`src/lib/mcp/guide.ts`, free, read-only; Bartolic 12-18: "a file that gives sufficient context on
   everything without giving away ascensuslab source files"): the app, the tools in order, what each of her pictures is
   for, every engine as a recipe, the money, the agency's rules. No code, paths or keys. The instructions tell a new

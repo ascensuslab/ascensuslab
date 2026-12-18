@@ -33,6 +33,10 @@ know mostly the final generational model prompt and inputs, the model that is be
   source files?": a new `guide` tool (`lib/mcp/guide.ts`) with the app, the tools in order, her pictures, the engines
   as recipes, the money and the agency's rules, written without code. The instructions tell a new Claude to read it
   first. The same text was written to the project files as a Markdown file for a manager's Claude.
+- Bartolic 06:25Z, from a blank-chat test, "is this normal? im reffering to this folder": `find_media saved` listed only
+  the top-level folders (Elena, 387) and never their subfolders ("outdoor, lifestyle content", 70). It now lists all 34
+  folders by path, takes `folder_name` (a name or a path, any case), and shows an open folder's subfolders. Checked on
+  the live account: "outdoor, lifestyle content" opens its 70.
 - Server 2.3.0. `MCP_INSTRUCTIONS` now explain the recipes and the guide.
 
 **What the connector can't do.** Motion control's control videos (the depth V3 map on WaveSpeed, the skeleton, the face
