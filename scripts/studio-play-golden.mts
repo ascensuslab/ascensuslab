@@ -772,10 +772,23 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     check("SB2 a plain try: its original marked, Side by side plays it even when it is not the first picture (unmarked: the first, as before)",
       [pt[0].sources.map((x) => x.original ?? false), lbm.compareSourceOf(pt[0])?.url, lbm.compareSourceOf({ ...pt[0], sources: pt[0].sources.map((x) => ({ ...x, original: undefined })) })?.url],
       [[false, true], `${O}/trends/media/p_s3.jpg`, `${O}/c/face.jpg`]);
+    // AO4d: the original a try's run names (params.studio.source — the connector's HappyWan try sends her references,
+    // never the reel) is Side by side's, first and unnumbered; one sent is marked where it is; none → as before
+    const reel = `${O}/trends/profiles/instagram_x/Da8.mp4`;
+    const refs = [{ url: `${O}/c/face.jpg`, video: false, label: "From Claude", from: "Claude" }, { url: `${O}/c/body.png`, video: false, label: "From Claude", from: "Claude" }];
+    const rec = ol.recordedOriginalOf({ v: 1, model: "alibaba/happywan/reference-to-video", source: reel });
+    const ao = ol.plainTryItems([{ no: 7, url: `${O}/out/v.mp4`, video: true, model: "HappyWan", at: 0, sources: ol.withRecordedOriginal(refs, rec) }]);
+    const sent = ol.withRecordedOriginal([refs[0], { url: reel, video: true, label: "Reel", from: "Trending" }, { ...refs[1], original: true }], rec);
+    check("AO4d a connector try: the original its run names — \"Original\" first, unnumbered, the only one marked; Side by side plays the reel; sent → marked in place; a picture's / none / not a URL",
+      [ao[0].sources.map((x) => `${x.label}|${x.meta}|${x.original ?? false}`), lbm.compareSourceOf(ao[0])?.url, sent.map((x) => x.original ?? false), sent.length,
+        ol.recordedOriginalOf({ source: `${O}/trends/p/a.jpg` }), ol.recordedOriginalOf({ v: 1 }), ol.recordedOriginalOf({ source: "trending:abc#0" }), ol.recordedOriginalOf(null), ol.withRecordedOriginal(refs, null).length],
+      [["Original|The reel it was made from|true", "1 · From Claude|Claude|false", "2 · From Claude|Claude|false"], reel, [false, true, false], 3,
+        { url: `${O}/trends/p/a.jpg`, video: false }, null, null, null, 2]);
     const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
     check("SB2 the Studio: every plain try read so far is Made from what it was sent (usedOf), the try the lightbox walks onto is read (getRun), its original by originalIndexOf",
-      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /getRun\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc)],
-      [true, true, true]);
+      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /getRun\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc),
+        /recordedOriginalOf\(studioOf\(t\.id\)\)/.test(playSrc)],
+      [true, true, true, true]);
   }
   // a carousel: her picture, then the made slides in plan order
   const car = ol.carouselItems({ photo: `${S}/in/her.jpg`, slides: [

@@ -48,7 +48,7 @@ import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type 
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapModelDraftOf, swapSettingsValue, swapTryOf, usd, type SwapOpenFrom, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
-import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
+import { carouselItems, originalIndexOf, outSized, plainTryItems, recordedOriginalOf, stepItems, swapSteps, toolItems, videoSwapSteps, withRecordedOriginal } from "@/lib/studio/outputLightbox";
 import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
@@ -1850,6 +1850,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const r = readOf(id);
     return r && r !== "none" ? openedDraft({ ...r.view, model, characterId: null }, newDraft()) : null;
   };
+  // AO4d: a try's run stamp (params.studio) as read, for the original it names
+  const studioOf = (id: string): unknown => {
+    const r = readOf(id);
+    return r && r !== "none" ? r.view.studio : null;
+  };
   // GP1: a try's run inputs as sent (its settings for the lightbox's Info)
   const inputsOf = (id: string): unknown => {
     const r = readOf(id);
@@ -1911,7 +1916,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             inputs: inputsOf(t.id),
             // VX2: Dubbing + Lip-sync words its own rows (an old run's `veed: false` never reads "Veed: Off")
             ...(isVoiceEngine(t.model) ? { settings: voiceTryRows(inputsOf(t.id)) } : {}),
-            sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
+            // AO4d: the original its run names (a connector run's reel, not among what it sent) wins
+            sources: withRecordedOriginal(
+              pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
+              recordedOriginalOf(studioOf(t.id)),
+            ),
           };
           // PS1: a tile of a try of N pictures is its picture ("Try 4 · 2/5"); RV1c: the try on show with her voice added
           // opens as its voiced video
