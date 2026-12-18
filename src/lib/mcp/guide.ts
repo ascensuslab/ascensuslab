@@ -25,8 +25,10 @@ everything you need to start; the tools give the live details (the models, her p
 - **All generations** and **History**: everything made, by everyone on the account, with how it was made.
 
 ## The tools, in the order you use them
-1. **Find the original and her pictures.** \`find_media\` (source trending, saved or generations), \`characters\`
-   (one character: her description and every picture with its slot), \`view_media\` to look at any file.
+1. **Find the original and her pictures.** \`find_media\` (source trending, saved, generations, or library = the
+   Library's outfits, backgrounds and props; with \`character\`, her own outfits, her Clean folder first),
+   \`characters\` (one character: her description and every picture with its slot), \`view_media\` to look at any
+   file.
 2. **Pick how to make it.** \`find_engines\` lists the models and the custom engines; \`engine_info\` gives a model's
    settings and price, or a custom engine's recipe.
 3. **Price it and ask.** \`run\` with \`dry_run: true\`: the exact price on the account's key and what the model would

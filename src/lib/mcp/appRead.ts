@@ -73,6 +73,65 @@ type Her = Awaited<ReturnType<typeof import("@/lib/charactersServer").getCharact
 const herDescription = (c: NonNullable<Her>): string => descriptionOf(readStoredLook(c.settings?.look), readKrea2Config((c.settings as { krea2?: unknown } | null)?.krea2)?.details);
 
 // ── find_media ───────────────────────────────────────────────────────────────────────────────────────────────────
+/** AO4b (2026-12-18 — the Elena pictures thread had to read wardrobe_character_items by hand to find an outfit for a
+ *  Qwen 2.1 run): the Library as the Library page lists it (lib/wardrobeServer.ts listWardrobeForUser, its order: kind,
+ *  folder, sort) — one kind (outfits by default); with a character, the pictures of hers (linked to her, and her ★
+ *  default outfit) at her_folder and under it ("clean" by default; "all" = every one of hers) — wardrobeLinks.linkedList,
+ *  the page's own read. A word filter over the name, the description and the tags. Pages by offset. */
+async function libraryView(
+  ctx: McpCtx,
+  a: { character?: string; library_kind?: "outfit" | "background" | "misc"; her_folder?: string; query?: string; folder_name?: string; cursor?: string },
+  limit: number,
+): Promise<Record<string, unknown>> {
+  const [{ listWardrobeForUser }, L, W, { displayNameOf }] = await Promise.all([
+    import("@/lib/wardrobeServer"),
+    import("@/lib/wardrobeLinks"),
+    import("@/lib/wardrobe"),
+    import("@/lib/wardrobeDescribe"),
+  ]);
+  const kind = a.library_kind ?? "outfit";
+  const items = await listWardrobeForUser(ctx.admin, ctx.userId, kind);
+  const herPath = a.character ? (a.her_folder && a.her_folder.trim().toLowerCase() !== "all" ? W.normalizeLinkPath(a.her_folder) : a.her_folder ? undefined : "clean") : undefined;
+  if (a.character && a.her_folder && a.her_folder.trim().toLowerCase() !== "all" && !herPath) throw new McpRefusal(`her_folder: "${a.her_folder}" is not a folder of hers (clean, raw, clean/<name> or all).`);
+  const herId = a.character ?? null;
+  // every one of hers once (one read of the links), then her_folder — as characterFolderItems reads a path
+  const listed = await L.linkedList(ctx.admin, ctx.userId, items, herId ?? undefined);
+  if (!listed) throw new McpRefusal("No such character on this account.");
+  const pathOf = (it: (typeof listed)[number]) => (herId ? (it.paths?.[herId] ?? "clean") : "");
+  const herFolders = herId ? Object.entries(listed.reduce<Record<string, number>>((n, it) => ({ ...n, [pathOf(it)]: (n[pathOf(it)] ?? 0) + 1 }), {})).map(([path, count]) => ({ path, count })) : null;
+  const words = (a.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const folderWord = (a.folder_name ?? "").trim().toLowerCase();
+  const shown = listed.filter((it) => {
+    if (herId && herPath && !W.isInLinkView(pathOf(it), herPath)) return false;
+    if (folderWord && !it.folder.toLowerCase().includes(folderWord)) return false;
+    if (!words.length) return true;
+    const text = [it.name, it.description, it.folder, ...(it.tags ?? [])].filter(Boolean).join(" ").toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  const offset = a.cursor && /^\d{1,6}$/.test(a.cursor) ? Number(a.cursor) : 0;
+  const page = shown.slice(offset, offset + limit);
+  // the Library's own folders of this kind (the page's tree: a picture's folder path), on the first page
+  const folders = !herId && offset === 0 ? Object.entries(items.reduce<Record<string, number>>((n, it) => ({ ...n, [it.folder || "(top)"]: (n[it.folder || "(top)"] ?? 0) + 1 }), {})).map(([path, count]) => ({ path, count })) : null;
+  return {
+    library: kind,
+    ...(folders ? { folders: folders.slice(0, 200), note: 'folder_name narrows to a folder (a part of its path is enough)' } : {}),
+    ...(herId ? { her_folder: herPath ?? "all", ...(herFolders ? { her_folders: herFolders } : {}) } : {}),
+    items: page.map((it) => ({
+      id: it.id,
+      url: it.url,
+      name: displayNameOf(it),
+      ...(it.description ? { description: it.description } : {}),
+      folder: it.folder || "(top)",
+      ...(herId ? { her_path: pathOf(it) } : {}),
+      ...(it.tags?.length ? { tags: it.tags.slice(0, 10) } : {}),
+      ...(it.width && it.height ? { width: it.width, height: it.height } : {}),
+    })),
+    total: shown.length,
+    ...(offset + limit < shown.length ? { next: String(offset + limit) } : {}),
+    how: "view_media shows them. An outfit's url goes to run: Qwen 2.1 takes it as inputs.outfit (she wears it instead of the photo's clothes); a model takes it as a picture.",
+  };
+}
+
 const fileOfMedia = (it: TrendingItem, n: number) => {
   const m = it.media[n];
   return { ref: trendingRef(it.id, n), kind: m.kind, ...(m.width ? { width: m.width, height: m.height } : {}), ...(m.duration_seconds ? { seconds: m.duration_seconds } : {}) };
@@ -309,19 +368,23 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       description:
         "The app's references: source trending = the agency's Trending feed (reels and carousels, newest first; filter by type, tag, model, sort), " +
         "saved = the Saved folders (every folder and subfolder, by its path: \"Elena / outdoor, lifestyle content\") and what is in them — " +
-        "pick one by folder_name or its id; generations = the account's own pictures and videos (the Feed). Each file comes as a URL " +
+        "pick one by folder_name or its id; generations = the account's own pictures and videos (the Feed); library = the Library " +
+        "(outfits, backgrounds, props): with character, her own outfits (her Clean folder by default, her_folder for another) — an " +
+        "outfit's url is what Qwen 2.1 takes as inputs.outfit. Each file comes as a URL " +
         "or a trending:<post>#<n> ref: pass either to view_media to see it, or to run as a picture. Free.",
       inputSchema: {
-        source: z.enum(["trending", "saved", "generations"]),
-        query: z.string().max(120).optional().describe("saved: words in the post; generations: words in the prompt"),
+        source: z.enum(["trending", "saved", "generations", "library"]),
+        query: z.string().max(120).optional().describe("saved: words in the post; generations: words in the prompt; library: words in the name, description or tags"),
         type: z.enum(["reel", "carousel", "output"]).optional().describe('trending / saved: reels or carousels (saved also "output" = our own)'),
         tag: z.string().max(80).optional().describe("trending: a tag"),
         model: z.string().max(120).optional().describe("trending: the agency model (character) it is for; generations: the model id"),
         sort: z.enum(["newest", "latest", "trending", "trending_now", "views", "likes"]).optional().describe("trending: the order (default newest)"),
         folder: z.string().regex(UUID_RE).optional().describe("saved: a folder's id (with its subfolders); left out = all saved"),
         folder_name: z.string().min(1).max(200).optional().describe('saved: a folder by its name or path, e.g. "outdoor, lifestyle content" or "Elena / Biker girl" (any case)'),
-        character: z.string().min(1).max(80).optional().describe(`saved / generations: only this character's (${CHARACTER_ARG})`),
+        character: z.string().min(1).max(80).optional().describe(`saved / generations / library: only this character's (${CHARACTER_ARG})`),
         kind: z.enum(["image", "video"]).optional().describe("generations: only pictures or only videos"),
+        library_kind: z.enum(["outfit", "background", "misc"]).optional().describe("library: outfits, backgrounds or props (default: outfits)"),
+        her_folder: z.string().min(1).max(120).optional().describe('library with character: the folder of hers — "clean" (default, with its subfolders), "raw", "clean/<name>", or "all"'),
         cursor: z.string().max(200).optional().describe("the next page: trending's next_cursor, saved's next offset, generations' before"),
         limit: z.number().int().min(1).max(50).optional().describe("how many (default 12)"),
       },
@@ -396,6 +459,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
           ],
         };
       }
+      if (a.source === "library") return { content: [jsonText(await libraryView(ctx, a, limit))] };
       // the account's own generations: the Feed's rows (not archived / cleared / in Trash, nothing failed), newest first
       let q = ctx.admin
         .from("generations")
