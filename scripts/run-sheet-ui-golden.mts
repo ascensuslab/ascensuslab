@@ -11,7 +11,7 @@
 //      "Prompt" + " enhance" (S4b, RAW 2026-10-07 — the old switch's name is gone everywhere)
 //   D  the blocked reasons in the design's order (Add the clip · Pick a character · Fill in … · the upload · No key)
 //   E  the cost line's words from the route's dry-run estimate (one clip, 12 clips, Upscale, Carousel, Image, none)
-//   F  Save as preset: what is kept, "values saved: 20 of 25 · … stay empty", the foot line
+//   F  Save as preset: what is kept, "values saved: 19 of 24 · … stay empty", the foot line
 //   G  the list staging: the scope lines, the selection line, "12 clips · 2:26 total", Run 12 clips, the toast
 //   H  the form ↔ the run's values (FieldRow's texts → numbers / JSON, empties left out, a bad seed named)
 //   P  Hairline (slice U3a, 2026-10-12 — design/handoff-agent-2026-10-12/CHANGES.md §8.9): the Run popover's pure parts
@@ -107,7 +107,6 @@ check("A video", map(VIDEO), {
   hips: "seg",
   butt: "seg",
   fitLine: "check",
-  naturalButt: "check",
   clingyFabric: "check",
   skinLine: "check",
   handsLine: "check",
@@ -185,7 +184,6 @@ check("B rows video", formRows(VIDEO.inputs).map((r) => r.map((i) => i.key)), [
   ["instructions"],
   ["sizes", "bust", "waist", "hips", "butt"],
   ["fitLine"],
-  ["naturalButt"],
   ["clingyFabric"],
   ["skinLine"],
   ["handsLine"],
@@ -195,7 +193,7 @@ check("B rows video", formRows(VIDEO.inputs).map((r) => r.map((i) => i.key)), [
 ]);
 check("B rows image", formRows(IMAGE.inputs).map((r) => r.map((i) => i.key)), [["photo"], ["characterId"], ["outfitId"], ["extras"], ["task"], ["steps", "batch"]]);
 const pf = phoneFold(VIDEO.inputs);
-check("B phone video", [pf.main.map((i) => i.key), pf.label], [["clip", "characters", "notes", "instructions", "sizes", "analyze"], "Bust · Waist · Hips · Butt · Resolution · Length · Ratio · Sound · Advanced 11"]);
+check("B phone video", [pf.main.map((i) => i.key), pf.label], [["clip", "characters", "notes", "instructions", "sizes", "analyze"], "Bust · Waist · Hips · Butt · Resolution · Length · Ratio · Sound · Advanced 10"]);
 check("B phone upscale (nothing folds)", phoneFold(UPSCALE.inputs).label, "");
 check("B phone image", phoneFold(IMAGE.inputs).label, "Batch · Advanced 6");
 
@@ -356,10 +354,10 @@ check("F the clip is not kept", Object.keys(draft), ["characters", "backgroundId
 const pv = presetValuesFor(VIDEO, draft);
 const words = presetSaveWords(VIDEO.inputs, pv.ok ? pv.missing : []);
 check("F video words", [words.line, words.foot], [
-  "values saved: 20 of 25 · the clip, the extra instruction, the instructions for gemini (this clip), the seed and the hand-edited prompt stay empty",
-  "Shows under Presets in Workflows and in Run…, as “20 of 25 saved”.",
+  "values saved: 19 of 24 · the clip, the extra instruction, the instructions for gemini (this clip), the seed and the hand-edited prompt stay empty",
+  "Shows under Presets in Workflows and in Run…, as “19 of 24 saved”.",
 ]);
-check("F parts", [words.count, words.saved, words.total], ["20 of 25", 20, 25]);
+check("F parts", [words.count, words.saved, words.total], ["19 of 24", 19, 24]);
 check("F one left", presetSaveWords(UPSCALE.inputs, ["source"]).line, "values saved: 2 of 3 · the clip stays empty");
 check("F none left", presetSaveWords(UPSCALE.inputs, []).line, "values saved: 3 of 3");
 // Save as preset is not tied to the reasons (Fable, 2026-10-07: presets are partial) — dimmed only when nothing is filled
@@ -374,7 +372,7 @@ check("F save: a setting off its default = enabled", [presetSavable(VIDEO.inputs
 check("F save: a partial preset's words", presetSaveWords(VIDEO.inputs, (() => {
   const r = presetValuesFor(VIDEO, presetDraft(VIDEO.inputs, { ...vDefaults, characters: [{ characterId: "11111111-1111-4111-8111-111111111111" }] }));
   return r.ok ? r.missing : [];
-})()).count, "17 of 25"); // the sixteen defaults + the person
+})()).count, "16 of 24"); // the fifteen defaults + the person (NE1: the butt switch gone)
 check("F the button", [presetButton(null), presetButton("Elena gym reels")], ["Preset · none", "Preset · Elena gym reels"]);
 check("F joinAnd", [joinAnd([]), joinAnd(["a"]), joinAnd(["a", "b"]), joinAnd(["a", "b", "c"])], ["", "a", "a and b", "a, b and c"]);
 
@@ -402,7 +400,7 @@ const form0 = formValuesOf(VIDEO.inputs, {});
 check("H defaults as the form holds them", [form0.resolution, form0.duration, form0.ratio, form0.audio, form0.analyze, form0.describe, form0.seed, form0.notes], ["480p", "auto", "adaptive", true, true, false, "", undefined]);
 const ev = engineValues(VIDEO.inputs, { ...form0, seed: "123", notes: "", clip: "u" });
 check("H engine values", ev, {
-  values: { clip: "u", sizes: "picture only", bust: "medium", waist: "average", hips: "average", butt: "medium", fitLine: true, naturalButt: true, clingyFabric: false, skinLine: true, handsLine: true, describe: false, analyze: true, resolution: "480p", duration: "auto", ratio: "adaptive", audio: true, seed: 123 },
+  values: { clip: "u", sizes: "picture only", bust: "medium", waist: "average", hips: "average", butt: "medium", fitLine: true, clingyFabric: false, skinLine: true, handsLine: true, describe: false, analyze: true, resolution: "480p", duration: "auto", ratio: "adaptive", audio: true, seed: 123 },
   bad: {},
 });
 check("H a bad seed", engineValues(VIDEO.inputs, { ...form0, seed: "12.5" }).bad, { seed: "a whole number" });

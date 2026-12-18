@@ -3,7 +3,7 @@
 // "Wan 3.0 · one call" (admin account, version 32, 2026-10-12): the clip and the faces read by Gemini 3.8 Flash in ONE
 // call (who is who); the body sizes are INPUTS, not a second call — `sizes` ("use sizes" with bust / waist / hips /
 // butt, or "picture only" = no size words, the default: safe for every character) and the standard lines as switches
-// (fitLine · naturalButt · clingyFabric · skinLine · handsLine → the extra instruction, verbatim). A run that starts
+// (fitLine · clingyFabric · skinLine · handsLine → the extra instruction, verbatim). A run that starts
 // with a character gets her saved look (characters.settings.body — src/lib/bodyLook.ts) unless the run gives the body
 // itself. `instructions` steers the one analysis. The two-call version 3 (who is who + "Body sizes") is gone (git keeps
 // it; old runs render from the steps stored on the run).
@@ -19,6 +19,8 @@
 // may be the face); her `extras` (ids of her extra pictures, on the character entry) go into the job as its first
 // labelled references — the who step's `extrasAsProps` — before the run's own `props`, ≤ 6 together: to Wan an extra IS
 // a prop (the PROP line carries its label; src/lib/wan/** untouched, the numbering as compose's uploads()).
+// NE1 (2026-12-18, Bartolic: "that should be removed everywhere"): the "Butt natural, never exaggerated" switch and its
+// line are gone — telling the model "never exaggerated" made her body smaller than her body picture.
 import { MODELS } from "@/lib/llm-models";
 import { BODY_DEFAULTS, BODY_SIZE_MODES, bodySizesOf } from "@/lib/bodyLook";
 import { SCHEMA } from "@/lib/wan/analyze";
@@ -60,7 +62,6 @@ export const definition: WorkflowDefinition = {
       note: "big, not huge: huge gave the BBL look (VALENTINE #7, #8, #16)",
     },
     { key: "fitLine", type: "boolean", widget: "checkbox", label: "Outfit picture = design only", default: BODY_DEFAULTS.fitLine },
-    { key: "naturalButt", type: "boolean", widget: "checkbox", label: "Butt natural, never exaggerated", default: BODY_DEFAULTS.naturalButt },
     { key: "clingyFabric", type: "boolean", widget: "checkbox", label: "Clingy / stretch outfit (no hip shelf)", default: BODY_DEFAULTS.clingyFabric },
     { key: "skinLine", type: "boolean", widget: "checkbox", label: "Smooth, clear skin", default: BODY_DEFAULTS.skinLine },
     { key: "handsLine", type: "boolean", widget: "checkbox", label: "Hands keep what they hold", default: BODY_DEFAULTS.handsLine, note: "only added when Gemini notes she holds something" },
@@ -144,7 +145,6 @@ export const definition: WorkflowDefinition = {
             { key: "hips", type: "text", optional: true },
             { key: "butt", type: "text", optional: true },
             { key: "fitLine", type: "boolean", optional: true },
-            { key: "naturalButt", type: "boolean", optional: true },
             { key: "clingyFabric", type: "boolean", optional: true },
             { key: "skinLine", type: "boolean", optional: true },
             { key: "handsLine", type: "boolean", optional: true },
@@ -163,7 +163,6 @@ export const definition: WorkflowDefinition = {
         hips: "$inputs.hips",
         butt: "$inputs.butt",
         fitLine: "$inputs.fitLine",
-        naturalButt: "$inputs.naturalButt",
         clingyFabric: "$inputs.clingyFabric",
         skinLine: "$inputs.skinLine",
         handsLine: "$inputs.handsLine",
