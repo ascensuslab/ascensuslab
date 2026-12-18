@@ -51,3 +51,24 @@ again and again.
 guard-golden 50/50, with 8 new G checks: the code, the changed request, another token, the expiry, the refusal words,
 the check before any start, and the stall line. feed-ui 360/360. brand-golden 38/39: A and B repinned to 2.4.0 (AO4
 REPIN); D is already red on main. Build in the PR.
+
+**AO4b · the Library in the connector (later the same day).** The Elena pictures thread had to read
+`wardrobe_character_items` by hand to find an outfit for Qwen 2.1. Bartolic, 08:24Z: "make sure the connector can
+browse the library … simple stuff like this needs to be implemented". `find_media` now has a `library` source
+(`appRead.ts libraryView`). It is the Library page's own read: `listWardrobeForUser`, then `wardrobeLinks.linkedList`.
+- `library_kind` picks outfits (the default), backgrounds or props.
+- With `character`: her pictures. This means the pictures linked to her plus her ★ default outfit. `her_folder` is
+  "clean" by default and includes its subfolders. It can also be "raw", "clean/<name>" or "all". `her_folders` gives
+  the count in each folder.
+- `query`: words in the name, the description, the folder or the tags.
+- `folder_name`: part of a Library folder's path.
+- Paging works by offset.
+- Each item carries its id, url, name, description, folder, her path, tags and size.
+
+An outfit's url goes straight to Qwen 2.1 as `inputs.outfit`. Smoke run with writes blocked:
+- Elena showed 51 clean, 5 raw and 56 in all, and 4 for "dress".
+- The Library has 864 outfits and 2 backgrounds.
+- A bad `her_folder` was refused.
+- A Qwen 2.1 dry run with her first clean outfit sent it as `outfit`.
+
+Server 2.5.0 (brand-golden AO4b REPIN).
