@@ -3,6 +3,7 @@
 // saved fixtures (scripts/fixtures/models/, written by `npm run models:sync`) and the committed snapshot.
 // Kling v3.0 Pro image-to-video and Seedance 2.5 image-to-video read their FROZEN pre-sync record + schema + example
 // (scripts/fixtures/models/frozen/, README there — 2026-11-27): A–C test our code on them, not the catalog of the day.
+// So does Flux 2 Pro edit (MS2, 2026-12-19: the provider withdrew it; its x-hidden size check reads the frozen copy).
 //   A  normalizeSchema on five saved schemas — Wan 3.0 Prime reference-to-video (/prediction, refers[{url,type}]),
 //      Kling v3.0 Pro image-to-video (/result), Nano Banana 2 edit-developer (the sync / base64 switches hidden,
 //      forced false), MiniMax Speech 2.6 HD (generateAudio; the provider-named default dropped), OmniHuman 1.5
@@ -28,7 +29,7 @@
 //   npm run models:golden -- --write-bodies   (re)write the body fixtures from this run — review them by eye
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import type { CatalogEntry, CatalogModel, FieldSpec } from "@/lib/models/types";
+import type { CatalogEntry, CatalogModel, FieldSpec, SnapshotEntry } from "@/lib/models/types";
 
 process.env.CLOUDFLARE_R2_PUBLIC_URL = "https://storage.realstagram.ai";
 
@@ -65,12 +66,13 @@ const entryOf = (id: string): CatalogEntry => {
 };
 /** the ids whose checks read the frozen pre-sync record + schema + example (fixtures/models/frozen/README.md): the
  *  checks on them test the normaliser / validator / estimate, not the catalog of the day */
-const FROZEN = new Set(["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/image-to-video"]);
-/** the CatalogModel getModel would build, from the fixtures (no fetch) */
+const FROZEN = new Set(["kwaivgi/kling-v3.0-pro/image-to-video", "bytedance/seedance-2.5/image-to-video", "black-forest-labs/flux-2-pro/edit"]);
+/** the CatalogModel getModel would build, from the fixtures (no fetch). MS2 (2026-12-19): a frozen id needs no live
+ *  entry — Flux 2 Pro left the provider's list on 12-13 and its checks still test the normaliser on its schema */
 function modelOf(id: string): CatalogModel {
   const frozen = FROZEN.has(id);
   const dir = frozen ? "frozen/" : "";
-  const e: CatalogEntry = frozen ? { ...entryOf(id), ...(fixture("frozen/records", id) as CatalogEntry) } : entryOf(id);
+  const e: CatalogEntry = frozen ? { provider: "atlas", ...cat.getCatalogEntry(id), ...(fixture("frozen/records", id) as SnapshotEntry) } : entryOf(id);
   const n = normalizeSchema(e, fixture(`${dir}schemas`, id));
   const ex = existsSync(`${FIX}${dir}examples/${slug(id)}.json`) ? fixture(`${dir}examples`, id) : null;
   return { ...e, endpoint: n.endpoint, resultPath: n.resultPath, fields: n.fields, exampleInputs: exampleInputsFrom(n.fields, ex), ...(n.unsupported ? { unsupported: n.unsupported } : {}) };

@@ -1,0 +1,83 @@
+{
+  "id": "black-forest-labs/flux-2-pro/edit",
+  "name": "FLUX.2 Pro Edit",
+  "profile": "FLUX.2 Pro Edit is a professional image editing model that accepts a text prompt alongside one or more reference images, enabling targeted edits, subject replacement, style transfer, and multi-reference identity-consistent generation — all without fine-tuning. It supports up to 8 reference images per request with high visual consistency.",
+  "kind": "image",
+  "task": "image-to-image",
+  "family": "flux",
+  "vendor": "black-forest-labs",
+  "tags": [
+    "IMAGE-TO-IMAGE",
+    "NEW"
+  ],
+  "developer": false,
+  "price": {
+    "category": "composite",
+    "label": "Composite pricing",
+    "lowestText": "Generated image · first megapixel as low as $0.03 /generation",
+    "discount": 1,
+    "rows": [
+      {
+        "label": "Generated image · first megapixel",
+        "unit": "/generation",
+        "usd": 0.03,
+        "officialUsd": 0.03,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": null,
+        "requiresQuote": true
+      },
+      {
+        "label": "Generated image · each additional megapixel",
+        "unit": "/MP",
+        "usd": 0.015,
+        "officialUsd": 0.015,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": null,
+        "requiresQuote": true
+      },
+      {
+        "label": "One reference image · per megapixel",
+        "unit": "/MP",
+        "usd": 0.015,
+        "officialUsd": 0.015,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": null,
+        "requiresQuote": true
+      },
+      {
+        "label": "Multiple reference images · each image",
+        "unit": "/reference image",
+        "usd": 0.015,
+        "officialUsd": 0.015,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": null,
+        "requiresQuote": true
+      }
+    ],
+    "explanation": [
+      "Generated output charges the first megapixel separately from each additional megapixel.",
+      "One reference image is charged by its billable megapixels; two or more reference images are charged once per image.",
+      "The displayed rows are formula components. Use View to calculate their combined total for a request."
+    ],
+    "pricingMode": "runtime_estimate",
+    "requiresQuote": true,
+    "pricingParams": [
+      "size",
+      "images"
+    ],
+    "priceVersion": "sha256:a46b296e0085c65cb90583b8a0a51b63ffd9524f9e3f77d1e8c6fa33a45eaf40"
+  },
+  "schemaUrl": "https://static.atlascloud.ai/model/schema/black-forest-labs-flux-2-pro-edit.json",
+  "exampleUrl": "https://static.atlascloud.ai/model/example/black-forest-labs-flux-2-pro-edit.json",
+  "readmeUrl": "https://static.atlascloud.ai/model/readme/black-forest-labs-flux-2-pro-edit.md",
+  "coverUrl": "https://static.atlascloud.ai/model/cover/black-forest-labs-flux-2-pro-edit.jpg",
+  "curated": {
+    "vertical": [
+      "influencer"
+    ]
+  }
+}

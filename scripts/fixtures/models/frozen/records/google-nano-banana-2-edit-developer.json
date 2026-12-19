@@ -1,0 +1,129 @@
+{
+  "id": "google/nano-banana-2/edit-developer",
+  "name": "Nano Banana 2 Edit Developer",
+  "profile": "Google's advanced AI-powered image editing and generation model, designed to make visual transformation as intuitive as describing it in words.",
+  "kind": "image",
+  "task": "image-to-image",
+  "family": "nanobanana-2",
+  "vendor": "google",
+  "tags": [
+    "IMAGE-TO-IMAGE",
+    "NEW"
+  ],
+  "developer": true,
+  "price": {
+    "category": "composite",
+    "label": "Composite pricing",
+    "lowestText": "1K + Web Search disabled as low as $0.028 /pic",
+    "discount": 0.35,
+    "rows": [
+      {
+        "label": "1K + Web Search disabled",
+        "unit": "/pic",
+        "usd": 0.028,
+        "officialUsd": 0.08,
+        "discountText": "-65%",
+        "estimated": false,
+        "quoteDefaults": {
+          "enable_web_search": false,
+          "num_images": 1,
+          "resolution": "1k"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "1K + Web Search enabled",
+        "unit": "/pic",
+        "usd": 0.0329,
+        "officialUsd": 0.094,
+        "discountText": "-65%",
+        "estimated": false,
+        "quoteDefaults": {
+          "enable_web_search": true,
+          "num_images": 1,
+          "resolution": "1k"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "2K + Web Search disabled",
+        "unit": "/pic",
+        "usd": 0.042,
+        "officialUsd": 0.12,
+        "discountText": "-65%",
+        "estimated": false,
+        "quoteDefaults": {
+          "enable_web_search": false,
+          "num_images": 1,
+          "resolution": "2k"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "2K + Web Search enabled",
+        "unit": "/pic",
+        "usd": 0.0469,
+        "officialUsd": 0.134,
+        "discountText": "-65%",
+        "estimated": false,
+        "quoteDefaults": {
+          "enable_web_search": true,
+          "num_images": 1,
+          "resolution": "2k"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "4K + Web Search disabled",
+        "unit": "/pic",
+        "usd": 0.056,
+        "officialUsd": 0.16,
+        "discountText": "-65%",
+        "estimated": false,
+        "quoteDefaults": {
+          "enable_web_search": false,
+          "num_images": 1,
+          "resolution": "4k"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "4K + Web Search enabled",
+        "unit": "/pic",
+        "usd": 0.0609,
+        "officialUsd": 0.174,
+        "discountText": "-65%",
+        "estimated": false,
+        "quoteDefaults": {
+          "enable_web_search": true,
+          "num_images": 1,
+          "resolution": "4k"
+        },
+        "requiresQuote": true
+      }
+    ],
+    "explanation": [
+      "Resolution base prices per image: 1K $0.08, 2K $0.12, 4K $0.16.",
+      "Web Search adds $0.014 when enabled.",
+      "Total price = selected resolution price × output image count + optional formula add-ons."
+    ],
+    "pricingMode": "default_estimate",
+    "requiresQuote": true,
+    "pricingParams": [
+      "resolution",
+      "num_images",
+      "enable_web_search"
+    ],
+    "priceVersion": "sha256:79944254c9220ae003b8cf7c5ce61dd6b729e5f40d54b58101517e5a12081220"
+  },
+  "schemaUrl": "https://static.atlascloud.ai/model/schema/google-nano-banana-2-edit-developer.json",
+  "exampleUrl": "https://static.atlascloud.ai/model/example/google-nano-banana-2-edit-developer.json",
+  "readmeUrl": "https://static.atlascloud.ai/model/readme/google-nano-banana-2-edit-developer.md",
+  "coverUrl": "https://static.atlascloud.ai/uploads/models/992fd1c4-6e89-410b-bb14-5a1c76236cc6.png",
+  "curated": {
+    "vertical": [
+      "influencer"
+    ],
+    "note": "developer twin: 35 % of the list price; the carousels' model"
+  }
+}
