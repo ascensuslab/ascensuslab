@@ -55,11 +55,27 @@ export function editKindOf(item: LbItem, url: string, variant: LbVariant): EditK
   return item.video ? "video" : "image";
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Resolve the source output's generations UUID: item.key (Feed/Saved), item.dbId, Lightbox resolved id (Studio), or URL path. */
+function rowUuidOf(item: LbItem, url: string, resolvedRow?: string | null): string | null {
+  for (const cand of [item.key.split("#")[0], item.dbId, resolvedRow]) {
+    if (typeof cand === "string" && UUID_RE.test(cand)) return cand.toLowerCase();
+  }
+  const m = /\/generations\/[^/]+\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i.exec(url);
+  return m ? m[1].toLowerCase() : null;
+}
+
 /** the target for an item (Lightbox.tsx): `url` = the file on show, `folder` = the Saved folder the original sits in */
-export function editTargetOf(item: LbItem, url: string, variant: LbVariant, folder: { id: string; path: string } | null): EditTarget | null {
+export function editTargetOf(
+  item: LbItem,
+  url: string,
+  variant: LbVariant,
+  folder: { id: string; path: string } | null,
+  resolvedRow?: string | null,
+): EditTarget | null {
   const kind = editKindOf(item, url, variant);
   if (!kind) return null;
-  const row = item.key.split("#")[0];
   return {
     kind,
     url,
@@ -67,7 +83,7 @@ export function editTargetOf(item: LbItem, url: string, variant: LbVariant, fold
     ...(item.video ? { poster: item.poster ?? displayStillOf(item.url) ?? undefined } : {}),
     from: {
       url,
-      row: /^[0-9a-f-]{36}$/i.test(row) ? row.toLowerCase() : null,
+      row: rowUuidOf(item, url, resolvedRow),
       item: null,
       folder,
     },
@@ -91,7 +107,7 @@ export type LbRetouch = {
   target: EditTarget | null;
   /** the kind's session — null while the kind is loading */
   session: RetouchSession | null;
-  /** the engine's host (RetouchSessionHost, loaded on demand) — rendered once, by RetouchStage / PhoneRetouch */
+  /** the engine's host (RetouchSessionHost, loaded on demand) — rendered once at Lightbox root so resizing across 700 px keeps work */
   host: ReactNode;
   /** a save or a download is running (Cancel waits) */
   working: boolean;
@@ -352,13 +368,11 @@ export function RetouchPanel({ r }: { r: LbRetouch }) {
 }
 
 /** The stage while retouching: the media's own box (same place, same size); the kind's stage once it has one, the file
- *  on show until then. It also mounts the engine's host (r.host — the desktop frame's one place drawn only while
- *  retouching; PhoneRetouch is the phone's). */
+ *  on show until then. (r.host is mounted once at Lightbox root so crossing the 700 px breakpoint never drops work.) */
 export function RetouchStage({ r, style, poster }: { r: LbRetouch; style?: CSSProperties; poster?: string }) {
   const t = r.target;
   return (
     <div className="lb-media lb-rt-media" style={style} onClick={(e) => e.stopPropagation()} data-rt-stage>
-      {r.host}
       {r.session ? (
         r.session.stage
       ) : t ? (
@@ -379,7 +393,6 @@ export function PhoneRetouch({ r, rootRef, label }: { r: LbRetouch; rootRef?: (e
   return (
     <section ref={rootRef} className="plb-root plb-rt" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-lightbox data-phone data-retouch>
       <span className="plb-ground" aria-hidden="true" />
-      {r.host}
       <div className="plb-top">
         <button type="button" className="plb-rt-cancel" onClick={r.cancel} disabled={r.working} data-rt-cancel>
           {RT_COPY.cancel}

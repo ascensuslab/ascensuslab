@@ -24,6 +24,8 @@ import { type Field, falloff } from "./field";
 export interface BodyOptions {
   /** Protection du fond 0..100 (défaut : body.protect, sinon 0 = comportement PE). */
   protect?: number;
+  /** Multiplicateur d'amplitude des curseurs du corps (défaut : 1 = parité PE). */
+  strength?: number;
 }
 
 /** Curseurs du corps qui passent par le champ (jambes et cou passent par la table des lignes, legs.ts). */
@@ -79,8 +81,9 @@ export function applyBody(field: Field, body: FxBody | undefined, snap: BodySnap
   const ax = (Hm[0] - Sm[0]) / T, ay = (Hm[1] - Sm[1]) / T, px = ay, py = -ax;
   // Petite silhouette (corps entier, loin) : jusqu'à 1.4× plus fort (PE boost, continu en T lissé).
   const boost = clamp(0.28 / Math.max(0.05, (snap.T || 0.3 * V_LONG) / V_LONG), 1, 1.4);
+  const strength = opts.strength ?? 1;
   const v = (k: FxBodyKey): number => clamp(body[k] || 0, -100, 100) / 100 * gate;
-  const sv = (k: FxBodyKey, pos: number, neg: number): number => { const x = v(k); return x * (x > 0 ? pos : neg) * boost; };
+  const sv = (k: FxBodyKey, pos: number, neg: number): number => { const x = v(k); return x * (x > 0 ? pos : neg) * boost * strength; };
   const s = clamp(snap.views.side, 0, 1), b = clamp(snap.views.back, 0, 1), facing = clamp(snap.views.facing, -1, 1);
   const fF = (sd: number): number => clamp(facing * sd, 0, 1);
   const fB = (sd: number): number => clamp(-facing * sd, 0, 1);

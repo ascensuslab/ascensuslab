@@ -1,59 +1,94 @@
 "use client";
 
-// The lightbox's quick VIDEO retouch (LE2, 2026-12-05 — docs/changes/2026-12-05-lightbox-editors-le1.md "LE2 · video").
-// Adam: "something very light for very quick changes, not a complete editor — mainly the retouch features"; the full
-// editor stays in the agency CRM. Contract: src/components/lightbox/retouch/types.ts (the lightbox owns the frame —
-// top strip, the stage's place, the side panel / the phone's sheet, Save · Download · Cancel; this hook gives the rest).
-//
-//   - load: the file is fetched once (`?cors=` + no cache, as the lightbox's Download — an edge copy without CORS
-//     headers would taint WebGL), with its progress in `busy`; mediabunny reads its size, frame rate, length, sound;
-//   - the project: the CRM engine's model (src/lib/videoEditor/v2) with ONE clip, the whole video; the History of the
-//     engine gives Undo / Redo (a slider drag = one step); the clip's `fx` is all that changes;
-//   - the stage: the engine's Player on a canvas (stage.tsx), the retouch drawn live by the fx bridge (previewFx, the
-//     full engine: WebGL2 + MediaPipe, fx-host.ts); it follows the app's one volume; loops like the lightbox's player;
-//     space = play / pause, "\" held = Before (the lightbox leaves both keys to the kind);
-//   - the panel: Body, Face, Skin (retouch/panel.tsx); the analysis line in it;
-//   - save / download: the CRM's export path (export.ts exportProject + fx-bridge exportFx: decode, retouch, encode
-//     HEVC → H.264, the CapCut-signature MOV mux, CapCut's bitrate per pixel), at the SOURCE's own frame size and frame
-//     rate, its sound kept; then saveEditedMedia (a NEW video; the original is never touched) or a browser download
-//     under CapCut's file name. One render serves both while nothing changes.
-//   - closing (`opts` → null): the Player, the fx session, the engine (WebGL context, Worker, models), the segmenter
-//     and the object URL are freed. Nothing is kept between openings except the engine's analysis cache (IndexedDB).
-
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RetouchOpts, RetouchSession, UseRetouch } from "@/components/lightbox/retouch/types";
 import { saveEditedMedia, type SavedEdit } from "@/lib/editedMedia";
 import { useAppVolume } from "@/lib/ui/volume";
-import { History } from "@/lib/videoEditor/v2/history";
 import { type MediaItem, type MediaRef, type Project, newProject, uid } from "@/lib/videoEditor/v2/model";
 import { addMedia, findItem, setFx } from "@/lib/videoEditor/v2/ops";
 import { Player } from "@/lib/videoEditor/v2/player";
-import { exportFx, fxClipTooLong, fxDisposeSession, fxSetCompare, fxSyncProject, previewFx } from "@/lib/videoEditor/v2/fx-bridge";
-import { fxActive, readFx } from "@/lib/videoEditor/v2/fx/schema";
+import {
+  exportFx,
+  fxCancelAnalysis,
+  fxClipTooLong,
+  fxDisposeSession,
+  fxEnsureAnalysis,
+  fxMediaStatus,
+  fxRetryAnalysis,
+  fxSetCompare,
+  fxSubscribe,
+  fxSyncProject,
+  previewFx,
+} from "@/lib/videoEditor/v2/fx-bridge";
+import { fxActive, readFx, replaceFxPatch } from "@/lib/videoEditor/v2/fx/schema";
+import type { ClipFx, ClipFxPatch, FxBodyKey, FxFaceKey } from "@/lib/videoEditor/v2/fx/types";
 import type { ExportResult } from "@/lib/videoEditor/v2/export";
-import { releaseEditorFxEngine, retouchFxHost } from "./fx-host";
-import { tr } from "./retouch/labels";
-import { RetouchPanel } from "./retouch/panel";
-import { Note, QuietButton, Spinner, type RetouchState } from "./retouch/retouch-ui";
-import { RetouchStage, StageClock } from "./stage";
+import { releaseEditorFxEngine, retouchFxHost } from "@/components/videoEditor/fx-host";
+import { RetouchStage, StageClock } from "@/components/videoEditor/stage";
 
-// ── Loading ─────────────────────────────────────────────────────────────
+type V2VideoTab = "body" | "face" | "skin" | "steps";
 
 type Probe = { duration: number; width: number; height: number; fps: number; hasAudio: boolean };
+type Loaded = { src: string; blob: Blob; url: string; project: Project; itemId: string; probe: Probe };
 
-type Loaded = {
-  src: string;
-  blob: Blob;
-  url: string;
-  project: Project;
-  itemId: string;
-  probe: Probe;
+/** Consistent UI polarity: negative = smaller/slimmer/shorter, positive = bigger/fuller/longer */
+type BodySliderSpec = {
+  key: FxBodyKey;
+  label: string;
+  left: string;
+  right: string;
+  /** Sign multiplier converting UI value -> video engine v2 value */
+  sign: 1 | -1;
+  extra?: boolean;
 };
+
+const VIDEO_BODY_SLIDERS: BodySliderSpec[] = [
+  { key: "head", label: "Head", left: "Smaller", right: "Bigger", sign: -1 },
+  { key: "shoulders", label: "Shoulders", left: "Narrower", right: "Broader", sign: -1 },
+  { key: "breasts", label: "Breasts", left: "Smaller", right: "Bigger", sign: 1 },
+  { key: "waist", label: "Waist", left: "Slimmer", right: "Wider", sign: -1 },
+  { key: "hips", label: "Butt / Hips", left: "Smaller", right: "Fuller", sign: 1 },
+  { key: "arms", label: "Arms", left: "Slimmer", right: "Fuller", sign: -1 },
+  { key: "thighs", label: "Thighs", left: "Slimmer", right: "Fuller", sign: -1 },
+  { key: "legs", label: "Legs", left: "Shorter", right: "Longer", sign: 1 },
+  { key: "neck", label: "Neck", left: "Shorter", right: "Longer", sign: 1, extra: true },
+  { key: "belly", label: "Belly", left: "Flatter", right: "Rounder", sign: -1, extra: true },
+];
+
+type FaceSliderSpec = {
+  key: FxFaceKey;
+  label: string;
+  left: string;
+  right: string;
+  sign: 1 | -1;
+};
+
+const VIDEO_FACE_SLIDERS: FaceSliderSpec[] = [
+  { key: "width", label: "Face width", left: "Slimmer", right: "Wider", sign: -1 },
+  { key: "jaw", label: "Jaw", left: "Slimmer", right: "Wider", sign: -1 },
+  { key: "chin", label: "Chin", left: "Shorter", right: "Longer", sign: 1 },
+  { key: "eyes", label: "Eyes", left: "Smaller", right: "Bigger", sign: 1 },
+  { key: "nose", label: "Nose", left: "Slimmer", right: "Wider", sign: -1 },
+  { key: "lips", label: "Lips", left: "Thinner", right: "Fuller", sign: 1 },
+  { key: "forehead", label: "Forehead", left: "Smaller", right: "Bigger", sign: -1 },
+];
+
+type VideoSkinTone = { tone: number; warmth: number };
+
+type VideoStep = {
+  id: string;
+  kind: "original" | "body" | "face" | "skin";
+  label: string;
+  detail: string;
+  fx: ClipFx | undefined;
+  skinTone: VideoSkinTone;
+};
+
+const MAX_STEPS = 40;
+const RATES = [12, 15, 16, 20, 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60] as const;
 
 const pctOf = (f: number) => Math.round(Math.min(1, Math.max(0, f)) * 100);
 
-/** the usual rates, so a measured 29.96 is written as 29.97 and 15.98 as 16 */
-const RATES = [12, 15, 16, 20, 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60] as const;
 function snapRate(r: number): number {
   if (!(r > 0) || !Number.isFinite(r)) return 30;
   let best: number = RATES[0];
@@ -62,7 +97,12 @@ function snapRate(r: number): number {
 }
 
 async function fetchVideo(src: string, signal: AbortSignal, onProgress: (f: number) => void): Promise<Blob> {
-  const res = await fetch(`${src}${src.includes("?") ? "&" : "?"}cors=${Date.now()}`, { mode: "cors", credentials: "omit", cache: "reload", signal });
+  const res = await fetch(`${src}${src.includes("?") ? "&" : "?"}cors=${Date.now()}`, {
+    mode: "cors",
+    credentials: "omit",
+    cache: "reload",
+    signal,
+  });
   if (!res.ok) throw new Error(`The video could not be loaded (HTTP ${res.status}).`);
   const total = Number(res.headers.get("content-length")) || 0;
   const type = (res.headers.get("content-type") || "video/mp4").split(";")[0].trim();
@@ -97,17 +137,27 @@ async function probeVideo(blob: Blob): Promise<Probe> {
 function projectFor(src: string, name: string, p: Probe): { project: Project; itemId: string } {
   const mediaId = uid();
   const itemId = uid();
-  // the file's URL is its identity: the engine's analysis cache finds it again for the same video
-  const media: MediaRef = { id: mediaId, kind: "video", name: (name || "video").slice(0, 280), source: { type: "r2", key: src }, duration: p.duration, width: p.width, height: p.height, hasAudio: p.hasAudio };
+  const media: MediaRef = {
+    id: mediaId,
+    kind: "video",
+    name: (name || "video").slice(0, 280),
+    source: { type: "r2", key: src },
+    duration: p.duration,
+    width: p.width,
+    height: p.height,
+    hasAudio: p.hasAudio,
+  };
   const project = addMedia(newProject("lab", p.width > p.height ? "16:9" : "9:16", name || "Video"), { media, id: itemId });
   return { project, itemId };
 }
 
-/** the preview follows the app's one volume (the export keeps the clip at 100 %) */
 function withVolume(p: Project, level: number, muted: boolean): Project {
   return {
     ...p,
-    tracks: p.tracks.map((t) => ({ ...t, items: t.items.map((it) => (it.type === "media" ? { ...it, volume: level, muted } : it)) })),
+    tracks: p.tracks.map((t) => ({
+      ...t,
+      items: t.items.map((it) => (it.type === "media" ? { ...it, volume: level, muted } : it)),
+    })),
   };
 }
 
@@ -116,16 +166,47 @@ const clipOf = (p: Project, id: string): MediaItem | null => {
   return it && it.type === "media" ? it : null;
 };
 
-const L = (s: string, ctx?: string) => tr(s, "en", ctx);
+/** Maps Pale/Tan (-100..100) + Undertone (-100..100) cleanly into the v2 video GPU shader's skin/OKLCh bands */
+function skinTonePatch(st: VideoSkinTone): ClipFxPatch {
+  const t = st.tone; // -100 Paler .. +100 Tanner
+  const w = st.warmth; // -100 Cool/Rosy .. +100 Golden
 
-const noSub = () => () => undefined;
-const noSnap = () => null;
+  const orangeL = t > 0 ? -Math.round(t * 0.62) : Math.round(-t * 0.42);
+  const orangeS = t > 0 ? Math.round(t * 0.42) : -Math.round(-t * 0.34);
+  const redL = t > 0 ? -Math.round(t * 0.3) : Math.round(-t * 0.2);
+  const orangeH = Math.round(w * 0.4);
+  const redH = Math.round(w * 0.26);
+  const brighten = t < 0 ? Math.round(-t * 0.88) : 0;
 
-// ── The hook ────────────────────────────────────────────────────────────
+  return {
+    skin: { brighten },
+    color: {
+      hsl: {
+        orange: { h: orangeH, s: orangeS, l: orangeL },
+        red: { h: redH, l: redL },
+      },
+    },
+  };
+}
+
+function cloneFx(fx: ClipFx | undefined): ClipFx | undefined {
+  return fx ? (structuredClone(fx) as ClipFx) : undefined;
+}
+
+function makeBaseStep(): VideoStep {
+  return {
+    id: "vstep-base",
+    kind: "original",
+    label: "Original",
+    detail: "Untouched base video",
+    fx: undefined,
+    skinTone: { tone: 0, warmth: 0 },
+  };
+}
 
 export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSession | null => {
   const src = opts?.src ?? null;
-  const name = opts?.name ?? "";
+  const name = opts?.name ?? "video.mp4";
   const [attempt, setAttempt] = useState(0);
   const [load, setLoad] = useState<{ src: string; pct: number; error: string | null; data: Loaded | null } | null>(null);
   const [work, setWork] = useState<string | null>(null);
@@ -133,28 +214,51 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [compareOn, setCompareOn] = useState(false);
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
   const [shown, setShown] = useState(false);
+
+  // Clean v2 UI state
+  const [tab, setTab] = useState<V2VideoTab>("body");
+  const [showMoreParts, setShowMoreParts] = useState(false);
+  const [skinTone, setSkinTone] = useState<VideoSkinTone>({ tone: 0, warmth: 0 });
+  const skinToneRef = useRef(skinTone);
+
+  // Project + Named Steps history
+  const [project, setProject] = useState<Project | null>(null);
+  const projectRef = useRef<Project | null>(null);
+
+  const [history, setHistory] = useState<{ steps: VideoStep[]; idx: number }>(() => ({
+    steps: [makeBaseStep()],
+    idx: 0,
+  }));
+  const [playingSteps, setPlayingSteps] = useState(false);
+  const dragStartRef = useRef<{ fx: ClipFx | undefined; skinTone: VideoSkinTone; label: string; kind: VideoStep["kind"]; detail: string } | null>(null);
+
   const clock = useMemo(() => new StageClock(), []);
   const playerRef = useRef<Player | null>(null);
   const pxRef = useRef<{ w: number; h: number } | null>(null);
   const exportRef = useRef<{ project: Project; result: Promise<ExportResult>; ac: AbortController } | null>(null);
-  /** a render is running (the loop and space wait) */
   const renderingRef = useRef(false);
 
   const live = load && load.src === src ? load : null;
   const data = live?.data ?? null;
 
-  // ── load (once per file) ──
+  // ── Load video once ──
   useEffect(() => {
     if (!src) return;
     const ac = new AbortController();
     let made: Loaded | null = null;
     (async () => {
-      const blob = await fetchVideo(src, ac.signal, (f) => setLoad((l) => (l && l.src === src && (l.data || l.error) ? l : { src, pct: pctOf(f), error: null, data: null })));
+      const blob = await fetchVideo(src, ac.signal, (f) =>
+        setLoad((l) => (l && l.src === src && (l.data || l.error) ? l : { src, pct: pctOf(f), error: null, data: null })),
+      );
       const probe = await probeVideo(blob);
       if (ac.signal.aborted) return;
-      const { project, itemId } = projectFor(src, name, probe);
-      made = { src, blob, url: URL.createObjectURL(blob), project, itemId, probe };
+      const { project: initProject, itemId } = projectFor(src, name, probe);
+      made = { src, blob, url: URL.createObjectURL(blob), project: initProject, itemId, probe };
       setLoad({ src, pct: 100, error: null, data: made });
+      setProject(initProject);
+      setSkinTone({ tone: 0, warmth: 0 });
+      setHistory({ steps: [makeBaseStep()], idx: 0 });
+      setPlayingSteps(false);
     })().catch((e: unknown) => {
       if (ac.signal.aborted) return;
       setLoad({ src, pct: 0, error: (e as Error)?.message || "The video could not be loaded.", data: null });
@@ -166,6 +270,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       exportRef.current = null;
       renderingRef.current = false;
       setLoad(null);
+      setProject(null);
       setWork(null);
       setWorkError(null);
       setCompareOn(false);
@@ -173,34 +278,34 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     };
   }, [src, name, attempt]);
 
-  // ── the engine: freed when the retouch closes ──
+  // Free fx engine on unmount
   const active = !!src;
   useEffect(() => {
     if (!active) return;
     return () => releaseEditorFxEngine();
   }, [active]);
 
-  // ── history (undo / redo on the clip's fx) ──
-  const h = useMemo(() => (data ? new History<Project>(data.project) : null), [data]);
-  const present = useSyncExternalStore(h?.subscribe ?? noSub, h?.getSnapshot ?? noSnap, h?.getSnapshot ?? noSnap);
-
-  // the preview's project: the app's volume on the clip
+  // Volume wrapper
   const vol = useAppVolume();
-  const preview = useMemo(() => (present ? withVolume(present, vol.level, vol.muted || vol.level <= 0) : null), [present, vol.level, vol.muted]);
+  const preview = useMemo(() => (project ? withVolume(project, vol.level, vol.muted || vol.level <= 0) : null), [project, vol.level, vol.muted]);
   const previewRef = useRef<Project | null>(preview);
   useEffect(() => {
+    skinToneRef.current = skinTone;
+    projectRef.current = project;
     previewRef.current = preview;
   });
 
-  // ── the Player ──
+  // ── Mount Player ──
   useEffect(() => {
-    if (!canvas || !data || !h) return;
+    if (!canvas || !data) return;
     const first = previewRef.current ?? data.project;
     const host = retouchFxHost({
       project: () => previewRef.current ?? data.project,
       mediaBlob: async () => data.blob,
       redraw: () => playerRef.current?.redraw(),
-      isPlaying: () => playerRef.current?.isPlaying ?? false,
+      // Keep preview locked at 100% full source resolution + Catmull-Rom sharpness while playing
+      // (prevents fx-bridge's adaptive 0.5x downscaler from blurring 480p clips down to 240p!)
+      isPlaying: () => false,
     });
     let loopT = 0;
     const pl = new Player(first, {
@@ -211,7 +316,6 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       onFirstFrame: () => setShown(true),
       onTime: (t) => clock.set({ t }),
       onState: (s) => clock.set({ playing: s.playing, t: s.time, duration: s.duration }),
-      // loops like the lightbox's player
       onEnd: () => {
         window.clearTimeout(loopT);
         loopT = window.setTimeout(() => {
@@ -233,7 +337,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       pl.destroy();
       if (playerRef.current === pl) playerRef.current = null;
     };
-  }, [canvas, data, h, clock]);
+  }, [canvas, data, clock]);
 
   useEffect(() => {
     if (!preview) return;
@@ -242,16 +346,27 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   }, [preview]);
 
   const getPlayer = useCallback(() => playerRef.current, []);
-  const onPixelSize = useCallback((w: number, hh: number) => { pxRef.current = { w, h: hh }; }, []);
+  const onPixelSize = useCallback((w: number, hh: number) => {
+    pxRef.current = { w, h: hh };
+  }, []);
 
-  // ── compare (Before) ──
+  // Subscribe to MediaPipe analysis status for the video
+  const mediaId = project && data ? clipOf(project, data.itemId)?.mediaId ?? null : null;
+  const analysisLevel = tab === "face" || tab === "skin" ? "face" : "body";
+  const fxSnap = useCallback(() => (mediaId ? fxMediaStatus(mediaId) : null), [mediaId]);
+  const mediaStatus = useSyncExternalStore(fxSubscribe, fxSnap, fxSnap);
+
+  useEffect(() => {
+    if (mediaId && tab !== "steps") fxEnsureAnalysis(mediaId, analysisLevel, "high");
+  }, [mediaId, tab, analysisLevel]);
+
+  // ── Compare (Before) & keyboard shortcuts ──
   const setCompare = useCallback((on: boolean) => {
     setCompareOn(on);
     fxSetCompare(on);
     playerRef.current?.redraw();
   }, []);
 
-  // ── keys: space = play / pause, "\" held = Before (the lightbox leaves both to the kind) ──
   useEffect(() => {
     if (!data) return;
     const typing = (t: EventTarget | null) => {
@@ -271,7 +386,9 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         if (!e.repeat) setCompare(true);
       }
     };
-    const up = (e: KeyboardEvent) => { if (isBack(e)) setCompare(false); };
+    const up = (e: KeyboardEvent) => {
+      if (isBack(e)) setCompare(false);
+    };
     const off = () => setCompare(false);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
@@ -283,41 +400,193 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     };
   }, [data, setCompare]);
 
-  // ── render (the CRM's export path), shared by Save and Download while nothing changes ──
+  // ── Mutation & Steps History helpers ──
+  const applyFxToProject = useCallback(
+    (nextFx: ClipFx | undefined) => {
+      if (!data) return;
+      setProject((cur) => {
+        if (!cur) return cur;
+        const patch = replaceFxPatch(nextFx);
+        return setFx(cur, { id: data.itemId, fx: patch ?? null });
+      });
+    },
+    [data],
+  );
+
+  const patchLiveFx = useCallback(
+    (patch: ClipFxPatch) => {
+      if (!data) return;
+      setProject((cur) => (cur ? setFx(cur, { id: data.itemId, fx: { on: true, ...patch } }) : cur));
+    },
+    [data],
+  );
+
+  const pushStep = useCallback((kind: VideoStep["kind"], label: string, detail: string, nextFx: ClipFx | undefined, nextSkinTone: VideoSkinTone) => {
+    setPlayingSteps(false);
+    const step: VideoStep = {
+      id: `vstep-${Math.random().toString(36).slice(2, 8)}`,
+      kind,
+      label,
+      detail,
+      fx: cloneFx(nextFx),
+      skinTone: { ...nextSkinTone },
+    };
+    setHistory((h) => {
+      const prefix = h.steps.slice(0, h.idx + 1);
+      const trimmed = prefix.length >= MAX_STEPS ? [prefix[0], ...prefix.slice(-(MAX_STEPS - 2))] : prefix;
+      const steps = [...trimmed, step];
+      return { steps, idx: steps.length - 1 };
+    });
+  }, []);
+
+  const beginSlider = useCallback(
+    (kind: VideoStep["kind"], label: string, detail: string) => {
+      if (!data || !projectRef.current) return;
+      const fxNow = readFx(clipOf(projectRef.current, data.itemId) ?? null);
+      dragStartRef.current = { fx: cloneFx(fxNow), skinTone: { ...skinToneRef.current }, label, kind, detail };
+    },
+    [data],
+  );
+
+  const commitSlider = useCallback(
+    (kind: VideoStep["kind"], label: string, detail: string) => {
+      const start = dragStartRef.current;
+      dragStartRef.current = null;
+      if (!start || !data || !projectRef.current) return;
+      const fxNow = readFx(clipOf(projectRef.current, data.itemId) ?? null);
+      if (JSON.stringify(start.fx) === JSON.stringify(fxNow) && JSON.stringify(start.skinTone) === JSON.stringify(skinToneRef.current)) {
+        return;
+      }
+      pushStep(kind, label, detail, fxNow, skinToneRef.current);
+    },
+    [data, pushStep],
+  );
+
+  const jumpToStep = useCallback(
+    (idx: number) => {
+      setHistory((h) => {
+        const clamped = Math.max(0, Math.min(h.steps.length - 1, idx));
+        const st = h.steps[clamped];
+        setSkinTone({ ...st.skinTone });
+        applyFxToProject(st.fx);
+        return { ...h, idx: clamped };
+      });
+    },
+    [applyFxToProject],
+  );
+
+  useEffect(() => {
+    if (!playingSteps) return;
+    const timer = window.setInterval(() => {
+      setHistory((h) => {
+        if (h.idx + 1 >= h.steps.length) {
+          setPlayingSteps(false);
+          return h;
+        }
+        const nextIdx = h.idx + 1;
+        const st = h.steps[nextIdx];
+        setSkinTone({ ...st.skinTone });
+        applyFxToProject(st.fx);
+        return { ...h, idx: nextIdx };
+      });
+    }, 1100);
+    return () => window.clearInterval(timer);
+  }, [playingSteps, applyFxToProject]);
+
+  const undo = useCallback(() => {
+    setPlayingSteps(false);
+    setHistory((h) => {
+      if (h.idx <= 0) return h;
+      const idx = h.idx - 1;
+      const st = h.steps[idx];
+      setSkinTone({ ...st.skinTone });
+      applyFxToProject(st.fx);
+      return { ...h, idx };
+    });
+  }, [applyFxToProject]);
+
+  const redo = useCallback(() => {
+    setPlayingSteps(false);
+    setHistory((h) => {
+      if (h.idx >= h.steps.length - 1) return h;
+      const idx = h.idx + 1;
+      const st = h.steps[idx];
+      setSkinTone({ ...st.skinTone });
+      applyFxToProject(st.fx);
+      return { ...h, idx };
+    });
+  }, [applyFxToProject]);
+
+  const reset = useCallback(() => {
+    setCompare(false);
+    const zeroTone = { tone: 0, warmth: 0 };
+    setSkinTone(zeroTone);
+    applyFxToProject(undefined);
+    pushStep("original", "Reset all", "Back to original video", undefined, zeroTone);
+  }, [setCompare, applyFxToProject, pushStep]);
+
+  // ── Export: clean H.264 MP4 (fixes HEVC / Firefox / Windows playback issue #2!) ──
   const render = useCallback((): Promise<ExportResult> => {
-    if (!data || !h) return Promise.reject(new Error("The video isn't ready yet."));
-    const project = h.present;
+    if (!data || !projectRef.current) return Promise.reject(new Error("The video isn't ready yet."));
+    const snap = projectRef.current;
     const cur = exportRef.current;
-    if (cur && cur.project === project) return cur.result;
+    if (cur && cur.project === snap) return cur.result;
     cur?.ac.abort();
     const ac = new AbortController();
     playerRef.current?.pause();
     setWorkError(null);
-    setWork("Rendering 0 %");
+    setWork("Rendering H.264 0 %");
     let stage: string | null = null;
     let pct = 0;
-    const show = () => setWork(stage ? stage.replace(/…$/, "") : `Rendering ${pct} %`);
+    const show = () => setWork(stage ? stage.replace(/…$/, "") : `Rendering H.264 ${pct} %`);
     const result = (async () => {
-      const host = retouchFxHost({ project: () => project, mediaBlob: async () => data.blob, redraw: () => undefined, isPlaying: () => false });
-      const fx = await exportFx(host, project, { onStage: (s) => { stage = s; show(); } });
+      const host = retouchFxHost({
+        project: () => snap,
+        mediaBlob: async () => data.blob,
+        redraw: () => undefined,
+        isPlaying: () => false,
+      });
+      const fxHooks = await exportFx(host, snap, {
+        onStage: (s) => {
+          stage = s;
+          show();
+        },
+      });
       const { exportProject } = await import("@/lib/videoEditor/v2/export");
-      return exportProject(project, async () => data.blob, {
+      const sourceBitrate = Math.min(24_000_000, Math.max(1_500_000, Math.round((data.blob.size * 8) / Math.max(0.5, data.probe.duration))));
+      const baseName = (name || "video").replace(/\.[a-z0-9]{2,5}$/i, "") || "video";
+      return exportProject(snap, async () => data.blob, {
         resolution: "auto",
         fps: "auto",
+        codec: "h264", // Standard H.264 MP4 for universal playback across macOS, Windows & browsers!
+        container: "mp4",
+        minBitrate: sourceBitrate,
+        filename: `${baseName}-edited.mp4`,
         size: { w: data.probe.width, h: data.probe.height },
         exactFps: data.probe.fps,
         signal: ac.signal,
-        onProgress: (p) => { const n = pctOf(p); if (n !== pct) { pct = n; show(); } },
-        ...(fx ? { fx } : {}),
+        onProgress: (p) => {
+          const n = pctOf(p);
+          if (n !== pct) {
+            pct = n;
+            show();
+          }
+        },
+        ...(fxHooks ? { fx: fxHooks } : {}),
       });
     })();
-    const entry = { project, result, ac };
+    const entry = { project: snap, result, ac };
     exportRef.current = entry;
-    // a failed render is not kept (the next Save tries again); the callers clear `work`
     renderingRef.current = true;
-    result.catch(() => { if (exportRef.current === entry) exportRef.current = null; }).finally(() => { if (exportRef.current === entry || !exportRef.current) renderingRef.current = false; });
+    result
+      .catch(() => {
+        if (exportRef.current === entry) exportRef.current = null;
+      })
+      .finally(() => {
+        if (exportRef.current === entry || !exportRef.current) renderingRef.current = false;
+      });
     return result;
-  }, [data, h]);
+  }, [data, name]);
 
   const fail = useCallback((e: unknown): never => {
     const aborted = (e as { name?: string })?.name === "AbortError";
@@ -349,51 +618,233 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const download = useCallback(async (): Promise<void> => {
     try {
+      const base = name.replace(/\.[a-z0-9]{2,5}$/i, "") || "video";
+      const curFx = data && projectRef.current ? readFx(clipOf(projectRef.current, data.itemId) ?? null) : undefined;
+      // Known Issue #7: if nothing changed, download the untouched original file instead of re-encoding
+      if (data && !fxActive(curFx ?? null)) {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(data.blob);
+        a.download = name || `${base}.mp4`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        const href = a.href;
+        window.setTimeout(() => URL.revokeObjectURL(href), 15_000);
+        return;
+      }
       const r = await render();
       const a = document.createElement("a");
       a.href = URL.createObjectURL(r.blob);
-      a.download = r.filename;
+      a.download = r.filename || `${base}-edited.mp4`;
+      document.body.appendChild(a);
       a.click();
+      a.remove();
       const href = a.href;
-      window.setTimeout(() => URL.revokeObjectURL(href), 10_000);
+      window.setTimeout(() => URL.revokeObjectURL(href), 15_000);
       setWork(null);
     } catch (e) {
       fail(e);
     }
-  }, [render, fail]);
-
-  // ── the clip and the panel's state ──
-  const item = present && data ? clipOf(present, data.itemId) : null;
-  const fx = item ? readFx(item) : undefined;
-  const dirty = fxActive(fx ?? null);
-  const tooLong = useMemo(() => (present && data ? fxClipTooLong(present, data.itemId) : false), [present, data]);
-  const state = useMemo<RetouchState | null>(() => {
-    if (!h || !item || !present) return null;
-    return {
-      item,
-      media: present.media[item.mediaId],
-      fx,
-      still: false,
-      locale: "en",
-      L,
-      tooLong,
-      act: (fn) => { h.apply(fn); },
-      gesture: { begin: () => h.begin(), update: (fn) => h.update(fn(h.present)), commit: () => h.commit() },
-    };
-  }, [h, item, present, fx, tooLong]);
-
-  const reset = useCallback(() => {
-    if (!h || !data) return;
-    setCompare(false);
-    if (readFx(clipOf(h.present, data.itemId) ?? null)) h.push(setFx(h.present, { id: data.itemId, fx: null }));
-  }, [h, data, setCompare]);
+  }, [data, render, name, fail]);
 
   if (!opts || !src) return null;
+
+  const item = project && data ? clipOf(project, data.itemId) : null;
+  const fx = item ? readFx(item) : undefined;
+  const dirty = fxActive(fx ?? null);
+  const tooLong = project && data ? fxClipTooLong(project, data.itemId) : false;
 
   const loadError = live?.error ?? null;
   const loading = !data && !loadError;
   const probe = data?.probe;
   const aspect = probe ? probe.width / probe.height : 9 / 16;
+
+  // Active tab dots
+  const bodyDirty = Boolean(fx?.body && Object.values(fx.body).some((v) => typeof v === "number" && v !== 0));
+  const faceDirty = Boolean(fx?.face && Object.values(fx.face).some((v) => typeof v === "number" && v !== 0));
+  const skinDirty =
+    skinTone.tone !== 0 ||
+    skinTone.warmth !== 0 ||
+    Boolean(fx?.skin && ((fx.skin.smooth ?? 0) > 0 || (fx.skin.conceal ?? 0) > 0 || (fx.skin.even ?? 0) > 0 || (fx.skin.glow ?? 0) !== 0));
+
+  const protectVal = fx?.body?.protect ?? 0;
+
+  // Analysis status badge matching Photo v2's clean status card
+  const stState = mediaStatus?.state ?? "idle";
+  const isAnalyzing = stState === "queued" || stState === "models" || stState === "analyzing";
+  const analysisPct = Math.round(Math.min(1, Math.max(0, mediaStatus?.progress ?? 0)) * 100);
+  const noFace = stState === "no-face" || stState === "no-person";
+  const analysisText =
+    tooLong
+      ? "Clip too long (>3 min)"
+      : stState === "models"
+        ? "Loading tracking models…"
+        : stState === "analyzing"
+          ? `Tracking ${analysisLevel} ${analysisPct}%`
+          : stState === "queued"
+            ? "Starting tracker…"
+            : stState === "error"
+              ? mediaStatus?.message || "Tracking failed"
+              : stState === "no-person"
+                ? "No person detected"
+                : stState === "no-face"
+                  ? "Body tracked (side/profile view)"
+                  : stState === "ready" || stState === "local-only"
+                    ? "Body & face tracked"
+                    : "Preparing tracker…";
+
+  const statusCard = (
+    <div className="v2-lock-card">
+      <div className="v2-lock-row">
+        <div className="v2-lock-title">
+          <b>Background protection</b>
+          <small>Keeps background lines & edges steadier while moving</small>
+        </div>
+        <span className="v2-slider-val" style={{ fontWeight: 600 }}>
+          {protectVal}
+        </span>
+      </div>
+      <div className="v2-slider" style={{ marginTop: -2 }}>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={protectVal}
+          disabled={tooLong}
+          onPointerDown={() => beginSlider("body", "Background protection", `${protectVal}%`)}
+          onPointerUp={() => commitSlider("body", `BG protect ${protectVal}`, "Video background guard")}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            patchLiveFx({ body: { protect: v } });
+          }}
+        />
+      </div>
+      <div className="v2-view-row">
+        <span className="v2-status-pill">
+          <span className={`v2-tag-dot${isAnalyzing ? " busy" : ""}`} />
+          {analysisText}
+        </span>
+        {isAnalyzing && mediaId && (
+          <button type="button" className="v2-reset-one" onClick={() => fxCancelAnalysis(mediaId)}>
+            Cancel
+          </button>
+        )}
+        {stState === "error" && mediaId && (
+          <button type="button" className="v2-reset-one" onClick={() => fxRetryAnalysis(mediaId)}>
+            Retry
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  const renderBodySlider = (spec: BodySliderSpec) => {
+    const raw = (fx?.body?.[spec.key] ?? 0) as number;
+    const uiVal = raw * spec.sign;
+    const activeSlider = uiVal !== 0;
+    return (
+      <div key={spec.key} className={`v2-slider${activeSlider ? " active" : ""}${tooLong ? " dim" : ""}`}>
+        <div className="v2-slider-head">
+          <span className="v2-slider-name">
+            {spec.label}
+            {activeSlider && <span className="v2-dot" />}
+          </span>
+          <span className="v2-slider-val">
+            <span>{uiVal > 0 ? `+${uiVal}` : uiVal}</span>
+            {activeSlider && (
+              <button
+                type="button"
+                className="v2-reset-one"
+                onClick={() => {
+                  patchLiveFx({ body: { [spec.key]: 0 } });
+                  const nextFx = projectRef.current && data ? readFx(clipOf(setFx(projectRef.current, { id: data.itemId, fx: { body: { [spec.key]: 0 } } }), data.itemId) ?? null) : undefined;
+                  pushStep("body", `${spec.label} 0`, "Reset to 0", nextFx, skinToneRef.current);
+                }}
+                title={`Reset ${spec.label}`}
+              >
+                ↺
+              </button>
+            )}
+          </span>
+        </div>
+        <input
+          type="range"
+          min={-100}
+          max={100}
+          step={1}
+          value={uiVal}
+          disabled={tooLong}
+          onPointerDown={() => beginSlider("body", spec.label, "")}
+          onPointerUp={() => {
+            const cur = ((projectRef.current && data ? readFx(clipOf(projectRef.current, data.itemId) ?? null)?.body?.[spec.key] : 0) ?? 0) * spec.sign;
+            commitSlider("body", `${spec.label} ${cur > 0 ? `+${cur}` : cur}`, cur < 0 ? spec.left : cur > 0 ? spec.right : "Reset");
+          }}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            patchLiveFx({ body: { [spec.key]: v * spec.sign } });
+          }}
+        />
+        <div className="v2-ends">
+          <span>{spec.left}</span>
+          <span>{spec.right}</span>
+        </div>
+      </div>
+    );
+  };
+
+  const renderFaceSlider = (spec: FaceSliderSpec) => {
+    const raw = (fx?.face?.[spec.key] ?? 0) as number;
+    const uiVal = raw * spec.sign;
+    const activeSlider = uiVal !== 0;
+    return (
+      <div key={spec.key} className={`v2-slider${activeSlider ? " active" : ""}${tooLong || noFace ? " dim" : ""}`}>
+        <div className="v2-slider-head">
+          <span className="v2-slider-name">
+            {spec.label}
+            {activeSlider && <span className="v2-dot" />}
+          </span>
+          <span className="v2-slider-val">
+            <span>{uiVal > 0 ? `+${uiVal}` : uiVal}</span>
+            {activeSlider && (
+              <button
+                type="button"
+                className="v2-reset-one"
+                onClick={() => {
+                  patchLiveFx({ face: { [spec.key]: 0 } });
+                  const nextFx = projectRef.current && data ? readFx(clipOf(setFx(projectRef.current, { id: data.itemId, fx: { face: { [spec.key]: 0 } } }), data.itemId) ?? null) : undefined;
+                  pushStep("face", `${spec.label} 0`, "Reset to 0", nextFx, skinToneRef.current);
+                }}
+              >
+                ↺
+              </button>
+            )}
+          </span>
+        </div>
+        <input
+          type="range"
+          min={-100}
+          max={100}
+          step={1}
+          value={uiVal}
+          disabled={tooLong || noFace}
+          onPointerDown={() => beginSlider("face", spec.label, "")}
+          onPointerUp={() => {
+            const cur = ((projectRef.current && data ? readFx(clipOf(projectRef.current, data.itemId) ?? null)?.face?.[spec.key] : 0) ?? 0) * spec.sign;
+            commitSlider("face", `${spec.label} ${cur > 0 ? `+${cur}` : cur}`, cur < 0 ? spec.left : cur > 0 ? spec.right : "Reset");
+          }}
+          onChange={(e) => {
+            const v = Number(e.target.value);
+            patchLiveFx({ face: { [spec.key]: v * spec.sign } });
+          }}
+        />
+        <div className="v2-ends">
+          <span>{spec.left}</span>
+          <span>{spec.right}</span>
+        </div>
+      </div>
+    );
+  };
 
   const stage = (
     <RetouchStage
@@ -410,18 +861,326 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     />
   );
 
-  const panel = state ? (
-    <RetouchPanel state={state} phone={opts.phone} />
-  ) : (
-    <div className={opts.phone ? "vr-panel phone" : "vr-panel"} data-video-retouch="">
+  const panel = !data ? (
+    <div className="v2-panel">
       {loadError ? (
         <>
-          <Note>{loadError}</Note>
-          <QuietButton onClick={() => setAttempt((n) => n + 1)}>{L("Retry")}</QuietButton>
+          <p className="v2-help" style={{ color: "var(--m-red)" }}>
+            {loadError}
+          </p>
+          <div className="v2-action-row">
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+              Retry
+            </button>
+          </div>
         </>
       ) : (
-        <div className="vr-st">
-          <Spinner /> <span className="tx">{L("Loading the video")}</span>
+        <p className="v2-help">Loading video ({live?.pct ?? 0}%)…</p>
+      )}
+    </div>
+  ) : (
+    <div className="v2-panel">
+      {/* 4 unified tabs: Body · Face · Skin · Steps */}
+      <div className="v2-tabs" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === "body"} className={tab === "body" ? "on" : ""} onClick={() => setTab("body")}>
+          Body {bodyDirty && <span className="v2-dot" />}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "face"} className={tab === "face" ? "on" : ""} onClick={() => setTab("face")}>
+          Face {faceDirty && <span className="v2-dot" />}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "skin"} className={tab === "skin" ? "on" : ""} onClick={() => setTab("skin")}>
+          Skin {skinDirty && <span className="v2-dot" />}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "steps"} className={tab === "steps" ? "on" : ""} onClick={() => setTab("steps")}>
+          Steps{history.steps.length > 1 ? ` ${history.steps.length - 1}` : ""}
+        </button>
+      </div>
+
+      {/* BODY TAB */}
+      {tab === "body" && (
+        <>
+          {statusCard}
+          <div className="v2-scroll">
+            {VIDEO_BODY_SLIDERS.filter((s) => !s.extra).map(renderBodySlider)}
+
+            <button type="button" className="v2-disclosure" onClick={() => setShowMoreParts((v) => !v)}>
+              <span>More parts (Neck, Belly)</span>
+              <span>{showMoreParts ? "▾" : "▸"}</span>
+            </button>
+            {showMoreParts && VIDEO_BODY_SLIDERS.filter((s) => s.extra).map(renderBodySlider)}
+
+            <div className="v2-action-row">
+              <button
+                type="button"
+                disabled={!bodyDirty}
+                onClick={() => {
+                  const next = cloneFx(fx) ?? {};
+                  delete next.body;
+                  const clean = fxActive(next) ? next : undefined;
+                  applyFxToProject(clean);
+                  pushStep("body", "Reset body", "Cleared body edits", clean, skinToneRef.current);
+                }}
+              >
+                Reset body
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* FACE TAB */}
+      {tab === "face" && (
+        <div className="v2-scroll">
+          {noFace && (
+            <p className="v2-help">No front-facing face detected in this clip (side/back angle). Body and Skin edits still work across every frame.</p>
+          )}
+          {VIDEO_FACE_SLIDERS.map(renderFaceSlider)}
+          <div className="v2-action-row">
+            <button
+              type="button"
+              disabled={!faceDirty}
+              onClick={() => {
+                const next = cloneFx(fx) ?? {};
+                delete next.face;
+                const clean = fxActive(next) ? next : undefined;
+                applyFxToProject(clean);
+                pushStep("face", "Reset face", "Cleared face edits", clean, skinToneRef.current);
+              }}
+            >
+              Reset face
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* SKIN TAB — Pale / Tan pigment, Undertone, Smooth, Conceal, Even, Glow */}
+      {tab === "skin" && (
+        <div className="v2-scroll">
+          <div className={`v2-slider${skinTone.tone !== 0 ? " active" : ""}`}>
+            <div className="v2-slider-head">
+              <span className="v2-slider-name">
+                Skin tone (Pale / Tan)
+                {skinTone.tone !== 0 && <span className="v2-dot" />}
+              </span>
+              <span className="v2-slider-val">
+                <span>{skinTone.tone > 0 ? `+${skinTone.tone}` : skinTone.tone}</span>
+                {skinTone.tone !== 0 && (
+                  <button
+                    type="button"
+                    className="v2-reset-one"
+                    onClick={() => {
+                      const nextTone = { ...skinToneRef.current, tone: 0 };
+                      setSkinTone(nextTone);
+                      const patch = skinTonePatch(nextTone);
+                      patchLiveFx(patch);
+                      const nextFx = projectRef.current ? readFx(clipOf(setFx(projectRef.current, { id: data.itemId, fx: { on: true, ...patch } }), data.itemId) ?? null) : undefined;
+                      pushStep("skin", "Skin tone 0", "Reset skin tone", nextFx, nextTone);
+                    }}
+                  >
+                    ↺
+                  </button>
+                )}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={1}
+              value={skinTone.tone}
+              onPointerDown={() => beginSlider("skin", "Skin tone", "")}
+              onPointerUp={() => {
+                const v = skinToneRef.current.tone;
+                commitSlider("skin", `Skin tone ${v > 0 ? `+${v}` : v}`, v < 0 ? "Paler skin" : v > 0 ? "Tanner skin" : "Reset");
+              }}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                const nextTone = { ...skinToneRef.current, tone: v };
+                setSkinTone(nextTone);
+                patchLiveFx(skinTonePatch(nextTone));
+              }}
+            />
+            <div className="v2-ends">
+              <span>Paler</span>
+              <span>Tanner</span>
+            </div>
+          </div>
+
+          <div className={`v2-slider${skinTone.warmth !== 0 ? " active" : ""}`}>
+            <div className="v2-slider-head">
+              <span className="v2-slider-name">
+                Undertone
+                {skinTone.warmth !== 0 && <span className="v2-dot" />}
+              </span>
+              <span className="v2-slider-val">
+                <span>{skinTone.warmth > 0 ? `+${skinTone.warmth}` : skinTone.warmth}</span>
+                {skinTone.warmth !== 0 && (
+                  <button
+                    type="button"
+                    className="v2-reset-one"
+                    onClick={() => {
+                      const nextTone = { ...skinToneRef.current, warmth: 0 };
+                      setSkinTone(nextTone);
+                      const patch = skinTonePatch(nextTone);
+                      patchLiveFx(patch);
+                      const nextFx = projectRef.current ? readFx(clipOf(setFx(projectRef.current, { id: data.itemId, fx: { on: true, ...patch } }), data.itemId) ?? null) : undefined;
+                      pushStep("skin", "Undertone 0", "Reset undertone", nextFx, nextTone);
+                    }}
+                  >
+                    ↺
+                  </button>
+                )}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={-100}
+              max={100}
+              step={1}
+              value={skinTone.warmth}
+              onPointerDown={() => beginSlider("skin", "Undertone", "")}
+              onPointerUp={() => {
+                const v = skinToneRef.current.warmth;
+                commitSlider("skin", `Undertone ${v > 0 ? `+${v}` : v}`, v < 0 ? "Cool / Rosy" : v > 0 ? "Golden" : "Reset");
+              }}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                const nextTone = { ...skinToneRef.current, warmth: v };
+                setSkinTone(nextTone);
+                patchLiveFx(skinTonePatch(nextTone));
+              }}
+            />
+            <div className="v2-ends">
+              <span>Cool / Rosy</span>
+              <span>Golden</span>
+            </div>
+          </div>
+
+          {(
+            [
+              ["smooth", "Smooth skin", 0, 100, "Off", "Soft"],
+              ["conceal", "Conceal blemishes", 0, 100, "Off", "Strong"],
+              ["even", "Even skin tone", 0, 100, "Off", "Even"],
+              ["glow", "Skin glow", -100, 100, "Matte", "Dewy glow"],
+            ] as const
+          ).map(([k, lbl, min, max, left, right]) => {
+            const val = (fx?.skin?.[k] ?? 0) as number;
+            const activeSlider = val !== 0;
+            return (
+              <div key={k} className={`v2-slider${activeSlider ? " active" : ""}`}>
+                <div className="v2-slider-head">
+                  <span className="v2-slider-name">
+                    {lbl}
+                    {activeSlider && <span className="v2-dot" />}
+                  </span>
+                  <span className="v2-slider-val">
+                    <span>{min < 0 && val > 0 ? `+${val}` : val}</span>
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min={min}
+                  max={max}
+                  step={1}
+                  value={val}
+                  onPointerDown={() => beginSlider("skin", lbl, "")}
+                  onPointerUp={() => {
+                    const cur = (projectRef.current ? readFx(clipOf(projectRef.current, data.itemId) ?? null)?.skin?.[k] : 0) ?? 0;
+                    commitSlider("skin", `${lbl} ${cur}`, "Video skin retouch");
+                  }}
+                  onChange={(e) => patchLiveFx({ skin: { [k]: Number(e.target.value) } })}
+                />
+                <div className="v2-ends">
+                  <span>{left}</span>
+                  <span>{right}</span>
+                </div>
+              </div>
+            );
+          })}
+
+          <div className="v2-action-row">
+            <button
+              type="button"
+              disabled={!skinDirty}
+              onClick={() => {
+                const zeroTone = { tone: 0, warmth: 0 };
+                setSkinTone(zeroTone);
+                const next = cloneFx(fx) ?? {};
+                delete next.skin;
+                delete next.color;
+                const clean = fxActive(next) ? next : undefined;
+                applyFxToProject(clean);
+                pushStep("skin", "Reset skin", "Cleared skin edits", clean, zeroTone);
+              }}
+            >
+              Reset skin
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEPS TAB */}
+      {tab === "steps" && (
+        <div className="v2-scroll">
+          <div className="v2-steps-bar">
+            <button
+              type="button"
+              disabled={history.idx <= 0}
+              onClick={() => {
+                setPlayingSteps(false);
+                jumpToStep(history.idx - 1);
+              }}
+            >
+              ◀ Prev
+            </button>
+            <button
+              type="button"
+              className={playingSteps ? "on" : ""}
+              disabled={history.steps.length <= 1}
+              onClick={() => {
+                if (playingSteps) setPlayingSteps(false);
+                else {
+                  jumpToStep(0);
+                  setPlayingSteps(true);
+                }
+              }}
+            >
+              {playingSteps ? "■ Stop" : "▶ Play"}
+            </button>
+            <button
+              type="button"
+              disabled={history.idx >= history.steps.length - 1}
+              onClick={() => {
+                setPlayingSteps(false);
+                jumpToStep(history.idx + 1);
+              }}
+            >
+              Next ▶
+            </button>
+          </div>
+          <p className="v2-help">Click any step to preview the live playing video at that exact point in your edit history.</p>
+          <div className="v2-step-list">
+            {history.steps.map((st, i) => (
+              <button
+                key={st.id}
+                type="button"
+                className={`v2-step-item${i === history.idx ? " cur" : ""}${i > history.idx ? " future" : ""}`}
+                onClick={() => {
+                  setPlayingSteps(false);
+                  jumpToStep(i);
+                }}
+              >
+                <span className="v2-step-num">{i}</span>
+                <span className="v2-step-meta">
+                  <span className="v2-step-title">
+                    <span>{st.label}</span>
+                    <span className={`v2-step-tag ${st.kind}`}>{st.kind === "original" ? "base" : st.kind}</span>
+                  </span>
+                  {st.detail && <span className="v2-step-detail">{st.detail}</span>}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
     </div>
@@ -435,8 +1194,8 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     busy: loading ? `Loading ${live?.pct ?? 0} %` : work,
     error: loadError ?? workError,
     compare: data ? { on: compareOn, set: setCompare } : null,
-    undo: h && h.canUndo && !work ? () => { h.undo(); } : null,
-    redo: h && h.canRedo && !work ? () => { h.redo(); } : null,
+    undo: history.idx > 0 && !work ? undo : null,
+    redo: history.idx < history.steps.length - 1 && !work ? redo : null,
     reset,
     save,
     download,

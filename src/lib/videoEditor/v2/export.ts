@@ -33,6 +33,10 @@ import {
   AudioBufferSink,
   AudioBufferSource,
   BlobSource,
+  BufferTarget,
+  EncodedAudioPacketSource,
+  EncodedPacket,
+  EncodedVideoPacketSource,
   Input,
   Mp4OutputFormat,
   NullTarget,
@@ -68,6 +72,12 @@ export interface ExportOptions {
   size?: { w: number; h: number };
   /** Lab retouch (LE2): the source's own frame rate (e.g. 16, 24, 25) instead of 30 / 60. */
   exactFps?: number;
+  /** Lab retouch (Edit V2): "mp4" writes a standard fast-start ISO MP4 instead of CapCut MOV. */
+  container?: "capcut" | "mp4";
+  /** Minimum target video bitrate in bps (e.g. source bitrate so exports never degrade). */
+  minBitrate?: number;
+  /** Optional output filename (used when container === "mp4"). */
+  filename?: string;
 }
 
 /** Crochets Retouch de l'export (fx-bridge.ts). */
@@ -735,7 +745,8 @@ export async function exportProject(
   const W = size ? Math.round(size.w / 2) * 2 : Math.round((base.w * k) / 2) * 2, H = size ? Math.round(size.h / 2) * 2 : Math.round((base.h * k) / 2) * 2;
   const fps = exactFps ?? ((opts.fps === "auto" ? auto!.fps : opts.fps) === 60 ? 60 : 30);
   const total = Math.max(1, Math.round(duration * fps));
-  const bitrate = size ? Math.round(CAPCUT_BITRATE_1080 * ((W * H) / (1080 * 1920)) * (fps > 30 ? 1.5 : 1)) : exportBitrate(resolution, fps);
+  const baseBitrate = size ? Math.round(CAPCUT_BITRATE_1080 * ((W * H) / (1080 * 1920)) * (fps > 30 ? 1.5 : 1)) : exportBitrate(resolution, fps);
+  const bitrate = opts.minBitrate && Number.isFinite(opts.minBitrate) ? Math.max(baseBitrate, Math.round(opts.minBitrate)) : baseBitrate;
   const gop = Math.max(1, Math.round(fps * 4)); // une image clé toutes les 4 s, comme la référence CapCut (120 à 30 i/s)
   const maxSide = Math.max(W, H);
   const readers = new Map<string, Reader>();
@@ -759,16 +770,18 @@ export async function exportProject(
     const { config, kind } = await pickVideoConfig(W, H, bitrate, fps, opts.codec ?? "hevc");
     const canvas = makeCanvas(W, H);
     const ctx = ctx2d(canvas, { alpha: false });
-    const chunks: { data: Uint8Array; key: boolean; ts: number }[] = [];
+    const chunks: { data: Uint8Array; key: boolean; ts: number; dur: number }[] = [];
     let description: Uint8Array | null = null;
+    let videoMeta: EncodedVideoChunkMetadata | undefined;
     let failed: unknown = null;
     const enc = new VideoEncoder({
       output: (chunk, meta) => {
+        if (meta?.decoderConfig && !videoMeta) videoMeta = meta;
         const d = meta?.decoderConfig?.description;
         if (d && !description) description = toU8(d);
         const data = new Uint8Array(chunk.byteLength);
         chunk.copyTo(data);
-        chunks.push({ data, key: chunk.type === "key", ts: chunk.timestamp });
+        chunks.push({ data, key: chunk.type === "key", ts: chunk.timestamp, dur: chunk.duration ?? Math.round(1e6 / fps) });
       },
       error: (e) => { failed = e; },
     });
@@ -850,6 +863,51 @@ export async function exportProject(
     encoder = null;
     if (!description) throw new Error("The encoder returned no codec configuration.");
     progress(0.97);
+
+    if (opts.container === "mp4") {
+      // Standard fast-start ISO MP4 (plays natively on Chrome, Safari, Firefox, Windows, iOS, Android).
+      const target = new BufferTarget();
+      const mp4Out = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
+      const vSrc = new EncodedVideoPacketSource(kind === "hvc1" ? "hevc" : "avc");
+      mp4Out.addVideoTrack(vSrc);
+      const aSrc = audio ? new EncodedAudioPacketSource("aac") : null;
+      if (aSrc) mp4Out.addAudioTrack(aSrc);
+      await mp4Out.start();
+      const firstVideoMeta: EncodedVideoChunkMetadata = videoMeta ?? {
+        decoderConfig: { codec: config.codec, codedWidth: W, codedHeight: H, description },
+      };
+      for (let j = 0; j < chunks.length; j++) {
+        const c = chunks[j];
+        const packet = new EncodedPacket(c.data, c.key ? "key" : "delta", c.ts / 1e6, Math.max(1, c.dur) / 1e6, j);
+        await vSrc.add(packet, j === 0 ? firstVideoMeta : undefined);
+      }
+      vSrc.close();
+      if (audio && aSrc) {
+        const firstAudioMeta: EncodedAudioChunkMetadata = {
+          decoderConfig: { codec: "mp4a.40.2", sampleRate: AUDIO_RATE, numberOfChannels: 2, description: audio.asc },
+        };
+        let samplePos = 0;
+        for (let j = 0; j < audio.samples.length; j++) {
+          const s = audio.samples[j];
+          const packet = new EncodedPacket(s.data, "key", samplePos / AUDIO_RATE, s.samples / AUDIO_RATE, j);
+          await aSrc.add(packet, j === 0 ? firstAudioMeta : undefined);
+          samplePos += s.samples;
+        }
+        aSrc.close();
+      }
+      await mp4Out.finalize();
+      progress(1);
+      return {
+        blob: new Blob([target.buffer!], { type: "video/mp4" }),
+        filename: opts.filename || "edited.mp4",
+        codec: kind,
+        audio: Boolean(audio),
+        width: W,
+        height: H,
+        fps,
+        duration: total / fps,
+      };
+    }
 
     // 3. Multiplexage « CapCut ». Ordre de décodage = ordre de réception ;
     //    durée = écart de présentation (33333/33334 µs à 30 i/s, comme la

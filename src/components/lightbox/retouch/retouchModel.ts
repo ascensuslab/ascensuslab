@@ -12,7 +12,7 @@ export const RT_COPY = {
   saveNew: "Save as new",
   save: "Save",
   keys: "⌘Z · ⇧⌘Z · esc",
-  note: "The original stays as it is. Cropping, colour and text are in the agency CRM's editor.",
+  note: "The original stays as it is. Save creates a new output.",
   loading: "Loading the picture",
   preparing: "Preparing",
   rendering: "Preparing the file",
