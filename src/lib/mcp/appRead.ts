@@ -151,14 +151,14 @@ const postView = (it: TrendingItem) => ({
 const filesOfRow = (urls: unknown): { url: string; kind: "image" | "video" }[] =>
   (Array.isArray(urls) ? urls : []).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).map((url) => ({ url, kind: kindOfUrl(url) }));
 /** Saved's folders at every depth, in the tree's order (a character's folder, then its subfolders) */
-type FolderNode = Awaited<ReturnType<typeof import("@/lib/saved/store").tree>>["folders"][number];
+export type FolderNode = Awaited<ReturnType<typeof import("@/lib/saved/store").tree>>["folders"][number];
 const FOLDERS_MAX = 200;
-const flatFolders = (nodes: readonly FolderNode[]): FolderNode[] => nodes.flatMap((n) => [n, ...flatFolders(n.children)]);
-const folderView = (f: FolderNode) => ({ id: f.id, path: f.path, total: f.total, ...(f.outputs ? { outputs: f.outputs } : {}), ...(f.children.length ? { subfolders: f.children.length } : {}) });
+export const flatFolders = (nodes: readonly FolderNode[]): FolderNode[] => nodes.flatMap((n) => [n, ...flatFolders(n.children)]);
+export const folderView = (f: FolderNode) => ({ id: f.id, path: f.path, total: f.total, ...(f.outputs ? { outputs: f.outputs } : {}), ...(f.children.length ? { subfolders: f.children.length } : {}) });
 /** a name as the agent writes it: any case, spaces and the path's slashes evened out */
 const folderKey = (s: string) => s.toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ").trim();
 /** the folders a name or path names: the exact path, else the exact name, else the ones whose path holds it */
-function foldersNamed(all: readonly FolderNode[], name: string): FolderNode[] {
+export function foldersNamed(all: readonly FolderNode[], name: string): FolderNode[] {
   const k = folderKey(name);
   const byPath = all.filter((f) => folderKey(f.path) === k);
   if (byPath.length) return byPath;

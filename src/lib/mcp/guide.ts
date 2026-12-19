@@ -54,6 +54,16 @@ Something made outside the app (a model called straight on the provider, your ow
 \`add_generation\` (and \`upload_file\` first for a file on your own machine), so it shows in History and All
 generations with its model and its request.
 
+## Sending to the Content Tracker
+Finished pictures and videos go to the agency's Content Tracker with \`send_to_content_tracker\`, as the app's "Send to the
+Content Tracker" does. Name a Saved folder (\`folder_name\`, e.g. "Elena / outdoor carousel picks", or \`folder\` = its id)
+or the files. Only files saved in a character's Saved folder go. **Native Export is on** by default: each file is
+re-encoded on a copy with an iPhone's look and metadata (her saved settings: the phone, the country or city, the size);
+the original stays as it is. First \`dry_run: true\` (free, nothing sent): show the person the files, the character, her
+Content Tracker model and the Native Export settings, and wait for their yes. Then call it again with the same request
+and \`confirm\` = the dry run's code. Files already in the Content Tracker are not sent twice. \`content_tracker_status\`
+with the same folder or files says where they are (Native Export takes about a minute a picture).
+
 ## Her pictures: what each is for
 - The **face from the front** is her identity: always pass it, usually as @img1.
 - The **bust-up** and the **body** pictures give her body shape and size. Some are grey "swap" pictures (a grey bikini
