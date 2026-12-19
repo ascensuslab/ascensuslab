@@ -23,6 +23,10 @@
 //   5. The DRIFT REPORT: ids in one list only, names that differ, curated ids gone, price changes vs the previous
 //      snapshot, inputs added / removed vs the saved fixtures, unknown x-ui-components, unsupported models,
 //      endpoints that differ from the kind.
+//   MS2 (2026-12-19, docs/changes/2026-12-19-models-sync-withdrawn-ms2.md): a curated model the provider WITHDREW (in
+//      curated.json, gone from its list) leaves curated.json and its live fixtures in the same run, and the run stays
+//      green — it had turned every daily sync red since 12-13 (Flux 2 Pro), so no new model reached the app. More than
+//      WITHDRAWN_MAX of them at once reads as a broken list: nothing is written, the run fails.
 //   npm run models:sync             write the snapshot + fixtures, print the report
 //   npm run models:sync -- --dry    print the report only (writes nothing)
 //   npm run models:sync -- --only=<id>,<id>   (E3, 2026-10-12) refresh ONLY those records (+ their curated fixtures) in
@@ -31,7 +35,7 @@
 //   npm run models:sync -- --mirror=<dir>   read every URL from <dir>/<host><path> instead of the network
 //                                   (a machine whose network cannot reach the provider: mirror the files elsewhere first,
 //                                   e.g. with curl, keeping that layout; everything else is the same run)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -167,6 +171,12 @@ const models = kept.map(mergeEntry).filter((e): e is CatalogEntry => !!e).sort((
 report.pricingOnly = pricing.filter((p) => str(p.type) !== "chat" && !catById.has(str(p.id))).map((p) => str(p.id));
 const ids = new Set(models.map((m) => m.id));
 const curatedMissing = Object.keys(curated).filter((id) => !ids.has(id));
+/** MS2: withdrawn curated models a run takes out at once; more reads as a broken list (the provider's, not its catalog) */
+const WITHDRAWN_MAX = Math.max(3, Math.ceil(Object.keys(curated).length / 10));
+if (curatedMissing.length > WITHDRAWN_MAX) {
+  console.error(`models:sync — ${curatedMissing.length} curated models are missing from the provider's list at once (more than ${WITHDRAWN_MAX}): read as a broken list. Nothing written.\n  ${curatedMissing.join("\n  ")}`);
+  process.exit(1);
+}
 
 // ── price changes vs the previous snapshot ───────────────────────────────────────────────────────────────────
 const prev: { syncedAt?: string; models?: CatalogEntry[] } | null = existsSync(SNAPSHOT) ? JSON.parse(readFileSync(SNAPSHOT, "utf8")) : null;
@@ -275,6 +285,16 @@ const gone = dated ? Object.keys(dated.store).filter((id) => !keptIds.has(id)) :
 if (dated) for (const id of gone) delete dated.store[id];
 if (dated && (dated.header.length || dated.fallback.length || gone.length)) writeAdded(dated.store);
 
+// ── 3c. MS2 (2026-12-19): the curated models the provider withdrew leave curated.json and their live fixtures (the
+// fixtures follow the curated set; a golden that tests our code on one reads its frozen copy, fixtures/models/frozen/).
+// Not in a dry run, not with --only (that run touches only the ids it names).
+const withdrawn = DRY || ONLY.size ? [] : curatedMissing;
+if (withdrawn.length) {
+  const left = Object.fromEntries(Object.entries(curated).filter(([id]) => !withdrawn.includes(id)));
+  writeFileSync(CURATED, JSON.stringify(left, null, 1) + "\n");
+  for (const id of withdrawn) for (const dir of ["schemas", "examples"]) rmSync(join(FIX, dir, `${slug(id)}.json`), { force: true });
+}
+
 // ── 5. the drift report ──────────────────────────────────────────────────────────────────────────────────────
 const byKind = (k: ModelKind) => models.filter((m) => m.kind === k).length;
 const section = (title: string, lines: string[], max = 40) => {
@@ -294,7 +314,10 @@ section("ids in the pricing list only (non-chat, not in the catalog)", report.pr
 section("names that differ (catalog displayName vs pricing name; the pricing name is kept)", report.renamed);
 section("odd catalog types skipped", report.oddType);
 section(`provider name kept out of the data (${report.scrubbedVendors} vendor slugs blanked; names)`, report.scrubbedNames);
-section(`curated ids missing live (of ${Object.keys(curated).length})`, curatedMissing);
+section(
+  `curated ids missing live (of ${Object.keys(curated).length}) — withdrawn by the provider${withdrawn.length ? ": taken out of curated.json and their fixtures" : ""}`,
+  curatedMissing,
+);
 if (prev?.models) {
   section("models added since the previous snapshot", added);
   section("models removed since the previous snapshot", removed);
@@ -311,4 +334,4 @@ console.log(`\nschemas: ${models.length - schemaFailed.length} read, ${schemaFai
   `${exampleFailed.length ? ` · examples failed: ${exampleFailed.join(", ")}` : ""}`);
 if (!DRY) console.log(`snapshot → ${SNAPSHOT.replace(ROOT + "/", "")}${ONLY.size ? ` (--only: ${[...ONLY].join(", ")} refreshed; the other ${written.length - ONLY.size} records as they were)` : ""}`);
 if (dated) console.log(`added dates → src/lib/models/added.json: ${dated.header.length} new by header, ${dated.fallback.length} new as of today${dated.fallback.length ? ` (${dated.fallback.join(", ")})` : ""}, ${gone.length} removed`);
-if (curatedMissing.length) process.exitCode = 1;
+if (withdrawn.length) console.log(`curated → src/lib/models/curated.json: ${withdrawn.length} withdrawn taken out (${withdrawn.join(", ")})`);

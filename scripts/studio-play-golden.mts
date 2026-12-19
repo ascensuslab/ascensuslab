@@ -414,6 +414,15 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     // FM1: the Studio's view — a free-text size becomes its formats × classes (lib/studio/freeSize)
     studio.set(m.id, { kind: k, fields: studioFieldsOf(m.id, normalizeSchema(m, JSON.parse(readFileSync(`${dir}/${file}`, "utf8"))).fields, k) });
   }
+  // MS2 (2026-12-19): Flux 2 Pro left the provider's list (12-13); FM1's checks on its free size read its frozen record +
+  // schema (scripts/fixtures/models/frozen/, README there) — they test our size rules, not the catalog of the day
+  const FROZEN = "scripts/fixtures/models/frozen";
+  const FROZEN_IDS = ["black-forest-labs/flux-2-pro/edit", "black-forest-labs/flux-2-pro/text-to-image"];
+  const isFrozen = (id: string) => FROZEN_IDS.includes(id) && !snap.models.some((e) => e.id === id);
+  const entryFor = (id: string): CatalogEntry =>
+    isFrozen(id) ? (JSON.parse(readFileSync(`${FROZEN}/records/${id.replaceAll("/", "-")}.json`, "utf8")) as CatalogEntry) : snap.models.find((e) => e.id === id)!;
+  const schemaFor = (id: string): unknown => JSON.parse(readFileSync(`${isFrozen(id) ? `${FROZEN}/schemas` : dir}/${id.replaceAll("/", "-")}.json`, "utf8"));
+  for (const id of FROZEN_IDS.filter(isFrozen)) studio.set(id, { kind: "image", fields: studioFieldsOf(id, normalizeSchema(entryFor(id), schemaFor(id)).fields, "image") });
   /** what the Studio shows and sends for a model, `saved` = the page's (or an old try's) settings for it — as StudioPlay does */
   const studioOf = (id: string, saved: Record<string, string | number | boolean> = {}) => {
     const { kind, fields } = studio.get(id)!;
@@ -538,7 +547,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
 
   // ── FM1 (2026-11-30, Adam: every Image Studio model offers a format AND a size) — the free-text sizes ──
   {
-    const raw = (id: string) => normalizeSchema(snap.models.find((e) => e.id === id)!, JSON.parse(readFileSync(`${dir}/${id.replaceAll("/", "-")}.json`, "utf8"))).fields.find((f) => f.name === "size")!;
+    const raw = (id: string) => normalizeSchema(entryFor(id), schemaFor(id)).fields.find((f) => f.name === "size")!;
     const FREE = ["black-forest-labs/flux-2-pro/edit", "black-forest-labs/flux-2-pro/text-to-image", "minimax/h3-image-developer/edit", "minimax/h3-image-developer/text-to-image", "qwen-image-3.0/edit", "qwen-image-3.0/text-to-image", "qwen-image-3.0-pro/edit"];
     const rules = Object.fromEntries(FREE.map((id) => [id, freeSizeRule(id, raw(id))]));
     check("FM1 each free size's rules, as its schema states them (Flux: sides 256–2048 from the raw min/max; MiniMax: ×32, area 655,360–20,000,000, 1:3–3:1, sides 480–7712; Qwen 3.0 512*512–1440*1440 read BOTH ways: sides 512–1440 AND pixel count 512²–1440²; t2i …2048)", FREE.map((id) => {

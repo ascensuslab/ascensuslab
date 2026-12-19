@@ -14,6 +14,9 @@
 # MU1 (2026-12-11, docs/changes/2026-12-11-models-sync-button-mu1.md): (a) the language models' list (OpenRouter, `npm run
 # llm:sync`) is synced in the same run and committed with it; (b) the Playground's « New models » Add button starts this run
 # (workflow_dispatch through the app's GITHUB_SYNC_TOKEN). The gates are unchanged.
+# MS2 (2026-12-19, docs/changes/2026-12-19-models-sync-withdrawn-ms2.md): a curated model the provider withdrew leaves
+# src/lib/models/curated.json (and its fixtures) in the sync itself, committed with the catalog — it had failed every run
+# since 12-13 (Flux 2 Pro), so no new model (Seedance 2.6, Kling 4.5 preview) reached the app.
 name: Models catalog sync
 
 on:
@@ -108,7 +111,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -- src/lib/models/catalog.snapshot.json src/lib/models/added.json src/lib/workflows/llm.snapshot.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
+          git add -- src/lib/models/catalog.snapshot.json src/lib/models/added.json src/lib/models/curated.json src/lib/workflows/llm.snapshot.json scripts/fixtures/models/schemas scripts/fixtures/models/examples
           MSG="models · catalog sync $(date -u +%F): +${ADDED} new, −${REMOVED} removed"
           if [ "$CHANGED" != "0" ]; then MSG="$MSG, ${CHANGED} updated"; fi
           MSG="$MSG · language models +${LLM_ADDED} new, −${LLM_REMOVED} removed"

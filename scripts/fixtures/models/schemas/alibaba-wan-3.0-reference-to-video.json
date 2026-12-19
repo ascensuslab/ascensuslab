@@ -13,7 +13,7 @@
             "type": "string"
           },
           "refers": {
-            "description": "All-in-One Reference materials. Each item requires a public URL and explicit media type. Image: jpeg/jpg/png/bmp/webp; video: mp4/mov; audio: wav/mp3. Reference mode is mutually exclusive with first/last-frame mode.",
+            "description": "All-in-One Reference materials. Each item requires a public URL and explicit media type. Image: jpeg/jpg/png/bmp/webp; video: mp4/mov; audio: wav/mp3. Reference mode is mutually exclusive with first/last-frame mode. Reference video seconds are billed in addition to output seconds, at the rate of the selected resolution tier, ESR tiers included. Reference images and audio are not billed.",
             "type": "array",
             "items": {
               "type": "object",
@@ -38,6 +38,7 @@
                 "type"
               ]
             },
+            "minItems": 1,
             "maxItems": 20,
             "x-accept": ".jpeg,.jpg,.png,.bmp,.webp,.mp4,.mov,.wav,.mp3",
             "x-ui-component": "uploaders"

@@ -59,6 +59,8 @@ export const PICTURE_READERS = [
   { id: "anthropic/claude-sonnet-5.5", name: "Claude Sonnet 5.5", usd: 0.024 },
 ] as const;
 export type PictureReader = (typeof PICTURE_READERS)[number];
+/** EP3: Enhance prompt's model menu short list, in order (the rest behind "All models") — src/lib/studio/enhance.ts */
+export const ENHANCE_SHORT_LIST: readonly string[] = [MODELS.pictureReader, "google/gemini-3.8-flash", "x-ai/grok-4.7", "anthropic/claude-sonnet-5.5"];
 /** a reader of the list, else the default (null / unknown ids). Pure. */
 export const pictureReaderOf = (model: unknown): PictureReader => PICTURE_READERS.find((r) => r.id === model) ?? PICTURE_READERS[0];
 /** the name of the reader a step called (a run from before PR1 shows Neon; not called yet = today's reader). Pure. */

@@ -448,7 +448,9 @@ const node = (kind: string): NodeDef => {
 const KINDS = ["llm", "template", "measure", "character", "model", "gpu"];
 /** RAW (2026-10-07): slice S1 adds the `script` node in the same wave (it runs inside its recipe only) —
  *  here it is only allowed beside the six */
-const OTHER_KINDS = ["script", "media"]; // RL1 (2026-11-30): + `media` (ffmpeg on the worker; the reel recipe's trim / frame / export)
+// RL1 (2026-11-30): + `media` (ffmpeg on the worker; the reel recipe's trim / frame / export). MS2 (2026-12-19): + the Voice
+// engine's three (VE1 2026-12-12, nodes/voice.ts — `voice`, `lipsync`, `depth`), which run inside their recipes
+const OTHER_KINDS = ["script", "media", "voice", "lipsync", "depth"];
 const FIELD_KINDS = new Set(["text", "textarea", "integer", "number", "boolean", "select", "slider", "upload", "uploads", "json"]);
 const ACCEPTS = new Set(["image", "video", "audio", "any"]);
 {
