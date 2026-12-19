@@ -139,6 +139,10 @@ export type BodyAnalysis = {
     rx: number;
     ry: number;
     chinY: number;
+    boxLeft: number;
+    boxRight: number;
+    boxTop: number;
+    neckEnd: number;
     hairMinX: number;
     hairMaxX: number;
     hairMinY: number;

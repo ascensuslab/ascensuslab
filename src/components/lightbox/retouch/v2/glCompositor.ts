@@ -32,6 +32,7 @@ uniform vec2 uFieldSize;
 uniform float uBgLock;      // 0.0 = single-layer warp, 1.0 = full two-layer foreground-only warp
 uniform float uCompare;     // 1.0 = show untouched original
 uniform float uInspect;     // 0 = normal, 1 = mask overlay, 2 = clean plate preview
+uniform float uFastPreview; // 1.0 = 1-tap hardware bilinear during live drag, 0.0 = full 16-tap Catmull-Rom
 uniform float uSkinTone;    // -1..1 (-1 = paler, +1 = tanner)
 uniform float uSkinWarmth;  // -1..1 (-1 = cooler/rosy, +1 = golden/warm)
 uniform float uSkinSmooth;  // 0..1
@@ -98,29 +99,48 @@ vec3 sampleBase(vec2 uv) {
   }
 
   if (uBgLock <= 0.001) {
-    return sampleSharp(uOrig, uv + d).rgb;
+    return (uFastPreview > 0.5 ? texture(uOrig, clamp(uv + d, 0.0, 1.0)) : sampleSharp(uOrig, uv + d)).rgb;
   }
 
   vec2 bgUv = clamp(uv + d * (1.0 - uBgLock), 0.0, 1.0);
-  vec2 fgUv = clamp(uv + d, 0.0, 1.0);
+  vec2 rawFgUv = uv + d;
+  vec2 fgUv = clamp(rawFgUv, 0.0, 1.0);
 
   vec3 origCol = texture(uOrig, bgUv).rgb;
   vec3 cleanBg = texture(uBgClean, bgUv).rgb;
   float origA = texture(uFgMatte, bgUv).a;
-  // Check a tight ~2.5px neighborhood of the original matte so wispy 1-2px hair fringes right at
-  // the silhouette edge are cleanly erased to cleanBg without eating into untouched ceiling/walls!
-  vec2 f1 = 2.5 / uImgSize;
   float origANear = origA;
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f1.x, 0.0), 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv - vec2(f1.x, 0.0), 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(0.0, f1.y), 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv - vec2(0.0, f1.y), 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f1.x, f1.y) * 0.7, 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(-f1.x, f1.y) * 0.7, 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f1.x, -f1.y) * 0.7, 0.0, 1.0)).a);
-  origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(-f1.x, -f1.y) * 0.7, 0.0, 1.0)).a);
-
-  vec4 fg = sampleSharp(uFgMatte, fgUv);
+  vec4 fg;
+  if (uFastPreview > 0.5) {
+    fg = texture(uFgMatte, fgUv);
+  } else {
+    // Check a resolution-scaled 2-ring neighborhood (~0.68% of long side, ~14px at 2K) of the original
+    // matte so wispy flyaway hair strands sticking out past the crown are cleanly erased to uBgClean!
+    float longSide = max(uImgSize.x, uImgSize.y);
+    float pxInner = max(3.0, longSide * 0.0028);
+    float pxOuter = max(6.5, longSide * 0.0068);
+    vec2 f1 = pxInner / uImgSize;
+    vec2 f2 = pxOuter / uImgSize;
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f1.x, 0.0), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv - vec2(f1.x, 0.0), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(0.0, f1.y), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv - vec2(0.0, f1.y), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f2.x, 0.0), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv - vec2(f2.x, 0.0), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(0.0, f2.y), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv - vec2(0.0, f2.y), 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f2.x, f2.y) * 0.72, 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(-f2.x, f2.y) * 0.72, 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(f2.x, -f2.y) * 0.72, 0.0, 1.0)).a);
+    origANear = max(origANear, texture(uFgMatte, clamp(bgUv + vec2(-f2.x, -f2.y) * 0.72, 0.0, 1.0)).a);
+    fg = sampleSharp(uFgMatte, fgUv);
+  }
+  // Prevent vertical/horizontal border smearing when backward warp samples outside [0, 1]
+  vec2 px = 1.5 / uImgSize;
+  float inBounds =
+    smoothstep(-px.x, 0.0, rawFgUv.x) * (1.0 - smoothstep(1.0, 1.0 + px.x, rawFgUv.x)) *
+    smoothstep(-px.y, 0.0, rawFgUv.y) * (1.0 - smoothstep(1.0, 1.0 + px.y, rawFgUv.y));
+  fg.a *= inBounds;
 
   // Only reveal uBgClean inside the original silhouette (+ tight 2.5px hair fringe) with a smooth transition
   float moveWeight = smoothstep(0.0001, 0.0022, dLen);
@@ -184,6 +204,7 @@ void main() {
 
       if (uSkinSmooth > 0.001) {
         vec2 stepPx = (1.0 / uImgSize) * mix(1.4, 3.8, uSkinSmooth);
+        vec2 warpedUv = clamp(vUv + d, 0.0, 1.0);
         vec3 sum = col;
         float wSum = 1.0;
         const vec2 OFF[8] = vec2[8](
@@ -191,7 +212,7 @@ void main() {
           vec2(0.7, 0.7), vec2(-0.7, 0.7), vec2(0.7, -0.7), vec2(-0.7, -0.7)
         );
         for (int i = 0; i < 8; i++) {
-          vec3 s = sampleBase(vUv + OFF[i] * stepPx);
+          vec3 s = texture(uOrig, clamp(warpedUv + OFF[i] * stepPx, 0.0, 1.0)).rgb;
           float diff = length(s - col);
           // Bilateral range weight preserves eyes, lips, brows, and hair strands
           float rw = exp(-(diff * diff) / 0.018);
@@ -262,6 +283,7 @@ export type RenderParams = {
   bgLock: number;     // 0..1
   compare: boolean;
   inspect: 0 | 1 | 2; // 0 normal, 1 mask, 2 clean plate
+  fast?: boolean;     // true during live slider/mask drag
   skin: SkinValues;
   heals: HealSpot[];
 };
@@ -288,7 +310,7 @@ export class V2GLCompositor {
       alpha: false,
       antialias: false,
       premultipliedAlpha: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
     });
     if (!gl) throw new Error("WebGL2 is not available in this browser.");
     this.gl = gl;
@@ -327,6 +349,7 @@ export class V2GLCompositor {
       "uBgLock",
       "uCompare",
       "uInspect",
+      "uFastPreview",
       "uSkinTone",
       "uSkinWarmth",
       "uSkinSmooth",
@@ -441,6 +464,7 @@ export class V2GLCompositor {
     gl.uniform1f(this.uLoc.uBgLock, this.hasLayers ? params.bgLock : 0);
     gl.uniform1f(this.uLoc.uCompare, params.compare ? 1 : 0);
     gl.uniform1f(this.uLoc.uInspect, this.hasLayers ? params.inspect : 0);
+    gl.uniform1f(this.uLoc.uFastPreview, params.fast ? 1 : 0);
     gl.uniform1f(this.uLoc.uSkinTone, params.skin.tone / 100);
     gl.uniform1f(this.uLoc.uSkinWarmth, params.skin.warmth / 100);
     gl.uniform1f(this.uLoc.uSkinSmooth, params.skin.smooth / 100);
@@ -478,7 +502,7 @@ export class V2GLCompositor {
     const s = Math.min(1, cap / Math.max(this.imgW, this.imgH));
     const ew = Math.max(1, Math.round(this.imgW * s));
     const eh = Math.max(1, Math.round(this.imgH * s));
-    this.render({ ...params, compare: false, inspect: 0 }, ew, eh);
+    this.render({ ...params, compare: false, inspect: 0, fast: false }, ew, eh);
     const outMime = mime === "image/png" ? "image/png" : "image/jpeg";
     const blob = await new Promise<Blob>((resolve, reject) =>
       this.canvas.toBlob(

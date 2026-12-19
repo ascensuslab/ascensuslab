@@ -257,6 +257,90 @@ function describeStep(prev: V2Recipe, next: V2Recipe, custom?: { label?: string;
   return { id: uid("step"), kind: "original", label: "Reset all", detail: "Cleared edits", recipe: snap };
 }
 
+type ZoneOverrides = Partial<
+  Pick<BodyAnalysis, "head" | "chest" | "waist" | "hips" | "thighs" | "arms" | "shoulders" | "legsBand" | "neckBand">
+>;
+
+type ZoneDrag =
+  | {
+      kind: "zone";
+      zone: "head";
+      handle: "move" | "left" | "right" | "top" | "chin" | "neck" | "nw" | "ne" | "sw" | "se" | "pivot";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["head"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "breasts";
+      handle: "leftLobe" | "rightLobe" | "rx" | "ry";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["chest"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "waist";
+      handle: "move" | "rx" | "ry";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["waist"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "buttHips";
+      handle: "move" | "rx" | "ry";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["hips"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "thighs";
+      side: "left" | "right";
+      handle: "move" | "rx" | "ry";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["thighs"]["left"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "arms";
+      side: "left" | "right";
+      handle: "start" | "end";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["arms"]["left"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "shoulders";
+      handle: "left" | "right";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["shoulders"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "legs";
+      handle: "top" | "bottom";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["legsBand"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "neck";
+      handle: "top" | "bottom" | "rx";
+      startU: number;
+      startV: number;
+      init: NonNullable<BodyAnalysis["neckBand"]>;
+    };
+
+function clamp01(v: number): number {
+  return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
 export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSession | null => {
   const src = opts?.src ?? null;
   const name = opts?.name ?? "picture.jpg";
@@ -284,6 +368,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [showMoreParts, setShowMoreParts] = useState(false);
   const [showZones, setShowZones] = useState(false);
   const [activeZone, setActiveZone] = useState<keyof BodyValues | null>(null);
+  const [editingZone, setEditingZone] = useState<keyof BodyValues | "all" | null>(null);
+  const [editedZones, setEditedZones] = useState<ZoneOverrides>({});
+  const [liveDragging, setLiveDragging] = useState(false);
   const [healActive, setHealActive] = useState(false);
   const [compareOn, setCompareOn] = useState(false);
   const [inspectMode, setInspectMode] = useState<0 | 1 | 2>(0); // 0=edit, 1=mask, 2=clean bg
@@ -311,6 +398,12 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const recipeRef = useRef(recipe);
   const useAiBgRef = useRef(useAiBg);
+  const effectiveAnalysis = useMemo<BodyAnalysis | null>(
+    () => (analysis ? { ...analysis, ...editedZones } : null),
+    [analysis, editedZones],
+  );
+  const effectiveAnalysisRef = useRef<BodyAnalysis | null>(null);
+  const hasZoneEdits = Object.keys(editedZones).length > 0;
 
   // Refs for WebGL canvas & stage container sizing
   const [stageBox, setStageBox] = useState<HTMLDivElement | null>(null);
@@ -329,6 +422,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     | { kind: "pin"; pinId: string }
     | { kind: "drawBox"; x0: number; y0: number }
     | { kind: "push"; strokeIdx: number }
+    | ZoneDrag
   >(null);
 
   const commitChange = useCallback(
@@ -352,10 +446,12 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   );
 
   const beginLiveEdit = useCallback(() => {
+    setLiveDragging(true);
     if (!dragStartRecipe.current) dragStartRecipe.current = cloneRecipe(recipeRef.current);
   }, []);
 
   const endLiveEdit = useCallback(() => {
+    setLiveDragging(false);
     const start = dragStartRecipe.current;
     dragStartRecipe.current = null;
     if (!start) return;
@@ -420,6 +516,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setReady(false);
     setAnalyzing(false);
     setAnalysis(null);
+    setEditedZones({});
+    setEditingZone(null);
+    setLiveDragging(false);
     setAnalyzeErr(null);
     setBusy(null);
     setError(null);
@@ -562,7 +661,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     recipe.cages.some((c) => c.offsets.some(([dx, dy]) => Math.hypot(dx, dy) > 1e-4)) ||
     recipe.pins.some((p) => !p.locked && Math.hypot(p.tx - p.x, p.ty - p.y) > 1e-4) ||
     recipe.strokes.length > 0;
-  const needAiBg = Boolean(analysis && ((recipe.lockBackground && hasWarp) || inspectMode === 2));
+  const needAiBg = Boolean(analysis && !liveDragging && ((recipe.lockBackground && hasWarp) || inspectMode === 2));
 
   useEffect(() => {
     if (!needAiBg || aiBgStartedRef.current) return;
@@ -611,25 +710,32 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     }
   }, [useAiBg]);
 
-  // Recompute displacement field + render WebGL2 whenever recipe, analysis, compare, or inspect changes
+  // Recompute displacement field + render WebGL2 coalesced via requestAnimationFrame for 60 FPS live editing
   useEffect(() => {
     const comp = compRef.current;
     if (!comp || !ready) return;
-    const field = buildDisplacementField(recipe, analysis, imgSize.w, imgSize.h);
-    comp.uploadField(field);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    comp.render(
-      {
-        bgLock: recipe.lockBackground ? recipe.bgLockStrength / 100 : 0,
-        compare: compareOn,
-        inspect: inspectMode,
-        skin: recipe.skin,
-        heals: recipe.heals,
-      },
-      Math.max(1, Math.round(displaySize.w * dpr)),
-      Math.max(1, Math.round(displaySize.h * dpr)),
-    );
-  }, [ready, recipe, analysis, imgSize, displaySize, compareOn, inspectMode, bgVersion]);
+    const raf = window.requestAnimationFrame(() => {
+      const c = compRef.current;
+      if (!c) return;
+      const fieldRes = liveDragging ? 80 : 144;
+      const field = buildDisplacementField(recipe, effectiveAnalysis, imgSize.w, imgSize.h, fieldRes);
+      c.uploadField(field);
+      const dpr = liveDragging ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
+      c.render(
+        {
+          bgLock: recipe.lockBackground ? recipe.bgLockStrength / 100 : 0,
+          compare: compareOn,
+          inspect: inspectMode,
+          fast: liveDragging,
+          skin: recipe.skin,
+          heals: recipe.heals,
+        },
+        Math.max(1, Math.round(displaySize.w * dpr)),
+        Math.max(1, Math.round(displaySize.h * dpr)),
+      );
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [ready, recipe, effectiveAnalysis, imgSize, displaySize, compareOn, inspectMode, bgVersion, liveDragging]);
 
   // Hold "\" key for Before/After compare, Space to pan when zoomed, "0" to reset zoom
   useEffect(() => {
@@ -681,14 +787,15 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const onWrapPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
-      const canPanByDrag = zoom > 1 && (spaceDown || e.button === 1 || (tab !== "mesh" && !(tab === "skin" && healActive)));
+      const canPanByDrag =
+        zoom > 1 && (spaceDown || e.button === 1 || (tab !== "mesh" && !(tab === "skin" && healActive) && !editingZone));
       if (!canPanByDrag) return;
       e.preventDefault();
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
       panDragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
     },
-    [zoom, spaceDown, tab, healActive, pan],
+    [zoom, spaceDown, tab, healActive, editingZone, pan],
   );
 
   const onWrapPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -713,17 +820,17 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const dropZoneCage = useCallback(
     (zone: "head" | "breasts" | "waist" | "buttHips") => {
       let cage: MeshCage;
-      if (zone === "head" && analysis?.head) {
-        const h = analysis.head;
-        cage = makeCage("Head", h.cx - h.rx * 1.45, h.cy - h.ry * 1.45, h.cx + h.rx * 1.45, h.chinY + h.ry * 0.45);
-      } else if (zone === "breasts" && analysis?.chest) {
-        const c = analysis.chest;
+      if (zone === "head" && effectiveAnalysis?.head) {
+        const h = effectiveAnalysis.head;
+        cage = makeCage("Head", h.boxLeft, h.boxTop, h.boxRight, h.neckEnd);
+      } else if (zone === "breasts" && effectiveAnalysis?.chest) {
+        const c = effectiveAnalysis.chest;
         cage = makeCage("Breasts", c.cx - c.rx * 1.4, c.cy - c.ry * 1.35, c.cx + c.rx * 1.4, c.cy + c.ry * 1.35);
-      } else if (zone === "waist" && analysis?.waist) {
-        const w = analysis.waist;
+      } else if (zone === "waist" && effectiveAnalysis?.waist) {
+        const w = effectiveAnalysis.waist;
         cage = makeCage("Waist", w.cx - w.rx * 1.55, w.cy - w.ry * 1.45, w.cx + w.rx * 1.55, w.cy + w.ry * 1.45);
-      } else if (zone === "buttHips" && analysis?.hips) {
-        const hp = analysis.hips;
+      } else if (zone === "buttHips" && effectiveAnalysis?.hips) {
+        const hp = effectiveAnalysis.hips;
         cage = makeCage("Butt / Hips", hp.cx - hp.rx * 1.5, hp.cy - hp.ry * 1.25, hp.cx + hp.rx * 1.5, hp.cy + hp.ry * 1.25);
       } else {
         cage = makeCage("Custom", 0.25, 0.25, 0.75, 0.75);
@@ -733,7 +840,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       commitChange(next);
       setShowMeshLines(true);
     },
-    [analysis, commitChange],
+    [effectiveAnalysis, commitChange],
   );
 
   // Stage pointer interaction (Mesh Grid / Pins / Push / Skin Heal)
@@ -808,10 +915,175 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const onStagePointerMove = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      const [u, v] = toNorm(e);
-      setHoverPos([u, v]);
       const drag = activeDrag.current;
+      const needHover = tab === "mesh" && meshMode === "push";
+      if (!drag && !needHover) return;
+      const [u, v] = toNorm(e);
+      if (needHover) setHoverPos([u, v]);
       if (!drag) return;
+
+      if (drag.kind === "zone") {
+        const du = u - drag.startU;
+        const dv = v - drag.startV;
+        if (drag.zone === "head") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "move") {
+            const w = init.boxRight - init.boxLeft;
+            const h = init.chinY - init.boxTop;
+            const nh = init.neckEnd - init.chinY;
+            const dx = Math.max(-init.boxLeft, Math.min(1 - init.boxRight, du));
+            const dy = Math.max(-init.boxTop, Math.min(0.98 - init.neckEnd, dv));
+            next.boxLeft = clamp01(init.boxLeft + dx);
+            next.boxRight = clamp01(next.boxLeft + w);
+            next.boxTop = clamp01(init.boxTop + dy);
+            next.chinY = clamp01(next.boxTop + h);
+            next.neckEnd = clamp01(next.chinY + nh);
+            next.cx = clamp01(init.cx + dx);
+            next.cy = clamp01(init.cy + dy);
+          } else if (drag.handle === "pivot") {
+            next.cx = Math.max(init.boxLeft + 0.015, Math.min(init.boxRight - 0.015, u));
+            next.chinY = Math.max(init.boxTop + 0.04, Math.min(init.neckEnd - 0.02, v));
+          } else if (drag.handle === "neck") {
+            next.neckEnd = Math.max(init.chinY + 0.02, Math.min(0.99, v));
+          } else {
+            if (drag.handle === "left" || drag.handle === "nw" || drag.handle === "sw") {
+              next.boxLeft = Math.max(0, Math.min(init.boxRight - 0.05, u));
+            }
+            if (drag.handle === "right" || drag.handle === "ne" || drag.handle === "se") {
+              next.boxRight = Math.min(1, Math.max(init.boxLeft + 0.05, u));
+            }
+            if (drag.handle === "top" || drag.handle === "nw" || drag.handle === "ne") {
+              next.boxTop = Math.max(0, Math.min(init.chinY - 0.05, v));
+            }
+            if (drag.handle === "chin" || drag.handle === "sw" || drag.handle === "se") {
+              next.chinY = Math.max(init.boxTop + 0.05, Math.min(0.96, v));
+              if (next.neckEnd < next.chinY + 0.03) next.neckEnd = Math.min(0.99, next.chinY + 0.03);
+            }
+            next.cx = Math.max(next.boxLeft + 0.015, Math.min(next.boxRight - 0.015, init.cx));
+          }
+          next.rx = Math.max(0.03, (next.boxRight - next.boxLeft) * 0.45);
+          next.ry = Math.max(0.03, (next.chinY - next.boxTop) * 0.5);
+          next.cy = (next.boxTop + next.chinY) * 0.5;
+          setEditedZones((prev) => ({ ...prev, head: next }));
+          return;
+        }
+        if (drag.zone === "breasts") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "leftLobe") {
+            next.leftCx = clamp01(u);
+            next.cy = clamp01(v);
+            next.cx = (next.leftCx + next.rightCx) * 0.5;
+          } else if (drag.handle === "rightLobe") {
+            next.rightCx = clamp01(u);
+            next.cy = clamp01(v);
+            next.cx = (next.leftCx + next.rightCx) * 0.5;
+          } else if (drag.handle === "rx") {
+            next.rx = Math.max(0.04, Math.min(0.45, Math.abs(u - init.rightCx) / 0.68));
+          } else if (drag.handle === "ry") {
+            next.ry = Math.max(0.04, Math.min(0.4, Math.abs(v - init.cy) / 0.85));
+          }
+          setEditedZones((prev) => ({ ...prev, chest: next }));
+          return;
+        }
+        if (drag.zone === "waist") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "move") {
+            next.cx = clamp01(init.cx + du);
+            next.cy = clamp01(init.cy + dv);
+          } else if (drag.handle === "rx") {
+            next.rx = Math.max(0.04, Math.min(0.45, Math.abs(u - init.cx) / 1.15));
+          } else if (drag.handle === "ry") {
+            next.ry = Math.max(0.04, Math.min(0.35, Math.abs(v - init.cy) / 1.25));
+          }
+          setEditedZones((prev) => ({ ...prev, waist: next }));
+          return;
+        }
+        if (drag.zone === "buttHips") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "move") {
+            next.cx = clamp01(init.cx + du);
+            next.cy = clamp01(init.cy + dv);
+          } else if (drag.handle === "rx") {
+            next.rx = Math.max(0.05, Math.min(0.48, Math.abs(u - init.cx) / 1.25));
+          } else if (drag.handle === "ry") {
+            next.ry = Math.max(0.05, Math.min(0.4, Math.abs(v - init.cy) / 1.15));
+          }
+          setEditedZones((prev) => ({ ...prev, hips: next }));
+          return;
+        }
+        if (drag.zone === "thighs") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "move") {
+            next.cx = clamp01(init.cx + du);
+            next.cy = clamp01(init.cy + dv);
+          } else if (drag.handle === "rx") {
+            next.rx = Math.max(0.03, Math.min(0.35, Math.abs(u - init.cx) / 1.15));
+          } else if (drag.handle === "ry") {
+            next.ry = Math.max(0.04, Math.min(0.4, Math.abs(v - init.cy)));
+          }
+          setEditedZones((prev) => {
+            const curThighs = prev.thighs ?? effectiveAnalysisRef.current?.thighs ?? { left: null, right: null };
+            return { ...prev, thighs: { ...curThighs, [drag.side]: next } };
+          });
+          return;
+        }
+        if (drag.zone === "arms") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "start") {
+            next.x0 = clamp01(u);
+            next.y0 = clamp01(v);
+          } else {
+            next.x1 = clamp01(u);
+            next.y1 = clamp01(v);
+          }
+          setEditedZones((prev) => {
+            const curArms = prev.arms ?? effectiveAnalysisRef.current?.arms ?? { left: null, right: null };
+            return { ...prev, arms: { ...curArms, [drag.side]: next } };
+          });
+          return;
+        }
+        if (drag.zone === "shoulders") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "left") {
+            next.leftX = Math.max(0.02, Math.min(init.rightX - 0.04, u));
+            next.y = clamp01(v);
+          } else {
+            next.rightX = Math.min(0.98, Math.max(init.leftX + 0.04, u));
+            next.y = clamp01(v);
+          }
+          next.width = Math.max(0.04, next.rightX - next.leftX);
+          setEditedZones((prev) => ({ ...prev, shoulders: next }));
+          return;
+        }
+        if (drag.zone === "legs") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "top") {
+            next.hipY = Math.max(0.05, Math.min(init.footY - 0.08, v));
+          } else {
+            next.footY = Math.min(0.99, Math.max(init.hipY + 0.08, v));
+          }
+          setEditedZones((prev) => ({ ...prev, legsBand: next }));
+          return;
+        }
+        if (drag.zone === "neck") {
+          const init = drag.init;
+          const next = { ...init };
+          if (drag.handle === "top") next.chinY = Math.max(0.02, Math.min(init.shoulderY - 0.02, v));
+          else if (drag.handle === "bottom") next.shoulderY = Math.min(0.95, Math.max(init.chinY + 0.02, v));
+          else next.rx = Math.max(0.025, Math.min(0.25, Math.abs(u - init.cx) / 1.4));
+          setEditedZones((prev) => ({ ...prev, neckBand: next }));
+          return;
+        }
+        return;
+      }
 
       if (drag.kind === "drawBox") {
         setDrawBox({ x0: drag.x0, y0: drag.y0, x1: u, y1: v });
@@ -865,7 +1137,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         });
       }
     },
-    [toNorm],
+    [toNorm, tab, meshMode],
   );
 
   const onStagePointerUp = useCallback(
@@ -877,6 +1149,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         e.currentTarget.releasePointerCapture(e.pointerId);
       } catch {
         // ignore
+      }
+
+      if (drag.kind === "zone") {
+        setLiveDragging(false);
+        return;
       }
 
       if (drag.kind === "drawBox") {
@@ -926,22 +1203,27 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     fromRef.current = opts?.from;
     recipeRef.current = recipe;
     useAiBgRef.current = useAiBg;
+    effectiveAnalysisRef.current = effectiveAnalysis;
   });
 
   const exportBlob = useCallback(async () => {
     const comp = compRef.current;
     if (!comp) throw new Error("Renderer not ready");
+    // Re-upload high-res 180px displacement field right before full-resolution export
+    const hiField = buildDisplacementField(recipeRef.current, effectiveAnalysisRef.current, imgSize.w, imgSize.h, 180);
+    comp.uploadField(hiField);
     return comp.exportFullRes(
       {
         bgLock: recipeRef.current.lockBackground ? recipeRef.current.bgLockStrength / 100 : 0,
         compare: false,
         inspect: 0,
+        fast: false,
         skin: recipeRef.current.skin,
         heals: recipeRef.current.heals,
       },
       mime,
     );
-  }, [mime]);
+  }, [mime, imgSize.w, imgSize.h]);
 
   const save = useCallback(async (): Promise<SavedEdit> => {
     setError(null);
@@ -1002,21 +1284,53 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     recipe.heals.length > 0;
 
   const isZoneDetected = (k: keyof BodyValues): boolean => {
-    if (!analysis?.hasPose) return false;
-    if (k === "head") return Boolean(analysis.head);
-    if (k === "breasts") return Boolean(analysis.chest);
-    if (k === "waist") return Boolean(analysis.waist);
-    if (k === "buttHips") return Boolean(analysis.hips);
-    if (k === "thighs") return Boolean(analysis.thighs.left || analysis.thighs.right);
-    if (k === "legs") return Boolean(analysis.legsBand);
-    if (k === "arms") return Boolean(analysis.arms.left || analysis.arms.right);
-    if (k === "shoulders") return Boolean(analysis.shoulders);
-    if (k === "neck") return Boolean(analysis.neckBand);
+    const a = effectiveAnalysis;
+    if (!a?.hasPose) return false;
+    if (k === "head") return Boolean(a.head);
+    if (k === "breasts") return Boolean(a.chest);
+    if (k === "waist") return Boolean(a.waist);
+    if (k === "buttHips") return Boolean(a.hips);
+    if (k === "thighs") return Boolean(a.thighs.left || a.thighs.right);
+    if (k === "legs") return Boolean(a.legsBand);
+    if (k === "arms") return Boolean(a.arms.left || a.arms.right);
+    if (k === "shoulders") return Boolean(a.shoulders);
+    if (k === "neck") return Boolean(a.neckBand);
     return false;
   };
 
+  const isZoneEdited = (k: keyof BodyValues): boolean => {
+    if (k === "head") return Boolean(editedZones.head);
+    if (k === "breasts") return Boolean(editedZones.chest);
+    if (k === "waist") return Boolean(editedZones.waist);
+    if (k === "buttHips") return Boolean(editedZones.hips);
+    if (k === "thighs") return Boolean(editedZones.thighs);
+    if (k === "legs") return Boolean(editedZones.legsBand);
+    if (k === "arms") return Boolean(editedZones.arms);
+    if (k === "shoulders") return Boolean(editedZones.shoulders);
+    if (k === "neck") return Boolean(editedZones.neckBand);
+    return false;
+  };
+
+  const startZoneDrag = (ev: React.PointerEvent<SVGElement>, spec: ZoneDrag) => {
+    ev.stopPropagation();
+    ev.preventDefault();
+    ev.currentTarget.ownerSVGElement?.setPointerCapture(ev.pointerId);
+    setLiveDragging(true);
+    activeDrag.current = spec;
+  };
+
+  const normFromSvg = (ev: React.PointerEvent<SVGElement>): [number, number] => {
+    const svg = ev.currentTarget.ownerSVGElement;
+    if (!svg) return [0.5, 0.5];
+    const rect = svg.getBoundingClientRect();
+    return [
+      clamp01((ev.clientX - rect.left) / Math.max(1, rect.width)),
+      clamp01((ev.clientY - rect.top) / Math.max(1, rect.height)),
+    ];
+  };
+
   const cursorStyle =
-    zoom > 1 && (spaceDown || (tab !== "mesh" && !(tab === "skin" && healActive)))
+    zoom > 1 && (spaceDown || (tab !== "mesh" && !(tab === "skin" && healActive) && !editingZone))
       ? "grab"
       : tab === "mesh"
         ? meshMode === "grid"
@@ -1061,6 +1375,22 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           <span>Detecting body & locking background…</span>
         </div>
       )}
+      {!compareOn && inspectMode === 0 && !analyzing && tab === "body" && editingZone && (
+        <div className="v2-tag interactive">
+          <span className="v2-tag-dot" />
+          <span>
+            Editing {editingZone === "all" ? "zone masks" : `${BODY_SLIDERS.find((s) => s.key === editingZone)?.label ?? editingZone} mask`} · drag edges or handles
+          </span>
+          {hasZoneEdits && (
+            <button type="button" className="v2-tag-btn" onClick={() => setEditedZones({})}>
+              Reset
+            </button>
+          )}
+          <button type="button" className="v2-tag-btn primary" onClick={() => setEditingZone(null)}>
+            Done
+          </button>
+        </div>
+      )}
 
       <div
         className="v2-canvas-wrap"
@@ -1081,139 +1411,360 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           onPointerDown={onStagePointerDown}
           onPointerMove={onStagePointerMove}
           onPointerUp={onStagePointerUp}
-          onPointerLeave={() => setHoverPos(null)}
+          onPointerLeave={() => {
+            if (tab === "mesh" && meshMode === "push") setHoverPos(null);
+          }}
         >
-          {/* Active Body Zone visual guide (Body tab hover/toggle OR Steps tab inspecting a Body step!) */}
+          {/* Active Body Zone visual guide (Body tab hover/edit OR Steps tab inspecting a Body step!) */}
           {!compareOn &&
-            analysis?.hasPose &&
+            effectiveAnalysis?.hasPose &&
             (() => {
               const inspectedStep =
                 tab === "steps" && showStepOverlay
                   ? history.steps[hoveredStepIdx ?? history.idx] ?? null
                   : null;
               const stepBodyZone = inspectedStep?.kind === "body" ? inspectedStep.bodyZone ?? null : null;
-              const activeBodyMode = (tab === "body" && (showZones || activeZone)) || Boolean(stepBodyZone);
+              const activeBodyMode =
+                (tab === "body" && (showZones || Boolean(editingZone) || Boolean(activeZone))) || Boolean(stepBodyZone);
               if (!activeBodyMode) return null;
 
               const W = displaySize.w;
               const H = displaySize.h;
               const show = (k: keyof BodyValues) =>
-                tab === "steps" ? stepBodyZone === k : showZones || activeZone === k;
+                tab === "steps"
+                  ? stepBodyZone === k
+                  : showZones || editingZone === "all" || editingZone === k || activeZone === k;
+              const canEdit = (k: keyof BodyValues) =>
+                tab === "body" && (editingZone === "all" || editingZone === k || showZones);
               const els: React.ReactNode[] = [];
 
-              if (show("head") && analysis.head) {
-                const hd = analysis.head;
-                const left = Math.min(hd.cx - hd.rx * 1.12, hd.hairMinX - 0.008) * W;
-                const right = Math.max(hd.cx + hd.rx * 1.12, hd.hairMaxX + 0.008) * W;
-                const top = Math.min(hd.cy - hd.ry * 1.18, hd.hairMinY - 0.01) * H;
-                const neckEnd = Math.min(0.98, Math.max(hd.hairMaxY + 0.04, hd.chinY + hd.ry * 1.35)) * H;
+              if (show("head") && effectiveAnalysis.head) {
+                const hd = effectiveAnalysis.head;
+                const left = hd.boxLeft * W;
+                const right = hd.boxRight * W;
+                const top = hd.boxTop * H;
+                const chin = hd.chinY * H;
+                const neck = hd.neckEnd * H;
+                const bw = Math.max(10, right - left);
+                const bh = Math.max(10, chin - top);
+                const editable = canEdit("head");
+                const startH = (
+                  ev: React.PointerEvent<SVGElement>,
+                  handle: Extract<ZoneDrag, { zone: "head" }>["handle"],
+                ) => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "head", handle, startU: su, startV: sv, init: { ...hd } });
+                };
                 els.push(
-                  <g key="z-head" style={{ pointerEvents: "none" }}>
-                    {/* Rigid uniform-scale box (face + forehead + back of skull + crown) */}
+                  <g key="z-head">
                     <rect
                       x={left}
                       y={top}
-                      width={Math.max(10, right - left)}
-                      height={Math.max(10, hd.chinY * H - top)}
-                      rx={10}
-                      fill="rgba(64,156,255,0.12)"
+                      width={bw}
+                      height={bh}
+                      rx={8}
+                      fill={editable ? "rgba(64,156,255,0.16)" : "rgba(64,156,255,0.12)"}
                       stroke="#409cff"
-                      strokeWidth={1.6}
+                      strokeWidth={editable ? 2 : 1.6}
+                      style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "move" : "default" }}
+                      onPointerDown={editable ? (ev) => startH(ev, "move") : undefined}
                     />
-                    {/* Smooth neck / trailing hair taper zone below chin */}
                     <rect
                       x={left}
-                      y={hd.chinY * H}
-                      width={Math.max(10, right - left)}
-                      height={Math.max(6, neckEnd - hd.chinY * H)}
+                      y={chin}
+                      width={bw}
+                      height={Math.max(6, neck - chin)}
                       fill="rgba(64,156,255,0.05)"
                       stroke="rgba(64,156,255,0.55)"
                       strokeWidth={1.2}
                       strokeDasharray="4 4"
+                      style={{ pointerEvents: "none" }}
                     />
-                    {/* Chin scale pivot */}
-                    <circle cx={hd.cx * W} cy={hd.chinY * H} r={4.5} fill="#ffcc4d" stroke="#111" strokeWidth={1.4} />
+                    {editable && (
+                      <>
+                        <line x1={left} y1={top} x2={right} y2={top} stroke="transparent" strokeWidth={12} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startH(ev, "top")} />
+                        <line x1={left} y1={chin} x2={right} y2={chin} stroke="transparent" strokeWidth={12} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startH(ev, "chin")} />
+                        <line x1={left} y1={top} x2={left} y2={chin} stroke="transparent" strokeWidth={12} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startH(ev, "left")} />
+                        <line x1={right} y1={top} x2={right} y2={chin} stroke="transparent" strokeWidth={12} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startH(ev, "right")} />
+                        <line x1={left} y1={neck} x2={right} y2={neck} stroke="transparent" strokeWidth={12} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startH(ev, "neck")} />
+                        {(
+                          [
+                            ["nw", left, top, "nwse-resize"],
+                            ["ne", right, top, "nesw-resize"],
+                            ["sw", left, chin, "nesw-resize"],
+                            ["se", right, chin, "nwse-resize"],
+                          ] as const
+                        ).map(([hKey, hx, hy, cur]) => (
+                          <rect
+                            key={hKey}
+                            x={hx - 5}
+                            y={hy - 5}
+                            width={10}
+                            height={10}
+                            rx={2}
+                            fill="#ffffff"
+                            stroke="#409cff"
+                            strokeWidth={1.8}
+                            style={{ cursor: cur }}
+                            onPointerDown={(ev) => startH(ev, hKey)}
+                          />
+                        ))}
+                        <rect x={left - 3.5} y={(top + chin) * 0.5 - 8} width={7} height={16} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.5} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startH(ev, "left")} />
+                        <rect x={right - 3.5} y={(top + chin) * 0.5 - 8} width={7} height={16} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.5} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startH(ev, "right")} />
+                        <rect x={(left + right) * 0.5 - 9} y={top - 3.5} width={18} height={7} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.5} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startH(ev, "top")} />
+                        <rect x={(left + right) * 0.5 - 10} y={neck - 3.5} width={20} height={7} rx={3} fill="rgba(64,156,255,0.9)" stroke="#111" strokeWidth={1.2} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startH(ev, "neck")} />
+                      </>
+                    )}
+                    <circle
+                      cx={hd.cx * W}
+                      cy={chin}
+                      r={editable ? 6.5 : 4.5}
+                      fill="#ffcc4d"
+                      stroke="#111"
+                      strokeWidth={1.6}
+                      style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "grab" : "default" }}
+                      onPointerDown={editable ? (ev) => startH(ev, "pivot") : undefined}
+                    />
                     <text
                       x={left + 6}
                       y={Math.max(14, top + 14)}
                       fill="#fff"
                       fontSize={10.5}
                       fontWeight={600}
-                      style={{ filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.9))" }}
+                      style={{ pointerEvents: "none", filter: "drop-shadow(0 1px 2px rgba(0,0,0,0.9))" }}
                     >
-                      Head + Hair (rigid scale) · pivot at chin
+                      {editable ? "Head mask · drag corners, edges, or gold pivot" : "Head + Hair (rigid scale) · pivot at chin"}
                     </text>
                   </g>,
                 );
               }
 
-              if (show("breasts") && analysis.chest) {
-                const ch = analysis.chest;
+              if (show("breasts") && effectiveAnalysis.chest) {
+                const ch = effectiveAnalysis.chest;
+                const editable = canEdit("breasts");
+                const startB = (
+                  ev: React.PointerEvent<SVGElement>,
+                  handle: Extract<ZoneDrag, { zone: "breasts" }>["handle"],
+                ) => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "breasts", handle, startU: su, startV: sv, init: { ...ch } });
+                };
                 els.push(
-                  <g key="z-breasts" style={{ pointerEvents: "none" }}>
-                    <ellipse cx={ch.leftCx * W} cy={ch.cy * H} rx={ch.rx * 0.68 * W} ry={ch.ry * 0.85 * H} fill="rgba(255,105,180,0.12)" stroke="#ff69b4" strokeWidth={1.5} strokeDasharray="4 3" />
-                    <ellipse cx={ch.rightCx * W} cy={ch.cy * H} rx={ch.rx * 0.68 * W} ry={ch.ry * 0.85 * H} fill="rgba(255,105,180,0.12)" stroke="#ff69b4" strokeWidth={1.5} strokeDasharray="4 3" />
+                  <g key="z-breasts">
+                    <ellipse cx={ch.leftCx * W} cy={ch.cy * H} rx={ch.rx * 0.68 * W} ry={ch.ry * 0.85 * H} fill="rgba(255,105,180,0.12)" stroke="#ff69b4" strokeWidth={editable ? 1.8 : 1.5} strokeDasharray="4 3" style={{ pointerEvents: "none" }} />
+                    <ellipse cx={ch.rightCx * W} cy={ch.cy * H} rx={ch.rx * 0.68 * W} ry={ch.ry * 0.85 * H} fill="rgba(255,105,180,0.12)" stroke="#ff69b4" strokeWidth={editable ? 1.8 : 1.5} strokeDasharray="4 3" style={{ pointerEvents: "none" }} />
+                    {editable && (
+                      <>
+                        <circle cx={ch.leftCx * W} cy={ch.cy * H} r={6} fill="#ff69b4" stroke="#111" strokeWidth={1.5} style={{ cursor: "move" }} onPointerDown={(ev) => startB(ev, "leftLobe")} />
+                        <circle cx={ch.rightCx * W} cy={ch.cy * H} r={6} fill="#ff69b4" stroke="#111" strokeWidth={1.5} style={{ cursor: "move" }} onPointerDown={(ev) => startB(ev, "rightLobe")} />
+                        <rect x={(ch.rightCx + ch.rx * 0.68) * W - 4} y={ch.cy * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#ff69b4" strokeWidth={1.6} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startB(ev, "rx")} />
+                        <rect x={ch.rightCx * W - 4} y={(ch.cy + ch.ry * 0.85) * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#ff69b4" strokeWidth={1.6} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startB(ev, "ry")} />
+                      </>
+                    )}
                   </g>,
                 );
               }
 
-              if (show("waist") && analysis.waist) {
-                const ws = analysis.waist;
+              if (show("waist") && effectiveAnalysis.waist) {
+                const ws = effectiveAnalysis.waist;
+                const editable = canEdit("waist");
+                const startW = (
+                  ev: React.PointerEvent<SVGElement>,
+                  handle: Extract<ZoneDrag, { zone: "waist" }>["handle"],
+                ) => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "waist", handle, startU: su, startV: sv, init: { ...ws } });
+                };
                 els.push(
-                  <ellipse key="z-waist" cx={ws.cx * W} cy={ws.cy * H} rx={ws.rx * 1.15 * W} ry={ws.ry * 1.25 * H} fill="rgba(48,209,88,0.12)" stroke="#30d158" strokeWidth={1.5} strokeDasharray="4 3" style={{ pointerEvents: "none" }} />,
+                  <g key="z-waist">
+                    <ellipse
+                      cx={ws.cx * W}
+                      cy={ws.cy * H}
+                      rx={ws.rx * 1.15 * W}
+                      ry={ws.ry * 1.25 * H}
+                      fill="rgba(48,209,88,0.12)"
+                      stroke="#30d158"
+                      strokeWidth={editable ? 1.8 : 1.5}
+                      strokeDasharray="4 3"
+                      style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "move" : "default" }}
+                      onPointerDown={editable ? (ev) => startW(ev, "move") : undefined}
+                    />
+                    {editable && (
+                      <>
+                        <circle cx={ws.cx * W} cy={ws.cy * H} r={5.5} fill="#30d158" stroke="#111" strokeWidth={1.5} style={{ cursor: "move" }} onPointerDown={(ev) => startW(ev, "move")} />
+                        <rect x={(ws.cx + ws.rx * 1.15) * W - 4} y={ws.cy * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#30d158" strokeWidth={1.6} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startW(ev, "rx")} />
+                        <rect x={ws.cx * W - 4} y={(ws.cy + ws.ry * 1.25) * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#30d158" strokeWidth={1.6} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startW(ev, "ry")} />
+                      </>
+                    )}
+                  </g>,
                 );
               }
 
-              if (show("buttHips") && analysis.hips) {
-                const hp = analysis.hips;
+              if (show("buttHips") && effectiveAnalysis.hips) {
+                const hp = effectiveAnalysis.hips;
+                const editable = canEdit("buttHips");
+                const startHp = (
+                  ev: React.PointerEvent<SVGElement>,
+                  handle: Extract<ZoneDrag, { zone: "buttHips" }>["handle"],
+                ) => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "buttHips", handle, startU: su, startV: sv, init: { ...hp } });
+                };
                 els.push(
-                  <ellipse key="z-hips" cx={hp.cx * W} cy={hp.cy * H} rx={hp.rx * 1.25 * W} ry={hp.ry * 1.15 * H} fill="rgba(255,204,77,0.12)" stroke="#ffcc4d" strokeWidth={1.5} strokeDasharray="4 3" style={{ pointerEvents: "none" }} />,
+                  <g key="z-hips">
+                    <ellipse
+                      cx={hp.cx * W}
+                      cy={hp.cy * H}
+                      rx={hp.rx * 1.25 * W}
+                      ry={hp.ry * 1.15 * H}
+                      fill="rgba(255,204,77,0.12)"
+                      stroke="#ffcc4d"
+                      strokeWidth={editable ? 1.8 : 1.5}
+                      strokeDasharray="4 3"
+                      style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "move" : "default" }}
+                      onPointerDown={editable ? (ev) => startHp(ev, "move") : undefined}
+                    />
+                    {editable && (
+                      <>
+                        <circle cx={hp.cx * W} cy={hp.cy * H} r={5.5} fill="#ffcc4d" stroke="#111" strokeWidth={1.5} style={{ cursor: "move" }} onPointerDown={(ev) => startHp(ev, "move")} />
+                        <rect x={(hp.cx + hp.rx * 1.25) * W - 4} y={hp.cy * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#ffcc4d" strokeWidth={1.6} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startHp(ev, "rx")} />
+                        <rect x={hp.cx * W - 4} y={(hp.cy + hp.ry * 1.15) * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#ffcc4d" strokeWidth={1.6} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startHp(ev, "ry")} />
+                      </>
+                    )}
+                  </g>,
                 );
               }
 
               if (show("arms")) {
-                for (const [tag, arm] of [["l", analysis.arms.left], ["r", analysis.arms.right]] as const) {
+                const editable = canEdit("arms");
+                for (const [side, arm] of [["left", effectiveAnalysis.arms.left], ["right", effectiveAnalysis.arms.right]] as const) {
                   if (!arm) continue;
+                  const startArm = (ev: React.PointerEvent<SVGElement>, handle: "start" | "end") => {
+                    const [su, sv] = normFromSvg(ev);
+                    startZoneDrag(ev, { kind: "zone", zone: "arms", side, handle, startU: su, startV: sv, init: { ...arm } });
+                  };
                   els.push(
-                    <line
-                      key={`z-arm-${tag}`}
-                      x1={arm.x0 * W}
-                      y1={arm.y0 * H}
-                      x2={arm.x1 * W}
-                      y2={arm.y1 * H}
-                      stroke="rgba(168,130,255,0.55)"
-                      strokeWidth={Math.max(14, arm.r * 2.2 * H)}
-                      strokeLinecap="round"
-                      style={{ pointerEvents: "none" }}
-                    />,
+                    <g key={`z-arm-${side}`}>
+                      <line
+                        x1={arm.x0 * W}
+                        y1={arm.y0 * H}
+                        x2={arm.x1 * W}
+                        y2={arm.y1 * H}
+                        stroke="rgba(168,130,255,0.55)"
+                        strokeWidth={Math.max(14, arm.r * 2.2 * H)}
+                        strokeLinecap="round"
+                        style={{ pointerEvents: "none" }}
+                      />
+                      {editable && (
+                        <>
+                          <circle cx={arm.x0 * W} cy={arm.y0 * H} r={6} fill="#fff" stroke="#a882ff" strokeWidth={1.8} style={{ cursor: "grab" }} onPointerDown={(ev) => startArm(ev, "start")} />
+                          <circle cx={arm.x1 * W} cy={arm.y1 * H} r={6} fill="#fff" stroke="#a882ff" strokeWidth={1.8} style={{ cursor: "grab" }} onPointerDown={(ev) => startArm(ev, "end")} />
+                        </>
+                      )}
+                    </g>,
                   );
                 }
               }
 
               if (show("thighs")) {
-                for (const [tag, th] of [["l", analysis.thighs.left], ["r", analysis.thighs.right]] as const) {
+                const editable = canEdit("thighs");
+                for (const [side, th] of [["left", effectiveAnalysis.thighs.left], ["right", effectiveAnalysis.thighs.right]] as const) {
                   if (!th) continue;
+                  const startTh = (ev: React.PointerEvent<SVGElement>, handle: "move" | "rx" | "ry") => {
+                    const [su, sv] = normFromSvg(ev);
+                    startZoneDrag(ev, { kind: "zone", zone: "thighs", side, handle, startU: su, startV: sv, init: { ...th } });
+                  };
                   els.push(
-                    <ellipse key={`z-th-${tag}`} cx={th.cx * W} cy={th.cy * H} rx={th.rx * 1.15 * W} ry={th.ry * H} fill="rgba(64,156,255,0.12)" stroke="#409cff" strokeWidth={1.5} strokeDasharray="4 3" style={{ pointerEvents: "none" }} />,
+                    <g key={`z-th-${side}`}>
+                      <ellipse
+                        cx={th.cx * W}
+                        cy={th.cy * H}
+                        rx={th.rx * 1.15 * W}
+                        ry={th.ry * H}
+                        fill="rgba(64,156,255,0.12)"
+                        stroke="#409cff"
+                        strokeWidth={editable ? 1.8 : 1.5}
+                        strokeDasharray="4 3"
+                        style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "move" : "default" }}
+                        onPointerDown={editable ? (ev) => startTh(ev, "move") : undefined}
+                      />
+                      {editable && (
+                        <>
+                          <circle cx={th.cx * W} cy={th.cy * H} r={5} fill="#409cff" stroke="#111" strokeWidth={1.4} style={{ cursor: "move" }} onPointerDown={(ev) => startTh(ev, "move")} />
+                          <rect x={(th.cx + th.rx * 1.15) * W - 4} y={th.cy * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#409cff" strokeWidth={1.6} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startTh(ev, "rx")} />
+                          <rect x={th.cx * W - 4} y={(th.cy + th.ry) * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#409cff" strokeWidth={1.6} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startTh(ev, "ry")} />
+                        </>
+                      )}
+                    </g>,
                   );
                 }
               }
 
-              if (show("shoulders") && analysis.shoulders) {
-                const sh = analysis.shoulders;
+              if (show("shoulders") && effectiveAnalysis.shoulders) {
+                const sh = effectiveAnalysis.shoulders;
+                const editable = canEdit("shoulders");
+                const startSh = (ev: React.PointerEvent<SVGElement>, handle: "left" | "right") => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "shoulders", handle, startU: su, startV: sv, init: { ...sh } });
+                };
                 els.push(
-                  <g key="z-shoulders" style={{ pointerEvents: "none" }}>
-                    <line x1={sh.leftX * W} y1={sh.y * H} x2={sh.rightX * W} y2={sh.y * H} stroke="#409cff" strokeWidth={3} strokeDasharray="5 4" />
-                    <circle cx={sh.leftX * W} cy={sh.y * H} r={6} fill="rgba(64,156,255,0.4)" stroke="#409cff" strokeWidth={1.6} />
-                    <circle cx={sh.rightX * W} cy={sh.y * H} r={6} fill="rgba(64,156,255,0.4)" stroke="#409cff" strokeWidth={1.6} />
+                  <g key="z-shoulders">
+                    <line x1={sh.leftX * W} y1={sh.y * H} x2={sh.rightX * W} y2={sh.y * H} stroke="#409cff" strokeWidth={3} strokeDasharray="5 4" style={{ pointerEvents: "none" }} />
+                    <circle cx={sh.leftX * W} cy={sh.y * H} r={editable ? 7 : 6} fill={editable ? "#fff" : "rgba(64,156,255,0.4)"} stroke="#409cff" strokeWidth={1.8} style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "grab" : "default" }} onPointerDown={editable ? (ev) => startSh(ev, "left") : undefined} />
+                    <circle cx={sh.rightX * W} cy={sh.y * H} r={editable ? 7 : 6} fill={editable ? "#fff" : "rgba(64,156,255,0.4)"} stroke="#409cff" strokeWidth={1.8} style={{ pointerEvents: editable ? "all" : "none", cursor: editable ? "grab" : "default" }} onPointerDown={editable ? (ev) => startSh(ev, "right") : undefined} />
                   </g>,
                 );
               }
 
-              if (show("legs") && analysis.legsBand) {
-                const lg = analysis.legsBand;
+              if (show("legs") && effectiveAnalysis.legsBand) {
+                const lg = effectiveAnalysis.legsBand;
+                const editable = canEdit("legs");
+                const startLg = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom") => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "legs", handle, startU: su, startV: sv, init: { ...lg } });
+                };
                 els.push(
-                  <rect key="z-legs" x={8} y={lg.hipY * H} width={W - 16} height={Math.max(10, (lg.footY - lg.hipY) * H)} fill="rgba(48,209,88,0.08)" stroke="#30d158" strokeWidth={1.4} strokeDasharray="5 4" style={{ pointerEvents: "none" }} />,
+                  <g key="z-legs">
+                    <rect x={8} y={lg.hipY * H} width={W - 16} height={Math.max(10, (lg.footY - lg.hipY) * H)} fill="rgba(48,209,88,0.08)" stroke="#30d158" strokeWidth={1.4} strokeDasharray="5 4" style={{ pointerEvents: "none" }} />
+                    {editable && (
+                      <>
+                        <rect x={W * 0.5 - 16} y={lg.hipY * H - 4} width={32} height={8} rx={3} fill="#fff" stroke="#30d158" strokeWidth={1.6} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startLg(ev, "top")} />
+                        <rect x={W * 0.5 - 16} y={lg.footY * H - 4} width={32} height={8} rx={3} fill="#fff" stroke="#30d158" strokeWidth={1.6} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startLg(ev, "bottom")} />
+                      </>
+                    )}
+                  </g>,
+                );
+              }
+
+              if (show("neck") && effectiveAnalysis.neckBand) {
+                const nk = effectiveAnalysis.neckBand;
+                const editable = canEdit("neck");
+                const startNk = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom" | "rx") => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "neck", handle, startU: su, startV: sv, init: { ...nk } });
+                };
+                els.push(
+                  <g key="z-neck">
+                    <rect
+                      x={(nk.cx - nk.rx * 1.4) * W}
+                      y={nk.chinY * H}
+                      width={nk.rx * 2.8 * W}
+                      height={Math.max(8, (nk.shoulderY - nk.chinY) * H)}
+                      rx={6}
+                      fill="rgba(64,156,255,0.12)"
+                      stroke="#409cff"
+                      strokeWidth={1.4}
+                      strokeDasharray="4 3"
+                      style={{ pointerEvents: "none" }}
+                    />
+                    {editable && (
+                      <>
+                        <rect x={nk.cx * W - 10} y={nk.chinY * H - 3.5} width={20} height={7} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.5} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startNk(ev, "top")} />
+                        <rect x={nk.cx * W - 10} y={nk.shoulderY * H - 3.5} width={20} height={7} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.5} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startNk(ev, "bottom")} />
+                        <rect x={(nk.cx + nk.rx * 1.4) * W - 4} y={(nk.chinY + nk.shoulderY) * 0.5 * H - 4} width={8} height={8} rx={2} fill="#fff" stroke="#409cff" strokeWidth={1.5} style={{ cursor: "ew-resize" }} onPointerDown={(ev) => startNk(ev, "rx")} />
+                      </>
+                    )}
+                  </g>,
                 );
               }
 
@@ -1565,6 +2116,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     const val = recipe.body[def.key];
     const detected = isZoneDetected(def.key);
     const active = val !== 0;
+    const isEditing = editingZone === def.key;
+    const wasEdited = isZoneEdited(def.key);
     return (
       <div
         key={def.key}
@@ -1576,6 +2129,19 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           <span className="v2-slider-name">
             {def.label}
             {active && <span className="v2-dot" />}
+            {detected && (
+              <button
+                type="button"
+                className={`v2-mask-btn${isEditing ? " on" : ""}${wasEdited ? " edited" : ""}`}
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  setEditingZone((cur) => (cur === def.key ? null : def.key));
+                }}
+                title={`Edit ${def.label} mask box directly on the photo`}
+              >
+                {isEditing ? "Done" : "Mask"}
+              </button>
+            )}
           </span>
           <span className="v2-slider-val">
             <span>{val > 0 ? `+${val}` : val}</span>
@@ -1670,20 +2236,38 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           {showMoreParts && BODY_SLIDERS.filter((s) => s.extra).map(renderBodySlider)}
 
           <div className="v2-action-row">
-            <button type="button" onClick={() => setShowZones((v) => !v)} disabled={!analysis?.hasPose}>
-              {showZones ? "Hide zone outlines" : "Show zone outlines"}
-            </button>
             <button
               type="button"
-              disabled={!bodyDirty}
               onClick={() => {
-                const next = cloneRecipe(recipeRef.current);
-                next.body = { ...EMPTY_BODY };
-                commitChange(next);
+                if (editingZone === "all" || showZones) {
+                  setEditingZone(null);
+                  setShowZones(false);
+                } else {
+                  setEditingZone("all");
+                  setShowZones(true);
+                }
               }}
+              disabled={!analysis?.hasPose}
             >
-              Reset body
+              {editingZone === "all" || showZones ? "Done editing masks" : "Edit all masks"}
             </button>
+            {hasZoneEdits ? (
+              <button type="button" onClick={() => setEditedZones({})} title="Restore auto-detected mask positions">
+                Reset masks
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!bodyDirty}
+                onClick={() => {
+                  const next = cloneRecipe(recipeRef.current);
+                  next.body = { ...EMPTY_BODY };
+                  commitChange(next);
+                }}
+              >
+                Reset body
+              </button>
+            )}
           </div>
         </div>
       )}

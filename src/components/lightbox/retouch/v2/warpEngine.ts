@@ -332,8 +332,14 @@ function relaxFoldovers(data: Float32Array, w: number, h: number, iters = 6): vo
  * Computes the complete backward displacement field from Body sliders + Mesh Cages + Free Pins + Push Strokes.
  * Runs in ~2-5 ms on CPU at 180px long side for 60 FPS interactive sculpting.
  */
-export function buildDisplacementField(recipe: V2Recipe, analysis: BodyAnalysis | null, imgW: number, imgH: number): FieldGrid {
-  const LONG = 180;
+export function buildDisplacementField(
+  recipe: V2Recipe,
+  analysis: BodyAnalysis | null,
+  imgW: number,
+  imgH: number,
+  longSide = 128,
+): FieldGrid {
+  const LONG = longSide;
   const scale = LONG / Math.max(imgW, imgH);
   const w = Math.max(48, Math.round(imgW * scale));
   const h = Math.max(48, Math.round(imgH * scale));
@@ -341,8 +347,23 @@ export function buildDisplacementField(recipe: V2Recipe, analysis: BodyAnalysis 
   const aspect = imgW / imgH;
   const b = recipe.body;
 
+  const hasBody =
+    b.head !== 0 ||
+    b.breasts !== 0 ||
+    b.waist !== 0 ||
+    b.buttHips !== 0 ||
+    b.thighs !== 0 ||
+    b.legs !== 0 ||
+    b.arms !== 0 ||
+    b.shoulders !== 0 ||
+    b.neck !== 0;
+
+  if (!hasBody && recipe.cages.length === 0 && recipe.pins.length === 0 && recipe.strokes.length === 0) {
+    return { w: 2, h: 2, data: new Float32Array(8) };
+  }
+
   // ── 1) Automatic Body Proportion Warps (all consistent polarity: - smaller/slimmer, + bigger/fuller) ──
-  if (analysis?.hasPose) {
+  if (hasBody && analysis?.hasPose) {
     for (let y = 0; y < h; y++) {
       const v = y / (h - 1);
       for (let x = 0; x < w; x++) {
@@ -351,23 +372,20 @@ export function buildDisplacementField(recipe: V2Recipe, analysis: BodyAnalysis 
         let dv = 0;
 
         // HEAD (- smaller, + bigger) — TRUE UNIFORM RIGID SCALE across face + forehead + crown + back of skull!
-        // A radial bell curve shrinks the middle of the face more than the forehead/back of head (causing a
-        // mushroom/conehead bulge). Instead, keep scale 100% UNIFORM (w = 1.0) across the entire head & upper hair
-        // above the chin, and taper smoothly ONLY downward below the chin into the neck/shoulders!
+        // Uses the explicit (and user-editable!) Head box [boxLeft..boxRight, boxTop..chinY] + neck taper [chinY..neckEnd].
         if (b.head !== 0 && analysis.head) {
           const hd = analysis.head;
           const pivotX = hd.cx;
           const pivotY = hd.chinY;
-          const neckEnd = Math.min(0.98, Math.max(hd.hairMaxY + 0.05, pivotY + hd.ry * 1.45));
-          // Vertical weight: 1.0 CONSTANT across entire face, forehead, crown, and back of skull;
-          // tapers smoothly from 1.0 at chin down to 0.0 at shoulders/lower hair.
-          const vWeight = v <= pivotY ? 1.0 : smoothstep(neckEnd, pivotY - hd.ry * 0.1, v);
+          const leftEdge = hd.boxLeft;
+          const rightEdge = hd.boxRight;
+          const topEdge = hd.boxTop;
+          const neckEnd = Math.max(pivotY + 0.02, hd.neckEnd);
+          const boxW = Math.max(0.04, rightEdge - leftEdge);
+          const boxH = Math.max(0.04, pivotY - topEdge);
 
-          // Horizontal guard: 1.0 CONSTANT across the detected head + hair span, with a TIGHT taper
-          // right outside the head/hair so nearby hands/arms (e.g. resting on a post or chin) are NOT dragged!
-          const leftEdge = Math.min(hd.cx - hd.rx * 1.12, hd.hairMinX - 0.008);
-          const rightEdge = Math.max(hd.cx + hd.rx * 1.12, hd.hairMaxX + 0.008);
-          const padX = Math.max(0.018, hd.rx * 0.28);
+          const vWeight = v <= pivotY ? 1.0 : smoothstep(neckEnd, pivotY - boxH * 0.05, v);
+          const padX = Math.max(0.014, boxW * 0.14);
           const hWeight =
             u < leftEdge
               ? smoothstep(leftEdge - padX, leftEdge, u)
@@ -375,24 +393,26 @@ export function buildDisplacementField(recipe: V2Recipe, analysis: BodyAnalysis 
                 ? smoothstep(rightEdge + padX, rightEdge, u)
                 : 1.0;
 
-          // If Lock Background is OFF (single-layer), gently taper well above crown so ceiling edge doesn't tear
-          const topLimit = Math.min(hd.cy - hd.ry * 1.4, hd.hairMinY - 0.04);
-          const topWeight = recipe.lockBackground
-            ? 1.0
-            : v < topLimit
-              ? smoothstep(topLimit - Math.max(0.1, hd.ry), topLimit, v)
-              : 1.0;
+          const padTop = Math.max(0.018, boxH * 0.18);
+          const topWeight =
+            topEdge <= 0.008
+              ? 1.0
+              : v < topEdge
+                ? smoothstep(topEdge - padTop, topEdge, v)
+                : 1.0;
 
           const wHead = vWeight * hWeight * topWeight;
           if (wHead > 0.001) {
-            // Uniform scale factor s: b.head = -100 -> s = 0.74 (26% smaller), +100 -> s = 1.28 (28% bigger)
-            // Backward mapping: sample at pivot + (q - pivot) / s  =>  delta = (q - pivot) * (1/s - 1)
             const s = 1 + (b.head / 100) * 0.27;
             const k = (1 / s - 1) * wHead;
-            // Below chin, taper vertical displacement faster so trailing hair narrows cleanly without stretching neck
             const yExtra = v > pivotY ? smoothstep(neckEnd, pivotY, v) : 1.0;
             du += (u - pivotX) * k;
-            dv += (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
+            let dvHead = (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
+            if (topEdge <= 0.015 && dvHead < 0 && v < pivotY) {
+              const borderPin = smoothstep(0.0, Math.max(0.08, boxH * 0.36), v);
+              dvHead *= borderPin;
+            }
+            dv += dvHead;
           }
         }
 

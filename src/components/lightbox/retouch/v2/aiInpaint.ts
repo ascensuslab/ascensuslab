@@ -54,6 +54,17 @@ type OrtSessionState = {
 
 let sessionPromise: Promise<OrtSessionState> | null = null;
 let modelBytesPromise: Promise<Uint8Array> | null = null;
+// Strict single-flight mutex so two WebGPU session.run() calls never collide or stall the GPU process
+let inferQueue: Promise<unknown> = Promise.resolve();
+
+function runExclusive<T>(fn: () => Promise<T>): Promise<T> {
+  const next = inferQueue.then(fn, fn);
+  inferQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
 
 async function importOrt(): Promise<OrtModule> {
   // Absolute URL: neither webpack nor Turbopack bundles onnxruntime-web.
@@ -122,6 +133,15 @@ export async function buildAiCleanPlate(
   maskW: number,
   maskH: number,
 ): Promise<{ canvas: HTMLCanvasElement; backend: "webgpu" | "wasm"; ms: number }> {
+  return runExclusive(() => buildAiCleanPlateInner(img, alpha, maskW, maskH));
+}
+
+async function buildAiCleanPlateInner(
+  img: HTMLImageElement | HTMLCanvasElement,
+  alpha: Float32Array,
+  maskW: number,
+  maskH: number,
+): Promise<{ canvas: HTMLCanvasElement; backend: "webgpu" | "wasm"; ms: number }> {
   const t0 = performance.now();
   const { ort, session, backend } = await getMiganSession();
 
@@ -151,7 +171,8 @@ export async function buildAiCleanPlate(
   }
 
   const dil = new Uint8Array(W * H);
-  const rad = 4;
+  // +6 px at 768px (~14-17px at full 2K) cleanly erases wispy flyaway hair strands around the crown
+  const rad = 6;
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (maskBin[y * W + x]) {

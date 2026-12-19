@@ -146,8 +146,7 @@ function pushPullInpaint(data: Float32Array, w: number, h: number): void {
       }
     }
     // Multigrid harmonic relaxation at this scale (holds known a >= 0.99 boundary pixels fixed!)
-    // Converges across the entire silhouette in O(N) time with exact C1 lighting gradient continuity.
-    const iters = li === 0 ? 10 : 8;
+    const iters = li === 0 ? 4 : 4;
     for (let pass = 0; pass < iters; pass++) {
       for (let y = 1; y < fine.h - 1; y++) {
         const row = y * fine.w;
@@ -180,7 +179,7 @@ function pushPullInpaint(data: Float32Array, w: number, h: number): void {
  * Dilates foreground colors outward across the alpha boundary so semi-transparent pixels
  * carry pure foreground color instead of mixed background fringe.
  */
-function bleedForegroundColor(rgba: Uint8ClampedArray, alpha: Float32Array, w: number, h: number, passes = 6): Uint8ClampedArray<ArrayBuffer> {
+function bleedForegroundColor(rgba: Uint8ClampedArray, alpha: Float32Array, w: number, h: number, passes = 3): Uint8ClampedArray<ArrayBuffer> {
   const n = w * h;
   const r = new Float32Array(n);
   const g = new Float32Array(n);
@@ -215,7 +214,7 @@ function bleedForegroundColor(rgba: Uint8ClampedArray, alpha: Float32Array, w: n
           sg = 0,
           sb = 0,
           sw = 0;
-        const nbs = [i - 1, i + 1, i - w, i + w, i - w - 1, i - w + 1, i + w - 1, i + w + 1];
+        const nbs = [i - 1, i + 1, i - w, i + w];
         for (const k of nbs) {
           const wt = valid[k];
           if (wt > 0.1) {
@@ -281,9 +280,9 @@ export function buildTwoLayers(
   wctx.drawImage(img, 0, 0, maskW, maskH);
   const wRgba = wctx.getImageData(0, 0, maskW, maskH).data;
 
-  // 1) Dilate mask tightly (+2 px at 512px) so wispy hair fringe is excluded without eating into untouched ceiling/walls
+  // 1) Dilate mask (+4 px at 512px) so wispy flyaway hair strands around the crown are cleanly erased
   const dil = new Uint8Array(maskW * maskH);
-  const rad = 2;
+  const rad = 4;
   for (let y = 0; y < maskH; y++) {
     for (let x = 0; x < maskW; x++) {
       if (alpha[y * maskW + x] > 0.05) {
@@ -443,7 +442,7 @@ export function buildTwoLayers(
   bctx.drawImage(fillLow, 0, 0, fullW, fullH);
 
   // 3) Foreground decontaminated canvas (working resolution alpha + decontaminated RGB, upscaled cleanly onto full-res RGB)
-  const fgCleanLow = bleedForegroundColor(wRgba, alpha, maskW, maskH, 6);
+  const fgCleanLow = bleedForegroundColor(wRgba, alpha, maskW, maskH, 3);
   const fgLowCanvas = document.createElement("canvas");
   fgLowCanvas.width = maskW;
   fgLowCanvas.height = maskH;
