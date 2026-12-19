@@ -191,6 +191,15 @@ export function fromOfOutside(params: unknown): ItemFrom | null {
   return f ? { ...f, exact: true } : null;
 }
 
+/** Edit V2: the original a Lightbox retouch edit was made from (params.edit.from.url) — gives Made from + Side by side. Pure. */
+export function fromOfEdit(params: unknown): ItemFrom | null {
+  const e = obj(obj(params).edit);
+  const url = str(obj(e.from).url);
+  if (!url || !/^https?:\/\//.test(url)) return null;
+  const video = e.kind === "video" || VIDEO_FILE_RE.test(url);
+  return { url, video, label: "Original", meta: video ? "The video before retouch" : "The picture before retouch", exact: true };
+}
+
 /** The Feed's set: galleryOf + the upscales + the carousel slides. */
 export function feedSetOf(jobs: readonly Job[]): Job[] {
   const base = new Set(galleryOf(jobs));
@@ -330,7 +339,7 @@ export function fromOfRun(info: Pick<FeedRunInfo, "from" | "slug"> | undefined):
 export function withRunFrom(items: readonly FeedItem[], runs: FeedRuns): FeedItem[] {
   return items.map((it) => {
     if (it.from) return it;
-    const f = fromOfRun(runs.get(feedRunOf(it.job)?.runId ?? "")) ?? fromOfOutside(it.job.params);
+    const f = fromOfRun(runs.get(feedRunOf(it.job)?.runId ?? "")) ?? fromOfOutside(it.job.params) ?? fromOfEdit(it.job.params);
     return f ? { ...it, from: f } : it;
   });
 }
@@ -433,7 +442,7 @@ export function feedItemsOf(
         return;
       }
       const rk = k === 0 ? rowRunKeyOf(j) : null;
-      const from = fromOfRun(runs.get(feedRunOf(j)?.runId ?? "")) ?? fromOfOutside(j.params);
+      const from = fromOfRun(runs.get(feedRunOf(j)?.runId ?? "")) ?? fromOfOutside(j.params) ?? fromOfEdit(j.params);
       out.push({
         key: `${j.id}#${k}`,
         job: j,

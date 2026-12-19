@@ -539,11 +539,12 @@ export default function Lightbox({
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
   // Edit (LE1): the file on show (the raw while Raw is on; a reference's no-background copy until Original), the Saved
   // folder the original sits in (the Saved tab's), the target — null = no Edit on this item
-  const rowKey = item.key.split("#")[0];
+  const rawRowKey = item.key.split("#")[0];
+  const rowKey = isUuid(rawRowKey) ? rawRowKey : isUuid(item.dbId ?? "") ? item.dbId! : isUuid(lid.id ?? "") ? lid.id! : rawRowKey;
   const shownUrl = item.reference ? refStageOf(item, origWanted).url : (hasRaw ? lbShownOf(item, rawOn) : item).url;
   // SV3b (B8): the Feed names its output's folder through `editFolderOf` (the Saved tab through `inOf`)
   const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? saved?.editFolderOf?.(rowKey.toLowerCase()) ?? null) : null);
-  const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null);
+  const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null, isUuid(rowKey) ? rowKey.toLowerCase() : null);
   const startEdit = () => {
     if (!editTarget) return;
     setEditNote(null);
@@ -557,6 +558,7 @@ export default function Lightbox({
     return (
       <>
         {editAsk}
+        {rt.host}
         <PhoneLightbox
           items={items}
           index={index}
@@ -605,10 +607,13 @@ export default function Lightbox({
   const keys = hasRaw ? withLutKey(keys0) : keys0;
   const showPanel = !retouching && panel;
 
-  // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does)
+  // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does).
+  // Shared Fragment matches PhoneLightbox branch's leading children so resizing across 700 px keeps RetouchSessionHost mounted.
   return (
-    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
+    <>
       {editAsk}
+      {rt.host}
+      <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           {gridOn ? (
@@ -877,6 +882,7 @@ export default function Lightbox({
           </button>
         </aside>
       )}
-    </div>
+      </div>
+    </>
   );
 }

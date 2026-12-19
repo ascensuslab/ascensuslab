@@ -141,6 +141,10 @@ export type SkinLookId = "natural" | "creamy" | "dewy" | "velvet";
 export interface FxSkin {
   smooth?: number; texture?: number; even?: number; conceal?: number; glow?: number; brighten?: number; shine?: number;
   teeth?: number; eyes?: number; circles?: number;
+  /** -100..100: pale ↔ tan, masked strictly to skin (EV2). */
+  tone?: number;
+  /** -100..100: cool/rosy ↔ golden/warm, masked strictly to skin (EV2). */
+  warmth?: number;
   look?: SkinLookId;
 }
 
