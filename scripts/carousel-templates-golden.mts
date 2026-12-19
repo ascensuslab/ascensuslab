@@ -26,6 +26,10 @@
 //   H  CM1b (2026-12-12, "the price doesn't automatically update once we change parameters"): the estimate prices the
 //      picked models at their sizes (a default press as before, the same object), the estimate follows quality, model
 //      and reader; the bar's dry-run key (no counts) and each call's rate
+//   I  CT1 (2026-12-18, each position its own model): the run's slideModels read leniently, each slide's call, the recipe
+//      (stubbed steps) sending Pro on its model and the rest on Nano Banana 2, the estimate's edit / edit_<key> split,
+//      the press's slideModels, a run read back (words, picks), a template's model (stored, default, refused), the bar's
+//      pick over it, the store keeping it, the bar's row picker and the manager's Model row
 //   npx tsx scripts/carousel-templates-golden.mts      exit 0 = all passed; otherwise the failures, exit 1
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -446,19 +450,28 @@ class Fake {
     gGrok.quality === "2K" && gGrok.size === "3:4@2k" && gGrok.note === "Grok Image 2.0 Dev has no 4K: the grid goes at 2K" && dGrid.note === null &&
     E.qualityIn("2K", ["1K", "4K"]) === "1K" && E.qualityIn("1K", ["2K", "4K"]) === "2K" && E.qualityIn("4K", []) === null);
 
-  // the page keeps the picks (only the differing ones) and a run gives them back
+  // the page keeps the picks (only the differing ones) and a run gives them back. CT1 (repinned 12-18): the slides' and
+  // the grid's models are each position's (picks.pos, the page's posModels); the reader as before; an old page's one
+  // slides model is read into every pose position
   const st0 = E.carouselStateOf(undefined);
-  const withP = E.withPicks(E.withPicks(st0, { maker: seedPro.id, quality: "2K" }), { reader: MK.CAROUSEL_READER, gridQuality: "2K" });
+  const seedM = { id: seedPro.id, name: "Seedream 5.0 Pro", quality: "2K" as const };
+  const nano1 = { id: MK.CAROUSEL_MAKER, name: "Nano Banana 2", quality: "1K" as const };
+  const nano4 = { ...nano1, quality: "4K" as const };
+  const withP = E.withPicks(E.withPositionModel(E.withPositionModel(st0, "big", seedM, nano1), "grid", { ...nano1, quality: "2K" }, nano4), { reader: MK.CAROUSEL_READER });
   const kept = E.carouselSettingsOf(withP);
-  check("G the page: picks kept as values only where they differ (reader at its default dropped); a default page has none of the keys; read back the same",
-    same(withP.picks, { maker: seedPro.id, quality: "2K", gridQuality: "2K" }) && kept.maker === seedPro.id && kept.quality === "2K" && !("reader" in kept) &&
-    same(E.carouselStateOf(kept).picks, withP.picks) && !["reader", "maker", "quality", "gridMaker", "gridQuality"].some((k) => k in E.carouselSettingsOf(st0)) &&
-    !("picks" in E.withPicks(withP, { maker: "", quality: "1K", gridQuality: "4K" })));
+  const oldPage = E.carouselStateOf({ maker: seedPro.id, quality: "2K", gridQuality: "2K" });
+  check("G the page: picks kept as values only where they differ (reader at its default dropped); a default page has none of the keys; read back the same; CT1: each position's model in posModels, its template's = dropped; an old page's slides model → every pose position",
+    same(withP.picks, { pos: { big: seedM, grid: { ...nano1, quality: "2K" } } }) && typeof kept.posModels === "string" && !("reader" in kept) && !("maker" in kept) &&
+    same(E.carouselStateOf(kept).picks, withP.picks) && !["reader", "maker", "quality", "gridMaker", "gridQuality", "posModels"].some((k) => k in E.carouselSettingsOf(st0)) &&
+    !("picks" in E.withPositionModel(E.withPositionModel(withP, "big", nano1, nano1), "grid", nano4, nano4)) &&
+    same(oldPage.picks?.pos, { now: { ...seedM }, big: { ...seedM }, moment: { ...seedM }, pro: { ...seedM }, grid: { ...nano1, quality: "2K" } }),
+    [withP.picks, oldPage.picks]);
   const back = E.carouselOfRun({ inputs: body.body.inputs, studio: body.body.studio });
   const backToday = E.carouselOfRun({ inputs: today.body.inputs, studio: today.body.studio });
   const draft = UC.carouselDraftOf({ model: "x", prompt: "", pictures: [], settings: {}, characterId: null, tries: 1 } as Any, { inputs: body.body.inputs, studio: body.body.studio });
-  check("G a run read back (Use again · Open in Studio): its picks back in the bar — reader, the slides' model and quality from its size, the grid's; a default run has none",
-    same(back?.state.picks, { reader: "x-ai/grok-4.7", maker: seedPro.id, quality: "2K", gridMaker: readMaker.id, gridQuality: "2K" }) && !!backToday && !("picks" in backToday.state) &&
+  const seedOf = (k: string) => [k, { id: seedPro.id, name: "Seedream 5.0 Pro", quality: "2K" }];
+  check("G a run read back (Use again · Open in Studio): its picks back in the bar — reader, the slides' model and quality from its size (CT1: on every position it made), the grid's; a default run has none",
+    same(back?.state.picks, { reader: "x-ai/grok-4.7", pos: { ...Object.fromEntries(["now", "big", "moment", "pro"].map(seedOf)), grid: { id: readMaker.id, name: "Some Image Edit", quality: "2K" } } }) && !!backToday && !("picks" in backToday.state) &&
     same(UC.carouselIn(draft).picks, back?.state.picks), back?.state.picks);
 
   // the run's own words
@@ -510,9 +523,10 @@ class Fake {
   const page = readFileSync(join(ROOT, "src/components/studio/play/StudioPlay.tsx"), "utf8");
   // CB7 (2026-12-16, the shorter bar): each model one row, its Quality beside it (no Settings rows: PromptFoot's panel null)
   check("G the bar is built from the Studio's pieces: Describe & generate's rows (cs-sets dg-picks, LlmMenu, EnginePicker models only image-to-image), CB6 the plain model's foot (PromptFoot: why Generate can't go, the Inputs popup), CB7 each model's Quality beside it (no Settings rows), its MetaEditor's dialog for the manager (Shown ticks, + New template); CB6 the try's slide steps open as their model",
-    /className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker compact kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 2 &&
+    /className="cs-sets dg-picks cb-picks" aria-label="The models" data-carousel-models/.test(bar) && /<LlmMenu llms=\{c\.llms\}/.test(bar) && (bar.match(/<EnginePicker compact kind="image" modelsOnly task="image-to-image"/g) ?? []).length === 1 &&
     /<PromptFoot\s/.test(bar) && /sent=\{c\.sent\}/.test(bar) && /settings=\{\{ panel: null,/.test(bar) &&
-    /<Quality v=\{s\} label=\{CAROUSEL_WORDS\.slidesRow\} onPick=\{\(q\) => c\.setPick\("quality", q\)\} \/>/.test(bar) && /<Quality v=\{g\} label=\{CAROUSEL_WORDS\.gridRow\} onPick=\{\(q\) => c\.setPick\("gridQuality", q\)\} \/>/.test(bar) && !/TemplatesDialog/.test(bar) &&
+    // CT1 (repinned 12-18): one picker + Quality per position row (RowModel), none for the slides / grid in the foot
+    /<Quality v=\{v\} label=\{t\.name\} onPick=\{\(q\) => c\.setRowModel\(t, \{ quality: q as SwapQuality \}\)\} \/>/.test(bar) && /<RowModel c=\{c\} t=\{t\} \/>/.test(bar) && !/setPick\("(maker|quality|gridMaker|gridQuality)"/.test(bar) && !/TemplatesDialog/.test(bar) &&
     /className="rs-dialog dg-editor"/.test(mgr) && /label="Shown"/.test(mgr) && /\+ New template/.test(mgr) && /<CarouselFoot c=\{carousel\} shared=\{foot\} \/>/.test(page) && /onOpenStep=\{\(key\) => carouselOpenStep\(shown\.id, key, shownNo\)\}/.test(page));
 
   // the manager's list: every template, its Shown tick
@@ -585,7 +599,118 @@ class Fake {
   const src = readFileSync(join(ROOT, "src/components/studio/play/carousel/useCarousel.ts"), "utf8");
   check("H the bar asks the dry run with the press's models, keyed by carouselRateKey; its price takes callRateOf",
     /carouselRateKey\(\{ characterId: cid, models, slides: styleSlides, grids \}\)/.test(src) && /\.\.\.\(templates \? \{ templates \} : \{\}\), \.\.\.models \}/.test(src) &&
-    /const slideRate = callRateOf\(slide, known\?\.slide\)/.test(src) && /carouselPriceOf\(\{\s*n: styleSlides, rate: slideRate, grids, gridRate, readUsd,/.test(src) && typeof UC.callView === "function");
+    /callRateOf\(v, k in ownCounts \? known\?\.pos\[k\] : known\?\.slide\)/.test(src) && /carouselPriceOf\(\{\s*n: styleSlides, rate: slideRate, grids, gridRate, readUsd,/.test(src) && typeof UC.callView === "function");
+}
+
+// ── I. CT1 (2026-12-18): each position its own model ─────────────────────────────────────────────────────────────────
+{
+  const MK = await import("@/lib/carousel/makers");
+  const UC = await import("@/components/studio/play/carousel/useCarousel");
+  const GEN = await import("@/lib/describeGenerate/generators");
+  const { BUILTINS } = await import("@/lib/workflows/builtins");
+  const { registry } = await import("@/lib/workflows/nodes/index");
+  const { estimateRun } = await import("@/lib/workflows/estimate");
+  const { getLlmModel } = await import("@/lib/workflows/llmCatalog");
+  const { carousel: recipe } = await import("@/lib/recipes/carousel");
+  const C = BUILTINS.carousel;
+  const NB3 = "google/nano-banana-3/edit";
+  const GPT = "openai/gpt-image-2.6/edit";
+  const plan = { styles: ["now", "big", "moment", "pro"], perStyle: 2 };
+
+  // the run's input, read leniently
+  const sm = MK.slideModelsOf({ pro: { maker: NB3, makerName: "Nano Banana 3", size: "3:4@2k" }, big: { maker: GPT, makerSpec: "images|16|wh", makerName: "GPT Image 2.6" }, grid: { maker: NB3 }, "Bad!": { maker: NB3 }, now: { maker: "not a model" }, moment: "x" });
+  check("I slideModels read leniently: a position key with a model id (its spec, name, size); the Grid, a bad key, a bad id, a non-object left out",
+    same(sm, { pro: { maker: NB3, makerName: "Nano Banana 3", size: "3:4@2k" }, big: { maker: GPT, makerSpec: "images|16|wh", makerName: "GPT Image 2.6" } }) &&
+    same(MK.slideModelsOf(null), {}) && same(MK.slideModelsOf([1]), {}), sm);
+  const baseCall = { maker: undefined, makerSpec: undefined, size: undefined, characterId: "c-1" };
+  check("I a slide's call: its position's model when slideModels names it (maker, spec, size), else the run's — the same object",
+    same(MK.slideCallOf("pro", sm, baseCall), { ...baseCall, maker: NB3, makerSpec: undefined, size: "3:4@2k" }) && MK.slideCallOf("now", sm, baseCall) === baseCall && MK.slideCallOf(undefined, sm, baseCall) === baseCall);
+
+  // the recipe: each slide on its position's model (stubbed steps — nothing runs, nothing is sent)
+  const calls: Obj[] = [];
+  const NBP = "google/nano-banana-pro/edit-developer";
+  const inputs: Obj = { photo: "https://s/her.jpg", characterId: "c-1", faceAssetId: "f-1", plan, slideModels: { pro: { maker: NBP, makerName: "Nano Banana Pro Dev", size: "3:4@2k" } } };
+  const slides = [{ style: "now", n: 1 }, { style: "pro", n: 1 }, { style: "big", n: 1 }].map((x, i) => ({ ...x, idx: i + 1, prompt: `P${i}`, images: ["https://s/her.jpg", "https://s/face.jpg"], analysisUsd: i === 0 ? 0.004 : null }));
+  await recipe.run({
+    input: (k: string) => inputs[k], outline: { steps: [{ key: "edit" }] },
+    node: async () => ({ job: { characters: [{ face: { url: "https://s/face.jpg" } }] }, json: {}, usd: 0.004 }),
+    code: async (k: string) => (k === "plan" ? { slides } : { parts: [1], response_format: {}, styles: plan.styles, slides: [], templates: null }),
+    map: async (_k: string, items: Obj[], f: (x: Obj) => Obj) => { for (const it of items) calls.push(f(it)); return { image: [] }; },
+    skip: async () => undefined,
+  } as Any);
+  check("I the recipe: Pro's slide goes on Nano Banana Pro at 2K, Now's and Big's on the run's Nano Banana 2 at 1K (today's fields)",
+    calls.length === 3 && calls[1].model === NBP && calls[0].model === MK.CAROUSEL_MAKER && calls[0].resolution === "1k" && calls[2].model === MK.CAROUSEL_MAKER &&
+    JSON.stringify(calls[0]) === JSON.stringify(MK.carouselCallFields("slide", { characterId: "c-1", prompt: "P0", images: slides[0].images, analysisUsd: 0.004 })),
+    calls.map((c) => [c.model, c.resolution ?? c.size]));
+
+  // the price: each such position its own map, counted by its slides
+  const base = { photo: "https://storage.ascensuslab.com/uploads/u/her.jpg", characterId: "00000000-0000-4000-8000-000000000001", plan, grid: 1, bust: "00000000-0000-4000-8000-0000000000b0" };
+  const vals = { ...base, slideModels: { pro: { maker: NBP, makerName: "Nano Banana Pro Dev", size: "3:4@2k" } } };
+  const pd = MK.carouselPricedDefinition(C, vals, getLlmModel) as Any;
+  const keys = pd.steps.map((x: Any) => x.key);
+  const e = estimateRun(pd, vals, [], registry) as Any;
+  const step = (k: string) => e.steps.find((x: Any) => x.key === k);
+  const e0 = estimateRun(C, base, [], registry) as Any;
+  const step0 = e0.steps.find((x: Any) => x.key === "edit");
+  check("I the estimate: `edit` = the six slides left (Nano Banana 2), edit_pro = Pro's two on its model; the bar reads each one's rate; the rest of the press as before",
+    keys.includes("edit") && keys.includes(MK.POSITION_STEP("pro")) && pd.steps.find((x: Any) => x.key === "edit").expect === 6 && pd.steps.find((x: Any) => x.key === "edit_pro").expect === 2 &&
+    pd.steps.find((x: Any) => x.key === "edit_pro").with.model === NBP && Math.abs(step("edit").usd - (step0.usd / 8) * 6) < 1e-6 && step("edit_pro").usd > 0 &&
+    Math.abs(E.positionRatesFromEstimate(e, { pro: 2 }).pro - step("edit_pro").usd / 2) < 1e-6 && Math.abs((E.slideRateFromEstimate(e, 6) ?? 0) - step0.usd / 8) < 1e-6 &&
+    step("grid").usd === e0.steps.find((x: Any) => x.key === "grid").usd,
+    [keys, step("edit")?.usd, step("edit_pro")?.usd, step0.usd]);
+
+  // the bar's press: only the positions not on Nano Banana 2 at 1K
+  const call = (maker: string, name: string, size: string, spec?: string) => ({ maker, name, size, ...(spec ? { spec } : {}) });
+  const mi = E.carouselModelInputs({ positions: { now: call(MK.CAROUSEL_MAKER, "Nano Banana 2", "3:4@1k"), big: call(MK.CAROUSEL_MAKER, "Nano Banana 2", "3:4@2k"), pro: call(GPT, "GPT Image 2.6", "1536*2048", "images|16|wh") } });
+  check("I the press: a position on Nano Banana 2 at 1K sends nothing; at 2K its size; another model its maker, spec, name and size — all in slideModels",
+    same(mi, { slideModels: { big: { maker: MK.CAROUSEL_MAKER, makerName: "Nano Banana 2", size: "3:4@2k" }, pro: { maker: GPT, makerSpec: "images|16|wh", makerName: "GPT Image 2.6", size: "1536*2048" } } }) &&
+    same(E.carouselModelInputs({ positions: { now: call(MK.CAROUSEL_MAKER, "Nano Banana 2", "3:4@1k") } }), {}), mi);
+
+  // a run read back: its words and its picks
+  const runInputs = { ...base, slideModels: mi.slideModels };
+  const names = E.carouselModelsOf(runInputs);
+  const back = E.carouselOfRun({ inputs: runInputs, studio: {} });
+  check("I a run read back: the slides' words name every model it went on; Use again gives each position its model back",
+    names.slides === "Nano Banana 2 · 1K, Nano Banana 2 · 2K, GPT Image 2.6 · 2K" && names.slideQuality === null && same(names.positions, { now: "Nano Banana 2 · 1K", big: "Nano Banana 2 · 2K", moment: "Nano Banana 2 · 1K", pro: "GPT Image 2.6 · 2K" }) &&
+    same(back?.state.picks?.pos, { big: { id: MK.CAROUSEL_MAKER, name: "Nano Banana 2", quality: "2K" }, pro: { id: GPT, name: "GPT Image 2.6", quality: "2K" } }),
+    [names, back?.state.picks]);
+
+  // the templates: each has its model; the rows carry it; the bar's pick over it
+  const nb3 = { id: NB3, name: "Nano Banana 3", quality: "2K" };
+  const own = CT.readCarouselTemplate(randomUUID(), "Mirror", { key: "mirror", ask: "a", prompt: "p", promptNoFace: "q", model: nb3 }, now0);
+  const bad = CT.readCarouselTemplate(randomUUID(), "Mirror", { key: "mirror", ask: "a", prompt: "p", promptNoFace: "q", model: { id: "nope" } }, now0);
+  const list = CT.mergeCarouselTemplates([own]);
+  const defs = CT.positionDefsOf(list);
+  const rows = E.positionsOf(E.DEFAULT_PLAN_STATE, true, defs);
+  const mirror = rows.find((r) => r.style === "mirror")!;
+  check("I a template's model: stored (values.model) or the built-ins' Nano Banana 2 (1K, the Grid 4K); a bad one = the default; every row carries its template's",
+    same(own.model, nb3) && same(bad.model, CT.defaultTemplateModel("pose")) && same(CT.CAROUSEL_BUILTINS.find((t) => t.key === "grid")!.model, { id: MK.CAROUSEL_MAKER, name: "Nano Banana 2", quality: "4K" }) &&
+    same(mirror.model, nb3) && same(rows[0].model, { id: MK.CAROUSEL_MAKER, name: "Nano Banana 2", quality: "1K" }) && same(E.BUILTIN_POSITIONS.map((d) => d.model.quality), ["1K", "1K", "1K", "1K", "4K"]) &&
+    CT.carouselTemplateRefusal({ name: "x", ask: "a", prompt: "p", promptNoFace: "q", model: { id: "nope" } }) !== null && CT.carouselTemplateRefusal({ name: "x", ask: "a", prompt: "p", promptNoFace: "q", model: nb3 }) === null,
+    [own.model, bad.model, mirror.model]);
+  const st = E.withPositionModel(E.carouselStateOf(undefined), "now", { id: GPT, name: "GPT Image 2.6", quality: "2K" }, rows[0].model);
+  check("I the bar's pick on a row is over its template's model (only that row); back to the template's drops it",
+    E.modelOfRow(rows[0], st.picks).id === GPT && E.modelOfRow(rows[1], st.picks).id === MK.CAROUSEL_MAKER && E.modelOfRow(mirror, st.picks) === mirror.model &&
+    !("picks" in E.withPositionModel(st, "now", rows[0].model, rows[0].model)) && !("picks" in E.withTemplateModels(st)));
+
+  // the store keeps a template's model (and keeps it on an edit that does not name one)
+  const db = new Fake();
+  const admin = db as Any;
+  const saved = await STORE.saveCarouselTemplate(admin, "acc-ct1", { name: "Mirror", ask: "a", prompt: "p", promptNoFace: "q", model: nb3 });
+  const edited = await STORE.saveCarouselTemplate(admin, "acc-ct1", { id: saved.id, name: "Mirror 2", ask: "a2", prompt: "p", promptNoFace: "q" });
+  const moved = await STORE.saveCarouselTemplate(admin, "acc-ct1", { id: saved.id, name: "Mirror 2", ask: "a2", prompt: "p", promptNoFace: "q", model: { id: GPT, name: "GPT Image 2.6", quality: "1K" } });
+  const bigCopy = await STORE.saveCarouselTemplate(admin, "acc-ct1", { builtin: "pro", name: "Pro", ask: T.builtinPoseTexts("pro").ask, prompt: T.POSE_PROMPT, promptNoFace: T.POSE_PROMPT_NO_FACE, model: nb3 });
+  check("I the store: a new template keeps its model; an edit without one keeps it; one with another moves it; a built-in's copy may change only its model (its texts the built-in's: no templates sent)",
+    same(saved.model, nb3) && same(edited.model, nb3) && moved.model.id === GPT && same(bigCopy.model, nb3) &&
+    CT.templatesInputOf(CT.mergeCarouselTemplates([bigCopy]), TY.DEFAULT_PLAN, 0) === null,
+    [saved.model, edited.model, moved.model]);
+
+  // the bar's source: the row's picker, the manager's Model row
+  const bar = readFileSync(join(ROOT, "src/components/studio/play/carousel/CarouselBar.tsx"), "utf8");
+  const mgr = readFileSync(join(ROOT, "src/components/studio/play/carousel/TemplateManager.tsx"), "utf8");
+  check("I the bar: each row's picker = the Studio's Engine picker (models only, image-to-image) with its Quality and Reset; the manager's Model row saves with the template",
+    /function RowModel\(/.test(bar) && /onPick=\{\(id\) => c\.setRowModel\(t, \{ id \}\)\}/.test(bar) && /data-row-model-reset/.test(bar) &&
+    /data-template-model=/.test(mgr) && /model: \{ \.\.\.form\.model, quality: quality \?\? form\.model\.quality \}/.test(mgr) && typeof UC.callView === "function" && !!GEN.MAKERS.length);
 }
 
 console.log(`\n${pass}/${pass + fails.length} passed`);
