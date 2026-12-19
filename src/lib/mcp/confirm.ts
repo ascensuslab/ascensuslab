@@ -8,6 +8,8 @@
 // before anything is written. claude.ai shows no elicitation form (the server cannot ask the person itself), so the
 // dry run's answer and the tool's words tell the agent to show the person the request and wait for a yes in the chat;
 // the code makes skipping the dry run impossible and binds the yes to what was shown.
+// AO5 (2026-12-19): the Content Tracker send (appTracker.ts) spends no provider money but sends the agency's content out, so
+// it asks the same way: its dry run's code stands for the files, her, her model and the Native Export settings (ConfirmSend).
 // The key: MCP_CONFIRM_SECRET, else derived from the service-role key (server-only on every deploy); neither (a golden)
 // = a key made per process.
 
@@ -40,12 +42,17 @@ export function canonical(v: unknown): string {
 export type ConfirmScope = { tokenId: string; userId: string };
 /** what a confirm code stands for: the request as it would be sent */
 export type ConfirmRequest = { engine: string; inputs: unknown; characterId: string | null; tries: number; /** AO4c: the original (or "none") */ source?: string | null };
+/** AO5: what a Content Tracker send's code stands for (appTracker.ts): the files that go (their labIds, in order), the
+ *  character asked for, the Native Export settings, the replace switch and her Content Tracker model when the send sets
+ *  it. Its `action` key keeps its codes apart from a run's. */
+export type ConfirmSend = { action: "content-tracker"; items: string[]; characterId: string | null; nativeExport: unknown; replace: boolean; ctModel: string | null };
+export type Confirmable = ConfirmRequest | ConfirmSend;
 
-const macOf = (scope: ConfirmScope, at: number, req: ConfirmRequest): string =>
+const macOf = (scope: ConfirmScope, at: number, req: Confirmable): string =>
   createHmac("sha256", keyOf()).update(`${scope.tokenId}|${scope.userId}|${at}|${canonical(req)}`).digest("hex").slice(0, 24);
 
 /** the code a dry run gives for this request */
-export function confirmCodeOf(scope: ConfirmScope, req: ConfirmRequest, nowMs: number = Date.now()): string {
+export function confirmCodeOf(scope: ConfirmScope, req: Confirmable, nowMs: number = Date.now()): string {
   const at = Math.floor(nowMs / 1000);
   return `${at.toString(36)}.${macOf(scope, at, req)}`;
 }
@@ -53,7 +60,7 @@ export function confirmCodeOf(scope: ConfirmScope, req: ConfirmRequest, nowMs: n
 export type ConfirmCheck = { ok: true } | { ok: false; why: "missing" | "changed" | "expired" };
 
 /** is `code` a dry run's code for exactly this request, made within CONFIRM_TTL_MIN? */
-export function checkConfirm(scope: ConfirmScope, req: ConfirmRequest, code: string | undefined | null, nowMs: number = Date.now()): ConfirmCheck {
+export function checkConfirm(scope: ConfirmScope, req: Confirmable, code: string | undefined | null, nowMs: number = Date.now()): ConfirmCheck {
   const c = (code ?? "").trim();
   if (!c) return { ok: false, why: "missing" };
   const m = /^([0-9a-z]{1,10})\.([0-9a-f]{24})$/.exec(c);

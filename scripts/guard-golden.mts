@@ -15,6 +15,10 @@
 //   G  AO4 (2026-12-18): run spends only with the confirm code of a dry run of the SAME request (confirm.ts) — no code,
 //      another request, another token or an old code is refused before anything is written; get_run's stall line;
 //      AO4c the original (named, the engine's own, or "none") is part of the yes — none named = no code, refused
+//   H  AO5 (2026-12-19): the Content Tracker send (appTracker.ts) asks the same way — its dry run's code stands for the
+//      files, her, her model, the Native Export settings and replace; a run's code never sends and the reverse; the
+//      files a saved output stands for (a Qwen 2.1 row: its graded picture only); Native Export on by default over her
+//      saved settings; what a send does with each file from its Content Tracker state
 //   npm run guard:golden
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -334,6 +338,64 @@ const settle = async (p: Promise<unknown>) => p.then(() => "ok", (e) => (e insta
     stalledOf({ status: "queued", createdAt: at, startedAt: null }, n + 30_000) === null &&
     stalledOf({ status: "running", createdAt: at, startedAt: at }, n + 600_000) === null &&
     stalledOf({ status: "queued", createdAt: at, startedAt: at }, n + 600_000) === null);
+}
+
+// ── H. the Content Tracker send: the person's yes, the files, Native Export (AO5) ──────────────────────────────────────
+{
+  const C = await import("@/lib/mcp/confirm");
+  const T = await import("@/lib/mcp/appTracker");
+  const scope = { tokenId: TOK, userId: UID };
+  const t0 = Date.parse("2026-12-19T15:00:00Z");
+  const why = (r: { ok: boolean; why?: string }) => (r.ok ? "ok" : r.why);
+  const ne = { country: "us", city: null, device: "iphone17pro", platform: "original", advanced: false, selfOverlay: true, removeAudio: false, enabled: true };
+  const send = { action: "content-tracker" as const, items: ["a:0", "b:0"], characterId: null, nativeExport: ne, replace: false, ctModel: null };
+  const code = C.confirmCodeOf(scope, send, t0);
+  check("H a send's code confirms the same send within the hour", why(C.checkConfirm(scope, { ...send, nativeExport: { ...ne } }, code, t0 + 30 * 60_000)) === "ok");
+  check("H a changed send → changed: a file more / fewer / in another order, her, Native Export off or another phone, replace, her model", [
+    { ...send, items: ["a:0", "b:0", "c:0"] },
+    { ...send, items: ["a:0"] },
+    { ...send, items: ["b:0", "a:0"] },
+    { ...send, characterId: "c1" },
+    { ...send, nativeExport: { ...ne, enabled: false } },
+    { ...send, nativeExport: { ...ne, device: "iphone17promax" } },
+    { ...send, replace: true },
+    { ...send, ctModel: "Elena" },
+  ].every((r) => why(C.checkConfirm(scope, r, code, t0)) === "changed"));
+  const runReq = { engine: "content-tracker", inputs: send.items, characterId: null, tries: 1 };
+  check("H a run's code never sends, a send's code never runs", why(C.checkConfirm(scope, send, C.confirmCodeOf(scope, runReq, t0), t0)) === "changed" && why(C.checkConfirm(scope, runReq, code, t0)) === "changed");
+  const words = (["missing", "changed", "expired"] as const).map((w) => T.CT_TOOL_WORDS.confirm(w));
+  check("H the refusals tell the agent to dry run, show the person, wait for the yes; nothing was sent", words.every((w) => /dry_run: true/.test(w) && /wait for their yes/.test(w) && /confirm = the dry run's code/.test(w) && w.endsWith("Nothing was sent.")));
+  const src = readFileSync(join(ROOT, "src", "lib", "mcp", "appTracker.ts"), "utf8");
+  const checkAt = src.indexOf("checkConfirm(scope, plan.request, a.confirm)");
+  check("H the send checks the code before it writes her model or sends anything", checkAt > 0 && checkAt < src.indexOf("await setCtModel(") && checkAt < src.indexOf("enqueueNativeExport: enqueueCtNativeExport"));
+  check("H the dry run gives a code only when every file's model is known", /\.\.\.\(ready \? \{ confirm: confirmCodeOf\(scope, plan\.request\)/.test(src) && /const ready = plan\.sendable\.length > 0 && modelProblems\.length === 0;/.test(src));
+
+  const S = "https://storage.ascensuslab.com";
+  const qwen = { id: "q1", provider_job_id: null, status: "completed", prompt: null, mode: "swap", params: { swapOutputs: [{ prefix: "output", url: `${S}/swaps/q1/output_0.png` }, { prefix: "raw", url: `${S}/swaps/q1/raw_0.png` }] }, image_urls: [`${S}/swaps/q1/output_0.png`, `${S}/swaps/q1/raw_0.png`], error: null, created_at: "2026-12-19T00:00:00Z" };
+  const nano = { id: "n1", provider_job_id: null, status: "completed", prompt: "p", mode: "model", params: {}, image_urls: [`${S}/a/n1.png`, `${S}/a/n1b.png`], error: null, created_at: "2026-12-19T00:00:00Z" };
+  check("H a saved Qwen 2.1 row stands for its graded picture only (not the raw decode); another row for every file", JSON.stringify(T.shownFilesOf(qwen)) === JSON.stringify([{ url: `${S}/swaps/q1/output_0.png`, index: 0 }]) && T.shownFilesOf(nano).map((f) => f.index).join() === "0,1");
+  check("H files are named by id, id#n (1-based) or URL; anything else is refused in words", [T.readFileRef("401DA942-43B7-4EC8-8BC3-85D07F34CE3E"), T.readFileRef("401da942-43b7-4ec8-8bc3-85d07f34ce3e#2"), T.readFileRef(`${S}/a/n1.png#x`), T.readFileRef("elena.png")].map((r) => JSON.stringify(r)).join("|") ===
+    [`{"ref":"401DA942-43B7-4EC8-8BC3-85D07F34CE3E","row":"401da942-43b7-4ec8-8bc3-85d07f34ce3e","n":null}`, `{"ref":"401da942-43b7-4ec8-8bc3-85d07f34ce3e#2","row":"401da942-43b7-4ec8-8bc3-85d07f34ce3e","n":2}`, `{"ref":"${S}/a/n1.png#x","url":"${S}/a/n1.png"}`, `{"ref":"elena.png","bad":true}`].join("|"));
+  const pk = (g: string, i: number) => ({ target: { generation_id: g, media_index: i }, url: `${S}/${g}/${i}`, id: g });
+  check("H one per file, first kept", T.uniquePicked([pk("a", 0), pk("a", 1), pk("a", 0)]).map((p) => p.target.media_index).join() === "0,1");
+
+  const saved = { country: "fr" as const, city: "paris", device: "iphone17pro" as const, platform: "original" as const, advanced: false, selfOverlay: true, removeAudio: false };
+  const on = T.nativeExportOf(null, undefined);
+  check("H Native Export is ON by default, with the app's defaults when she has none saved", "ok" in on && on.ok.enabled === true && on.ok.device === "iphone17promax" && on.ok.country === "us" && on.ok.city === null && on.ok.platform === "original");
+  const hers = T.nativeExportOf(saved, undefined);
+  check("H her saved settings are the start; a field asked changes only that field", "ok" in hers && hers.ok.enabled && hers.ok.city === "paris" && hers.ok.device === "iphone17pro" &&
+    (((r) => "ok" in r && r.ok.device === "iphone16pro" && r.ok.city === "paris")(T.nativeExportOf(saved, { device: "iphone16pro" }))));
+  check("H another country without a city → a random city of it; with its city → that city; a city of another country → refused", ((r) => "ok" in r && r.ok.country === "us" && r.ok.city === null)(T.nativeExportOf(saved, { country: "us" })) &&
+    ((r) => "ok" in r && r.ok.city === "los-angeles")(T.nativeExportOf(saved, { country: "us", city: "Los Angeles" })) && "error" in T.nativeExportOf(saved, { city: "Los Angeles" }));
+  check("H enabled: false → off (the files as they are)", ((r) => "ok" in r && r.ok.enabled === false)(T.nativeExportOf(saved, { enabled: false })) && /^Off/.test(T.nativeExportWords({ ...saved, enabled: false }, false)));
+  check("H the words name the phone, the place, the size; videos their pass and sound", T.nativeExportWords({ ...saved, enabled: true }, false).startsWith("On: iPhone 17 Pro · Paris, France · Original size.") &&
+    /videos: enhanced \(two passes\), sound removed/.test(T.nativeExportWords({ ...saved, advanced: true, removeAudio: true, enabled: true }, true)) && /a random city, United States/.test(T.nativeExportWords({ ...saved, country: "us", city: null, enabled: true }, false)));
+  check("H what a send does with a file: never seen / failed → sent; in it → already (replace: without Native Export → replaced); queued / running → on its way", [
+    T.trackerPlaceOf(undefined, false), T.trackerPlaceOf({ state: "failed" }, false), T.trackerPlaceOf({ state: "done", nativeExport: false }, false), T.trackerPlaceOf({ state: "done", nativeExport: false }, true),
+    T.trackerPlaceOf({ state: "done", nativeExport: true }, true), T.trackerPlaceOf({ state: "queued" }, false), T.trackerPlaceOf({ state: "done", nativeExport: false, nativePending: "running" }, true),
+  ].join() === "new,new,in,replace,in,on its way,on its way");
+  check("H a file that can't go says why in the app's words (her model: the Content Tracker's models listed)", T.whyNotOf({ labId: "x", ok: false, reason: "not_saved" }, (i) => i) === "Not saved yet: save it in her folder first." &&
+    /The Content Tracker's models: Elena, Aria \(ct_model\)\.$/.test(T.whyNotOf({ labId: "x", ok: false, error: "model_not_found", models: ["Elena", "Aria"] }, (i) => i)));
 }
 
 console.log(`\n${pass} passed, ${fails.length} failed`);

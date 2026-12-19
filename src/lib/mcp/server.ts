@@ -19,6 +19,9 @@
 // Qwen 2.1 runs, get_run says when a run is stalled. 2.4.0. AO4b: find_media source library (the Library; her own outfits). 2.5.0.
 // LT2: get_run names a Qwen 2.1 picture's version (with LUT / no LUT), the guide says it makes two. 2.5.1.
 // AO4c: a run names its original (source, the engine's own, or "none"), part of the person's yes. 2.6.0.
+// AO5 (2026-12-19, Bartolic: "can we also send them to content tracker via mcp? … with native export on"): the Content
+// Tracker tools (src/lib/mcp/appTracker.ts: send_to_content_tracker — a dry check, then the send on its confirm code, Native
+// Export on by default; content_tracker_status). 2.7.0.
 // logToolCalls is the account event log's one MCP choke point (src/lib/accountEvents.ts): it wraps registerTool before the
 // tools register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
 // call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer.
@@ -28,13 +31,14 @@ import { registerStudio } from "@/lib/mcp/studio";
 import { registerAppRead } from "@/lib/mcp/appRead";
 import { registerAppRun } from "@/lib/mcp/appRun";
 import { registerAppAdd } from "@/lib/mcp/appAdd";
+import { registerAppTracker } from "@/lib/mcp/appTracker";
 import { registerGuide } from "@/lib/mcp/guide";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
 import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows: the brand's slug */
 export const MCP_SERVER_NAME = BRAND.slug;
-export const MCP_SERVER_VERSION = "2.6.0";
+export const MCP_SERVER_VERSION = "2.7.0";
 
 /** One server per request (the HTTP route). */
 export function buildServer(ctx: McpCtx): McpServer {
@@ -48,6 +52,7 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerAppRead(server, ctx);
   registerAppRun(server, ctx);
   registerAppAdd(server, ctx);
+  registerAppTracker(server, ctx);
   return server;
 }
 
