@@ -78,6 +78,14 @@ function makeCage(label: string, x0: number, y0: number, x1: number, y1: number,
   };
 }
 
+/** a text field has the keys (Space / "0" are typed there); a slider or a button does not */
+function typingIn(t: EventTarget | null): boolean {
+  const el = t as HTMLElement | null;
+  if (!el) return false;
+  if (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+  return el.tagName === "INPUT" && !["range", "checkbox", "radio", "button"].includes((el as HTMLInputElement).type);
+}
+
 function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -627,10 +635,10 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       if (e.key === "\\" && !e.repeat) setCompareOn(true);
-      if (e.key === " " && !e.repeat && (e.target as HTMLElement | null)?.tagName !== "INPUT") {
+      if (e.key === " " && !e.repeat && !typingIn(e.target)) {
         setSpaceDown(true);
       }
-      if (e.key === "0" && !e.metaKey && !e.ctrlKey && !e.altKey && (e.target as HTMLElement | null)?.tagName !== "INPUT") {
+      if (e.key === "0" && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target)) {
         setZoom(1);
         setPan({ x: 0, y: 0 });
       }
@@ -659,15 +667,17 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     if (clamped <= 1) setPan({ x: 0, y: 0 });
   }, []);
 
-  const onStageWheel = useCallback(
-    (e: React.WheelEvent<HTMLDivElement>) => {
-      if (!ready) return;
+  // the wheel zooms the stage: a native listener, not passive, so preventDefault keeps the page still
+  // (React's onWheel is passive: preventDefault there logs a console error and does nothing)
+  useEffect(() => {
+    if (!stageBox || !ready) return;
+    const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      stepZoom(zoom * factor);
-    },
-    [ready, zoom, stepZoom],
-  );
+      stepZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+    };
+    stageBox.addEventListener("wheel", onWheel, { passive: false });
+    return () => stageBox.removeEventListener("wheel", onWheel);
+  }, [stageBox, ready, zoom, stepZoom]);
 
   const onWrapPointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -1023,7 +1033,6 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     <div
       ref={setStageBox}
       className="v2-stage"
-      onWheel={onStageWheel}
       onPointerDown={onWrapPointerDown}
       onPointerMove={onWrapPointerMove}
       onPointerUp={onWrapPointerUp}
