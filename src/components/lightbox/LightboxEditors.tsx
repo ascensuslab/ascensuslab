@@ -96,7 +96,7 @@ const fileNameOf = (url: string, kind: EditKind) => decodeURIComponent(url.split
 /** the line after a save (or a failure): "Saved as a new picture · Open" — Open goes to the folder, else All generations */
 export type EditNote = { text: string; href?: string; error?: boolean };
 export const editNoteOf = (s: SavedEdit): EditNote => ({
-  text: `${s.kind === "image" ? EDIT_COPY.savedPicture : EDIT_COPY.savedVideo}${s.folder ? EDIT_COPY.savedIn(s.folder.path) : ""}`,
+  text: `${s.kind === "image" ? EDIT_COPY.savedPicture : EDIT_COPY.savedVideo}${s.folder ? EDIT_COPY.savedIn(s.folder.path) : ""}${s.resized ? ` (resized to ${s.resized.width} × ${s.resized.height})` : ""}`,
   href: s.href,
 });
 

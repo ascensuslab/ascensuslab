@@ -166,25 +166,12 @@ const clipOf = (p: Project, id: string): MediaItem | null => {
   return it && it.type === "media" ? it : null;
 };
 
-/** Maps Pale/Tan (-100..100) + Undertone (-100..100) cleanly into the v2 video GPU shader's skin/OKLCh bands */
+/** Maps Pale/Tan (-100..100) + Undertone (-100..100) strictly to the GPU skin-masked pass (never touches background/hair/clothes) */
 function skinTonePatch(st: VideoSkinTone): ClipFxPatch {
-  const t = st.tone; // -100 Paler .. +100 Tanner
-  const w = st.warmth; // -100 Cool/Rosy .. +100 Golden
-
-  const orangeL = t > 0 ? -Math.round(t * 0.62) : Math.round(-t * 0.42);
-  const orangeS = t > 0 ? Math.round(t * 0.42) : -Math.round(-t * 0.34);
-  const redL = t > 0 ? -Math.round(t * 0.3) : Math.round(-t * 0.2);
-  const orangeH = Math.round(w * 0.4);
-  const redH = Math.round(w * 0.26);
-  const brighten = t < 0 ? Math.round(-t * 0.88) : 0;
-
   return {
-    skin: { brighten },
-    color: {
-      hsl: {
-        orange: { h: orangeH, s: orangeS, l: orangeL },
-        red: { h: redH, l: redL },
-      },
+    skin: {
+      tone: st.tone,
+      warmth: st.warmth,
     },
   };
 }
@@ -289,23 +276,26 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const vol = useAppVolume();
   const preview = useMemo(() => (project ? withVolume(project, vol.level, vol.muted || vol.level <= 0) : null), [project, vol.level, vol.muted]);
   const previewRef = useRef<Project | null>(preview);
+  const phoneRef = useRef(Boolean(opts?.phone));
   useEffect(() => {
     skinToneRef.current = skinTone;
     projectRef.current = project;
     previewRef.current = preview;
+    phoneRef.current = Boolean(opts?.phone);
   });
 
   // ── Mount Player ──
   useEffect(() => {
     if (!canvas || !data) return;
     const first = previewRef.current ?? data.project;
+    const coarseTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
     const host = retouchFxHost({
       project: () => previewRef.current ?? data.project,
       mediaBlob: async () => data.blob,
       redraw: () => playerRef.current?.redraw(),
-      // Keep preview locked at 100% full source resolution + Catmull-Rom sharpness while playing
-      // (prevents fx-bridge's adaptive 0.5x downscaler from blurring 480p clips down to 240p!)
-      isPlaying: () => false,
+      // Desktop keeps full source resolution + Catmull-Rom sharpness while playing (prevents 480p -> 240p blur),
+      // while phones / coarse touch devices preserve the adaptive playback safeguard to prevent stutter.
+      isPlaying: () => (phoneRef.current || coarseTouch ? (playerRef.current?.isPlaying ?? false) : false),
     });
     let loopT = 0;
     const pl = new Player(first, {
@@ -1107,7 +1097,6 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 setSkinTone(zeroTone);
                 const next = cloneFx(fx) ?? {};
                 delete next.skin;
-                delete next.color;
                 const clean = fxActive(next) ? next : undefined;
                 applyFxToProject(clean);
                 pushStep("skin", "Reset skin", "Cleared skin edits", clean, zeroTone);

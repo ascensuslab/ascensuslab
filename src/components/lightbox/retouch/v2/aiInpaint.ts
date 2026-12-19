@@ -2,9 +2,9 @@
  * Browser AI Clean-Plate Inpainter using MI-GAN ONNX (`migan_pipeline_v2.onnx`, ~26.7 MB)
  * via `onnxruntime-web` loaded on demand from CDN (WebGPU first, WASM fallback).
  *
- * Model hosted on Ascensus Lab R2 (`${storageBase()}/vendor/edit-v2/migan_pipeline_v2.onnx`,
- * immutable cache, $0 GPU/server cost) with automatic fallback to HuggingFace if an unlisted
- * dev origin hits a CORS block.
+ * Model hosted exclusively on Ascensus Lab R2 (`${storageBase()}/vendor/edit-v2/migan_pipeline_v2.onnx`,
+ * immutable cache, $0 GPU/server cost). Loaded lazily only when a user warps with Lock background enabled;
+ * if unavailable, the editor stays cleanly on its local harmonic clean plate.
  *
  * Tensor contract (`migan_pipeline_v2.onnx`):
  *   - image:  uint8 [1, 3, H, W] (RGB 0..255)
@@ -17,7 +17,6 @@ import { storageBase } from "@/lib/brand";
 const ORT_VERSION = "1.31.1";
 const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist`;
 const MODEL_PATH = "vendor/edit-v2/migan_pipeline_v2.onnx";
-const FALLBACK_MODEL_URL = "https://huggingface.co/andraniksargsyan/migan/resolve/main/migan_pipeline_v2.onnx";
 
 interface OrtTensor {
   data: Uint8Array | Float32Array;
@@ -68,16 +67,10 @@ async function importOrt(): Promise<OrtModule> {
 async function fetchModelBytes(): Promise<Uint8Array> {
   if (!modelBytesPromise) {
     modelBytesPromise = (async () => {
-      const primary = `${storageBase()}/${MODEL_PATH}`;
-      for (const url of [primary, FALLBACK_MODEL_URL]) {
-        try {
-          const res = await fetch(url, { mode: "cors", credentials: "omit" });
-          if (res.ok) return new Uint8Array(await res.arrayBuffer());
-        } catch {
-          // try fallback
-        }
-      }
-      throw new Error("Could not fetch MI-GAN clean-plate model.");
+      const url = `${storageBase()}/${MODEL_PATH}`;
+      const res = await fetch(url, { mode: "cors", credentials: "omit" });
+      if (!res.ok) throw new Error(`Could not fetch MI-GAN clean-plate model (HTTP ${res.status}).`);
+      return new Uint8Array(await res.arrayBuffer());
     })().catch((e) => {
       modelBytesPromise = null;
       throw e;

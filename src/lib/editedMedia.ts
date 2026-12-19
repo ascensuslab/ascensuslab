@@ -28,6 +28,8 @@ export type SavedEdit = {
   folder: { id: string; path: string } | null;
   /** where Open goes: the folder, else All generations */
   href: string;
+  /** set when the exported picture had to be shrunk to fit the browser's GPU texture limit */
+  resized?: { width: number; height: number } | null;
 };
 
 /** where the edit came from (all optional) */

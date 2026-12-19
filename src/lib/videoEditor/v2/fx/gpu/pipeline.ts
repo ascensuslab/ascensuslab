@@ -330,6 +330,7 @@ export function runPipeline(kit: GpuKit, j: PipelineJob): void {
       .f1("uKMid", sk.kMid).f1("uKCon", sk.kCon).f1("uKEvY", sk.kEvY).f1("uKEvC", sk.kEvC).f1("uKeep", sk.keep)
       .f1("uD1", d1).f3("uW1", 1 / wsum, we / wsum, (we * we) / wsum)
       .f1("uGlow", sk.glow).f1("uBrighten", sk.brighten).f1("uShine", sk.shine).f1("uTeeth", sk.teeth).f1("uEyes", sk.eyes).f1("uCircles", sk.circles)
+      .f1("uSkinTone", sk.tone).f1("uSkinWarmth", sk.warmth)
       .f1("uClarityOn", U.clarity.on ? 1 : 0).f1("uCl", U.clarity.cl).f1("uPs", U.clarity.ps);
     const co = U.color;
     pm.f1("uColorOn", co.on ? 1 : 0).f1("uExpMul", co.expMul).f1("uWBOn", co.wb ? 1 : 0);

@@ -82,18 +82,9 @@ function uid(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** Label interior cage nodes cleanly as A1, B1, C1 (cols = A,B,C..., rows = 1,2,3...) for Set-of-Mark agent control */
+/** Label interior cage nodes cleanly as A1, B1, C1 (cols = A,B,C..., rows = 1,2,3...) */
 function interiorNodeLabel(c: number, r: number): string {
   return `${String.fromCharCode(64 + c)}${r}`;
-}
-
-function parseInteriorNodeLabel(label: string, cols: number, rows: number): { c: number; r: number } | null {
-  const m = /^([A-Z])(\d+)$/i.exec(label.trim());
-  if (!m) return null;
-  const c = m[1].toUpperCase().charCodeAt(0) - 64;
-  const r = Number(m[2]);
-  if (c < 1 || c >= cols || r < 1 || r >= rows) return null;
-  return { c, r };
 }
 
 type StepKind = "original" | "body" | "mesh" | "skin";
@@ -258,26 +249,6 @@ function describeStep(prev: V2Recipe, next: V2Recipe, custom?: { label?: string;
   return { id: uid("step"), kind: "original", label: "Reset all", detail: "Cleared edits", recipe: snap };
 }
 
-declare global {
-  interface Window {
-    __ascensusEdit?: {
-      getState: () => {
-        ready: boolean;
-        aiBgStatus: string;
-        hasPose: boolean;
-        view: string | null;
-        recipe: V2Recipe;
-      };
-      reset: () => void;
-      setBody: (patch: Partial<BodyValues>) => void;
-      dropGrid: (zone: "head" | "breasts" | "waist" | "buttHips" | { label: string; x0: number; y0: number; x1: number; y1: number; cols?: number; rows?: number }) => string;
-      moveNodes: (cageId: string, moves: Array<{ node: string; dxPct?: number; dyPct?: number }>) => void;
-      setTab: (tab: V2Tab) => void;
-      setShowMeshLines: (on: boolean) => void;
-    };
-  }
-}
-
 export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSession | null => {
   const src = opts?.src ?? null;
   const name = opts?.name ?? "picture.jpg";
@@ -313,6 +284,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [useAiBg, setUseAiBg] = useState(true);
   const [bgVersion, setBgVersion] = useState(0);
   const aiBgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const aiBgStartedRef = useRef(false);
+  const [zoom, setZoom] = useState(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [spaceDown, setSpaceDown] = useState(false);
+  const panDragRef = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
   // Recipe + Named History Steps (supports Undo/Redo, time-travel clicking, step overlays & playback!)
   const [recipe, setRecipe] = useState<V2Recipe>(() => createEmptyRecipe());
@@ -449,6 +425,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setAiBgStatus("idle");
     setAiBgInfo(null);
     setScaledNote(null);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
   }
 
   // Create WebGL2 compositor once canvas mounts
@@ -483,6 +461,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     imgRef.current = null;
     layersRef.current = null;
     aiBgCanvasRef.current = null;
+    aiBgStartedRef.current = false;
 
     (async () => {
       try {
@@ -515,9 +494,17 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         imgRef.current = img;
         setImgSize({ w: img.naturalWidth, h: img.naturalHeight });
         compRef.current?.uploadOriginal(img);
+        const cap = compRef.current?.maxExportSide() ?? 8192;
+        if (Math.max(img.naturalWidth, img.naturalHeight) > cap) {
+          const sc = cap / Math.max(img.naturalWidth, img.naturalHeight);
+          const ew = Math.max(1, Math.round(img.naturalWidth * sc));
+          const eh = Math.max(1, Math.round(img.naturalHeight * sc));
+          setScaledNote(`Large picture (${img.naturalWidth} × ${img.naturalHeight}): export will be resized to ${ew} × ${eh} px (GPU limit).`);
+        }
         setReady(true);
 
-        // Background MediaPipe subject matte + pose landmarks + clean-plate build
+        // Background MediaPipe subject matte + pose landmarks + instant local harmonic clean plate.
+        // Heavy MI-GAN AI clean plate (28 MB) is loaded lazily only once the user actually warps with Lock BG ON.
         setAnalyzing(true);
         try {
           const det = await analyzePhotoSubject(img);
@@ -528,26 +515,6 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           compRef.current?.uploadLayers(layers);
           setAnalysis(det);
           setAnalyzing(false);
-
-          // Automatically upgrade clean plate in the background using local MI-GAN ONNX (WebGPU / WASM)
-          setAiBgStatus("running");
-          try {
-            const aiRes = await buildAiCleanPlate(img, det.alpha, det.maskW, det.maskH);
-            if (gone) return;
-            aiBgCanvasRef.current = aiRes.canvas;
-            setAiBgStatus("ready");
-            setAiBgInfo(`AI BG (${aiRes.backend.toUpperCase()} · ${aiRes.ms}ms)`);
-            if (useAiBgRef.current) {
-              compRef.current?.uploadBgClean(aiRes.canvas);
-              setBgVersion((v) => v + 1);
-            }
-          } catch (e) {
-            console.warn("[v2] AI Clean Plate fallback to fast fill:", e);
-            if (!gone) {
-              setAiBgStatus("error");
-              setAiBgInfo("Fast BG");
-            }
-          }
         } catch (e) {
           console.error("[v2] Subject analysis failed:", e);
           if (!gone) {
@@ -579,6 +546,49 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     }
     return { w: Math.round(w), h: Math.round(h) };
   }, [boxSize, imgSize]);
+
+  // Lazily upgrade the clean plate with MI-GAN ONNX (from our own R2 bucket) ONLY once the user actually
+  // warps the body/mesh with Lock background ON, or explicitly opens the BG plate preview.
+  const hasWarp =
+    Object.values(recipe.body).some((v) => v !== 0) ||
+    recipe.cages.some((c) => c.offsets.some(([dx, dy]) => Math.hypot(dx, dy) > 1e-4)) ||
+    recipe.pins.some((p) => !p.locked && Math.hypot(p.tx - p.x, p.ty - p.y) > 1e-4) ||
+    recipe.strokes.length > 0;
+  const needAiBg = Boolean(analysis && ((recipe.lockBackground && hasWarp) || inspectMode === 2));
+
+  useEffect(() => {
+    if (!needAiBg || aiBgStartedRef.current) return;
+    const img = imgRef.current;
+    const det = analysis;
+    if (!img || !det || !layersRef.current) return;
+    aiBgStartedRef.current = true;
+    let gone = false;
+    (async () => {
+      await Promise.resolve();
+      if (gone) return;
+      setAiBgStatus("running");
+      try {
+        const aiRes = await buildAiCleanPlate(img, det.alpha, det.maskW, det.maskH);
+        if (gone) return;
+        aiBgCanvasRef.current = aiRes.canvas;
+        setAiBgStatus("ready");
+        setAiBgInfo(`AI BG (${aiRes.backend.toUpperCase()} · ${aiRes.ms}ms)`);
+        if (useAiBgRef.current) {
+          compRef.current?.uploadBgClean(aiRes.canvas);
+          setBgVersion((v) => v + 1);
+        }
+      } catch (e) {
+        console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
+        if (!gone) {
+          setAiBgStatus("error");
+          setAiBgInfo("Fast BG");
+        }
+      }
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [needAiBg, analysis]);
 
   // Swap between MI-GAN AI clean plate and Fast math clean plate when toggled
   useEffect(() => {
@@ -613,20 +623,72 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     );
   }, [ready, recipe, analysis, imgSize, displaySize, compareOn, inspectMode, bgVersion]);
 
-  // Hold "\" key for Before/After compare
+  // Hold "\" key for Before/After compare, Space to pan when zoomed, "0" to reset zoom
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       if (e.key === "\\" && !e.repeat) setCompareOn(true);
+      if (e.key === " " && !e.repeat && (e.target as HTMLElement | null)?.tagName !== "INPUT") {
+        setSpaceDown(true);
+      }
+      if (e.key === "0" && !e.metaKey && !e.ctrlKey && !e.altKey && (e.target as HTMLElement | null)?.tagName !== "INPUT") {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+      }
     };
     const onUp = (e: KeyboardEvent) => {
       if (e.key === "\\") setCompareOn(false);
+      if (e.key === " ") setSpaceDown(false);
+    };
+    const onBlur = () => {
+      setCompareOn(false);
+      setSpaceDown(false);
     };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", onBlur);
     };
+  }, []);
+
+  const stepZoom = useCallback((nextZoom: number) => {
+    const clamped = Math.max(1, Math.min(4, Math.round(nextZoom * 100) / 100));
+    setZoom(clamped);
+    if (clamped <= 1) setPan({ x: 0, y: 0 });
+  }, []);
+
+  const onStageWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (!ready) return;
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      stepZoom(zoom * factor);
+    },
+    [ready, zoom, stepZoom],
+  );
+
+  const onWrapPointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const canPanByDrag = zoom > 1 && (spaceDown || e.button === 1 || (tab !== "mesh" && !(tab === "skin" && healActive)));
+      if (!canPanByDrag) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      panDragRef.current = { x: e.clientX, y: e.clientY, px: pan.x, py: pan.y };
+    },
+    [zoom, spaceDown, tab, healActive, pan],
+  );
+
+  const onWrapPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const p = panDragRef.current;
+    if (!p) return;
+    setPan({ x: p.px + (e.clientX - p.x), y: p.py + (e.clientY - p.y) });
+  }, []);
+
+  const onWrapPointerUp = useCallback(() => {
+    panDragRef.current = null;
   }, []);
 
   // Convert pointer event to normalized [0..1, 0..1] coords on the image
@@ -667,7 +729,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   // Stage pointer interaction (Mesh Grid / Pins / Push / Skin Heal)
   const onStagePointerDown = useCallback(
     (e: React.PointerEvent<SVGSVGElement>) => {
-      if (!ready || compareOn) return;
+      if (!ready || compareOn || (spaceDown && zoom > 1) || e.button === 1) return;
       const [u, v] = toNorm(e);
 
       // Skin -> Spot Heal click
@@ -731,7 +793,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setRecipe(next);
       }
     },
-    [ready, compareOn, tab, healActive, meshMode, pinPlaceLocked, pushTool, brushSize, brushStrength, toNorm, commitChange, endLiveEdit],
+    [ready, compareOn, spaceDown, zoom, tab, healActive, meshMode, pinPlaceLocked, pushTool, brushSize, brushStrength, toNorm, commitChange, endLiveEdit],
   );
 
   const onStagePointerMove = useCallback(
@@ -849,89 +911,12 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     commitChange(createEmptyRecipe(), undefined, { kind: "original", label: "Reset all", detail: "Back to base photo" });
   }, [commitChange]);
 
-  // Expose lightweight Agent / MCP prototype API on window.__ascensusEdit
-  const analysisRef = useRef(analysis);
-  const readyRef = useRef(ready);
-  const aiBgStatusRef = useRef(aiBgStatus);
+  // Sync refs outside render for React Compiler / react-hooks/refs safety
   useEffect(() => {
     fromRef.current = opts?.from;
     recipeRef.current = recipe;
     useAiBgRef.current = useAiBg;
-    analysisRef.current = analysis;
-    readyRef.current = ready;
-    aiBgStatusRef.current = aiBgStatus;
   });
-
-  useEffect(() => {
-    window.__ascensusEdit = {
-      getState: () => ({
-        ready: readyRef.current,
-        aiBgStatus: aiBgStatusRef.current,
-        hasPose: Boolean(analysisRef.current?.hasPose),
-        view: analysisRef.current?.view ?? null,
-        recipe: cloneRecipe(recipeRef.current),
-      }),
-      reset: () => {
-        commitChange(createEmptyRecipe());
-      },
-      setBody: (patch) => {
-        const next = cloneRecipe(recipeRef.current);
-        next.body = { ...next.body, ...patch };
-        commitChange(next);
-      },
-      dropGrid: (spec) => {
-        const a = analysisRef.current;
-        let cage: MeshCage;
-        if (typeof spec === "string") {
-          if (spec === "head" && a?.head) {
-            const h = a.head;
-            cage = makeCage("Head", h.cx - h.rx * 1.45, h.cy - h.ry * 1.45, h.cx + h.rx * 1.45, h.chinY + h.ry * 0.45);
-          } else if (spec === "breasts" && a?.chest) {
-            const c = a.chest;
-            cage = makeCage("Breasts", c.cx - c.rx * 1.4, c.cy - c.ry * 1.35, c.cx + c.rx * 1.4, c.cy + c.ry * 1.35);
-          } else if (spec === "waist" && a?.waist) {
-            const w = a.waist;
-            cage = makeCage("Waist", w.cx - w.rx * 1.55, w.cy - w.ry * 1.45, w.cx + w.rx * 1.55, w.cy + w.ry * 1.45);
-          } else if (spec === "buttHips" && a?.hips) {
-            const hp = a.hips;
-            cage = makeCage("Butt / Hips", hp.cx - hp.rx * 1.5, hp.cy - hp.ry * 1.25, hp.cx + hp.rx * 1.5, hp.cy + hp.ry * 1.25);
-          } else {
-            cage = makeCage("Custom", 0.25, 0.25, 0.75, 0.75);
-          }
-        } else {
-          cage = makeCage(spec.label, spec.x0, spec.y0, spec.x1, spec.y1, spec.cols ?? 4, spec.rows ?? 4);
-        }
-        const next = cloneRecipe(recipeRef.current);
-        next.cages.push(cage);
-        commitChange(next);
-        setTab("mesh");
-        setShowMeshLines(true);
-        return cage.id;
-      },
-      moveNodes: (cageId, moves) => {
-        const next = cloneRecipe(recipeRef.current);
-        const cage = next.cages.find((c) => c.id === cageId);
-        if (!cage) return;
-        const bw = cage.x1 - cage.x0;
-        const bh = cage.y1 - cage.y0;
-        const stride = cage.cols + 1;
-        for (const m of moves) {
-          const parsed = parseInteriorNodeLabel(m.node, cage.cols, cage.rows);
-          if (!parsed) continue;
-          const idx = parsed.r * stride + parsed.c;
-          const dx = Math.max(-bw * 0.45, Math.min(bw * 0.45, ((m.dxPct ?? 0) / 100) * bw));
-          const dy = Math.max(-bh * 0.45, Math.min(bh * 0.45, ((m.dyPct ?? 0) / 100) * bh));
-          cage.offsets[idx] = [dx, dy];
-        }
-        commitChange(next);
-      },
-      setTab: (t) => setTab(t),
-      setShowMeshLines: (on) => setShowMeshLines(on),
-    };
-    return () => {
-      delete window.__ascensusEdit;
-    };
-  }, [commitChange]);
 
   const exportBlob = useCallback(async () => {
     const comp = compRef.current;
@@ -953,7 +938,6 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setBusy("Rendering…");
     try {
       const { blob, width, height, scaled } = await exportBlob();
-      if (scaled) setScaledNote(`Exported at ${width} × ${height} px (GPU texture limit)`);
       setBusy("Uploading 0 %");
       const saved = await saveEditedMedia(blob, {
         name,
@@ -963,7 +947,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         height,
         onProgress: (f) => setBusy(`Uploading ${Math.round(Math.min(1, Math.max(0, f)) * 100)} %`),
       });
-      return saved;
+      return scaled ? { ...saved, resized: { width, height } } : saved;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       throw e;
@@ -1022,19 +1006,29 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   };
 
   const cursorStyle =
-    tab === "mesh"
-      ? meshMode === "grid"
-        ? "crosshair"
-        : meshMode === "pins"
-          ? "cell"
-          : "none"
-      : tab === "skin" && healActive
-        ? "crosshair"
-        : "default";
+    zoom > 1 && (spaceDown || (tab !== "mesh" && !(tab === "skin" && healActive)))
+      ? "grab"
+      : tab === "mesh"
+        ? meshMode === "grid"
+          ? "crosshair"
+          : meshMode === "pins"
+            ? "cell"
+            : "none"
+        : tab === "skin" && healActive
+          ? "crosshair"
+          : "default";
 
   // ── STAGE JSX ──
   const stage = (
-    <div ref={setStageBox} className="v2-stage">
+    <div
+      ref={setStageBox}
+      className="v2-stage"
+      onWheel={onStageWheel}
+      onPointerDown={onWrapPointerDown}
+      onPointerMove={onWrapPointerMove}
+      onPointerUp={onWrapPointerUp}
+      onPointerCancel={onWrapPointerUp}
+    >
       {compareOn && (
         <div className="v2-tag">
           <span>Original</span>
@@ -1059,7 +1053,15 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         </div>
       )}
 
-      <div className="v2-canvas-wrap" style={{ width: displaySize.w, height: displaySize.h }}>
+      <div
+        className="v2-canvas-wrap"
+        style={{
+          width: displaySize.w,
+          height: displaySize.h,
+          transform: zoom > 1 ? `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` : undefined,
+          transformOrigin: "center center",
+        }}
+      >
         <canvas ref={setGlCanvas} className="v2-gl" />
 
         {/* Interactive SVG overlay for Grid Mesh Cages, Free Pins, Push Brush ring, and Spot Heal */}
@@ -1462,6 +1464,24 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             ))}
         </svg>
       </div>
+      {ready && (
+        <div className="v2-zoom-bar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => stepZoom(zoom / 1.25)}>
+            −
+          </button>
+          <button type="button" title="Reset zoom (0)" onClick={() => stepZoom(zoom > 1 ? 1 : 2)}>
+            {Math.round(zoom * 100)}%
+          </button>
+          <button type="button" aria-label="Zoom in" disabled={zoom >= 4} onClick={() => stepZoom(zoom * 1.25)}>
+            +
+          </button>
+          {zoom > 1 && (
+            <button type="button" onClick={() => stepZoom(1)}>
+              Fit
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 

@@ -466,11 +466,15 @@ export class V2GLCompositor {
   }
 
   /** Render at full native image resolution and export crisp JPEG/PNG Blob */
+  maxExportSide(): number {
+    const maxTex = Number(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)) || 4096;
+    return Math.min(8192, maxTex);
+  }
+
   async exportFullRes(params: RenderParams, mime: string): Promise<{ blob: Blob; width: number; height: number; scaled: boolean }> {
     const prevW = this.canvas.width;
     const prevH = this.canvas.height;
-    const maxTex = Number(this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE)) || 4096;
-    const cap = Math.min(8192, maxTex);
+    const cap = this.maxExportSide();
     const s = Math.min(1, cap / Math.max(this.imgW, this.imgH));
     const ew = Math.max(1, Math.round(this.imgW * s));
     const eh = Math.max(1, Math.round(this.imgH * s));
