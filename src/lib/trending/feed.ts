@@ -18,6 +18,7 @@
 
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { orderIds, type OrderRow } from "@/lib/trending/order";
+import type { MadeById } from "@/lib/trending/made";
 import { TRENDING_MAX_LIMIT, type TrendingItem, type TrendingProfile, type TrendingSourceKind } from "@/lib/trending/types";
 
 export type FeedKind = "reels" | "posts";
@@ -66,7 +67,7 @@ export type TrendingFeedPage = {
   profiles: Record<string, FeedProfile>;
 };
 /** GET /api/trending/profiles/feed (items after withCopies + withSaved) */
-export type TrendingFeedAnswer = TrendingFeedPage & { source: TrendingSourceKind };
+export type TrendingFeedAnswer = TrendingFeedPage & { source: TrendingSourceKind; /** HD1: the page's items made from (lib/trending/made.ts) */ made?: MadeById };
 
 export const profileKey = (network: string, handle: string): string => `${network}:${handle}`;
 

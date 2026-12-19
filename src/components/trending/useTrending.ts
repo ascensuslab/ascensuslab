@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FEED_PAGE_SIZE, type FeedItem, type FeedProfile, type FeedSort, type TrendingFeedAnswer } from "@/lib/trending/feed";
 import { mergeContentPage } from "@/components/trending/trendingModel";
+import { NO_MADE, mergeMade, readMadeById, type MadeById } from "@/lib/trending/made";
 import { TRENDING_MAX_LIMIT, type TrendingMeta } from "@/lib/trending/types";
 
 // ── Followed profiles › All content (TH-AC1): GET /api/trending/profiles/feed ──
@@ -16,7 +17,7 @@ import { TRENDING_MAX_LIMIT, type TrendingMeta } from "@/lib/trending/types";
 // `profiles` merged. The last list stays loaded while another view shows (a library opened from a card, and back = the
 // same list, no refetch); a new `qs` reads afresh. 503 = this server has no stored feed: `unavailable`, no retry. No poll.
 
-type ContentLoaded = { key: string; items: FeedItem[]; profiles: Record<string, FeedProfile>; next: string | null; total: number; sorted: FeedSort; at: number };
+type ContentLoaded = { key: string; items: FeedItem[]; profiles: Record<string, FeedProfile>; made: MadeById; next: string | null; total: number; sorted: FeedSort; at: number };
 
 async function fetchContent(qs: string, cursor?: string, limit = FEED_PAGE_SIZE): Promise<TrendingFeedAnswer> {
   const sp = new URLSearchParams(qs);
@@ -46,7 +47,7 @@ export function useAllContent(qs: string | null) {
     try {
       const res = await fetchContent(k);
       if (gen.current !== my) return;
-      setData({ key: k, items: mergeContentPage([], res.items), profiles: res.profiles ?? {}, next: res.next_cursor, total: res.total, sorted: res.sorted, at: Date.now() });
+      setData({ key: k, items: mergeContentPage([], res.items), profiles: res.profiles ?? {}, made: readMadeById(res.made), next: res.next_cursor, total: res.total, sorted: res.sorted, at: Date.now() });
       setError(null);
     } catch (e) {
       if (gen.current !== my) return;
@@ -67,7 +68,7 @@ export function useAllContent(qs: string | null) {
     try {
       const res = await fetchContent(qs, data.next, TRENDING_MAX_LIMIT);
       if (gen.current !== my) return;
-      setData((d) => (d && d.key === qs ? { ...d, items: mergeContentPage(d.items, res.items), profiles: { ...d.profiles, ...res.profiles }, next: res.next_cursor, total: res.total, at: Date.now() } : d));
+      setData((d) => (d && d.key === qs ? { ...d, items: mergeContentPage(d.items, res.items), profiles: { ...d.profiles, ...res.profiles }, made: mergeMade(d.made, readMadeById(res.made)), next: res.next_cursor, total: res.total, at: Date.now() } : d));
       setError(null);
     } catch (e) {
       if (gen.current !== my) return;
@@ -84,6 +85,8 @@ export function useAllContent(qs: string | null) {
     items: current?.items ?? null,
     /** the loaded pages' profiles, by "<network>:<handle>" */
     profiles: current?.profiles ?? {},
+    /** HD1: the loaded pages' items made from (the Status filter's Done) */
+    made: current?.made ?? NO_MADE,
     total: current?.total ?? 0,
     hasMore: !!current?.next,
     loadingMore: busy === "more",

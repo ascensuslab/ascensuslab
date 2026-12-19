@@ -88,6 +88,7 @@ import {
   TR_COLS_DEFAULT,
   TR_COPY,
   TR_DEFAULTS,
+  STATUS_ORDER,
   TR_DEFAULT_SORT,
   trSearch,
   type MarkLite,
@@ -98,6 +99,8 @@ import TrendingReelsMod, { ReelTileView } from "@/components/trending/TrendingRe
 import { ProfileCards } from "@/components/trending/TrendingProfiles";
 import * as TFilter from "@/components/trending/TrendingFilter";
 import { readFileSync } from "node:fs";
+import { usesOf } from "@/lib/originals";
+import { madeOfItems, mergeMade, readMadeById, runsOfItems } from "@/lib/trending/made";
 import { CharacterChips, Count, Seg, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, downloadChunksOf } from "@/components/trending/TrendingSelect";
 import * as RC from "@/components/trending/recreateModel";
@@ -289,15 +292,30 @@ check("(d) no views / no tags → those rows left out", lbItemOf(rows[3]).info.m
 
 // (e) per character: Status, the counts, the meta
 check("(e) Status: To do = not marked for the chosen one; a mark / the mirror / retired = Done; a settled copy alone = To do", [statusOfRow(rows[0], elena), statusOfRow(rows[1], elena), statusOfRow(rows[1], isa), statusOfRow(rows[2], elena), statusOfRow(qRows[1], elena), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, isa), statusOfRow(settledOnly, elena)], ["done", "todo", "done", "done", "done", "done", "todo"]);
-check("(e) under All characters: the agency's own status", [statusOfRow(rows[0], null), statusOfRow({ ...rows[0], item: { ...rows[0].item, status: "done" } }, null)], ["todo", "done"]);
+// HD1 (2026-12-19): under All characters, Done = retired, any of our Done marks, or made for anyone
+check("(e) HD1 under All characters: retired, any of our marks or made = Done", [statusOfRow(rows[3], null), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, null), statusOfRow(rows[0], null), statusOfRow({ ...rows[3], made: [""] }, null)], ["todo", "done", "done", "done"]);
+check("(e) HD1 made: Done for the character it was made for (or anyone under All), To do for another", [statusOfRow({ ...rows[3], made: [isa.id] }, isa), statusOfRow({ ...rows[3], made: [isa.id] }, elena), statusOfRow({ ...rows[3], made: [""] }, elena), statusOfRow({ ...rows[3], made: [isa.id] }, null)], ["done", "todo", "todo", "done"]);
+check("(e) HD1 reelRowsOf carries the made of its items only", [reelRowsOf([rows[3].item], [elena, isa], null, [], { [rows[3].item.id]: [isa.id], other: [""] })[0].made, reelRowsOf([rows[3].item], [elena, isa], null, [], {})[0].made], [[isa.id], undefined]);
+{
+  // HD1: made = the ✦ badge's runs (runsOf over the whole item) with a finished output; the characters they were made for
+  const u = usesOf([
+    { id: "r1", at: "2026-12-03T00:00:00Z", originals: ["-100:20#0"], character: isa.id },
+    { id: "r2", at: "2026-12-02T00:00:00Z", originals: ["-100:21#0", "-100:20#0"], character: null },
+    { id: "r3", at: "2026-12-01T00:00:00Z", originals: ["-100:23#0"], character: elena.id },
+  ]);
+  const its = [{ id: "-100:20", original_url: "" }, { id: "-100:21", original_url: "" }, { id: "-100:23", original_url: "" }, { id: "-100:9", original_url: "" }];
+  check("(e) HD1 runsOfItems: every run that used one of them, once", runsOfItems(its, u).sort(), ["r1", "r2", "r3"]);
+  check("(e) HD1 madeOfItems: only runs with a finished output count; their characters, '' for none", madeOfItems(its, u, new Map([["r1", 2], ["r2", 1], ["r3", 0]])), { "-100:20": [isa.id, ""], "-100:21": [""] });
+  check("(e) HD1 the answer's made read back and merged", [readMadeById({ a: ["x"], b: "no", c: [1] }), readMadeById(null), mergeMade({ a: ["x"] }, { b: [""] })], [{ a: ["x"] }, {}, { a: ["x"], b: [""] }]);
+}
 const all = [...rows, ...qRows];
 const F = (f: Partial<TrFilters>) => ({ ...TR_DEFAULTS, ...f });
 // TB4: Trending is the default Sort — these pin the filters on Newest
-const ids = (f: Partial<TrFilters>, c: typeof elena | null = elena) => filterRows(all, F({ sort: "newest", ...f }), c).map((r) => r.item.id);
+const ids = (f: Partial<TrFilters>, c: typeof elena | null = elena) => filterRows(all, F({ sort: "newest", status: "todo", ...f }), c).map((r) => r.item.id);
 check("(e) To do for Elena/Valentine (reels only, newest first; the id breaks a tie)", ids({}), ["-100:20", "-100:23", "-100:7", "-100:9"]);
 check("(e) Done for Elena/Valentine", ids({ status: "done" }), ["-100:21", "profile:instagram:DPx3kQ2jA7b", "-100:8"]);
 check("(e) All", ids({ status: "all" }).length, 7);
-check("(e) To do · n = the rows every other filter leaves that are to do", [todoCount(all, F({}), elena), todoCount(all, F({ status: "done" }), elena), todoCount(all, F({ network: "tiktok" }), elena)], [4, 4, 1]);
+check("(e) To do · n = the rows every other filter leaves that are to do", [todoCount(all, F({ status: "todo" }), elena), todoCount(all, F({ status: "done" }), elena), todoCount(all, F({ network: "tiktok" }), elena)], [4, 4, 1]);
 check("(e) region · network · tags · added by", [ids({ status: "all", country: "UK" }), ids({ status: "all", network: "tiktok" }), ids({ status: "all", tags: ["ootd"] }), ids({ status: "all", addedBy: "Mia" })], [["-100:8"], ["-100:21", "-100:7"], ["profile:instagram:DPx3kQ2jA7b"], []]);
 check("(e) carousels", ids({ type: "carousel", status: "all" }), ["-100:22"]);
 const c = countsOf(rows, Date.parse("2026-10-12T12:00:00Z"));
@@ -330,16 +348,17 @@ check("(f) the count", renderToStaticMarkup(h(Count, { text: TR_COPY.count(20) }
 check("(f) the phone's Character chips", [[...renderToStaticMarkup(h(CharacterChips, { chars, value: "c-elena", onPick: () => {}, short: shortName })).matchAll(/data-character="([^"]+)"[^>]*>(?:<img[^>]*>|<i><\/i>)?([^<]+)</g)].map((m) => `${m[1]}=${m[2]}`)], [["all=All", "c-elena=Elena", "c-isa=Isabelle", "c-aria=Aria"]]);
 // the URL (trending-filters.json)
 const rd = (q: string, last: string | null = null) => readTrUrl(new URLSearchParams(q), last);
-check("(f) URL: the defaults (Type Reels, Region All, Status To do, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
+check("(e) HD1 the Status order: All · To do · Done, All by default", [STATUS_ORDER, TR_DEFAULTS.status, rd("").tr.status, rd("status=todo").tr.status, trSearch({ ...TR_DEFAULTS, status: "todo" }).includes("status=todo"), trSearch(TR_DEFAULTS).includes("status=")], [["all", "todo", "done"], "all", "all", "todo", true, false]);
+check("(f) URL: the defaults (Type Reels, Region All, Status All, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
 check("(f) URL: Character = the last used when the URL names none; the URL's wins; 'all' = All characters", [rd("", "c-elena").tr.character, rd("character=c-isa", "c-elena").tr.character, rd("character=all", "c-elena").tr.character, rd("", "c-elena").characterGiven, rd("character=all").characterGiven], ["c-elena", "c-isa", null, false, true]);
-check("(f) URL: the json's examples", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
+check("(f) URL: the json's examples", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR", status: "todo" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
 check("(f) URL: status=done|all · added_by · the old ?type=carousel", [rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], ["done", "all", "Adam", "profile:@lena.moves", "carousel"]);
 check("(f) URL: each control → its parameter", [trSearch(F({})), trSearch(F({ type: "carousel" })), trSearch(F({ country: "US" })), trSearch(F({ status: "done" })), trSearch(F({ network: "tiktok" })), trSearch(F({ tags: ["grwm", "ootd"] })), trSearch(F({ character: "c-elena" })), trSearch(F({ addedBy: "Mia" }))], ["character=all", "type=carousels&character=all", "country=US&character=all", "status=done&character=all", "network=tiktok&character=all", "tag=grwm&tag=ootd&character=all", "character=c-elena", "character=all&added_by=Mia"]);
 const full = F({ type: "carousel", country: "FR", status: "all", network: "instagram", tags: ["a", "b"], character: "c-isa", addedBy: "profile:@x" });
 check("(f) URL: a round trip keeps every filter", rd(trSearch(full)).tr, full);
 check("(f) URL: Sound is never in it", /sound/.test(trSearch(full)), false);
 check("(f) the views: reels · profiles · a library (?profile=)", [rd("").view, rd("view=profiles").view, rd("scope=profiles").view, rd("profile=lena.moves").view, rd("profile=lena.moves&network=tiktok").profile], ["reels", "profiles", "profiles", "library", { handle: "lena.moves", network: "tiktok" }]);
-check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=all&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 3, 0, 2]);
+check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=todo&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 3, 0, 2]);
 check("(f) the columns: 9 · 8 · 7 · 6 · 5 · 4, 6 by default", [TR_COLS, TR_COLS[TR_COLS_DEFAULT]], [[9, 8, 7, 6, 5, 4], 6]);
 
 // (h) Profiles as cards
@@ -440,7 +459,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 
   // the set bar's model: a hidden pick stays selected (plan call 1), Select all = what the filters leave, Clear = all
   check("(k) selectable: reels with a video; carousels never", [selectable(qRows[0]), selectable(qRows[2]), selectable({ ...qRows[0], item: { ...qRows[0].item, media: [] } })], [true, false, false]);
-  const shownE = filterRows(all, F({}), elena); // To do for Elena: -100:20, -100:23, -100:7, -100:9
+  const shownE = filterRows(all, F({ status: "todo" }), elena); // To do for Elena: -100:20, -100:23, -100:7, -100:9
   const picked = new Set(["-100:7", "-100:20", "-100:21", "-100:22"]); // -100:21 is Done for Elena by its MARK (hidden by To do); -100:22 a carousel
   const b = setBarOf(picked, all, shownE);
   check("(k) the bar: the picks in grid order (newest first), the carousel left out, 1 hidden", [b.rows.map((r) => r.item.id), b.hidden, b.allN], [["-100:20", "-100:21", "-100:7"], 1, 4]);

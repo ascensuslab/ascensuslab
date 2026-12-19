@@ -6,7 +6,10 @@
 //   4. the FIRST name that resolves wins; none → nothing. A profile card's For applies 2–4 to the profile's `models`.
 //   The agency's name is NEVER shown.
 // The Character filter is different: it picks whose work Status and the Done / Queued marks speak of. Under All
-// characters, Status is the agency's own status and the Done mark is any of ours.
+// characters, the Done mark is any of ours.
+// Status (HD1, 2026-12-19 — Adam): All · To do · Done, All by default. Done = done by hand (below) OR made: the ✦ badge
+// shows on the tile (lib/trending/made.ts — the same runs and outputs, read on the server beside the view). For a
+// character: done or made for her. Under All characters: retired by the agency, any of our Done marks, or made for anyone.
 // Done for a character = one of OUR marks for it on the reel (source_marks, any key — marks.ts keysOfItem) ∪ its agency
 // names in `models_done` ∪ retired (the agency's status "done" = done for every model). Queued = a copy for it still
 // `queued` (absent → never).
@@ -20,6 +23,7 @@ import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/s
 import { trendingMediaId } from "@/lib/mediaIds";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 import { trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
+import { isMadeFor, type MadeById } from "@/lib/trending/made";
 
 // ── copy ──
 export const TR_COPY = {
@@ -411,6 +415,8 @@ export type ReelRow = {
   stats?: TrendingStats | null;
   /** one slide of a carousel as its own row (slideRowsOf): the post's id, the slide's 0-based index, the post's count */
   slideOf?: { post: string; index: number; of: number };
+  /** HD1: made from (its ✦ badge shows) — the characters it was made for ("" = none named); absent = not made */
+  made?: readonly string[];
 };
 
 /** Trending's Carousels: every slide its own tile — a carousel becomes one row per slide, the row's item id the
@@ -479,7 +485,13 @@ export function statRowsOf(s: TrendingStats | null): LbRow[] {
 /** a row's engagement as known: its stats, else its bare views */
 const rowStats = (r: Pick<ReelRow, "views" | "stats">): TrendingStats | null => r.stats ?? (r.views !== null ? { ...NO_STATS, views: r.views } : null);
 
-export function reelRowsOf(items: readonly TrendingItem[], chars: readonly OurCharacter[], profiles: readonly TrendingProfile[] | null, marks: readonly MarkLite[]): ReelRow[] {
+export function reelRowsOf(
+  items: readonly TrendingItem[],
+  chars: readonly OurCharacter[],
+  profiles: readonly TrendingProfile[] | null,
+  marks: readonly MarkLite[],
+  made?: MadeById,
+): ReelRow[] {
   const index = agencyIndex(chars);
   const pi = profileIndex(profiles);
   const mi = marksIndex(marks);
@@ -492,6 +504,7 @@ export function reelRowsOf(items: readonly TrendingItem[], chars: readonly OurCh
       mine: keysOfItem(item).flatMap((k) => mi.get(k) ?? []),
       views: st?.views ?? null,
       stats: st,
+      ...(made?.[item.id]?.length ? { made: made[item.id] } : {}),
     };
   });
 }
@@ -518,9 +531,11 @@ export function doneNamesOf(r: ReelRow, chars: readonly OurCharacter[]): OurChar
   return chars.filter((c) => isDoneFor({ ...r, item: { ...r.item, status: "todo" } }, c));
 }
 
-/** Status per character (trending-filters.json): To do = not yet made for the chosen one; Done = made (or retired for
- *  all). Under All characters, the agency's own status. */
-export const statusOfRow = (r: ReelRow, c: OurCharacter | null): "todo" | "done" => (c ? (isDoneFor(r, c) ? "done" : "todo") : r.item.status);
+/** Status per character (trending-filters.json; HD1): To do = not yet made for the chosen one; Done = marked Done or
+ *  retired (by hand) or made (its ✦ badge — `made`). Under All characters: retired, any of our Done marks, or made for
+ *  anyone. */
+export const statusOfRow = (r: ReelRow, c: OurCharacter | null): "todo" | "done" =>
+  (c ? isDoneFor(r, c) : r.item.status === "done" || r.recreated.done) || isMadeFor(r.made, c?.id ?? null) ? "done" : "todo";
 
 export type TileMark = { kind: "done" | "queued"; tip: string } | null;
 /** The mark bottom-right: Queued while a copy for the character is queued (it covers a Done), else Done when made;
@@ -792,7 +807,8 @@ export const TR_COLS_DEFAULT = 3;
 export type TrType = "reel" | "carousel";
 export type TrStatus = "todo" | "done" | "all";
 const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
-export const STATUS_ORDER: readonly TrStatus[] = ["todo", "done", "all"];
+/** HD1 (Adam, 2026-12-19): All first, then To do, then Done — All is the default */
+export const STATUS_ORDER: readonly TrStatus[] = ["all", "todo", "done"];
 
 /** the Sort. Trending (TB3) = trendingScore — the CRM's `stats.viral_multiplier` nudged by the reel's engagement against
  *  the list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
@@ -872,7 +888,7 @@ export type TrFilters = {
   /** the posted-date window; absent = All time */
   win?: TrWindow;
 };
-export const TR_DEFAULTS: TrFilters = { type: "reel", country: null, status: "todo", network: null, tags: [], character: null, addedBy: null };
+export const TR_DEFAULTS: TrFilters = { type: "reel", country: null, status: "all", network: null, tags: [], character: null, addedBy: null };
 /** the phone's "Followed profiles" chip: any trend a followed profile added (not drawn as a URL value — `added_by=profile`) */
 export const ADDED_PROFILES = "profile";
 
@@ -938,7 +954,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     // ?type=carousel and ?type=carousels both read as Carousels
     type: /^carousels?$/.test(sp.get("type") ?? "") ? "carousel" : "reel",
     country: countryParam(sp.get("country")),
-    status: statusOfParam(sp.get("status"), "todo"),
+    status: statusOfParam(sp.get("status"), "all"),
     network: view === "reels" ? platformParam(sp.get("network")) : null,
     tags,
     character,
@@ -994,7 +1010,7 @@ export function trSearch(f: TrFilters): string {
   const sp = new URLSearchParams();
   if (f.type === "carousel") sp.set("type", "carousels");
   if (f.country) sp.set("country", f.country);
-  if (f.status !== "todo") sp.set("status", f.status);
+  if (f.status !== "all") sp.set("status", f.status);
   if (f.network) sp.set("network", f.network);
   for (const t of f.tags) sp.append("tag", t);
   sp.set("character", f.character ?? "all");
@@ -1319,7 +1335,7 @@ export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> 
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
   const f = u.tr;
-  return +(!!f.win && f.win !== "all") + +(trSortOf(f) !== TR_DEFAULT_SORT) + +(f.type !== "reel") + +!!f.country + +(f.status !== "todo") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
+  return +(!!f.win && f.win !== "all") + +(trSortOf(f) !== TR_DEFAULT_SORT) + +(f.type !== "reel") + +!!f.country + +(f.status !== "all") + +!!f.network + +(f.tags.length > 0) + +!!f.character + +!!f.addedBy;
 }
 
 /** the Region choices: the codes in the data (the meta's countries + the reels'), US and FR first */

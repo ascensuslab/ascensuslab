@@ -28,6 +28,8 @@ import { getSource, hasIndex, type TrendingFeed, type TrendingIndex, type Trendi
 import { inLibrary } from "@/lib/trending/shape";
 import { settled, valueOf } from "@/lib/settled";
 import { tileStillsOf } from "@/lib/tileStill";
+import { NO_MADE, type MadeById } from "@/lib/trending/made";
+import { clearMadeCache, madeContextOf, madeOf } from "@/lib/trending/madeServer";
 import {
   DEFAULT_SORT,
   addedChoices,
@@ -98,6 +100,8 @@ export type TrendingViewAnswer = {
   /** a library's view: the character its Status was read for (the URL's, else the profile's own, else `last`) — the
    *  page re-filters its held tiles for the same one */
   character?: string | null;
+  /** HD1: the kind's (the library's) items made from — lib/trending/made.ts; the page re-filters its held tiles with it */
+  made?: MadeById;
   /** SP-W5 14, the Trending tab's view only: the first tiles' first files (lib/tileStill.ts tileStillsOf over `items`,
    *  null = that tile loads none) — the early boot starts the first screenful of them as soon as the answer lands; the
    *  page never reads them */
@@ -127,8 +131,9 @@ export function viewOf(
   chars: readonly OurCharacter[],
   marks: readonly MarkLite[],
   now: number,
+  made: MadeById = NO_MADE,
 ): { ids: string[]; summary: Omit<TrendingViewSummary, "other"> } {
-  const rows = reelRowsOf(list.items, chars, null, marks);
+  const rows = reelRowsOf(list.items, chars, null, marks, made);
   const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
   const shown = filterRows(rows, f, c, !!list.sorted && list.sorted === trSortOf(f), now);
   return {
@@ -155,8 +160,9 @@ export function libraryViewOf(
   chars: readonly OurCharacter[],
   marks: readonly MarkLite[],
   now: number,
+  made: MadeById = NO_MADE,
 ): { ids: string[]; summary: Omit<TrendingViewSummary, "other"> } {
-  const rows = reelRowsOf(list.items.filter(inLibrary), chars, null, marks);
+  const rows = reelRowsOf(list.items.filter(inLibrary), chars, null, marks, made);
   const c = f.character ? (chars.find((x) => x.id === f.character) ?? null) : null;
   const shown = libRows(rows, f, c, !!list.sorted && list.sorted === (f.sort ?? DEFAULT_SORT), now);
   return {
@@ -193,7 +199,7 @@ function newestUpdate(items: readonly TrendingItem[]): string | null {
  *  rows, their copies, their saved counts; SP-W5 13: `kept` = the first page's ids read early (a count, in the dur field)
  *  and `again` = the read of the ids the early reads missed; the body's JSON and its size (`bytes`, in the dur field, as
  *  History's read) */
-export const VIEW_TIMING_PARTS = ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"] as const;
+export const VIEW_TIMING_PARTS = ["gate", "read", "index", "chars", "marks", "made", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"] as const;
 export type ViewTimings = Partial<Record<(typeof VIEW_TIMING_PARTS)[number], number>>;
 /** the Server-Timing header's value: `name;dur=ms` per part measured, in the parts' order. Pure. */
 export const viewTimingOf = (t: ViewTimings): string =>
@@ -237,6 +243,14 @@ async function charactersOf(accountId: string): Promise<OurCharacter[]> {
   return ourCharactersOf(rows.filter((r) => !isRetired(r.settings)));
 }
 
+/** HD1: the account's uses (madeServer.ts, kept a few seconds), started early; a failure is met — and answered as
+ *  nothing made — where it is awaited (madeOf), never unhandled when nobody awaits it */
+function usesRead(accountId: string): ReturnType<typeof madeContextOf> {
+  const p = madeContextOf(viewAdmin(), accountId);
+  p.catch(() => {});
+  return p;
+}
+
 /** the account's done marks as the page read them (newest MARKS_LIMIT) */
 async function marksOf(accountId: string): Promise<MarkLite[]> {
   const { data, error } = await viewAdmin()
@@ -278,6 +292,7 @@ let viewDeps: ViewDeps | null = null;
 export function setViewDeps(d: ViewDeps | null): void {
   viewDeps = d;
   firstPages.clear();
+  clearMadeCache();
 }
 const viewAdmin = (): SupabaseClient => viewDeps?.admin?.() ?? createAdminClient();
 const viewSource = (accountId: string): TrendingFeed => viewDeps?.source?.(accountId) ?? getSource(accountId);
@@ -360,13 +375,16 @@ export async function readView(accountId: string, sp: URLSearchParams, t?: ViewT
         .catch(() => null),
     ),
   );
+  // HD1: the account's uses start beside round 1; what was made of the kind is met once its items are known
+  const uses = usesRead(accountId);
   const [list, chars, marks] = await Promise.all([
     timed(t, "index", () => indexOf(source, f.type, sort)),
     timed(t, "chars", () => charactersOf(accountId)),
     timed(t, "marks", () => marksOf(accountId)),
   ]);
+  const made = await timed(t, "made", () => madeOf(viewAdmin(), source, accountId, list.items, uses));
   const v0 = performance.now();
-  const v = viewOf(list, f, chars, marks, Date.now());
+  const v = viewOf(list, f, chars, marks, Date.now(), made);
   if (t) t.view = performance.now() - v0;
   const ids = v.ids.slice(0, VIEW_ID_CAP);
   const page = ids.slice(0, limit);
@@ -388,6 +406,7 @@ export async function readView(accountId: string, sp: URLSearchParams, t?: ViewT
     truncated: v.ids.length > ids.length,
     items,
     summary: { ...v.summary, other: valueOf(await otherTotal) },
+    made,
     asOf: newestUpdate(list.items),
     source: source.kind,
     ...(list.sorted ? { sorted: list.sorted } : {}),
@@ -439,13 +458,15 @@ export async function readLibraryView(accountId: string, sp: URLSearchParams, t?
   const n = Number(sp.get("limit"));
   const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, TRENDING_MAX_LIMIT) : VIEW_FIRST_PAGE;
   const source = getSource(accountId);
+  const uses = usesRead(accountId);
   const [ix, chars, marks] = await Promise.all([timed(t, "index", () => libraryIndexOf(source, q)), timed(t, "chars", () => charactersOf(accountId)), timed(t, "marks", () => marksOf(accountId))]);
   if (!ix) return null;
+  const made = await timed(t, "made", () => madeOf(viewAdmin(), source, accountId, ix.list.items.filter(inLibrary), uses));
   // the page's rule (TrendingPage libCharId): the URL's character, else the profile's own, else the last used
   const own = !q.given && ix.models ? characterOfProfile({ models: ix.models }, agencyIndex(chars)) : null;
   const f: LibFilters = own ? { ...q.f, character: own.id } : q.f;
   const v0 = performance.now();
-  const v = libraryViewOf(ix.list, f, chars, marks, Date.now());
+  const v = libraryViewOf(ix.list, f, chars, marks, Date.now(), made);
   if (t) t.view = performance.now() - v0;
   const ids = v.ids.slice(0, VIEW_ID_CAP);
   const first = ix.full ? ids : ids.slice(0, limit);
@@ -461,6 +482,7 @@ export async function readLibraryView(accountId: string, sp: URLSearchParams, t?
     truncated: v.ids.length > ids.length,
     items,
     summary: { ...v.summary, other: null },
+    made,
     asOf: newestUpdate(ix.list.items),
     source: source.kind,
     ...(ix.list.sorted ? { sorted: ix.list.sorted } : {}),

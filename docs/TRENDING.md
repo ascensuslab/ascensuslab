@@ -96,6 +96,13 @@ Adam's ask: a followed profile's feed posts (photos and carousels), shown apart 
   addition shared by both tabs: a carousel's **video** slide goes to Bulk › Clips (the panel's "Send slide to Bulk ›
   Clips" in place of the canvas button while a video slide shows; the bar's clips verb counts carousel video slides —
   "Send n clips …").
+- **Status (HD1, 2026-12-19 — Adam): All · To do · Done, All the default** (the Trending tab, a library, All content;
+  `&status=todo|done`, All written as nothing). Done = done by hand (a Done mark / the mirror / retired — unchanged) OR
+  **made**: the tile's ✦ badge shows (`lib/trending/made.ts` — the badge's own runs, `runsOf` over the whole post, with a
+  finished output, `madeOutputs.ts`). A character chosen: made for her (the run's `characterId`); All characters:
+  retired, any of our marks, or made for anyone. The server reads it beside the view (`lib/trending/madeServer.ts`, kept
+  30 s per account; a failed read = nothing made) and answers `made` (id → characters) with the view and All content's
+  pages, so the page's re-filter says the same. `docs/changes/2026-12-19-hub-all-done-hd1.md`.
 - A library is grouped by month and has Trending's Todo · Done · All seg after the hint (`&status=done|all`, Todo the
   default). Adam's `/reels` and `/posts` ignore `status`, so the split is client-side over the loaded pages (All-models
   semantics: the agency's status + this browser's marks); Load more reads on until 50 matches or the end.

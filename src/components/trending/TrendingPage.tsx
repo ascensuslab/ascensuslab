@@ -423,7 +423,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     [markUnsaved],
   );
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
-  const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
+  // HD1: what was made from each tile (its ✦ badge), as the server read it with the view — Status' Done reads it
+  const made = feed.made;
+  const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks, made), [items, chars, prof.profiles, marks, made]);
   // OP3 (2026-12-07): the React Compiler is NOT installed — the derived lists below are memoized by hand, the rows the
   // grid draws keep their identity while their tile is unchanged (useStableRows) and every handler the grid gets is
   // stable, so a state the tiles do not show (the lightbox, a menu, Select's set, a poll that changed one reel) redraws

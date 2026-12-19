@@ -320,7 +320,7 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
   const timed = V.timed as (<T>(t: Record<string, number> | undefined, k: string, p: () => Promise<T>, now?: () => number) => Promise<T>) | undefined;
   check("viewTimingOf: each part measured, in the parts' order, ms to 0.1; nothing measured = empty", viewTimingOf ? [viewTimingOf({ saved: 4, gate: 12.34, index: 30.06, read: 50, other: Number.NaN }), viewTimingOf({})] : null, ["gate;dur=12.3, read;dur=50, index;dur=30.1, saved;dur=4", ""]);
   // SP-W5 13 REPIN (2026-12-12): + kept (the first page's ids read early, a count) and again (the ids they missed, read after)
-  check("the parts: the gate, the read, round 1 (index, chars, marks, other), the view, round 2 (rows, copies, saved), kept, again, json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"]);
+  check("the parts: the gate, the read, round 1 (index, chars, marks, other), HD1 made, the view, round 2 (rows, copies, saved), kept, again, json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "made", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"]);
   if (timed) {
     let clock = 0;
     const t: Record<string, number> = {};
@@ -342,7 +342,7 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
     [/Promise\.all\(\[\s*timed\(t, "index", \(\) => indexOf\(source, f\.type, sort\)\),\s*timed\(t, "chars", \(\) => charactersOf\(accountId\)\),\s*timed\(t, "marks", \(\) => marksOf\(accountId\)\),\s*\]\)/.test(view),
       /const otherTotal = settled\(\s*timed\(t, "other", \(\) =>/.test(view), view.includes("summary: { ...v.summary, other: valueOf(await otherTotal) },")], [true, true, true]);
   // SP-W5 13 REPIN: round 2 = pagePartsOf (early for the remembered page, else after the view), timed either way
-  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\)\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view),
+  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\), made\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view),
     view.includes("settled(pagePartsOf(accountId, known, source, t))") && view.includes("[await pagePartsOf(accountId, page, source, t)]")], [true, true]);
   check("withAccount: rows, copies and saved still side by side, each timed", /Promise\.all\(\[timed\(t, "rows", read\), timed\(t, "copies", \(\) => withCopies\(accountId, keys\)\), timed\(t, "saved", \(\) => withSaved\(accountId, keys\)\)\]\)/.test(view), true);
   check("a library's view: its reads timed the same way", [/Promise\.all\(\[timed\(t, "index", \(\) => libraryIndexOf\(source, q\)\), timed\(t, "chars", \(\) => charactersOf\(accountId\)\), timed\(t, "marks", \(\) => marksOf\(accountId\)\)\]\)/.test(view), view.includes("readLibraryView(accountId, sp, t)")], [true, true]);
