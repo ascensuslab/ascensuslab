@@ -15,7 +15,7 @@ import { FS_HEAD, GLSL_COMMON, GLSL_OKLAB } from "./common";
 export const FS_MAIN = `${FS_HEAD}
 in vec2 vP;
 out vec4 o;
-uniform sampler2D uC, uM, uL2, uL3, uYb, uCurves;
+uniform sampler2D uC, uM, uL2, uL3, uYb, uCurves, uT;
 uniform sampler3D uLut;
 uniform vec2 uOutSize;
 uniform float uSkinComp, uSkinFinish, uNeedL1;
@@ -185,10 +185,13 @@ void main() {
       c = fromYcc(y);
     }
     if (uBrighten > 0.0) c += uBrighten * S * 0.16 * (1.0 - c);
-    if ((abs(uSkinTone) > 0.001 || abs(uSkinWarmth) > 0.001) && S > 0.002) {
+    // the tone's own skin mask (o2 of the warp): brows, lips and nostrils tan with the skin;
+    // only the eyes and the teeth stay out (featGuard)
+    float St = texture(uT, vP).r;
+    if ((abs(uSkinTone) > 0.001 || abs(uSkinWarmth) > 0.001) && St > 0.002) {
       float featGuard = 1.0 - clamp(max(m.g, m.a) * 1.4, 0.0, 1.0);
       float hiGuard = 1.0 - smoothstep(0.84, 0.99, l) * 0.65;
-      float sw = clamp(S * featGuard * hiGuard, 0.0, 1.0);
+      float sw = clamp(St * featGuard * hiGuard, 0.0, 1.0);
       vec3 slin = toLinear(c);
       if (uSkinTone > 0.0) {
         float t = uSkinTone * sw;
