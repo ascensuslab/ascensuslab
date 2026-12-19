@@ -40,6 +40,7 @@ import { aheadActionOf, aheadInFlight, cancelAhead, isOriginalLoaded, nextOrigin
 import ZoomBox from "@/components/lightbox/ZoomBox";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { displayStillOf } from "@/lib/poster";
+import { usePlaySrc, wantPlayCopies } from "@/components/lightbox/playCopyStore";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { useIsPhone } from "@/lib/useIsPhone";
@@ -148,7 +149,8 @@ function Thumb({ url, video, width, poster, className, style }: { url: string; v
   return <img src={thumbUrl(url, width)} alt="" className={className} style={style} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
 }
 
-/** The stage's player: the original, autoplaying at the app's volume, looped; our own controls over it. */
+/** The stage's player: the original (VL1: or its light playback copy), autoplaying at the app's volume, looped; our own
+ *  controls over it. */
 function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   // the app's one volume — followed while mounted; the speaker mutes / unmutes the app
@@ -157,6 +159,8 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
     if (v) return stageVideo(v); // volume while mounted, the download released on unmount
   }, []);
   const muted = !audibleOf(useAppVolume());
+  // VL1: a heavy original's light playback copy when there is one (playCopyStore); the poster stays the original's
+  const play = usePlaySrc(item.url);
   const [t, setT] = useState(0);
   const [len, setLen] = useState(item.seconds);
   const [paused, setPaused] = useState(false);
@@ -178,12 +182,14 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
       <video
         ref={setRef}
         className="lb-vid"
-        src={item.url}
+        src={play.src}
         poster={item.poster ?? displayStillOf(item.url) ?? undefined}
         autoPlay
         loop
         playsInline
         onClick={toggle}
+        onLoadedData={play.drawn}
+        onError={play.onError}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
@@ -512,6 +518,12 @@ export default function Lightbox({
       });
     };
   }, [ahead]);
+  // VL1: whether the videos on show and beside it have a playback copy is asked together (one request), so a step lands
+  // on a known answer and its player starts with the copy
+  const videosNear = item ? [items[index], items[index + 1], items[index - 1]].flatMap((x) => (x?.video ? [x.url] : [])).join("\n") : "";
+  useEffect(() => {
+    if (videosNear) wantPlayCopies(videosNear.split("\n"));
+  }, [videosNear]);
 
   // OP12: ONE original loaded ahead — once the original on show has loaded, the next item's in the direction of the last
   // step (forward at first), so a rested step is sharp at once; fast stepping asks for nothing extra (the one on show
