@@ -402,10 +402,13 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, 
     let returning = false;
     let counting = false;
     let window: [number, number] | null = null;
+    // VL1: the JSON-path aliases a select names ("stats:raw->stats") — added to each answered row (the rest whole)
+    let aliases: [string, string][] = [];
     const rows = () => (tables[table] ??= []);
     const keyOf = (r: Row) => (pk[table] ?? ["id"]).map((k) => String(r[k])).join("|");
     const b = {
-      select(_cols?: string, o?: { count?: string; head?: boolean }) {
+      select(cols?: string, o?: { count?: string; head?: boolean }) {
+        aliases = [...(cols ?? "").matchAll(/(\w+):raw->(\w+)/g)].map((m) => [m[1], m[2]]);
         returning = true;
         if (o?.count) counting = true;
         return b;
@@ -493,7 +496,8 @@ function fakeAdmin(tables: Record<string, Row[]>, pk: Record<string, string[]>, 
         if (op === "select") {
           if (opts.maxRows) ops.push(`select ${table}${window ? ` ${window[0]}-${window[1]}` : ""}`); // only the paging pins count the reads
           const w = window ? match.slice(window[0], window[1] + 1) : match;
-          return resolve({ data: (opts.maxRows ? w.slice(0, opts.maxRows) : w).map((r) => ({ ...r })), error: null });
+          const out = (r: Row): Row => (aliases.length ? { ...r, ...Object.fromEntries(aliases.map(([a, k]) => [a, (r.raw as Row | null)?.[k] ?? null])) } : { ...r });
+          return resolve({ data: (opts.maxRows ? w.slice(0, opts.maxRows) : w).map(out), error: null });
         }
         const carries = (Array.isArray(payload) ? payload : [payload as Row]).some((p) => p?.copy_status === "lazy");
         if (opts.refuseLazy && table === "trending_items" && carries) {
@@ -1350,6 +1354,65 @@ section("(p) OP6 12-08: the mirror's library refresh stamps only when stale, cou
   // the one case they differ: another writer (the webhook) stamped an unread row during the refresh
   big[3].seen_at = NOW;
   check("p: an unread row another writer stamped during the refresh → the id count counts it, the stamp count did not", [await countUnreadLibrary(fc.admin, P, "reels", read), await countUnseenLibrary(fc.admin, P, "reels", START)], [5, 4]);
+}
+
+section("(q) VL1 2026-12-20: a profile's library takes the CRM's live order and stats; a new item from the CRM's card");
+{
+  const { storedSource } = await import("@/lib/trending/stored");
+  const L = await import("@/lib/trending/libraryLive");
+  const day = (d: number) => `2026-12-${String(d).padStart(2, "0")}T05:00:00.000Z`;
+  const stats = (views: number, d: number) => ({ views, likes: Math.round(views / 10), comments: 0, shares: 0, saves: 0, followers: null, posted_at: day(d), engagement_rate: null, measured_at: day(19) });
+  const rawOf = (id: string, d: number, views: number) => ({
+    id, type: "reel", network: "instagram", country: "us", source: "profile", status: "todo", profile: { handle: "nat" },
+    author_handle: "nat", original_url: `https://instagram.com/reel/${id.split(":").pop()}/`, created_at: day(d), updated_at: day(d),
+    media: [{ url: `https://cdn.agency.example/${id}.mp4`, kind: "video", content_type: "video/mp4" }], stats: stats(views, d), etag: `e-${id}-${views}`,
+  });
+  const mk = (id: string, d: number, views: number, extra: Record<string, unknown> = {}) => {
+    const raw = rawOf(id, d, views);
+    return {
+      id, type: "reel", network: "instagram", country: "us", source: "profile", status: "todo", profile_handle: "nat", profile_models: null,
+      author_handle: "nat", original_url: raw.original_url, tags: [], models: [], models_done: [], added_by: "",
+      agency_created_at: raw.created_at, agency_updated_at: raw.updated_at, media: raw.media, media_count: 1, files: null,
+      copy_status: "done", copy_attempts: 0, copy_error: null, deleted_at: null, raw, ...extra,
+    };
+  };
+  const P = "profile:instagram:";
+  const tables = () => ({
+    trending_profiles: [{ handle: "nat", network: "instagram", country: "us", position: 0, removed_at: null, raw: { id: "instagram:nat", handle: "nat", network: "instagram" }, avatar_url: null, avatar_key: null, models: ["Aria"], stored_reels: 4, stored_posts: 0 }],
+    trending_items: [mk(`${P}R1`, 1, 10), mk(`${P}R2`, 2, 100), mk(`${P}R3`, 3, 50), mk(`${P}HID`, 4, 9, { deleted_at: day(5) })],
+  });
+  // the CRM: R1 re-read (10 → 500 views), R2 unchanged, HID listed (the store hides it), NEW not stored yet; R3 no longer listed
+  const answer = { profile: { id: "instagram:nat" }, reels: [rawOf(`${P}NEW`, 6, 1000), rawOf(`${P}HID`, 4, 9), rawOf(`${P}R2`, 2, 100), rawOf(`${P}R1`, 1, 500)], posts: [], highlights: [] };
+  const live = L.readLiveLibrary(answer);
+  check("q: readLiveLibrary — every listed id's stats; the tiles a library can show", [live && [...live.reel.stats.keys()].length, live && [...live.reel.items.keys()], live?.carousel.items.size], [4, [`${P}NEW`, `${P}HID`, `${P}R2`, `${P}R1`], 0]);
+  check("q: readLiveLibrary — no reels / posts list → null (the store alone)", [L.readLiveLibrary({ reels: [] }), L.readLiveLibrary(null)], [null, null]);
+  check("q: crmProfileId — the /profiles row's id, else network:handle", [L.crmProfileId({ handle: "nat", network: "instagram", raw: { id: "instagram:nat" } }), L.crmProfileId({ handle: "Nat", network: "tiktok", raw: {} })], ["instagram:nat", "tiktok:Nat"]);
+  check("q: withLiveStats — the CRM's stats into raw; an id it does not list unchanged", [
+    (L.withLiveStats({ id: `${P}R1`, raw: rawOf(`${P}R1`, 1, 10) }, live!.reel).raw as { stats: { views: number } }).stats.views,
+    L.withLiveStats({ id: `${P}R3`, raw: { x: 1 } }, live!.reel).raw,
+  ], [500, { x: 1 }]);
+  const views = (items: TrendingItem[] | undefined) => (items ?? []).map((i) => [i.id.slice(P.length), i.stats?.views ?? null]);
+
+  const fa = fakeAdmin(tables(), { trending_profiles: ["handle", "network"] });
+  const src = storedSource(fa.admin, { ask: () => {}, live: async () => live });
+  const byViews = await src.profileReels("nat", { network: "instagram", sort: "views" });
+  check("q: profileReels by views — the CRM's live views order the page; NEW from the CRM; HID stays hidden; R3 keeps its stored views (KP1)", views(byViews?.items), [["NEW", 1000], ["R1", 500], ["R2", 100], ["R3", 50]]);
+  const nu = byViews?.items[0];
+  check("q: an item only the CRM holds — as a library answers it (source profile, the profile, its current models, the agency's URL)", [nu?.source, nu?.profile, nu?.profile_models, nu?.media[0].url, byViews?.total], ["profile", { handle: "nat" }, ["Aria"], `https://cdn.agency.example/${P}NEW.mp4`, 4]);
+  const newest = await src.profileReels("nat", { network: "instagram" });
+  check("q: Newest — NEW (posted last) first, by the post dates", views(newest?.items).map((x) => x[0]), ["NEW", "R3", "R2", "R1"]);
+  const ix = await src.libraryIndex({ handle: "nat", network: "instagram", library: "reels", sort: "views" });
+  check("q: libraryIndex (the page's view) — the same live order and views", views(ix?.items), [["NEW", 1000], ["R1", 500], ["R2", 100], ["R3", 50]]);
+  const got = await src.libraryItems({ handle: "nat", network: "instagram", library: "reels", sort: "views" }, [`${P}R1`, `${P}NEW`, `${P}HID`]);
+  check("q: libraryItems — the asked ids with the live stats, NEW from the CRM's card, a hidden one left out", views(got ?? undefined), [["R1", 500], ["NEW", 1000]]);
+
+  const fb = fakeAdmin(tables(), { trending_profiles: ["handle", "network"] });
+  const off = await storedSource(fb.admin, { ask: () => {}, live: async () => null }).profileReels("nat", { network: "instagram", sort: "views" });
+  check("q: the CRM unreachable (null) → the store alone, as before VL1", views(off?.items), [["R2", 100], ["R3", 50], ["R1", 10]]);
+  const fc = fakeAdmin(tables(), { trending_profiles: ["handle", "network"] });
+  const threw = await storedSource(fc.admin, { ask: () => {}, live: async () => { throw new Error("down"); } }).profileReels("nat", { network: "instagram", sort: "views" });
+  check("q: the live read throwing never fails the page → the store alone", views(threw?.items), [["R2", 100], ["R3", 50], ["R1", 10]]);
+  check("q: liveWithin — a read slower than the wait → null; a fast one → its answer", [await L.liveWithin(new Promise<number>((r) => setTimeout(() => r(1), 50)), 5), await L.liveWithin(Promise.resolve(2), 50)], [null, 2]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);

@@ -321,7 +321,10 @@ migration `supabase/phase-bv-trending-mirror.sql`.
   3. **Profiles.** One `GET /api/v1/profiles` → `store.planProfiles`: every field (the new ones in `readProfileExtras`) +
      etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → **kept visible
      with its library and highlights, counted** (KP1); only the webhook's `profile.deleted` calls `store.removeProfiles`.
-  4. **Libraries.** ≤ 10 dirty profiles a run, the oldest `library_dirty_at` first, none started after 10 minutes: `/reels`
+  4. **Libraries.** ≤ 60 dirty profiles a run (VL1, was 10), 3 at a time, the oldest `library_dirty_at` first, none started
+     after 10 minutes. **Since VL1 one answer first:** `GET /api/v1/sync/profiles/{id}?full=1` (every Reel and post with its
+     etag + the highlights) → `reconcile.ts readSyncLibrary` / `storeSyncLibrary` — the writer compares each item's etag, so
+     only the new and changed ones are written; that answer failing → the walk below, as before. The walk: `/reels`
      and `/posts` to the end and `/highlights` through the daily walk's own code (`reconcile.ts walkLibrary` /
      `refreshHighlights` — factored out, both call them), and since KP1 **no replacement**: the library's items this refresh
      did not see and the highlights no longer listed stay visible (counted — `countUnseenLibrary`; a re-scraped highlight
@@ -965,6 +968,12 @@ page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the pa
   collab reels, the cursor, the page out, the mock's composition; TH-AC1b: the CRM's query, its page read — link-only
   dropped, `next_offset` ↔ cursor —, the store's page — the CRM's order, store rows first, the CRM's item when missing;
   the UI's URL, sort names, period, page merge, chip → library).
+
+## A profile's library: the CRM's live order and stats (VL1, 2026-12-20)
+A profile's Reels / posts (`stored.ts library()`, `libraryIndex`, `libraryItems`) take their stats — so their order — from
+the CRM's `GET /api/v1/sync/profiles/{id}?full=1`, one call for the whole library, kept 60 s per profile (`libraryLive.ts`),
+waited for ≤ 8 s; an item only the CRM holds is answered from its card; the CRM failing / slow = the store alone. Media,
+copies and marks stay the store's. Detail: `docs/changes/2026-12-20-library-views-live-vl1.md`.
 
 ## « Trending now » (TH-AC2, 2026-12-06)
 Adam: the CRM's sort (pathlight `1a9361b`, `lib/trends-profiles-browse.ts`), in a library (Reels / Posts) and in All

@@ -12,7 +12,9 @@
 //               (ours — not displayed). An empty table answers the agency's list.
 //   profileReels / profilePosts   the library by profile_handle (kept once known — a profile reel re-posted on Telegram
 //               stays in its library, answered as `source: "profile"`, as the agency's /reels answers it), the profile's
-//               current `models` as profile_models.
+//               current `models` as profile_models. VL1 (2026-12-20): the ORDER and the stats (views, likes) are the CRM's
+//               live ones (libraryLive.ts — GET /api/v1/sync/profiles/{id}?full=1, kept a minute; an item the store does
+//               not hold yet = the CRM's card), as All content; the CRM unreachable / slow → the store alone, as before.
 //   profileHighlights   the agency first (asked when a profile is opened — no webhook), written to the table and its
 //               copies queued; the table when the agency fails. Our copy for every story already copied.
 //   feed        All content (TH-AC1b): the CRM's order (GET /api/v1/profiles/feed), the page's items from the table.
@@ -32,7 +34,7 @@ import { R2_PUBLIC } from "@/lib/r2";
 import { agencyConfigured, agencyFeed, agencySource } from "@/lib/trending/agency";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { readItem, readProfile } from "@/lib/trending/shape";
-import { STORE_MIGRATION, VISIBLE_FILTER, askCopies, isUnrecoverable, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
+import { STORE_MIGRATION, VISIBLE_FILTER, askCopies, mergeStats, isUnrecoverable, copyDemand, enqueueCopies, upsertHighlights, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import { accountTypesFresh, profileTypesOf, storedAccountTypes } from "@/lib/trending/accountTypes";
 import { timedPart } from "@/lib/serverTiming";
 import { parallel } from "@/lib/parallel";
@@ -41,6 +43,7 @@ import type { MetaHoldTimings } from "@/lib/trending/metaHold";
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { decodeOffset, encodeOffset, orderIds, type ListSort, type OrderRow } from "@/lib/trending/order";
 import { sharedItemIds } from "@/lib/trending/store";
+import { crmLibraryItem, liveOnlyIds, liveProfileLibrary, liveWithin, withLiveStats, type LiveEntry, type LiveLibrary, type LiveProfileLibrary } from "@/lib/trending/libraryLive";
 import { profileKey, type FeedItem, type FeedProfile, type FeedQuery, type TrendingFeedPage } from "@/lib/trending/feed";
 import type { TrendingFeed, TrendingIndex, TrendingIndexSource, TrendingLibraryIndex, TrendingLibraryQuery } from "@/lib/trending/source";
 import {
@@ -287,7 +290,9 @@ const ORDER_COLS = "id, agency_created_at, stats:raw->stats";
 /** TO1: a list's order is kept this long per server instance (a page's Load more re-reads nothing in between) */
 const ORDER_TTL_MS = 30_000;
 const ORDER_CACHE_MAX = 200;
-type Ordered = { at: number; ids: string[]; mult: Map<string, number | null> | null };
+/** VL1: a library's order also keeps the CRM's live library it was ordered with (the page's items take its stats) and
+ *  the items only the CRM holds (answered from its card) */
+type Ordered = { at: number; ids: string[]; mult: Map<string, number | null> | null; live?: LiveLibrary | null; crm?: Map<string, LiveEntry> };
 const orderCache = new Map<string, Ordered>();
 function cachedOrder(key: string): Ordered | null {
   const o = orderCache.get(key);
@@ -402,7 +407,10 @@ export async function readLibraryRows<R extends { id: string }>(
   return rows;
 }
 
-export function storedSource(admin: SupabaseClient = createAdminClient(), opts: { ask?: (ids: string[]) => void } = {}): TrendingFeed & TrendingIndexSource {
+export function storedSource(
+  admin: SupabaseClient = createAdminClient(),
+  opts: { ask?: (ids: string[]) => void; live?: (p: { handle: string; network: string; raw?: unknown }) => Promise<LiveProfileLibrary | null> } = {},
+): TrendingFeed & TrendingIndexSource {
   const agency = () => (agencyConfigured() ? agencySource() : null);
   /** ask for the copies these rows are waiting for, after the answer (the golden passes its own `ask`) */
   const askFor = (rows: readonly StoredItemRow[]): void => {
@@ -432,23 +440,73 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
 
   /** a library's order (order.ts) and its reels' ↗ / ↘ multipliers (LV1: over the profile's WHOLE history, as the CRM
    *  does; unrounded for the order, rounded for the badge), kept ORDER_TTL_MS per instance */
-  function orderOfLibrary(key: string, type: "reel" | "carousel", sort: ListSort, rows: readonly OrderRow[]): Ordered {
+  function orderOfLibrary(key: string, type: "reel" | "carousel", sort: ListSort, rows: readonly OrderRow[], m: Pick<Ordered, "live" | "crm"> = {}): Ordered {
     const samples = type === "reel" ? rows.map(sampleOfRow) : [];
     const mult = type === "reel" ? libraryMultipliersRaw(samples, samples) : null;
     // the CRM's library sort reads likes ÷ views for the engagement nudge
-    const o = { at: Date.now(), ids: orderIds(rows, sort, { engagement: "likes", ...(mult ? { multipliers: mult } : {}) }), mult };
+    const o: Ordered = { at: Date.now(), ids: orderIds(rows, sort, { engagement: "likes", ...(mult ? { multipliers: mult } : {}) }), mult, ...m };
     keepOrder(key, o);
     return o;
   }
+  /** VL1: the profile's live library from the CRM (libraryLive.ts — kept a minute, waited for at most LIVE_WAIT_MS; null
+   *  = the store alone, as before) */
+  const liveOf = async (p: ProfileRow, type: "reel" | "carousel"): Promise<LiveLibrary | null> => {
+    try {
+      const l = await (opts.live ? opts.live(p) : liveWithin(liveProfileLibrary(p)));
+      return l?.[type] ?? null;
+    } catch {
+      return null;
+    }
+  };
+  /** VL1: the library's rows with the CRM's live stats (`patch` writes them into the row's form), and the items only the
+   *  CRM holds — an id the store holds but hides (deleted, files gone for good, another profile's) is never one of them.
+   *  The check failing = none (the store's rows alone). */
+  async function liveMerge<R extends { id: string }>(rows: readonly R[], live: LiveLibrary | null, patch: (r: R, stats: Record<string, unknown>) => R): Promise<{ rows: R[]; crm: Map<string, LiveEntry> }> {
+    if (!live) return { rows: [...rows], crm: new Map() };
+    const out = rows.map((r) => {
+      const s = live.stats.get(r.id);
+      return s ? patch(r, s) : r;
+    });
+    const only = liveOnlyIds(live, new Set(rows.map((r) => r.id)));
+    const crm = new Map<string, LiveEntry>();
+    if (!only.length) return { rows: out, crm };
+    const held = new Set<string>();
+    for (let k = 0; k < only.length; k += 100) {
+      const { data, error } = await admin.from("trending_items").select("id").in("id", only.slice(k, k + 100));
+      if (error) {
+        softFail(error, "live library check");
+        return { rows: out, crm };
+      }
+      for (const r of (data ?? []) as { id: string }[]) held.add(r.id);
+    }
+    for (const id of only) if (!held.has(id)) crm.set(id, live.items.get(id)!);
+    return { rows: out, crm };
+  }
+  /** an item only the CRM holds as an order row (its post date, its stats) */
+  const crmOrderRow = (e: LiveEntry): OrderRow => ({ id: e.item.id, agency_created_at: e.item.created_at, stats: e.raw.stats });
   const libraryKey = (p: ProfileRow, type: string, sort: ListSort) => `${p.network}|${p.handle}|${type}|${sort}`;
   /** the library's order: the kept one, else read (ORDER_COLS) */
   async function libraryOrder(p: ProfileRow, type: "reel" | "carousel", sort: ListSort, reuse: boolean): Promise<Ordered> {
     const key = libraryKey(p, type, sort);
-    return (reuse ? cachedOrder(key) : null) ?? orderOfLibrary(key, type, sort, await readLibraryRows<OrderRow>(admin, p, type, ORDER_COLS));
+    const hit = reuse ? cachedOrder(key) : null;
+    if (hit) return hit;
+    // VL1: the store's rows and the CRM's live library side by side (the live read never fails the page)
+    const [rows, live] = await Promise.all([readLibraryRows<OrderRow>(admin, p, type, ORDER_COLS), liveOf(p, type)]);
+    const m = await liveMerge(rows, live, (r, stats) => ({ ...r, stats: mergeStats(r.stats, stats) }));
+    return orderOfLibrary(key, type, sort, [...m.rows, ...[...m.crm.values()].map(crmOrderRow)], { live, crm: m.crm });
   }
-  /** items as a library answers them (the profile's handle and current models; a reel's rounded multiplier) */
-  const libraryOut = (p: ProfileRow, o: Ordered, rows: readonly StoredItemRow[]): TrendingItem[] => {
-    const items = rows.map((r) => itemOut(r, { library: { handle: p.handle, models: p.models } })).filter((i): i is TrendingItem => i !== null);
+  /** `ids`' items as a library answers them (the profile's handle and current models; a reel's rounded multiplier), in
+   *  that order: a stored row with the CRM's live stats (VL1), an id only the CRM holds from its card, else left out */
+  const libraryOut = (p: ProfileRow, o: Ordered, ids: readonly string[], rows: readonly StoredItemRow[]): TrendingItem[] => {
+    const by = new Map(rows.map((r) => [r.id, r]));
+    const items = ids
+      .map((id) => {
+        const r = by.get(id);
+        if (r) return itemOut(withLiveStats(r, o.live), { library: { handle: p.handle, models: p.models } });
+        const c = o.crm?.get(id);
+        return c ? crmLibraryItem(c, { handle: p.handle, models: p.models }) : null;
+      })
+      .filter((i): i is TrendingItem => i !== null);
     const mult = o.mult;
     return mult ? withLibraryViral(items, new Map(items.map((i) => [i.id, roundViral(mult.get(i.id) ?? null)]))) : items;
   };
@@ -465,7 +523,7 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
     const pageIds = o.ids.slice(offset, offset + limit);
     const data = await rowsInOrder(pageIds);
     askFor(data);
-    const items = libraryOut(p, o, data);
+    const items = libraryOut(p, o, pageIds, data);
     return {
       profile: { handle: p.handle, network: p.network, country: p.country },
       items,
@@ -532,10 +590,14 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const p = await profileRow(q.handle, q.network);
       if (!p) return null;
       const type = q.library === "posts" ? "carousel" : "reel";
-      const rows = await readLibraryRows<LightRow>(admin, p, type, LIGHT_COLS);
-      const o = orderOfLibrary(libraryKey(p, type, q.sort), type, q.sort, rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })));
+      // VL1: the CRM's live stats over the light rows, + the items only the CRM holds
+      const [read, live] = await Promise.all([readLibraryRows<LightRow>(admin, p, type, LIGHT_COLS), liveOf(p, type)]);
+      const { rows, crm } = await liveMerge(read, live, (r, stats) => ({ ...r, r_stats: mergeStats(r.r_stats, stats) }));
+      const order = [...rows.map((r) => ({ id: r.id, agency_created_at: r.agency_created_at, stats: r.r_stats })), ...[...crm.values()].map(crmOrderRow)];
+      const o = orderOfLibrary(libraryKey(p, type, q.sort), type, q.sort, order, { live, crm });
       const by = new Map(rows.map((r) => [r.id, r]));
-      return { profile: { handle: p.handle, network: p.network, country: p.country, models: p.models ?? null }, items: libraryOut(p, o, o.ids.map((id) => lightItemRow(by.get(id)!))), sorted: q.sort };
+      const light = o.ids.flatMap((id) => (by.has(id) ? [lightItemRow(by.get(id)!)] : []));
+      return { profile: { handle: p.handle, network: p.network, country: p.country, models: p.models ?? null }, items: libraryOut(p, o, o.ids, light), sorted: q.sort };
     },
     /** OP6 PR 3: the full items of `ids` of that library (≤ 100), in that order, as its page answers them — an id the
      *  library does not hold is left out (never answered under the profile's name); their copies are asked for */
@@ -545,9 +607,10 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const type = q.library === "posts" ? "carousel" : "reel";
       const o = await libraryOrder(p, type, q.sort, true);
       const held = new Set(o.ids);
-      const data = await rowsInOrder(ids.filter((id) => held.has(id)));
+      const asked = ids.filter((id) => held.has(id));
+      const data = await rowsInOrder(asked);
       askFor(data);
-      return libraryOut(p, o, data);
+      return libraryOut(p, o, asked, data);
     },
     async list(q: TrendingQuery): Promise<TrendingPage> {
       const limit = limitOf(q.limit);
