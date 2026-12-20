@@ -24,6 +24,13 @@ export const TRENDING_STATUSES: readonly TrendingStatus[] = ["todo", "done"];
 export const KNOWN_NETWORKS: readonly string[] = ["instagram", "tiktok", "telegram"];
 
 export type TrendingRef = { id: string; name: string };
+/** who filed a profile in an account type (contract §8, 2026-12-20 — the CRM's `via` / `pending`, present only when
+ *  sent): `via` "ai" = the CRM's AI sort, "human" = a person; `pending` = an AI suggestion not confirmed yet (the CRM's
+ *  violet ✨ AI chip). Absent = human / confirmed. Stored as received (jsonb: trending_profiles.account_types,
+ *  trending_account_types.profiles) — no column. */
+export type TypeFiling = { via?: "ai" | "human"; pending?: boolean };
+/** a profile's account type (/profiles `account_types[]`) */
+export type AccountTypeRef = TrendingRef & TypeFiling;
 
 /** An item's engagement as the agency's CRM measured it (`stats` on every exported item — the API, /sync and the
  *  item.* webhooks; refreshed hourly for an item's first 10 days). Each number is ≥ 0 or null = not measured;
@@ -138,7 +145,12 @@ export type TrendingProfile = {
   stored_posts?: number;
   /** the agency's account types it belongs to (/profiles sends `account_types: [{ id, name }]`) — absent when the answer
   *  does not carry it (an older answer, the mock) */
-  account_types?: TrendingRef[];
+  account_types?: AccountTypeRef[];
+  /** who picked `models` by hand (the CRM's Staff id, else an e-mail; null = an automatic change or before 2026-12-19) —
+   *  present only when sent (2026-12-20). Not displayed: no "assigned by" spot in the Lab */
+  models_by?: string | null;
+  /** the CRM's account state ("active" …) — present only when sent; the profile card's "Nothing public" line reads it */
+  state?: string;
 };
 
 /** GET /api/v1/profiles/{handle}/reels → one profile's page */
@@ -274,7 +286,7 @@ export const TRENDING_MAX_LIMIT = 100;
 
 // ── Account types (the agency's spec) ──
 // GET /api/v1/account-types → { account_types: [AccountType…], synced_at: { US, FR } }. A category of followed accounts
-// used as inspiration; `id` is stable across a rename; `position` orders within a country; `models` = the agency's model
+// used as inspiration; `id` is stable across a rename; `position` = the ONE order shared by every market (contract §8: Trend Hub keeps a single global order); `models` = the agency's model
 // names (the same strings as items' / profiles' `models`). Stored in trending_account_types.
 
 /** an account's status inside an account type: "ready" (history downloaded) · "downloading" · "not_followed" (no history
@@ -293,6 +305,9 @@ export type AccountTypeProfile = {
   avatar_url: string | null;
   reel_count: number;
   post_count: number;
+  /** who filed it here — present only when sent (TypeFiling) */
+  via?: "ai" | "human";
+  pending?: boolean;
 };
 
 export type AccountType = {

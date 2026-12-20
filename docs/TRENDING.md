@@ -96,7 +96,7 @@ Adam's ask: a followed profile's feed posts (photos and carousels), shown apart 
   addition shared by both tabs: a carousel's **video** slide goes to Bulk › Clips (the panel's "Send slide to Bulk ›
   Clips" in place of the canvas button while a video slide shows; the bar's clips verb counts carousel video slides —
   "Send n clips …").
-- **Status (HD1, 2026-12-19 — Adam): All · To do · Done, All the default** (the Trending tab, a library, All content;
+- **[Superseded 2026-12-20 by LS1 — Done is gone, see the last section] Status (HD1, 2026-12-19 — Adam): All · To do · Done, All the default** (the Trending tab, a library, All content;
   `&status=todo|done`, All written as nothing). Done = done by hand (a Done mark / the mirror / retired — unchanged) OR
   **made**: the tile's ✦ badge shows (`lib/trending/made.ts` — the badge's own runs, `runsOf` over the whole post, with a
   finished output, `madeOutputs.ts`). A character chosen: made for her (the run's `characterId`); All characters:
@@ -1029,3 +1029,36 @@ second copy of a rule), so the browser no longer has to read the whole kind (pag
   `/view/items?ids=…&<the library query>` → `libraryItems` (the profile's name and models, a reel's multiplier; an id the
   library does not hold is left out). The page no longer reads 1,000 by itself (PROFILE_CAP and the hook's SCAN_PAGES
   are gone): a library past 1,000 now counts and splits its whole length. No poll, as before (`live: false`).
+
+## The Lab follows Trend Hub's §8 changes (LS1, 2026-12-20 — contract `handoffs/ascensus-lab-mirror.md` §8; CRM f55406aa)
+
+The Lab's Trending stays a read-only mirror of the CRM's Trend Hub. What moved with it:
+
+- **All content per account type.** An opened account type (Account types tab) has a View switch: **Accounts · N** (as
+  before) and **🎞 All content** → `/trending?view=content&country=<the type's market>&account_type=<id>`: the CRM feed's
+  `GET /api/v1/profiles/feed?type=<id>` (`feed.ts` `FeedQuery.type`, `crmFeedSearch`; the mock filters the profiles'
+  `account_types`). The page shows a crumb « ← Account types / <name> · All content »; the phone pushes the same strip.
+  The global All content has an **Account type ▾** filter (`TypeDrop`, moved to `TrendingFilter.tsx`; the phone sheet's
+  Account type chips). `account_type` is carried both ways by the Profiles ⇄ All content switch, like the network and
+  Region. Type ids: the agency's uuid (lower-cased) or a CRM id (`crm:DE:<hex>`) — `typeIdParam` / feed.ts `TYPE_ID_RE`.
+- **Done is gone (DONE-GONE, §8e).** No All · To do · Done tabs (HD1 above is superseded), no Done marks on tiles, no
+  Done / Retire in the lightbox or the Copy sheet, no Status row in Details. Nothing writes done back: `/api/trending/mark`
+  and `markDone.ts` deleted; `TrendingSource.setStatus / setModelsDone`, hub.ts `markTrend` / `storedRowWriter`,
+  `useCopyData.markReel` removed; the hub-call allow-list lost `done` / `undone` / `doneModel`. The URL's `status` is
+  ignored (always All). Incoming `status` / `models_done` stay in the types and the store (no column dropped). Left in
+  place, unused by the page: the internal `TrStatus`, `isDoneFor` / `statusOfRow` / `todoCount` (the Saved page's
+  `remadeOf` still reads `isDoneFor`), the server view's todo counts, `source_marks` (read-only).
+- **The "Posted" window is gone** (Trending, a library, All content): no WindowDrop / WindowChips; `window=` is no longer
+  read. `trSearch` / `libSearch` still write a `win` they are given (none of the pages sets one).
+- **detectModels** left the hub-call allow-list. **The account-type order is ONE order shared by every market**
+  (`setOrder`; `position` comments fixed).
+- **AI suggestions in account types.** A member (and a profile's `account_types` entry) may carry `via: "ai" | "human"`
+  and `pending: boolean` (`TypeFiling`, `readFiling` in shape.ts, read by `readAccountTypeProfile` / `readTypeRefs` /
+  `profileTypesOf`). `pending: true` shows the CRM's violet **✨ AI** chip (« Sorted by AI, not confirmed yet ») on the
+  account card and the profile card's type tag. Absent = human / confirmed. No migration: both are jsonb.
+- **Nothing public.** A followed profile with status ready, `state` active, 0 reels and 0 posts shows the CRM's muted
+  line « No public Reels or posts on this Instagram account — check the handle » (TikTok: « No public videos or photo
+  posts on this TikTok account — check the handle »), the CRM's hint on hover. `state` and `models_by` are read from the
+  profile (shape.ts `readProfile`); `models_by` is carried, not shown.
+- Goldens: `trending:ui-golden`, `trending:feed-golden` (type checks), `trending:copy-golden`, `trending:view-golden`,
+  `hub:golden`, `hardening:golden`, `team:golden` repinned. `docs/changes/2026-12-20-lab-mirror-sync-ls1.md`.

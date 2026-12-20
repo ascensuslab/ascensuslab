@@ -87,6 +87,13 @@ eq("CRM query: our cursor → its offset; another kind / sort's cursor → 0", [
   crmQ({ kind: "posts", sort: "likes", cursor: encodeFeedCursor(96, "reels", "likes") }).offset,
 ], ["96", "0", "0"]);
 
+// 2026-12-20 (contract §8): one account type's All content — the route's type= goes to the CRM as type=
+eq("type: kept, sent to the CRM as type=, a uuid lower-cased, a bad id refused", [
+  qOf({ type: "crm:DE:abc", country: "de" }), crmQ({ type: "crm:DE:abc", country: "de" }).type, (qOf({ type: "0F8FAD5B-D9CB-469F-A165-70867728950E" }) as FeedQuery).type, "error" in qOf({ type: "a b" }), "error" in qOf({ type: "x".repeat(101) }),
+], [
+  { country: "DE", network: "all", kind: "reels", sort: "newest", type: "crm:DE:abc", limit: 48 }, "crm:DE:abc", "0f8fad5b-d9cb-469f-a165-70867728950e", true, true,
+]);
+
 // ── the selection ──
 const P = [
   { handle: "ana", network: "instagram", country: "FR" },
@@ -99,6 +106,7 @@ eq("country = the profile's (case-insensitive)", keys(selectProfiles(P, { countr
 eq("network filter", keys(selectProfiles(P, { network: "tiktok" })), ["tiktok:ana", "tiktok:cy"]);
 eq("country + network", keys(selectProfiles(P, { country: "FR", network: "instagram" })), ["instagram:ana"]);
 eq("every profile", selectProfiles(P, { network: "all" }).length, 4);
+eq("type: the profiles filed in that account type (the mock's)", keys(selectProfiles([{ ...P[0], account_types: [{ id: "t1" }] }, { ...P[1], account_types: [{ id: "t2" }] }, P[2]], { network: "all", type: "t1" })), ["instagram:ana"]);
 
 // ── the order across profiles ──
 const NOW = Date.parse("2026-12-06T12:00:00Z");
@@ -439,14 +447,15 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
     "content",
     { network: null, country: null, kind: "reels", status: "all", character: "c-elena" },
   ]);
-  eq("UI view=content: every filter read (the network only in this view)", [rd("view=content&network=tiktok&country=fr&kind=posts&status=todo&character=all&sort=oldest&window=week").content, rd("view=profiles&network=tiktok").content.network], [
-    { network: "tiktok", country: "FR", kind: "posts", status: "todo", character: null, sort: "oldest", win: "week" },
+  // repinned 2026-12-20 (DONE-GONE, contract §8e): `status` and `window` are no longer read (All, no Posted filter)
+  eq("UI view=content: every filter read (the network only in this view); status / window ignored", [rd("view=content&network=tiktok&country=fr&kind=posts&status=todo&character=all&sort=oldest&window=week").content, rd("view=profiles&network=tiktok").content.network], [
+    { network: "tiktok", country: "FR", kind: "posts", status: "all", character: null, sort: "oldest" },
     null,
   ]);
   eq("UI sort: a sort the kind does not offer reads as none (the kind's default)", [rd("view=content&kind=posts&sort=views").content.sort, rd("view=content&sort=oldest").content.sort, rd("view=content&sort=underperforming").content.sort], [undefined, "oldest", "trending"]);
   const f = rd("view=content&network=instagram&country=US&kind=posts&status=done&character=c-elena&sort=likes&window=month").content;
   eq("UI contentSearch: round trip; defaults left out; the character always named", [M.contentSearch(f), M.contentSearch(c0.content), M.contentSearch({ ...c0.content, sort: "newest" }), M.contentSearch({ ...c0.content, kind: "posts", sort: "newest" })], [
-    "view=content&network=instagram&country=US&kind=posts&status=done&character=c-elena&sort=likes&window=month",
+    "view=content&network=instagram&country=US&kind=posts&character=c-elena&sort=likes",
     "view=content&character=all",
     "view=content&character=all&sort=newest",
     "view=content&kind=posts&character=all",
@@ -454,16 +463,21 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
   eq("UI Reels → Posts: Trending / Most views fall back to Posts' default (Newest)", [M.contentSortOf("posts", "trending"), M.contentSortOf("posts", "views"), M.contentSortOf("posts", "likes"), M.contentSortOf("reels", undefined), M.contentSortOf("posts", undefined)], ["newest", "newest", "likes", "trending", "newest"]);
   eq("UI the route's query: the names are the route's (Newest = newest), All = all; the route reads it back", [M.contentFeedSearch(c0.content), M.contentFeedSearch(f), qOf(Object.fromEntries(new URLSearchParams(M.contentFeedSearch({ ...f, kind: "reels", sort: "oldest" }))))], [
     "country=all&network=all&kind=reels&sort=trending",
-    "country=US&network=instagram&kind=posts&sort=likes&period=30",
-    { country: "US", network: "instagram", kind: "reels", sort: "oldest", period: "30", limit: 48 },
+    "country=US&network=instagram&kind=posts&sort=likes",
+    { country: "US", network: "instagram", kind: "reels", sort: "oldest", limit: 48 },
   ]);
   eq("UI TH-AC1b the window asks the CRM's 30 days (Past day / week / month); All time asks none", (["day", "week", "month", "all", undefined] as const).map((w) => new URLSearchParams(M.contentFeedSearch({ ...c0.content, win: w })).get("period")), ["30", "30", "30", null, null]);
   eq("UI every sort each kind offers is the route's", (["reels", "posts"] as const).map((k) => M.CONTENT_SORTS[k].every((s) => "query" in feedQueryOf(sp({ kind: k, sort: s })))), [true, true]);
-  eq("UI the switch: stored side (default Profiles); the tab's network + Region carried both ways", [
+  // repinned 2026-12-20 (contract §8: All content per account type): the account type is the tab's filter too, carried
+  // both ways like the network and the Region (All content has its own account type filter now)
+  eq("UI the switch: stored side (default Profiles); the tab's network + Region + account type carried both ways", [
     M.followedModeOf(null), M.followedModeOf("content"), M.followedModeOf("x"),
     M.toContentSearch(rd("view=content&kind=posts&character=all").content, { network: "tiktok", country: "FR" }),
     M.toProfilesSearch(rd("view=profiles&character=c-elena&account_type=t1").prof, { network: null, country: "US" }),
-  ], ["profiles", "content", "profiles", "view=content&network=tiktok&country=FR&kind=posts&character=all", "view=profiles&country=US&character=c-elena&account_type=t1"]);
+    M.toProfilesSearch(rd("view=profiles&character=c-elena").prof, { network: null, country: "US", accountType: "t1" }),
+    M.toContentSearch(rd("view=content&character=all").content, { network: null, country: "DE", accountType: "crm:DE:abc" }),
+  ], ["profiles", "content", "profiles", "view=content&network=tiktok&country=FR&kind=posts&character=all", "view=profiles&country=US&character=c-elena",
+    "view=profiles&country=US&character=c-elena&account_type=t1", "view=content&country=DE&character=all&account_type=crm%3ADE%3Aabc"]);
   type K = { id: string; profile_handle: string; profile_network: string };
   const k = (id: string, h: string, n = "instagram"): K => ({ id, profile_handle: h, profile_network: n });
   eq("UI a next page: appended in order, each <network>:<handle>:<id> once", M.mergeContentPage([k("a", "ana"), k("b", "ana")], [k("b", "ana"), k("c", "bea"), k("b", "ana", "tiktok"), k("c", "bea")]).map(M.contentKeyOf), [
@@ -479,10 +493,16 @@ eq("mock: the period (posted within N days; the multipliers stay the library's)"
     { handle: "zed", network: "tiktok", name: null, avatar: null, platform: "tiktok" },
   ]);
   eq("UI the chip → the library (network named; kind / status / character / Sort / window carried; Oldest → the library's default)", [M.libraryFromContent(chip, f), M.libraryFromContent(chip, { ...c0.content, sort: "oldest", character: null })], [
-    "profile=ana&network=instagram&kind=posts&status=done&character=c-elena&sort=likes&window=month",
+    "profile=ana&network=instagram&kind=posts&character=c-elena&sort=likes",
     "profile=ana&network=instagram&character=all",
   ]);
-  eq("UI the phone's badge: All content's filters off their defaults", [M.filterBadge("content", { ...c0, content: c0.content }), M.filterBadge("content", { ...c0, content: { ...f, character: null } }), M.filterBadge("content", { ...c0, content: { ...c0.content, sort: "trending" } })], [0, 6, 0]);
+  eq("UI the phone's badge: All content's filters off their defaults", [M.filterBadge("content", { ...c0, content: c0.content }), M.filterBadge("content", { ...c0, content: { ...f, character: null } }), M.filterBadge("content", { ...c0, content: { ...c0.content, sort: "trending" } })], [0, 4, 0]);
+  // 2026-12-20 (contract §8): one account type's All content — account_type= in the URL, type= to the route
+  const ta = rd("view=content&country=DE&account_type=crm:DE:abc").content;
+  eq("UI account type: read, written back, asked as the route's type=, counted in the badge; carousels and a bad id refused", [
+    ta.accountType, M.contentSearch(ta), new URLSearchParams(M.contentFeedSearch(ta)).get("type"), M.filterBadge("content", { ...c0, content: ta }),
+    rd("view=content&account_type=carousels").content.accountType ?? null, rd("view=content&account_type=bad%20id").content.accountType ?? null,
+  ], ["crm:DE:abc", "view=content&country=DE&character=all&account_type=crm%3ADE%3Aabc", "crm:DE:abc", 2, null, null]);
   // TH-AC2: « Trending now » first in both menus, then « Trending (all time) » (still the default value `trending`)
   // repinned 2026-12-07 (TS1): Most viewed / Most liked (the CRM's words); the Trending tab = the CRM's Trend Hub Sort
   eq("UI TH-AC2 the menus: a library's and All content's Reels — Trending now, Trending (all time), …; Posts unchanged; the Trending tab the CRM's six", [

@@ -21,9 +21,9 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyConfigured, agencyGet } from "@/lib/trending/agency";
-import { ACCOUNT_TYPE_ID_RE, HANDLE_RE, NETWORK_RE, readEtag } from "@/lib/trending/shape";
+import { ACCOUNT_TYPE_ID_RE, HANDLE_RE, NETWORK_RE, readEtag, readFiling } from "@/lib/trending/shape";
 import { guardBlocks, guardWords, isSy1Missing, sy1ColumnsMissing, sy1Read, sy1Write } from "@/lib/trending/store";
-import type { AccountType, AccountTypeProfile } from "@/lib/trending/types";
+import type { AccountType, AccountTypeProfile, AccountTypeRef } from "@/lib/trending/types";
 
 export const ACCOUNT_TYPES_PATH = "/api/v1/account-types";
 export const ACCOUNT_TYPES_MIGRATION = "run supabase/phase-bd-account-types.sql";
@@ -62,6 +62,8 @@ export function readAccountTypeProfile(v: unknown): AccountTypeProfile | null {
     avatar_url: isHttp(avatar) ? avatar : null,
     reel_count: count(o.reel_count),
     post_count: count(o.post_count),
+    // who filed it here (contract §8, 2026-12-20): only when sent — absent = human / confirmed
+    ...readFiling(o),
   };
 }
 
@@ -443,11 +445,20 @@ export async function accountTypesFresh(
 
 /** A profile's account types as the Profiles cards show them: every type whose account list holds it (network + handle —
  *  the table, ≤ 10 minutes old, so a rename or a delete shows here as fast as in the section) ∪ the ones /profiles named
- *  (`own`) that the table still has, by the table's name. An empty table → `own` as sent. In the list's order. Pure. */
-export function profileTypesOf(p: { handle: string; network: string; account_types?: { id: string; name: string }[] }, types: readonly AccountType[]): { id: string; name: string }[] | undefined {
+ *  (`own`) that the table still has, by the table's name. An empty table → `own` as sent. In the list's order. Pure.
+ *  2026-12-20: each carries its filing (`via` / `pending`, only when sent) — the type's own entry for the account first,
+ *  else what /profiles said. */
+export function profileTypesOf(p: { handle: string; network: string; account_types?: AccountTypeRef[] }, types: readonly AccountType[]): AccountTypeRef[] | undefined {
   if (!types.length) return p.account_types;
   const h = p.handle.toLowerCase();
-  const own = new Set((p.account_types ?? []).map((r) => r.id));
-  const out = types.filter((t) => own.has(t.id) || t.profiles.some((x) => x.network === p.network && x.handle.toLowerCase() === h)).map((t) => ({ id: t.id, name: t.name }));
+  const own = new Map((p.account_types ?? []).map((r) => [r.id, r]));
+  const out: AccountTypeRef[] = [];
+  for (const t of types) {
+    const entry = t.profiles.find((x) => x.network === p.network && x.handle.toLowerCase() === h);
+    const mine = own.get(t.id);
+    if (!entry && !mine) continue;
+    const f = entry && (entry.via !== undefined || entry.pending !== undefined) ? entry : mine;
+    out.push({ id: t.id, name: t.name, ...(f?.via !== undefined ? { via: f.via } : {}), ...(f?.pending !== undefined ? { pending: f.pending } : {}) });
+  }
   return out.length || p.account_types ? out : undefined;
 }

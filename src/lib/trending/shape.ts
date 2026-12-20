@@ -29,6 +29,8 @@ import {
   type TrendingProfileHighlights,
   type TrendingQuery,
   type TrendingRef,
+  type AccountTypeRef,
+  type TypeFiling,
   type TrendingStats,
   type TrendingStatusFilter,
   type TrendingType,
@@ -281,8 +283,20 @@ export function readProfile(v: unknown): TrendingProfile | null {
     expected_count: expected != null && expected > 0 ? Math.round(expected) : null,
     // the agency models it is assigned to: passed through as the names are read, only when sent
     ...(Array.isArray(o.models) ? { models: readNames(o.models) } : {}),
-    // its account types (/profiles sends [{ id, name }]): passed through, only when sent
+    // its account types (/profiles sends [{ id, name, via?, pending? }]): passed through, only when sent
     ...(Array.isArray(o.account_types) ? { account_types: readTypeRefs(o.account_types) } : {}),
+    // 2026-12-20 (contract §8): who picked the models by hand, and the CRM's account state — only when sent
+    ...("models_by" in o ? { models_by: typeof o.models_by === "string" && o.models_by.trim() ? o.models_by.trim().slice(0, 200) : null } : {}),
+    ...(typeof o.state === "string" && o.state.trim() ? { state: o.state.trim().toLowerCase().slice(0, 40) } : {}),
+  };
+}
+
+/** who filed a profile in an account type (`via` / `pending`, contract §8) — only the fields sent, so an older answer
+ *  reads as before (absent = human / confirmed) */
+export function readFiling(o: Record<string, unknown>): TypeFiling {
+  return {
+    ...(o.via === "ai" || o.via === "human" ? { via: o.via } : {}),
+    ...(typeof o.pending === "boolean" ? { pending: o.pending } : {}),
   };
 }
 
@@ -290,14 +304,14 @@ export function readProfile(v: unknown): TrendingProfile | null {
 *  starting with a letter or digit */
 export const ACCOUNT_TYPE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,99}$/;
 
-/** a profile's account types: [{ id, name }] with a usable id (ACCOUNT_TYPE_ID_RE), deduped by id, ≤ 50 */
-export function readTypeRefs(v: unknown): TrendingRef[] {
-  const out: TrendingRef[] = [];
+/** a profile's account types: [{ id, name, via?, pending? }] with a usable id (ACCOUNT_TYPE_ID_RE), deduped by id, ≤ 50 */
+export function readTypeRefs(v: unknown): AccountTypeRef[] {
+  const out: AccountTypeRef[] = [];
   for (const x of Array.isArray(v) ? v : []) {
     const o = obj(x);
     const id = str(o.id).trim();
     if (!ACCOUNT_TYPE_ID_RE.test(id) || out.some((r) => r.id === id)) continue;
-    out.push({ id, name: str(o.name).trim().slice(0, 120) || id });
+    out.push({ id, name: str(o.name).trim().slice(0, 120) || id, ...readFiling(o) });
     if (out.length >= 50) break;
   }
   return out;

@@ -2,8 +2,9 @@
 
 // Followed profiles › All content (TH-AC1, 2026-12-06): the pieces the Hub (TrendingPage) puts on the tab —
 //   · the switch top left of the filter row: "👤 Profiles · N" ∣ "🎞 All content" (N = the profiles shown);
-//   · All content's filter row (the tab's Network + Region, then a library's bar: Reels ∣ Posts, Status, Character,
-//     Sort — the kind's list, Oldest included —, Posted) and the phone sheet's groups;
+//   · All content's filter row (the tab's Network + Region, then Reels ∣ Posts, Account type, Character, Sort — the
+//     kind's list, Oldest included) and the phone sheet's groups (2026-12-20: no Status, no Posted — DONE-GONE; the
+//     Account type = the CRM feed's `type`, also how an opened account type shows its All content);
 //   · a card's profile chip (avatar · network glyph · @handle) — a click opens that profile's library.
 // The list itself is a library grid (TrendingReels `library`) fed by useAllContent (GET /api/trending/profiles/feed).
 
@@ -18,8 +19,7 @@ import {
   MenuRow,
   Seg,
   SheetGroup,
-  WindowChips,
-  WindowDrop,
+  TypeDrop,
   networkOpts,
   regionOpts,
   type SegOpt,
@@ -29,7 +29,6 @@ import {
   CONTENT_SORT_WORD,
   NETWORK_ORDER,
   SORT_TIP,
-  STATUS_ORDER,
   TR_COPY,
   contentDefaultSort,
   contentSortOf,
@@ -41,7 +40,6 @@ import {
   type FollowedMode,
   type OurCharacter,
   type Platform,
-  type TrStatus,
 } from "@/components/trending/trendingModel";
 
 /** the switch: Profiles (the cards) ∣ All content (one grid) — a pushed view each, kept per browser */
@@ -68,7 +66,6 @@ export function FollowedSwitch({ mode, n, onPick, phone = false }: { mode: Follo
   );
 }
 
-const statusOpts = (n: number): SegOpt[] => STATUS_ORDER.map((s) => ({ key: s, label: s === "todo" ? TR_COPY.todo : s === "done" ? TR_COPY.done : TR_COPY.all, count: s === "todo" ? n : null }));
 const kindOpts = (kind: ContentKind, total: number | null): SegOpt[] => [
   { key: "reels", label: TR_COPY.reels, count: kind === "reels" ? total : null },
   { key: "posts", label: TR_COPY.posts, count: kind === "posts" ? total : null },
@@ -107,8 +104,8 @@ export type ContentBarProps = {
   /** the Region choices (the followed profiles' countries) */
   regions: readonly string[];
   chars: readonly OurCharacter[];
-  /** To do's count over what is loaded */
-  todoN: number;
+  /** the Account type choices (the followed profiles' types — profileTypeChoices) */
+  types: readonly { id: string; name: string }[];
   /** the whole list's size (the route's total) — null until it answered */
   total: number | null;
   count: string;
@@ -116,16 +113,15 @@ export type ContentBarProps = {
 };
 
 /** the desktop's filter row (after the switch) */
-export function ContentBar({ f, regions, chars, todoN, total, count, onChange }: ContentBarProps) {
+export function ContentBar({ f, regions, chars, types, total, count, onChange }: ContentBarProps) {
   return (
     <>
       <Seg label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={f.network ?? "all"} onPick={(k) => onChange({ network: k === "all" ? null : (k as Platform) })} />
       {regions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(regions)} value={f.country ?? "all"} onPick={(k) => onChange({ country: k === "all" ? null : k })} />}
       <Seg label={TR_COPY.type} opts={kindOpts(f.kind, total)} value={f.kind} onPick={(k) => onChange({ kind: k as ContentKind })} />
-      <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={f.status} onPick={(k) => onChange({ status: k as TrStatus })} />
+      {(types.length > 0 || f.accountType) && <TypeDrop types={types} value={f.accountType ?? null} onPick={(id) => onChange({ accountType: id })} />}
       <CharacterDrop chars={chars} value={f.character} onPick={(id) => onChange({ character: id })} />
       <ContentSortDrop kind={f.kind} value={contentSortOf(f.kind, f.sort)} onPick={(s) => onChange({ sort: s })} />
-      <WindowDrop value={f.win ?? "all"} onPick={(w) => onChange({ win: w })} />
       <span className="sp" />
       <Count text={count} />
     </>
@@ -133,7 +129,7 @@ export function ContentBar({ f, regions, chars, todoN, total, count, onChange }:
 }
 
 /** the phone's filter sheet */
-export function ContentSheet({ f, regions, chars, todoN, total, onChange }: Omit<ContentBarProps, "count">) {
+export function ContentSheet({ f, regions, chars, types, total, onChange }: Omit<ContentBarProps, "count">) {
   return (
     <>
       <SheetGroup label={TR_COPY.network}>
@@ -147,17 +143,22 @@ export function ContentSheet({ f, regions, chars, todoN, total, onChange }: Omit
       <SheetGroup label={TR_COPY.type}>
         <Seg phone label={TR_COPY.type} opts={kindOpts(f.kind, total)} value={f.kind} onPick={(k) => onChange({ kind: k as ContentKind })} />
       </SheetGroup>
-      <SheetGroup label={TR_COPY.status}>
-        <Seg phone label={TR_COPY.status} opts={statusOpts(todoN)} value={f.status} onPick={(k) => onChange({ status: k as TrStatus })} />
-      </SheetGroup>
+      {(types.length > 0 || f.accountType) && (
+        <SheetGroup label={TR_COPY.accountType}>
+          <Chips
+            filled
+            data="account_type"
+            opts={[{ key: "", label: TR_COPY.all }, ...types.map((t) => ({ key: t.id, label: t.name })), ...(f.accountType && !types.some((t) => t.id === f.accountType) ? [{ key: f.accountType, label: TR_COPY.accountType }] : [])]}
+            on={(k) => (f.accountType ?? "") === k}
+            onPick={(k) => onChange({ accountType: k || null })}
+          />
+        </SheetGroup>
+      )}
       <SheetGroup label={TR_COPY.character}>
         <CharacterChips chars={chars} value={f.character} onPick={(id) => onChange({ character: id })} short={shortName} />
       </SheetGroup>
       <SheetGroup label={TR_COPY.sort}>
         <Chips filled data="sort" opts={CONTENT_SORTS[f.kind].map((k) => ({ key: k, label: CONTENT_SORT_WORD[k] }))} on={(k) => k === contentSortOf(f.kind, f.sort)} onPick={(k) => onChange({ sort: k as ContentSort })} />
-      </SheetGroup>
-      <SheetGroup label={TR_COPY.window}>
-        <WindowChips value={f.win ?? "all"} onPick={(w) => onChange({ win: w })} />
       </SheetGroup>
     </>
   );

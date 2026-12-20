@@ -11,11 +11,12 @@ import { createAdminClient } from "@/lib/supabase/server";
 // market, one order, page by page (lib/trending/feed.ts; docs/TRENDING.md "All content").
 //   GET ?country (2 letters | all; the PROFILE's country) &network (instagram | tiktok | all) &kind (reels | posts)
 //       &sort (reels: trending_now | trending | newest | views | likes | oldest · posts: newest | likes | oldest)
-//       &period (30 | 90 | 365 | all — posted within) &cursor &limit (1–100, 48)
+//       &period (30 | 90 | 365 | all — posted within) &type (an account type's id — 2026-12-20: that type's All content,
+//       the CRM's own filter) &cursor &limit (1–100, 48)
 //   → { items, next_cursor, total, sorted, profiles, source } — each item is the per-profile routes' item (+ copies, saved,
 //     the library multiplier in stats.viral_multiplier) + profile_handle + profile_network; `profiles` = this page's,
 //     by "<network>:<handle>" → { handle, network, name, avatar_url, country }; `made` = this page's items made from
-//     (HD1, lib/trending/made.ts — the Status filter's Done).
+//     (HD1, lib/trending/made.ts — the ✦ badge).
 // A value not offered → 400. No agency configured → 503. Session auth; the CRM's failures (502 / 504) as the agency
 // source's, the store's as the libraries'. One CRM call per page (a cold one up to ~6 s) + the store's page read.
 

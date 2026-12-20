@@ -389,23 +389,5 @@ export function agencySource(): TrendingFeed {
       if (read.skipped.length) console.info(`trending (agency): skipped ${read.skipped.length} account types (no uuid id)`);
       return { account_types: sortAccountTypes(read.entries.map((e) => e.type)), source: "agency", as_of: new Date().toISOString() };
     },
-    async setModelsDone(id, names) {
-      // PATCH { models_done } replaces the list. A 400 / 422 is the agency's validation — its text goes to the page
-      // verbatim.
-      const a = await call("PATCH", `/api/v1/trending/${encodeURIComponent(id)}`, { models_done: names });
-      if (a.status >= 200 && a.status < 300) return "ok";
-      if (a.status === 404 || a.status === 405 || a.status === 501) return "unsupported";
-      if (a.status === 400 || a.status === 422) {
-        const e = obj(a.data).error;
-        throw new TrendingSourceError(typeof e === "string" && e.trim() ? e.trim().slice(0, 300) : `The agency refused the done-by list (HTTP ${a.status}).`, 400);
-      }
-      fail(a, "done-by update");
-    },
-    async setStatus(id, status) {
-      const a = await call("PATCH", `/api/v1/trending/${encodeURIComponent(id)}`, { status });
-      if (a.status >= 200 && a.status < 300) return "ok";
-      if (a.status === 404 || a.status === 405 || a.status === 501) return "unsupported";
-      fail(a, "status update");
-    },
   };
 }

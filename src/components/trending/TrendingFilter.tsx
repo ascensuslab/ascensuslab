@@ -21,12 +21,9 @@ import {
   SORT_TIP,
   SORT_WORD,
   TR_COPY,
-  WINDOW_ORDER,
-  WINDOW_WORD,
   type OurCharacter,
   type Platform,
   type TrSort,
-  type TrWindow,
 } from "@/components/trending/trendingModel";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string; /** a region's flag emoji, after the label */ flag?: string };
@@ -271,21 +268,31 @@ export function SortChips({ value, lib, onPick }: { value: TrSort; lib?: boolean
   return <Chips filled data="sort" opts={(lib ? LIB_SORT_ORDER : SORT_ORDER).map((k) => ({ key: k, label: word[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrSort)} />;
 }
 
-/** the posted-date window (Past day · Past week · Past month · All time — the network's posting date, else the day it was
- *  added); on = anything but All time */
-export function WindowDrop({ value, onPick }: { value: TrWindow; onPick: (w: TrWindow) => void }) {
+/** Account type ▾: All account types · each one (by name) — Profiles', All content's and Account types' rows
+ *  (moved here from TrendingPage, 2026-12-20, so All content uses it too) */
+export function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name: string }[]; value: string | null; onPick: (id: string | null) => void }) {
+  const t = types.find((x) => x.id === value) ?? null;
   return (
-    <Drop label={WINDOW_WORD[value]} chosen={value !== "all"} title={TR_COPY.windowTip} control="window">
+    <Drop label={t ? t.name : value ? TR_COPY.accountType : TR_COPY.allAccountTypes} chosen={!!value} title={TR_COPY.accountTypeTip} control="account_type">
       {(close) => (
         <>
-          {WINDOW_ORDER.map((k) => (
+          <MenuRow
+            on={!value}
+            label={TR_COPY.allAccountTypes}
+            data="all"
+            onPick={() => {
+              onPick(null);
+              close();
+            }}
+          />
+          {types.map((x) => (
             <MenuRow
-              key={k}
-              on={k === value}
-              label={WINDOW_WORD[k]}
-              data={k}
+              key={x.id}
+              on={x.id === value}
+              label={x.name}
+              data={x.id}
               onPick={() => {
-                onPick(k);
+                onPick(x.id);
                 close();
               }}
             />
@@ -294,8 +301,4 @@ export function WindowDrop({ value, onPick }: { value: TrWindow; onPick: (w: TrW
       )}
     </Drop>
   );
-}
-/** the phone sheet's window: one chip each */
-export function WindowChips({ value, onPick }: { value: TrWindow; onPick: (w: TrWindow) => void }) {
-  return <Chips filled data="window" opts={WINDOW_ORDER.map((k) => ({ key: k, label: WINDOW_WORD[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrWindow)} />;
 }

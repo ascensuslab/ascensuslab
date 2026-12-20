@@ -8,6 +8,9 @@
 //   market   the PROFILE's country (the Followed profiles tab's Region — the CRM's `team`); absent / "all" = every
 //            followed profile. network: instagram | tiktok | all (the CRM's `platform`).
 //   period   the CRM's posted-date window: 30 | 90 | 365 days; absent = all time.
+//   type     one account type's id (2026-12-20, contract §8): the CRM applies it exactly as its own All content — the
+//            profiles filed in that type, within its market; absent = every profile. The mock: the profile's
+//            `account_types`.
 //   ↗ / ↘    each reel's multiplier = its profile's library multiplier (over that profile's WHOLE history), in
 //            `stats.viral_multiplier` (rounded to 0.1), as on the per-profile routes — the CRM's own number.
 //   sorts    reels: trending_now | trending | newest | views | likes | oldest · posts: newest | likes | oldest (posts
@@ -46,6 +49,8 @@ export type FeedQuery = {
   sort: FeedSort;
   /** posted within the last 30 / 90 / 365 days; absent = all time */
   period?: FeedPeriod;
+  /** one account type's id (the CRM's `type`); absent = every profile */
+  type?: string;
   cursor?: string;
   /** 1–100 */
   limit: number;
@@ -89,6 +94,7 @@ export function crmFeedSearch(q: FeedQuery): string {
     kind: q.kind,
     sort: crmSortOf(q.sort),
     period: q.period ?? "all",
+    ...(q.type ? { type: q.type } : {}),
     offset: String(decodeFeedCursor(q.cursor, q.kind, q.sort) ?? 0),
     limit: String(q.limit),
   }).toString();
@@ -98,6 +104,8 @@ export function crmFeedSearch(q: FeedQuery): string {
 
 const CURSOR_RE = /^[\x21-\x7e]{1,512}$/;
 const COUNTRY_RE = /^[A-Za-z]{2}$/;
+/** an account type's id — shape.ts ACCOUNT_TYPE_ID_RE (a uuid, or the CRM's `crm:DE:<hex>`) */
+const TYPE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,99}$/;
 
 /** The route's query, read and clamped. Absent values take the defaults (every market, every network, reels, newest,
  *  all time, 48); a value that is present but not offered is an error (the route's 400). limit: not a number → 48, else
@@ -115,6 +123,8 @@ export function feedQueryOf(sp: { get(name: string): string | null }): { query: 
   if (!(FEED_SORTS[kind] as readonly string[]).includes(s)) return { error: `bad sort "${s.slice(0, 20)}" for ${kind} (${FEED_SORTS[kind].join(", ")})` };
   const per = val("period").toLowerCase() || "all";
   if (per !== "all" && !(FEED_PERIODS as readonly string[]).includes(per)) return { error: `bad period "${per.slice(0, 20)}" (30, 90, 365 or all)` };
+  const t = val("type");
+  if (t && !TYPE_ID_RE.test(t)) return { error: `bad type "${t.slice(0, 20)}" (an account type's id)` };
   const l = val("limit");
   const ln = l === "" ? NaN : Number(l);
   const limit = Number.isFinite(ln) ? Math.min(TRENDING_MAX_LIMIT, Math.max(1, Math.trunc(ln))) : FEED_PAGE_SIZE;
@@ -126,15 +136,22 @@ export function feedQueryOf(sp: { get(name: string): string | null }): { query: 
       kind,
       sort: s as FeedSort,
       ...(per !== "all" ? { period: per as FeedPeriod } : {}),
+      ...(t ? { type: /^[0-9a-f-]{36}$/i.test(t) ? t.toLowerCase() : t } : {}),
       ...(CURSOR_RE.test(cursor) ? { cursor } : {}),
       limit,
     },
   };
 }
 
-/** the followed profiles of the market + network (the Followed profiles tab's Region filter: the profile's country) */
-export function selectProfiles<P extends { network: string; country: string }>(profiles: readonly P[], q: Pick<FeedQuery, "country" | "network">): P[] {
-  return profiles.filter((p) => (q.network === "all" || p.network === q.network) && (!q.country || (p.country ?? "").toUpperCase() === q.country));
+/** the followed profiles of the market + network (the Followed profiles tab's Region filter: the profile's country) and,
+ *  when asked, one account type (the profile's `account_types`) */
+export function selectProfiles<P extends { network: string; country: string; account_types?: readonly { id: string }[] }>(profiles: readonly P[], q: Pick<FeedQuery, "country" | "network" | "type">): P[] {
+  return profiles.filter(
+    (p) =>
+      (q.network === "all" || p.network === q.network) &&
+      (!q.country || (p.country ?? "").toUpperCase() === q.country) &&
+      (!q.type || (p.account_types ?? []).some((x) => x.id === q.type)),
+  );
 }
 
 // ── the order (the mock's: composeFeed — the real sources take the CRM's) ──

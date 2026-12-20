@@ -2,28 +2,20 @@
 //   hubCall(admin, userId, call)   ONE allow-listed call (hubCalls.checkHubCall) to Trend Hub with the person's bearer
 //                                  (hubConnections.withHubToken) → { status, data } — the error mapping below; the route
 //                                  answers it as is (POST /api/trending/hub)
-//   asPerson(source, …)            a TrendingSource whose two writes (setStatus, setModelsDone) go to Trend Hub as the person
-//   markTrend(deps, userId, …)     the lightbox's Done / Retire (POST /api/trending/mark): as the person when connected,
-//                                  else the app key's PATCH — no 428 there
+// 2026-12-20 (Adam; the CRM dropped "done" the same day): no Done / Retire any more — asPerson, markTrend and the mark
+// route are gone, and nothing writes done / doneModel / status to Trend Hub.
 //
 // The error mapping (one place): not connected / revoked → 428 { error, code: "no_hub_connection" } (HUB_NO_CONNECTION —
 // "Connect your CRM account on Settings to edit Trend Hub."); Trend Hub's 4xx (400 / 403 / 404 and the rest, 401 aside — that
-// is the connection's) → the SAME status with the CRM's own { error } text (capped at 300, as setModelsDone does); its 5xx
+// is the connection's) → the SAME status with the CRM's own { error } text (capped at 300); its 5xx
 // → 502 in agency.ts's words; a timeout (15 s) → 504; unreachable → 502; not configured (no TRENDING_API_URL) → 503.
 // Nothing of a token ever appears in an answer, an error or a log line.
 // Audit: ONE console.info line per call — `trend hub: <user id> <path> <action> → <status>` (no body, no token).
 //
 // The change comes back by the mirror: the CRM's item.updated webhook rewrites the row within seconds (the hourly mirror
-// heals a lost one). Until then the page shows what the person did through the SAME write-through the app-key path
-// makes in store mode (stored.ts setStatus / setModelsDone: the agency's answer first, then the row's status /
-// models_done) — `optimistic` below, store mode only; the webhook's version overwrites it (its etag differs).
+// heals a lost one).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { markDone } from "@/lib/trending/markDone";
-import type { MarksStore } from "@/lib/trending/marks";
-import { TrendingSourceError } from "@/lib/trending/errors";
-import type { TrendingSource } from "@/lib/trending/source";
-import type { TrendingItem, TrendingStatus } from "@/lib/trending/types";
 import { HUB_NO_CONNECTION, hubActionOf, type HubCall } from "@/lib/trending/hubCalls";
 import { HubNotConnected, withHubToken, type HubAnswer, type HubDeps } from "@/lib/trending/hubConnections";
 import { HubUnavailable, hubOrigin } from "@/lib/trending/hubOauth";
@@ -103,126 +95,4 @@ export async function hubCall(admin: SupabaseClient, userId: string, call: HubCa
   }
   audit(crm.status);
   return mapHubAnswer(crm);
-}
-
-// ── the app's edits as the person ──
-/** what the write-through writes on the stored row after the agency's answer (stored.ts) */
-export type RowPatch = { status?: TrendingStatus; models_done?: string[] };
-export type AsPersonOpts = {
-  /** one call as the person (hubCall bound to the user) */
-  hub: (call: HubCall) => Promise<HubAnswer>;
-  /** the stored row's write-through after Trend Hub said yes (store mode) — null / absent = none */
-  optimistic?: ((id: string, patch: RowPatch) => Promise<void>) | null;
-  /** which way the write went: "hub" (as the person) or "app" (the connection went meanwhile → the app key's path) */
-  onVia?: (via: "hub" | "app") => void;
-};
-
-const refusedBy = (a: HubAnswer): TrendingSourceError => {
-  const e = obj(a.data).error;
-  return new TrendingSourceError(typeof e === "string" && e.trim() ? e.trim().slice(0, WORDS_MAX) : `Trend Hub refused the edit (HTTP ${a.status}).`, a.status);
-};
-const ok2xx = (a: HubAnswer): boolean => a.status >= 200 && a.status < 300;
-
-/** `base` with its two writes sent to Trend Hub as the person:
-*   setStatus(id, done | todo)   → POST /api/trends { action: "done" | "undone", id }
-*   setModelsDone(id, names)     → POST /api/trends { action: "doneModel", id, model, done } per name added (done: true) /
-*                                  taken off (done: false) against the item this source last answered for `id` (markDone
-*                                  reads it first — the name is the character's agency name as marks.ts resolves it);
-*                                  no item read → base's write
-* A 428 (the connection went between the check and the call) → base's write — never a 428 from here.
-* Trend Hub's refusal → TrendingSourceError with its words and status (markDone keeps it in `agency`). */
-export function asPerson<T extends TrendingSource>(base: T, o: AsPersonOpts): T {
-  const seen = new Map<string, TrendingItem>();
-  const write = async (id: string, patch: RowPatch) => {
-    if (!o.optimistic) return;
-    try {
-      await o.optimistic(id, patch);
-    } catch (e) {
-      console.warn(`trend hub: ${id}'s row was not written ahead of the webhook (${e instanceof Error ? e.message.slice(0, 160) : "error"})`);
-    }
-  };
-  return {
-    ...base,
-    async get(id: string) {
-      const it = await base.get(id);
-      if (it) seen.set(id, it);
-      return it;
-    },
-    async setStatus(id: string, status: TrendingStatus) {
-      const a = await o.hub({ path: "/api/trends", method: "POST", body: { action: status === "done" ? "done" : "undone", id } });
-      if (a.status === 428) {
-        o.onVia?.("app");
-        return base.setStatus(id, status);
-      }
-      if (!ok2xx(a)) throw refusedBy(a);
-      o.onVia?.("hub");
-      await write(id, { status });
-      return "ok" as const;
-    },
-    async setModelsDone(id: string, names: string[]) {
-      const item = seen.get(id);
-      if (!item) {
-        o.onVia?.("app");
-        return base.setModelsDone(id, names);
-      }
-      const was = item.models_done;
-      const changes = [
-        ...names.filter((n) => !was.includes(n)).map((model) => ({ model, done: true })),
-        ...was.filter((n) => !names.includes(n)).map((model) => ({ model, done: false })),
-      ];
-      for (const [i, c] of changes.entries()) {
-        const a = await o.hub({ path: "/api/trends", method: "POST", body: { action: "doneModel", id, model: c.model, done: c.done } });
-        if (a.status === 428 && i === 0) {
-          o.onVia?.("app");
-          return base.setModelsDone(id, names);
-        }
-        if (!ok2xx(a)) throw refusedBy(a);
-      }
-      o.onVia?.("hub");
-      if (changes.length) await write(id, { models_done: names });
-      return "ok" as const;
-    },
-  };
-}
-
-export type MarkAction = "done" | "undo" | "retire" | "unretire";
-export type MarkDeps = {
-  /** the app-key source (getSource) */
-  source: (userId: string) => TrendingSource;
-  marks: MarksStore;
-  /** the Done / Undo writer (src/lib/trending/markDone.ts — OUR source_marks + the agency's done-by) */
-  markDone: typeof markDone;
-  /** a live connection? (hubConnections.isHubConnected — a failure reads as no) */
-  connected: (userId: string) => Promise<boolean>;
-  /** one call as the person */
-  hub: (userId: string, call: HubCall) => Promise<HubAnswer>;
-  /** the stored row's write-through (store mode), null = none */
-  optimistic: ((id: string, patch: RowPatch) => Promise<void>) | null;
-};
-
-/** The lightbox's For row: Retire / Unretire (the item's status), Done / Undo for a character (OUR mark + the agency's
-*  done-by). Connected → the agency's part goes as the person (asPerson); not connected → the app key's path. Answers
-*  that path's shape + `via` ("hub" | "app"). Throws what that path throws (McpRefusal, TrendingSourceError).
-*  `userId` = the ACCOUNT (the marks, the characters — its rows); `personId` = the signed-in person whose
-*  OWN Trend Hub connection carries the agency's part (absent = the account itself — an owner, the MCP). */
-export async function markTrend(deps: MarkDeps, userId: string, input: { id: string; action: MarkAction; character_id?: string }, personId: string = userId): Promise<Obj> {
-  const live = await deps.connected(personId).catch(() => false);
-  let via: "hub" | "app" = live ? "hub" : "app";
-  const source = live
-    ? (uid: string) => asPerson(deps.source(uid), { hub: (call) => deps.hub(personId, call), optimistic: deps.optimistic, onVia: (v) => (via = v) })
-    : deps.source;
-  if (input.action === "retire" || input.action === "unretire") {
-    const result = await source(userId).setStatus(input.id, input.action === "retire" ? "done" : "todo");
-    return { ok: true, result, via };
-  }
-  const out = await deps.markDone({ source }, deps.marks, userId, { trending_id: input.id, character_id: input.character_id ?? "" }, input.action === "undo");
-  return { ok: true, ...out, via };
-}
-
-/** the store's row write-through (the same two columns stored.ts writes after the agency's PATCH) */
-export function storedRowWriter(admin: SupabaseClient): (id: string, patch: RowPatch) => Promise<void> {
-  return async (id, patch) => {
-    const { error } = await admin.from("trending_items").update(patch).eq("id", id);
-    if (error) throw new Error(error.message);
-  };
 }

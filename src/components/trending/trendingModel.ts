@@ -5,19 +5,17 @@
 //   2. each name → the character that carries it (case-insensitive); 3. unknown names are dropped;
 //   4. the FIRST name that resolves wins; none → nothing. A profile card's For applies 2–4 to the profile's `models`.
 //   The agency's name is NEVER shown.
-// The Character filter is different: it picks whose work Status and the Done / Queued marks speak of. Under All
-// characters, the Done mark is any of ours.
-// Status (HD1, 2026-12-19 — Adam): All · To do · Done, All by default. Done = done by hand (below) OR made: the ✦ badge
-// shows on the tile (lib/trending/made.ts — the same runs and outputs, read on the server beside the view). For a
-// character: done or made for her. Under All characters: retired by the agency, any of our Done marks, or made for anyone.
-// Done for a character = one of OUR marks for it on the reel (source_marks, any key — marks.ts keysOfItem) ∪ its agency
-// names in `models_done` ∪ retired (the agency's status "done" = done for every model). Queued = a copy for it still
-// `queued` (absent → never).
+// The Character filter is different: it picks whose Queued mark and made ✦ badge the tiles speak of.
+// DONE-GONE (2026-12-20 — the CRM Trend Hub, contract §8): no Done anywhere. No All · To do · Done tabs (the URL's
+// `status` is ignored — TrFilters.status stays, always "all"), no Done tile mark, no Retire, no Done words; the agency's
+// `status` / `models_done` and our old source_marks are still read into the rows (isDoneFor, statusOfRow — the server's
+// view keeps its code) but nothing shows or filters on them. The "Posted" window is gone too (the URL's `window` is
+// ignored — `win` is never set). Queued = a copy for the character still `queued` (absent → never).
 
 import { runShortId } from "@/lib/displayIds";
 import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
-import type { AccountType, AccountTypeProfile, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
+import type { AccountType, AccountTypeProfile, AccountTypeRef, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { trendingMediaId } from "@/lib/mediaIds";
@@ -37,9 +35,6 @@ export const TR_COPY = {
   carousels: "Carousels",
   region: "Region",
   allRegions: "All regions",
-  status: "Status",
-  todo: "To do",
-  done: "Done",
   all: "All",
   network: "Network",
   allNetworks: "All networks",
@@ -48,7 +43,7 @@ export const TR_COPY = {
   tagsTip: "Tags (multi)",
   character: "Character",
   allCharacters: "All characters",
-  characterTip: "Character · drives Status and the Done mark",
+  characterTip: "Character · whose Queued mark and made ✦ badge the tiles show",
   addedBy: "Added by",
   addedToTrending: "Added to the Trending Hub by",
   addedByTip: "Who submitted the trend",
@@ -78,10 +73,10 @@ export const TR_COPY = {
   count: (n: number, type: TrType = "reel") => `${n.toLocaleString("en-US")} ${type === "carousel" ? (n === 1 ? "carousel" : "carousels") : n === 1 ? "reel" : "reels"}`,
   profilesCount: (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "profile" : "profiles"}`,
   // header row 1
-  meta: (tracked: number, recreated: number) => `${tracked.toLocaleString("en-US")} reels tracked this week · ${recreated.toLocaleString("en-US")} recreated`,
+  /** DONE-GONE: no "· n recreated" (it counted Done marks) */
+  meta: (tracked: number) => `${tracked.toLocaleString("en-US")} reels tracked this week`,
   profilesMeta: (n: number) => `${n.toLocaleString("en-US")} profiles the agency follows`,
   // the tile
-  doneTip: (name: string | null) => (name ? `Done for ${name}` : "Done"),
   queued: "Queued",
   queuedTip: (run: string, name: string | null) => (name ? `Queued in run ${run}, for ${name}` : `Queued in run ${run}`),
   openOriginal: "Open original",
@@ -112,11 +107,10 @@ export const TR_COPY = {
   // the phone
   filter: "Filter",
   closeFilter: "Close the filter",
-  /** "To do for Elena/Valentine · 20 reels" · "To do for all characters · 20 reels" */
-  summary: (status: TrStatus, character: string | null, n: number, type: TrType = "reel") =>
-    `${STATUS_WORD[status]} for ${character ?? "all characters"} · ${TR_COPY.count(n, type)}`,
-  /** the library's: "All · Elena/Valentine · 6" */
-  libSummary: (status: TrStatus, character: string | null, n: number) => `${STATUS_WORD[status]} · ${character ?? "All characters"} · ${n.toLocaleString("en-US")}`,
+  /** "For Elena/Valentine · 20 reels" · "For all characters · 20 reels" (DONE-GONE: no Status word) */
+  summary: (character: string | null, n: number, type: TrType = "reel") => `For ${character ?? "all characters"} · ${TR_COPY.count(n, type)}`,
+  /** the library's: "Elena/Valentine · 6" */
+  libSummary: (character: string | null, n: number) => `${character ?? "All characters"} · ${n.toLocaleString("en-US")}`,
   // the engagement (the agency CRM's numbers — TrendingStats) and the Sort
   sort: "Sort",
   sortTip: "Sort · reels without the number go last",
@@ -156,13 +150,6 @@ export const TR_COPY = {
   searching: (read: number, total: number) => `Looking through ${total.toLocaleString("en-US")} · ${read.toLocaleString("en-US")} so far…`,
   searchedSoFar: (read: number, total: number) => `Looked through ${read.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}`,
   searchFurther: "Search further",
-  // the posted-date window (stats.posted_at, else the day it was added)
-  window: "Posted",
-  windowTip: "Posted within · the network's posting date, else the day it was added",
-  windowDay: "Past day",
-  windowWeek: "Past week",
-  windowMonth: "Past month",
-  windowAll: "All time",
   // the OFM tile preview (?tile=ofm)
   postedTip: (day: string) => `Posted ${day}`,
   addedTip: (day: string) => `Added ${day}`,
@@ -220,7 +207,19 @@ export const TR_COPY = {
   closeType: (name: string) => `Close ${name}`,
   openAccount: (handle: string) => `Open @${handle.replace(/^@/, "")}'s library`,
   typeTag: (name: string) => `Account type ${name}`,
-  noTypes: "No account types yet",
+  /** an AI suggestion not confirmed yet (contract §8 `pending` — the CRM's violet ✨ AI chip, its words) */
+  aiChip: "AI",
+  aiChipTip: "Sorted by AI, not confirmed yet",
+  typeTagAi: (name: string) => `Account type ${name} — sorted by AI, not confirmed yet`,
+  /** an opened account type's view: its accounts ∣ its All content (the CRM's « View » segment) */
+  typeView: "View",
+  typeAccounts: "Accounts",
+  typeContentTip: (name: string) => `Every Reels or post of the accounts in ${name}, in one grid`,
+  /** a followed profile ready and active with 0 Reels and 0 posts (the CRM's words, trends-profiles) */
+  nothingPublic: (network: string) =>
+    network === "tiktok" ? "No public videos or photo posts on this TikTok account — check the handle" : "No public Reels or posts on this Instagram account — check the handle",
+  nothingPublicTip:
+    "The provider answered and the account page reads fine, but it has nothing public to download (its videos may be hidden or deleted). Checked again at each run: new content is picked up automatically.",  noTypes: "No account types yet",
   nothingMatches: "Nothing matches",
   // an edit sent to Trend Hub without a live connection — the route's 428 { code: "no_hub_connection" }. The toast says
   // the words; its action "Settings" opens the box.
@@ -393,7 +392,7 @@ export function marksIndex(rows: readonly MarkLite[]): Map<string, MarkLite[]> {
 
 export type Recreated = { done: boolean; run: string | null };
 /** done_for's rule (marks.ts doneForItems): a mark on any key of the reel, or our agency name in its models_done; the
- *  run = the newest mark that names one (its short id). Feeds the meta's "{m} recreated" and the lightbox Status. */
+ *  run = the newest mark that names one (its short id). Nothing shows it since DONE-GONE (2026-12-20). */
 export function recreatedOf(it: Pick<TrendingItem, "id" | "original_url" | "models_done">, marks: Map<string, MarkLite[]>, index: Map<string, OurCharacter>): Recreated {
   const mine = keysOfItem(it).flatMap((k) => marks.get(k) ?? []);
   const run = [...mine].filter((m) => m.run_id).sort((a, b) => b.marked_at.localeCompare(a.marked_at))[0]?.run_id ?? null;
@@ -526,10 +525,6 @@ export function queuedFor(r: ReelRow, c: OurCharacter | null): TrendingCopy | nu
   return (r.item.copies ?? []).find((x) => x.status === "queued" && (!c || x.character_id === c.id)) ?? null;
 }
 
-/** the characters the reel is done for, in our list order (the Done tooltip under All characters) */
-export function doneNamesOf(r: ReelRow, chars: readonly OurCharacter[]): OurCharacter[] {
-  return chars.filter((c) => isDoneFor({ ...r, item: { ...r.item, status: "todo" } }, c));
-}
 
 /** Status per character (trending-filters.json; HD1): To do = not yet made for the chosen one; Done = marked Done or
  *  retired (by hand) or made (its ✦ badge — `made`). Under All characters: retired, any of our Done marks, or made for
@@ -537,22 +532,20 @@ export function doneNamesOf(r: ReelRow, chars: readonly OurCharacter[]): OurChar
 export const statusOfRow = (r: ReelRow, c: OurCharacter | null): "todo" | "done" =>
   (c ? isDoneFor(r, c) : r.item.status === "done" || r.recreated.done) || isMadeFor(r.made, c?.id ?? null) ? "done" : "todo";
 
-export type TileMark = { kind: "done" | "queued"; tip: string } | null;
-/** The mark bottom-right: Queued while a copy for the character is queued (it covers a Done), else Done when made;
-*  the tooltips "Queued in run a41c, for Elena/Valentine" · "Done for …". */
+export type TileMark = { kind: "queued"; tip: string } | null;
+/** The mark bottom-right: Queued while a copy for the character is queued — "Queued in run a41c, for Elena/Valentine".
+ *  DONE-GONE (2026-12-20): no Done mark any more. */
 export function markOf(r: ReelRow, c: OurCharacter | null, chars: readonly OurCharacter[]): TileMark {
   const q = queuedFor(r, c);
   // the run named is the batch's (the History row's batch_id), else the copy's own run
   if (q) return { kind: "queued", tip: TR_COPY.queuedTip(runShortId(q.batch_id || q.run_id), (c ?? chars.find((x) => x.id === q.character_id))?.name ?? null) };
-  if (!isDoneFor(r, c)) return null;
-  return { kind: "done", tip: TR_COPY.doneTip(c?.name ?? doneNamesOf(r, chars)[0]?.name ?? null) };
+  return null;
 }
 
-/** The lightbox Status: "recreated in run fde5, for Elena/Valentine" · "not recreated yet, for Isabelle" · without a
-*  character the same words alone. */
-export function statusOf(r: Pick<ReelRow, "recreated" | "character">): string {
-  const base = r.recreated.done ? (r.recreated.run ? `recreated in run ${r.recreated.run}` : "recreated") : "not recreated yet";
-  return r.character ? `${base}, for ${r.character.name}` : base;
+/** The phone caption's second line: "For Elena/Valentine" — "" without a character. DONE-GONE (2026-12-20): no
+ *  "recreated" words (they read the Done marks); the making Status (our copies) is the lightbox's Details row. */
+export function statusOf(r: Pick<ReelRow, "character">): string {
+  return r.character ? TR_COPY.forLine(r.character.name) : "";
 }
 
 /** The lightbox's Trending variant item: Info = Platform, Region, Views, Status, Tags — each its own field; a field
@@ -569,7 +562,6 @@ export function lbItemOf(r: ReelRow, tagName: (slug: string) => string = (s) => 
     { label: "Platform", value: pf ? PLATFORM_NAME[pf] : r.item.network, ...(pf ? { glyph: PLATFORM_PATH[pf] } : {}) },
     ...(r.item.country ? [{ label: TR_COPY.region, value: `${regionName(r.item.country)} ${regionFlag(r.item.country)}`.trim() }] : []),
     ...statRowsOf(rowStats(r)),
-    { label: "Status", value: statusOf(r) },
     ...(r.item.tags.length ? [{ label: TR_COPY.tags, value: r.item.tags.map((t) => `#${tagName(t).replace(/^#/, "")}`).join(" ") }] : []),
   ];
   const ar = m && m.width > 0 && m.height > 0 ? m.width / m.height : 9 / 16;
@@ -806,9 +798,6 @@ export const TR_COLS_DEFAULT = 3;
 /** Reels or Carousels: the agency is asked for one kind at a time, reels by default */
 export type TrType = "reel" | "carousel";
 export type TrStatus = "todo" | "done" | "all";
-const STATUS_WORD: Record<TrStatus, string> = { todo: "To do", done: "Done", all: "All" };
-/** HD1 (Adam, 2026-12-19): All first, then To do, then Done — All is the default */
-export const STATUS_ORDER: readonly TrStatus[] = ["all", "todo", "done"];
 
 /** the Sort. Trending (TB3) = trendingScore — the CRM's `stats.viral_multiplier` nudged by the reel's engagement against
  *  the list's median — high to low; while no loaded reel carries a multiplier, views per hour since posting (sortRows'
@@ -856,12 +845,10 @@ export const trSortOf = (f: Pick<TrFilters, "sort">): TrSort => f.sort ?? TR_DEF
 export const sortParam = (v: string | null): TrSort | null =>
   v === "newest" || v === "latest" || v === "trending" || v === "trending_now" || v === "views" || v === "likes" ? v : v === "underperforming" || v === "engagement" ? "trending" : null;
 
-/** the posted-date window: Past day · Past week · Past month · All time (the default — never in the URL; `window=day|week|month`) */
+/** the posted-date window (internal only since 2026-12-20: the "Posted" filter is gone and the URL's `window` is ignored —
+ *  `win` is never set, so inWindow always passes) */
 export type TrWindow = "day" | "week" | "month" | "all";
-export const WINDOW_ORDER: readonly TrWindow[] = ["day", "week", "month", "all"];
-export const WINDOW_WORD: Record<TrWindow, string> = { day: TR_COPY.windowDay, week: TR_COPY.windowWeek, month: TR_COPY.windowMonth, all: TR_COPY.windowAll };
 const WINDOW_MS: Record<Exclude<TrWindow, "all">, number> = { day: 86_400_000, week: 7 * 86_400_000, month: 30 * 86_400_000 };
-const windowParam = (v: string | null): TrWindow | null => (v === "day" || v === "week" || v === "month" ? v : null);
 /** when the reel went up: the network's posting date (stats.posted_at), else the day it was added (created_at) */
 export const postedAtOf = (r: Pick<ReelRow, "item" | "stats">): string => r.stats?.posted_at ?? r.item.created_at;
 /** the reel was posted within the window (All = always; a date that does not parse stays in) */
@@ -908,7 +895,8 @@ export type TypeFilters = { country: string | null; model: string | null; q: str
 export type ContentKind = "reels" | "posts";
 /** the route's sorts (lib/trending/feed.ts FeedSort): a library's five (TH-AC2: Trending now first) + Oldest */
 export type ContentSort = TrSort | "oldest";
-export type ContentFilters = { network: Platform | null; country: string | null; kind: ContentKind; status: TrStatus; character: string | null; sort?: ContentSort; win?: TrWindow };
+/** `accountType` (2026-12-20): one account type's All content — the CRM feed's `type=<id>` (`account_type=` in the URL) */
+export type ContentFilters = { network: Platform | null; country: string | null; kind: ContentKind; status: TrStatus; character: string | null; sort?: ContentSort; win?: TrWindow; accountType?: string | null };
 
 /** `view=content` is All content; a library opened from it comes back with "← All content" */
 export type TrView = "reels" | "profiles" | "content" | "types" | "library";
@@ -932,7 +920,11 @@ const HANDLE = /^[A-Za-z0-9._-]{1,64}$/;
 const NETWORK = /^[a-z0-9_-]{1,24}$/;
 const COUNTRY = /^[A-Za-z]{2}$/;
 const ID = /^[A-Za-z0-9-]{1,64}$/;
-const statusOfParam = (v: string | null, dflt: TrStatus): TrStatus => (v === "todo" || v === "done" || v === "all" ? v : dflt);
+/** an account type's id in the URL: the agency's uuid (lower-cased) or a CRM id `crm:DE:<hex>` (kept as sent — the
+ *  shape's ACCOUNT_TYPE_ID_RE); "carousels" never (Trending's own `type`) */
+const TYPE_ID = /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,99}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const typeIdParam = (v: string): string | null => (TYPE_ID.test(v) && !/^carousels?$/.test(v) ? (UUID.test(v) ? v.toLowerCase() : v) : null);
 const platformParam = (v: string | null): Platform | null => (v === "instagram" || v === "tiktok" ? v : null);
 const countryParam = (v: string | null): string | null => (v && COUNTRY.test(v) ? v.toUpperCase() : null);
 
@@ -949,27 +941,25 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
   const tags = [...new Set(sp.getAll("tag").map((t) => t.trim().replace(/^#/, "").slice(0, 80)).filter(Boolean))];
   const added = (sp.get("added_by") ?? "").trim().slice(0, 120);
   const sort = sortParam(sp.get("sort"));
-  const win = windowParam(sp.get("window"));
+  // DONE-GONE (2026-12-20): `status` and `window` are ignored (an old link opens on All)
   const tr: TrFilters = {
     // ?type=carousel and ?type=carousels both read as Carousels
     type: /^carousels?$/.test(sp.get("type") ?? "") ? "carousel" : "reel",
     country: countryParam(sp.get("country")),
-    status: statusOfParam(sp.get("status"), "all"),
+    status: "all",
     network: view === "reels" ? platformParam(sp.get("network")) : null,
     tags,
     character,
     addedBy: added && added !== "all" ? added : null,
     ...(sort ? { sort } : {}),
-    ...(win ? { win } : {}),
   };
   const kind = sp.get("kind");
   const lib: LibFilters = {
     kind: kind === "posts" || kind === "highlights" ? kind : "reels",
-    status: statusOfParam(sp.get("status"), "all"),
+    status: "all",
     character,
     // a library offers no « Latest » (LIB_SORT_ORDER) — read as the default
     ...(sort && LIB_SORT_ORDER.includes(sort) ? { sort } : {}),
-    ...(win ? { win } : {}),
   };
   const at = (sp.get("account_type") ?? "").trim();
   const ckind: ContentKind = kind === "posts" ? "posts" : "reels";
@@ -978,10 +968,11 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     network: view === "content" ? platformParam(sp.get("network")) : null,
     country: countryParam(sp.get("country")),
     kind: ckind,
-    status: statusOfParam(sp.get("status"), "all"),
+    status: "all",
     character,
     ...(csort ? { sort: csort } : {}),
-    ...(win ? { win } : {}),
+    // an account type's All content (the CRM feed's `type`) — only when named
+    ...(typeIdParam(at) ? { accountType: typeIdParam(at) } : {}),
   };
   const pq = (sp.get("q") ?? "").slice(0, 80);
   const prof: ProfFilters = {
@@ -989,7 +980,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     country: countryParam(sp.get("country")),
     character: ch === "all" || !ID.test(ch) ? null : ch,
     // only when named
-    ...(ID.test(at) ? { accountType: at.toLowerCase() } : {}),
+    ...(typeIdParam(at) ? { accountType: typeIdParam(at) } : {}),
     ...(view === "profiles" && pq ? { q: pq } : {}),
   };
   const model = (sp.get("model") ?? "").trim().slice(0, 80);
@@ -999,7 +990,7 @@ export function readTrUrl(sp: URLSearchParams, lastCharacter: string | null = nu
     model: model || null,
     q: (sp.get("q") ?? "").slice(0, 80),
     // `type` is Trending's Reels / Carousels too — only an id here (a uuid never reads as "carousels")
-    type: view === "types" && ID.test(type) && !/^carousels?$/.test(type) ? type.toLowerCase() : null,
+    type: view === "types" ? typeIdParam(type) : null,
   };
   const flag = tileFlagOf(sp);
   return { view, profile, tr, lib, prof, content, types, characterGiven, ...(flag === "ofm" ? { ofm: true as const } : flag === "mix" ? { mix: true as const } : {}) };
@@ -1093,6 +1084,7 @@ export function contentSearch(f: ContentFilters): string {
   const s = contentSortOf(f.kind, f.sort);
   if (s !== contentDefaultSort(f.kind)) sp.set("sort", s);
   if (f.win && f.win !== "all") sp.set("window", f.win);
+  if (f.accountType) sp.set("account_type", f.accountType);
   return sp.toString();
 }
 /** the route's query for these filters (GET /api/trending/profiles/feed — the names are the route's own: newest = the
@@ -1100,9 +1092,11 @@ export function contentSearch(f: ContentFilters): string {
  *  window asks the CRM's posted period that holds it — every window but All time = `period=30` (the CRM's narrowest:
  *  30 / 90 / 365 days), so the pages aren't sparse; Past day / Past week are still cut here (contentRows' inWindow),
  *  Past month there is a no-op (the CRM's 30 days). */
-export function contentFeedSearch(f: Pick<ContentFilters, "network" | "country" | "kind" | "sort" | "win">): string {
+export function contentFeedSearch(f: Pick<ContentFilters, "network" | "country" | "kind" | "sort" | "win" | "accountType">): string {
   const sp = new URLSearchParams({ country: f.country ?? "all", network: f.network ?? "all", kind: f.kind, sort: contentSortOf(f.kind, f.sort) });
   if (f.win && f.win !== "all") sp.set("period", "30");
+  // one account type (the CRM feed's `type`, applied there exactly as its All content — within the type's market)
+  if (f.accountType) sp.set("type", f.accountType);
   return sp.toString();
 }
 
@@ -1111,11 +1105,14 @@ export type FollowedMode = "profiles" | "content";
 export const FOLLOWED_MODE_KEY = "rs.trending.followed";
 export const followedModeOf = (v: string | null | undefined): FollowedMode => (v === "content" ? "content" : "profiles");
 /** Profiles → All content: the last All content query, with the tab's network + Region of now */
-export const toContentSearch = (last: ContentFilters, prof: Pick<ProfFilters, "network" | "country">): string =>
-  contentSearch({ ...last, network: prof.network, country: prof.country });
-/** All content → Profiles: the last Profiles query, with the tab's network + Region of now */
-export const toProfilesSearch = (last: ProfFilters, content: Pick<ContentFilters, "network" | "country">): string =>
-  profSearch({ ...last, network: content.network, country: content.country });
+export const toContentSearch = (last: ContentFilters, prof: Pick<ProfFilters, "network" | "country" | "accountType">): string =>
+  contentSearch({ ...last, network: prof.network, country: prof.country, accountType: prof.accountType ?? null });
+/** All content → Profiles: the last Profiles query, with the tab's network + Region + account type of now */
+export const toProfilesSearch = (last: ProfFilters, content: Pick<ContentFilters, "network" | "country" | "accountType">): string => {
+  const { accountType: _a, ...rest } = last;
+  void _a;
+  return profSearch({ ...rest, network: content.network, country: content.country, ...(content.accountType ? { accountType: content.accountType } : {}) });
+};
 
 /** an All content item: the library item + whose library it is listed under */
 export type ContentItemKeyed = Pick<TrendingItem, "id"> & { profile_handle: string; profile_network: string };
@@ -1330,7 +1327,7 @@ export function filterBadge(view: TrView, u: Pick<TrUrl, "tr" | "lib" | "prof"> 
   if (view === "profiles") return +!!u.prof.network + +!!u.prof.country + +!!u.prof.character + +!!u.prof.accountType + +!!u.prof.q?.trim();
   if (view === "content") {
     const c = u.content;
-    return c ? +!!c.network + +!!c.country + +(c.kind !== "reels") + +(c.status !== "all") + +!!c.character + +(contentSortOf(c.kind, c.sort) !== contentDefaultSort(c.kind)) + +(!!c.win && c.win !== "all") : 0;
+    return c ? +!!c.network + +!!c.country + +(c.kind !== "reels") + +(c.status !== "all") + +!!c.character + +(contentSortOf(c.kind, c.sort) !== contentDefaultSort(c.kind)) + +(!!c.win && c.win !== "all") + +!!c.accountType : 0;
   }
   if (view === "types") return u.types ? +!!u.types.country + +!!u.types.model + +!!u.types.q.trim() + +!!u.types.type : 0;
   if (view === "library") return +(u.lib.status !== "all") + +!!u.lib.character + +(!!u.lib.sort && u.lib.sort !== DEFAULT_SORT) + +(!!u.lib.win && u.lib.win !== "all");
@@ -1388,8 +1385,10 @@ export type ProfileCard = {
   /** "+1 new" — only when the agency's numbers say it (its answer carries none today: null, the part left out) */
   fresh: string | null;
   character: OurCharacter | null;
-  /** its account types as tags — [] when none / not said */
-  types: TrendingRef[];
+  /** its account types as tags — [] when none / not said; `pending` = an AI suggestion (the ✨ AI chip) */
+  types: AccountTypeRef[];
+  /** ready, active, 0 Reels and 0 posts → the muted "No public Reels or posts…" line (the CRM's); else null */
+  nothingPublic: string | null;
 };
 export function profileCardOf(p: TrendingProfile, index: Map<string, OurCharacter>, now: number, fresh: number | null = null): ProfileCard {
   const pf = platformOf(p.network);
@@ -1406,8 +1405,13 @@ export function profileCardOf(p: TrendingProfile, index: Map<string, OurCharacte
     fresh: fresh !== null && fresh > 0 ? TR_COPY.fresh(fresh) : null,
     character: characterOfProfile(p, index),
     types: p.account_types ?? [],
+    nothingPublic: nothingPublicOf(p),
   };
 }
+/** the CRM's "nothing public" rule: followed, ready (fully read), state active (no error, not gone), 0 Reels, 0 posts —
+ *  an answer without `state` never shows it */
+export const nothingPublicOf = (p: Pick<TrendingProfile, "status" | "state" | "reel_count" | "post_count" | "network">): string | null =>
+  p.status === "ready" && p.state === "active" && p.reel_count === 0 && p.post_count === 0 ? TR_COPY.nothingPublic(p.network) : null;
 /** US1: the Profiles search — the @handle (a leading @ ignored) or the name, case aside (the strip's Search palette's
  *  Trending Hub rule, lib/search/server.ts matchTrending) */
 export function profileMatchesSearch(card: Pick<ProfileCard, "handle" | "name">, q: string | undefined): boolean {
@@ -1427,12 +1431,13 @@ export const profilePasses = (card: ProfileCard, f: ProfFilters): boolean =>
 /** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, by name */
 export function profileTypeChoices(profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TrendingRef[] {
   const m = new Map<string, TrendingRef>();
-  for (const p of profiles ?? []) for (const t of p.account_types ?? []) if (!m.has(t.id)) m.set(t.id, t);
+  for (const p of profiles ?? []) for (const t of p.account_types ?? []) if (!m.has(t.id)) m.set(t.id, { id: t.id, name: t.name });
   return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
 }
 
 // ── Account types ──
-// One collapsible block per account type (closed by default), ordered by `position` within a country, the countries as
+// One collapsible block per account type (closed by default), ordered by `position` (ONE order shared by every market
+// since 2026-12-20 — the CRM's withGlobalOrder; a market's numbers may skip), the countries as
 // sections when Country = All. A block's header: the name, "{n} accounts · {reels} reels", the model chips (our character
 // when one carries the agency's name — the agency's name otherwise), Notion ↗. Its body: one card per account, the Profiles
 // card's parts + a status badge. An account the agency follows (in /profiles) takes ITS counts, avatar (our copy), name and
@@ -1494,6 +1499,8 @@ export type AccountCard = {
   removed: boolean;
   /** a click opens its library — never when not_followed */
   open: boolean;
+  /** filed here by the CRM's AI and not confirmed yet (`pending`) — the ✨ AI chip, never shown as confirmed */
+  ai: boolean;
 };
 /** the followed profiles by `network:handle` (lower case) */
 const followedKey = (network: string, handle: string) => `${network}:${handle.toLowerCase()}`;
@@ -1517,6 +1524,7 @@ export function accountCardOf(a: AccountTypeProfile, followed: TrendingProfile |
     badge: status === "ready" ? null : status === "not_followed" ? TR_COPY.notFollowed : status === "downloading" ? TR_COPY.downloading : status.replace(/_/g, " "),
     removed: !a.in_notion,
     open: status !== "not_followed",
+    ai: a.pending === true,
   };
 }
 
@@ -1564,7 +1572,7 @@ export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice |
 }
 
 /** what the section shows: the blocks the filters leave, the countries as sections (one section when a country is
- *  chosen — its label then unused), `position` ascending within */
+ *  chosen — its label then unused), `position` ascending within (the global order — gaps within a market are fine) */
 export function typeSectionsOf(types: readonly AccountType[], f: TypeFilters, index: Map<string, OurCharacter>, profiles: readonly TrendingProfile[] | null | undefined): TypeSection[] {
   const followed = new Map<string, TrendingProfile>();
   for (const p of profiles ?? []) if (!followed.has(followedKey(p.network, p.handle))) followed.set(followedKey(p.network, p.handle), p);

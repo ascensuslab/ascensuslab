@@ -16,7 +16,6 @@
 //   profileHighlights   the agency first (asked when a profile is opened — no webhook), written to the table and its
 //               copies queued; the table when the agency fails. Our copy for every story already copied.
 //   feed        All content (TH-AC1b): the CRM's order (GET /api/v1/profiles/feed), the page's items from the table.
-//   setStatus / setModelsDone   write-through: the agency's PATCH first (its answer is the truth), then the row.
 // Every item is re-read from its stored agency row with shape.readItem (the one reader), then: status / models_done from
 // the columns (write-through), and every media URL = OUR copy when files[n] was copied from the URL the item has now,
 // else the agency's (the page and the lightbox accept both — mediaHosts.ts).
@@ -728,26 +727,6 @@ export function storedSource(admin: SupabaseClient = createAdminClient(), opts: 
       const p = await profileRow(handle, q.network);
       if (!p || p.network !== "instagram") return null;
       return highlightsFromTable(p);
-    },
-    async setStatus(id, status) {
-      const a = agency();
-      if (!a) return "unsupported";
-      const r = await a.setStatus(id, status);
-      if (r === "ok") {
-        const { error } = await admin.from("trending_items").update({ status }).eq("id", id);
-        if (error) console.warn(`trending (store): ${id}'s status was not written to the row (${error.message})`);
-      }
-      return r;
-    },
-    async setModelsDone(id, names) {
-      const a = agency();
-      if (!a) return "unsupported";
-      const r = await a.setModelsDone(id, names);
-      if (r === "ok") {
-        const { error } = await admin.from("trending_items").update({ models_done: names }).eq("id", id);
-        if (error) console.warn(`trending (store): ${id}'s done-by list was not written to the row (${error.message})`);
-      }
-      return r;
     },
   };
 }

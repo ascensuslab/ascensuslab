@@ -7,7 +7,6 @@
 //                       outfit
 //   useReelContext      GET /api/trending/copy-run/context?id= — a reel's making part (For, done, copies, Added by …), cached
 //   inputs              a module store of the set panel's picks (see the block)
-//   markReel            the For row's Done / Retire
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { characterAvatar, fetchCharacters } from "@/lib/characters";
@@ -207,16 +206,6 @@ export function useInputsEpoch(mode: Scope): number {
     () => inputsEpoch[mode],
     () => 0,
   );
-}
-
-// ── the marks ──
-export function markReel(id: string, action: "done" | "undo" | "retire" | "unretire", characterId?: string): Promise<unknown> {
-  // the route goes as the person when connected and takes the app key's path otherwise (never a 428) — the toast is
-  // there should a 428 ever come back
-  return call("/api/trending/mark", { method: "POST", body: JSON.stringify({ id, action, ...(characterId ? { character_id: characterId } : {}) }) }).catch((e) => {
-    toastHubRefusal(e);
-    throw e;
-  });
 }
 
 // ── remembered per browser ──

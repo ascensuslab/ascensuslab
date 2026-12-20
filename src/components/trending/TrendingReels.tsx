@@ -284,8 +284,8 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
   const [prog, setProg] = useState(0);
   const playing = hover && !phone && media?.kind === "video" && !!media.url;
   const box = square ? "1 / 1" : t.carousel ? "3 / 4" : "9 / 16";
-  const mark = t.mark && !(library && t.mark.kind === "done") ? t.mark : null;
-  const doneUnder = library && t.mark?.kind === "done";
+  // (DONE-GONE 2026-12-20: the Queued mark only — no Done mark, on the media or under a library tile)
+  const mark = t.mark;
   const may = canPick ?? !t.carousel;
   const pickable = select && may;
   const on = pickable && selected;
@@ -496,11 +496,6 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
           <div className="row">
             <span className="dt">{t.date}</span>
             {t.stats && !mix && <StatLine s={t.stats} phone={phone} />}
-            {doneUnder && (
-              <span className="ok" title={t.mark?.tip} aria-label={t.mark?.tip}>
-                <Svg d={TICK} size={9} sw={3.6} />
-              </span>
-            )}
             <span className="sp" />
             {t.href && (
               <a className="ic" href={t.href} target="_blank" rel="noopener noreferrer" aria-label={TR_COPY.openOriginal} title={TR_COPY.openOriginal}>
@@ -567,14 +562,9 @@ function OfmStats({ s }: { s: NonNullable<ReelTile["stats"]> }) {
   );
 }
 
-/** EN1's Done / Queued mark (bottom-right on the media) */
+/** EN1's Queued mark (bottom-right on the media) */
 function MarkTag({ mark }: { mark: NonNullable<ReelTile["mark"]> }) {
-  return mark.kind === "done" ? (
-    <span className="tr-mark done" title={mark.tip}>
-      <Svg d={TICK} size={9} sw={3.4} />
-      {TR_COPY.done}
-    </span>
-  ) : (
+  return (
     <span className="tr-mark queued" title={mark.tip}>
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
         <circle cx="12" cy="12" r="8.5" />
@@ -641,12 +631,6 @@ function OfmOverlay({ t, v }: { t: ReelTile; v: OfmView }) {
               <i />
             )}
             <span className="nm">{t.chip.name}</span>
-          </span>
-        )}
-        {t.mark?.kind === "done" && (
-          <span className="tr-mark done" title={t.mark.tip}>
-            <Svg d={TICK} size={9} sw={3.4} />
-            {TR_COPY.done}
           </span>
         )}
         {t.mark?.kind === "queued" && (

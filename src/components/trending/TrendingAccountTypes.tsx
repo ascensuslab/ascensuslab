@@ -1,10 +1,12 @@
 "use client";
 
 // Trending · Account types: the agency's categories of accounts, read-only (docs/agency/ACCOUNT_TYPES_SPEC_2026-10-16.md).
-// One collapsible block per type (closed by default, by `position` within a country; countries as sections when
-// Country = All). The header: chevron, name, "{n} accounts · {reels} reels", the model chips (our character when the
+// One collapsible block per type (closed by default, by `position` — one order for every market since 2026-12-20;
+// countries as sections when Country = All). The header: chevron, name, "{n} accounts · {reels} reels", the model chips (our character when the
 // agency's name maps to one, else a plain chip), "Notion ↗". The body: the accounts as Profiles cards + a status chip
-// (downloading / not followed — not clickable / removed). A click opens the library (?profile=<handle>).
+// (downloading / not followed — not clickable / removed; ✨ AI = an AI suggestion not confirmed yet). A click opens the
+// library (?profile=<handle>). An opened block's View: Accounts ∣ 🎞 All content — the type's All content
+// (view=content&account_type=<id>, the CRM feed's `type`).
 // Data: useAccountTypes (GET /api/trending/account-types — the server syncs first when older than 10 minutes), again on
 // window focus.
 
@@ -13,6 +15,7 @@ import { useEffect, useState } from "react";
 import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
+import { AiChip } from "@/components/trending/TrendingProfiles";
 import { regionFlag, TR_COPY, type AccountCard, type ModelChip, type TypeBlock, type TypeSection } from "@/components/trending/trendingModel";
 
 /** The account types — fetched while `on` (the Account types scope, or a tag's filter), again on a return to the tab (useFocusRefresh). */
@@ -77,8 +80,9 @@ export function AccountCardView({ c, onOpen }: { c: AccountCard; onOpen: (c: Acc
         </div>
       </div>
       <span className="st">{c.stats}</span>
-      {(c.badge || c.removed) && (
+      {(c.badge || c.removed || c.ai) && (
         <span className="bd">
+          {c.ai && <AiChip />}
           {c.badge && (
             <span className="tr-badge" data-status={c.status} title={c.status === "not_followed" ? TR_COPY.notFollowedTip : undefined}>
               {c.badge}
@@ -107,7 +111,7 @@ export function AccountCardView({ c, onOpen }: { c: AccountCard; onOpen: (c: Acc
 const CHEVRON = "M9 6l6 6-6 6";
 
 /** one account type: its header (the disclosure) and, open, its accounts */
-export function TypeBlockView({ b, open, onToggle, onOpen }: { b: TypeBlock; open: boolean; onToggle: (id: string) => void; onOpen: (c: AccountCard) => void }) {
+export function TypeBlockView({ b, open, onToggle, onOpen, onContent }: { b: TypeBlock; open: boolean; onToggle: (id: string) => void; onOpen: (c: AccountCard) => void; onContent?: (b: TypeBlock) => void }) {
   return (
     <section className={`tr-type${open ? " open" : ""}`} data-type={b.id}>
       <div className="tr-tyh">
@@ -133,6 +137,22 @@ export function TypeBlockView({ b, open, onToggle, onOpen }: { b: TypeBlock; ope
           </a>
         )}
       </div>
+      {open && onContent && (
+        <div className="tr-tyv">
+          <div className="tr-sg tr-fsw" role="group" aria-label={TR_COPY.typeView} data-seg="type-view">
+            <button type="button" className="on" aria-pressed={true} data-key="accounts">
+              {TR_COPY.typeAccounts}
+              <span className="n">· {b.cards.length.toLocaleString("en-US")}</span>
+            </button>
+            <button type="button" aria-pressed={false} title={TR_COPY.typeContentTip(b.name)} data-key="content" onClick={() => onContent(b)}>
+              <span className="em" aria-hidden="true">
+                🎞
+              </span>
+              {TR_COPY.allContent}
+            </button>
+          </div>
+        </div>
+      )}
       {open && (
         <div className="tr-pcards tr-acards">
           {b.cards.map((c) => (
@@ -145,13 +165,15 @@ export function TypeBlockView({ b, open, onToggle, onOpen }: { b: TypeBlock; ope
 }
 
 /** the list: the sections (a country's heading when Country = All), the blocks */
-export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen }: {
+export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen, onContent }: {
   sections: readonly TypeSection[];
   /** Country = All → the countries' headings */
   sectioned: boolean;
   open: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onOpen: (c: AccountCard) => void;
+  /** an opened block's « All content » (the type's All content) */
+  onContent?: (b: TypeBlock) => void;
 }) {
   return (
     <div className="tr-types">
@@ -165,7 +187,7 @@ export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen }:
             </h2>
           )}
           {s.blocks.map((b) => (
-            <TypeBlockView key={b.id} b={b} open={open.has(b.id)} onToggle={onToggle} onOpen={onOpen} />
+            <TypeBlockView key={b.id} b={b} open={open.has(b.id)} onToggle={onToggle} onOpen={onOpen} onContent={onContent} />
           ))}
         </div>
       ))}

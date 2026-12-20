@@ -88,7 +88,6 @@ import {
   TR_COLS_DEFAULT,
   TR_COPY,
   TR_DEFAULTS,
-  STATUS_ORDER,
   TR_DEFAULT_SORT,
   trSearch,
   type MarkLite,
@@ -235,12 +234,13 @@ const isa = chars[1];
 const tq = tileOf(qRows[0], elena, chars);
 check("(c) tile: region · duration · network · our chip · Queued (from copies)", [tq.region, tq.corner, tq.platform, tq.chip?.name, tq.mark], ["FR", "0:15", "instagram", "Elena/Valentine", { kind: "queued", tip: "Queued in run a41c, for Elena/Valentine" }]);
 check("(c) tile: under the media — handle, host (no www.), the caption on one line", [tq.handle, tq.host, tq.href, tq.caption, tq.aria], ["@lena.moves", "instagram.com", "https://www.instagram.com/reel/DPx3/", "first match of the season, forgot how to walk in these", "Open @lena.moves"]);
-check("(c) Done from a MARK (set by hand), for the chosen character", tileOf(qRows[1], elena, chars).mark, { kind: "done", tip: "Done for Elena/Valentine" });
+// DONE-GONE (2026-12-20, CRM Trend Hub §8): a Done mark (by hand) no longer shows on the tile — the rule stays internal
+check("(c) DONE-GONE a reel Done by a MARK shows no mark on its tile", tileOf(qRows[1], elena, chars).mark, null);
 check("(c) a settled copy alone is NOT Done (Daniel: Done only by hand) — no mark, To do, for the character and under All", [tileOf(settledOnly, elena, chars).mark, isDoneFor(settledOnly, elena), statusOfRow(settledOnly, elena), markOf(settledOnly, null, chars), isDoneFor(settledOnly, null)], [null, false, "todo", null, false]);
 check("(c) Queued for another character: its batch's run named", tileOf(qRows[1], isa, chars).mark, { kind: "queued", tip: "Queued in run c0de, for Isabelle" });
-check("(c) under All characters: Queued wins (any of ours), then Done (a mark) for the first", [tileOf(qRows[1], null, chars).mark?.kind, markOf({ ...qRows[1], item: { ...qRows[1].item, copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] } }, null, chars)], ["queued", { kind: "done", tip: "Done for Elena/Valentine" }]);
+check("(c) under All characters: Queued (any of ours); a Done mark alone → none (DONE-GONE)", [tileOf(qRows[1], null, chars).mark?.kind, markOf({ ...qRows[1], item: { ...qRows[1].item, copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] } }, null, chars)], ["queued", null]);
 check("(c) a failed copy is neither (the tile drops back to plain)", [tileOf(qRows[3], elena, chars).mark, isDoneFor(qRows[3], elena)], [null, false]);
-check("(c) no copies field → never Queued (until H2 fills it)", [tileOf(rows[3], elena, chars).mark, tileOf(rows[0], elena, chars).mark], [null, { kind: "done", tip: "Done for Elena/Valentine" }]);
+check("(c) no copies field → never Queued (until H2 fills it); a Done reel → no mark (DONE-GONE)", [tileOf(rows[3], elena, chars).mark, tileOf(rows[0], elena, chars).mark], [null, null]);
 check("(c) a carousel: 1/N top-right, 3:4", [tileOf(qRows[2], null, chars).corner, tileOf(qRows[2], null, chars).carousel], ["1/4", true]);
 check("(c) no length → no corner", tileOf(reelRowsOf([item("-100:24", { media: [{ ...rows[0].item.media[0], duration_seconds: null }] })], chars, profiles, [])[0], null, chars).corner, null);
 check("(c) the phone's chip: the short name, its tooltip the full one", [tileOf(qRows[0], elena, chars, { phone: true }).chip?.name, tileOf(qRows[0], elena, chars, { phone: true }).chip?.tip, shortName("Elena/Valentine"), shortName("Aria")], ["Elena", "For Elena/Valentine", "Elena", "Aria"]);
@@ -261,34 +261,32 @@ const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; c?: typeo
 const m0 = tileHtml(qRows[0]);
 check("(c) markup: a cell, the media a button 9:16 labelled 'Open @handle'", /^<div class="tr-cell" data-id="-100:20"><button type="button" class="tr-tile" data-id="-100:20" style="aspect-ratio:9 \/ 16" aria-label="Open @lena.moves">/.test(m0), true);
 check("(c) markup: the five marks on the media", [/class="tr-rg">FR 🇫🇷</.test(m0), /class="tr-dur">0:15</.test(m0), /class="tr-pf" title="Instagram"/.test(m0), /class="tr-ch" title="For Elena\/Valentine"/.test(m0), /class="tr-mark queued" title="Queued in run a41c, for Elena\/Valentine">.*Queued<\/span>/.test(m0)], [true, true, true, true, true]);
-check("(c) markup: Done's white mark", /class="tr-mark done" title="Done for Elena\/Valentine">.*Done<\/span>/.test(tileHtml(qRows[1])), true);
+check("(c) markup: DONE-GONE no Done white mark", /class="tr-mark done"/.test(tileHtml(qRows[1])), false);
 check("(c) markup: under the media — handle, ↗ Open original · host (a new tab), the caption", [/<span class="hd">@lena\.moves<\/span>/.test(m0), /<a class="og" href="https:\/\/www\.instagram\.com\/reel\/DPx3\/" target="_blank" rel="noopener noreferrer">.*Open original<span class="host">· instagram\.com<\/span><\/a>/.test(m0), /<span class="cap">first match of the season, forgot how to walk in these<\/span>/.test(m0)], [true, true, true]);
 const pm = tileHtml(qRows[0], { phone: true });
 check("(c) phone markup: no host, the short chip name", [/class="host"/.test(pm), /<span class="nm">Elena<\/span>/.test(pm)], [false, true]);
 const lm = tileHtml(qRows[1], { library: true });
-check("(c) library markup: no chip; caption 2 lines; the date · the done check · ↗ · ↓", [/class="tr-ch"/.test(lm), /class="cap2"/.test(lm), /<span class="dt">2026-10-10<\/span><span class="ok" title="Done for Elena\/Valentine"/.test(lm), /aria-label="Open original"/.test(lm), /aria-label="Download original"/.test(lm), /class="tr-mark done"/.test(lm)], [false, true, true, true, true, false]);
+check("(c) library markup: no chip; caption 2 lines; the date · ↗ · ↓ — no done check (DONE-GONE)", [/class="tr-ch"/.test(lm), /class="cap2"/.test(lm), /<span class="dt">2026-10-10<\/span>/.test(lm), /class="ok"/.test(lm), /aria-label="Open original"/.test(lm), /aria-label="Download original"/.test(lm), /class="tr-mark done"/.test(lm)], [false, true, true, false, true, true, false]);
 check("(c) library markup: Queued stays on the media", /class="tr-mark queued"/.test(tileHtml(qRows[0], { library: true })), true);
 check("(c) markup: the agency's names never show", [/Valentine"|>Valentine</.test(m0.replace(/Elena\/Valentine/g, "")), /Belle|Elsa/.test(tileHtml(rows[1]))], [false, false]);
 
 // (d) the lightbox
-check("(d) Status: recreated in run, for", statusOf(rows[0]), "recreated in run fde5, for Elena/Valentine");
-check("(d) Status: not recreated yet, for", statusOf({ recreated: { done: false, run: null }, character: chars[1] }), "not recreated yet, for Isabelle");
-check("(d) Status: no character — the words alone", [statusOf(rows[3]), statusOf({ recreated: { done: true, run: "b07e" }, character: null })], ["not recreated yet", "recreated in run b07e"]);
+// DONE-GONE (2026-12-20): no "recreated" words (they read the Done marks) — the phone caption names the character
+check("(d) DONE-GONE the caption's line: For the character, else nothing", [statusOf(rows[0]), statusOf({ character: chars[1] }), statusOf(rows[3]), statusOf({ character: null })], ["For Elena/Valentine", "For Isabelle", "", ""]);
 const lb = lbItemOf(rows[0]);
 check("(d) Info rows, each a field", lb.info, [
   { label: "Platform", value: "Instagram", glyph: lb.info[0].glyph },
   { label: "Region", value: "France 🇫🇷" },
   { label: "Views", value: "4.1M" },
-  { label: "Status", value: "recreated in run fde5, for Elena/Valentine" },
   { label: "Tags", value: "#grwm #gymtok #ootd" },
 ]);
 // LT1 REPIN (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the second line names the page
 check("(d) the item: the reel id, @handle, On Trending, the original, 9:16", [lb.id, lb.name, lb.sub, lb.url, lb.ratio, lb.video, lb.seconds, lb.link], ["profile:instagram:DPx3kQ2jA7b", "@lena.moves", "On Trending Hub", "https://cdn.agency.example/r.mp4", "9:16", true, 12, null]);
 check("(d) the reel's poster rides on the item (no mp4 probe in the strips)", lb.poster, "https://cdn.agency.example/r.jpg");
 check("(d) the Platform row carries the logo for the phone", [lb.info[0].glyph?.startsWith("M7 3h10"), lbItemOf(rows[3]).info[0].glyph], [true, undefined]);
-check("(d) the phone caption", lb.caption, { glyph: lb.info[0].glyph, platform: "Instagram", handle: "@lena.moves", views: "4.1M", avatar: "https://storage.realstagram.ai/e.jpg", status: "recreated in run fde5, for Elena/Valentine" });
-check("(d) the phone caption without views / character", [lbItemOf(rows[3]).caption?.views, lbItemOf(rows[3]).caption?.avatar, lbItemOf(rows[3]).caption?.status], [null, null, "not recreated yet"]);
-check("(d) no views / no tags → those rows left out", lbItemOf(rows[3]).info.map((r) => r.label), ["Platform", "Region", "Status"]);
+check("(d) the phone caption", lb.caption, { glyph: lb.info[0].glyph, platform: "Instagram", handle: "@lena.moves", views: "4.1M", avatar: "https://storage.realstagram.ai/e.jpg", status: "For Elena/Valentine" });
+check("(d) the phone caption without views / character", [lbItemOf(rows[3]).caption?.views, lbItemOf(rows[3]).caption?.avatar, lbItemOf(rows[3]).caption?.status], [null, null, ""]);
+check("(d) no views / no tags → those rows left out; no Status row (DONE-GONE)", lbItemOf(rows[3]).info.map((r) => r.label), ["Platform", "Region"]);
 
 // (e) per character: Status, the counts, the meta
 check("(e) Status: To do = not marked for the chosen one; a mark / the mirror / retired = Done; a settled copy alone = To do", [statusOfRow(rows[0], elena), statusOfRow(rows[1], elena), statusOfRow(rows[1], isa), statusOfRow(rows[2], elena), statusOfRow(qRows[1], elena), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, isa), statusOfRow(settledOnly, elena)], ["done", "todo", "done", "done", "done", "done", "todo"]);
@@ -319,7 +317,7 @@ check("(e) To do · n = the rows every other filter leaves that are to do", [tod
 check("(e) region · network · tags · added by", [ids({ status: "all", country: "UK" }), ids({ status: "all", network: "tiktok" }), ids({ status: "all", tags: ["ootd"] }), ids({ status: "all", addedBy: "Mia" })], [["-100:8"], ["-100:21", "-100:7"], ["profile:instagram:DPx3kQ2jA7b"], []]);
 check("(e) carousels", ids({ type: "carousel", status: "all" }), ["-100:22"]);
 const c = countsOf(rows, Date.parse("2026-10-12T12:00:00Z"));
-check("(e) the meta (this week, recreated)", TR_COPY.meta(c.tracked, c.recreated), "3 reels tracked this week · 3 recreated");
+check("(e) the meta (this week; DONE-GONE: no recreated count)", TR_COPY.meta(c.tracked), "3 reels tracked this week");
 check("(e) the profiles meta", TR_COPY.profilesMeta(9), "9 profiles the agency follows");
 check("(e) the count", [TR_COPY.count(20), TR_COPY.count(1), TR_COPY.count(3, "carousel"), TR_COPY.profilesCount(9)], ["20 reels", "1 reel", "3 carousels", "9 profiles"]);
 const ab = (id: string) => addedByOf({ added_by: { id, name: id } });
@@ -348,17 +346,17 @@ check("(f) the count", renderToStaticMarkup(h(Count, { text: TR_COPY.count(20) }
 check("(f) the phone's Character chips", [[...renderToStaticMarkup(h(CharacterChips, { chars, value: "c-elena", onPick: () => {}, short: shortName })).matchAll(/data-character="([^"]+)"[^>]*>(?:<img[^>]*>|<i><\/i>)?([^<]+)</g)].map((m) => `${m[1]}=${m[2]}`)], [["all=All", "c-elena=Elena", "c-isa=Isabelle", "c-aria=Aria"]]);
 // the URL (trending-filters.json)
 const rd = (q: string, last: string | null = null) => readTrUrl(new URLSearchParams(q), last);
-check("(e) HD1 the Status order: All · To do · Done, All by default", [STATUS_ORDER, TR_DEFAULTS.status, rd("").tr.status, rd("status=todo").tr.status, trSearch({ ...TR_DEFAULTS, status: "todo" }).includes("status=todo"), trSearch(TR_DEFAULTS).includes("status=")], [["all", "todo", "done"], "all", "all", "todo", true, false]);
+check("(e) DONE-GONE no Status: the URL's status / window ignored (an old link opens on All, All time)", [TR_DEFAULTS.status, rd("").tr.status, rd("status=todo").tr.status, rd("profile=lena.moves&status=done").lib.status, rd("view=content&status=todo").content.status, trSearch(TR_DEFAULTS).includes("status="), rd("window=week").tr.win, rd("profile=lena.moves&window=day").lib.win, rd("view=content&window=month").content.win], ["all", "all", "all", "all", "all", false, undefined, undefined, undefined]);
 check("(f) URL: the defaults (Type Reels, Region All, Status All, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
 check("(f) URL: Character = the last used when the URL names none; the URL's wins; 'all' = All characters", [rd("", "c-elena").tr.character, rd("character=c-isa", "c-elena").tr.character, rd("character=all", "c-elena").tr.character, rd("", "c-elena").characterGiven, rd("character=all").characterGiven], ["c-elena", "c-isa", null, false, true]);
-check("(f) URL: the json's examples", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR", status: "todo" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
-check("(f) URL: status=done|all · added_by · the old ?type=carousel", [rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], ["done", "all", "Adam", "profile:@lena.moves", "carousel"]);
+check("(f) URL: the json's examples (DONE-GONE: status ignored)", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
+check("(f) URL: status=done|all ignored · added_by · the old ?type=carousel", [rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], ["all", "all", "Adam", "profile:@lena.moves", "carousel"]);
 check("(f) URL: each control → its parameter", [trSearch(F({})), trSearch(F({ type: "carousel" })), trSearch(F({ country: "US" })), trSearch(F({ status: "done" })), trSearch(F({ network: "tiktok" })), trSearch(F({ tags: ["grwm", "ootd"] })), trSearch(F({ character: "c-elena" })), trSearch(F({ addedBy: "Mia" }))], ["character=all", "type=carousels&character=all", "country=US&character=all", "status=done&character=all", "network=tiktok&character=all", "tag=grwm&tag=ootd&character=all", "character=c-elena", "character=all&added_by=Mia"]);
 const full = F({ type: "carousel", country: "FR", status: "all", network: "instagram", tags: ["a", "b"], character: "c-isa", addedBy: "profile:@x" });
 check("(f) URL: a round trip keeps every filter", rd(trSearch(full)).tr, full);
 check("(f) URL: Sound is never in it", /sound/.test(trSearch(full)), false);
 check("(f) the views: reels · profiles · a library (?profile=)", [rd("").view, rd("view=profiles").view, rd("scope=profiles").view, rd("profile=lena.moves").view, rd("profile=lena.moves&network=tiktok").profile], ["reels", "profiles", "profiles", "library", { handle: "lena.moves", network: "tiktok" }]);
-check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=todo&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 3, 0, 2]);
+check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=todo&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 2, 0, 2]);
 check("(f) the columns: 9 · 8 · 7 · 6 · 5 · 4, 6 by default", [TR_COLS, TR_COLS[TR_COLS_DEFAULT]], [[9, 8, 7, 6, 5, 4], 6]);
 
 // (h) Profiles as cards
@@ -395,18 +393,19 @@ check("US1 the search in the URL: q= both ways, absent when not typed; only on P
 ], ["view=profiles&q=lena", "lena", false, false, 1, 0]);
 
 // (i) a profile's library
-check("(i) URL: Reels and All by default (like the agency); kind / status / character", [rd("profile=lena.moves").lib, rd("profile=lena.moves&kind=posts&status=todo&character=c-isa").lib, rd("profile=lena.moves&kind=highlights").lib.kind], [{ kind: "reels", status: "all", character: null }, { kind: "posts", status: "todo", character: "c-isa" }, "highlights"]);
+check("(i) URL: Reels and All by default (like the agency); kind / character (status ignored — DONE-GONE)", [rd("profile=lena.moves").lib, rd("profile=lena.moves&kind=posts&status=todo&character=c-isa").lib, rd("profile=lena.moves&kind=highlights").lib.kind], [{ kind: "reels", status: "all", character: null }, { kind: "posts", status: "all", character: "c-isa" }, "highlights"]);
 check("(i) the json's example + a round trip", [rd("profile=lena.moves&kind=reels&status=all").lib, libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null }), libSearch({ handle: "lena.moves", network: "instagram" }, { kind: "posts", status: "done", character: "c-elena" })], [{ kind: "reels", status: "all", character: null }, "profile=lena.moves&character=all", "profile=lena.moves&network=instagram&kind=posts&status=done&character=c-elena"]);
 const libHtml = renderToStaticMarkup(h(Seg, { label: "Library", opts: [{ key: "reels", label: "Reels", count: 48 }, { key: "posts", label: "Posts", count: 12 }, { key: "highlights", label: "Highlights", count: 0 }], value: "reels", onPick: () => {} }));
 check("(i) the seg: 'Reels · 48' ∣ 'Posts · 12' ∣ 'Highlights · 0'", libHtml.replace(/<[^>]+>/g, "|").split("|").filter(Boolean), ["Reels", "· 48", "Posts", "· 12", "Highlights", "· 0"]);
 check("(i) To do ∣ Done ∣ All per character", [libRows(all, { kind: "reels", status: "todo", character: "c-elena" }, elena).length, libRows(all, { kind: "reels", status: "done", character: "c-elena" }, elena).length, libRows(all, { kind: "reels", status: "all", character: null }, null).length], [5, 3, 8]);
-check("(i) the summary lines (phone)", [TR_COPY.libSummary("all", "Elena/Valentine", 6), TR_COPY.libSummary("todo", null, 9), TR_COPY.summary("todo", "Elena/Valentine", 20), TR_COPY.summary("done", null, 3, "carousel")], ["All · Elena/Valentine · 6", "To do · All characters · 9", "To do for Elena/Valentine · 20 reels", "Done for all characters · 3 carousels"]);
+check("(i) the summary lines (phone; DONE-GONE: no Status word)", [TR_COPY.libSummary("Elena/Valentine", 6), TR_COPY.libSummary(null, 9), TR_COPY.summary("Elena/Valentine", 20), TR_COPY.summary(null, 3, "carousel")], ["Elena/Valentine · 6", "All characters · 9", "For Elena/Valentine · 20 reels", "For all characters · 3 carousels"]);
 check("(i) the crumb and the phone's pushed strip", [TR_COPY.crumbStats(48, 12), TR_COPY.libStats(48, 12)], ["· 48 reels · 12 posts", "48 reels · 12 posts"]);
 
 // (j) the strings, verbatim from CHANGES
-check("(j) the row", [TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.todo, TR_COPY.reels, TR_COPY.carousels], ["All tags", "All characters", "Added by", "Select", "To do", "Reels", "Carousels"]);
-check("(j) the tile", [TR_COPY.doneTip("Elena/Valentine"), TR_COPY.queuedTip("a41c", "Elena/Valentine"), TR_COPY.openOriginal, TR_COPY.downloadOriginal, TR_COPY.queued], ["Done for Elena/Valentine", "Queued in run a41c, for Elena/Valentine", "Open original", "Download original", "Queued"]);
-check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Character · drives Status and the Done mark"]);
+check("(j) the row", [TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.reels, TR_COPY.carousels], ["All tags", "All characters", "Added by", "Select", "Reels", "Carousels"]);
+check("(j) DONE-GONE no Status / To do / Done / Done-tip / Posted words left", ["status", "todo", "done", "doneTip", "window", "windowTip", "windowDay"].filter((k) => k in TR_COPY), []);
+check("(j) the tile", [TR_COPY.queuedTip("a41c", "Elena/Valentine"), TR_COPY.openOriginal, TR_COPY.downloadOriginal, TR_COPY.queued], ["Queued in run a41c, for Elena/Valentine", "Open original", "Download original", "Queued"]);
+check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Character · whose Queued mark and made ✦ badge the tiles show"]);
 
 // (g) the agency's fields pass through
 const ri = readItem({ id: "profile:instagram:X1", type: "reel", network: "instagram", created_at: "2026-10-12T09:00:00Z", models: [], models_done: ["Elsa"], profile_models: ["Elsa", "Valentine"], media: [{ kind: "video", url: "https://a.example/x.mp4" }] });
@@ -1194,10 +1193,11 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     null,
   ]);
   const lb = lbItemOf(full);
-  check("EN1 the lightbox's Info: every number in its own row, then Status", lb.info.map((r) => `${r.label}=${r.value}`), [
-    "Platform=Instagram", `Region=${lb.info[1].value}`, "Views=121K", "Likes=10K", "Comments=310", "Shares=42", "Saves=1K", "Engagement=9.4%", "Followers=48K", "Views ÷ followers=2.5×", "Posted=1 Dec 2026", `Status=${lb.info[lb.info.length - 1].value}`,
+  // DONE-GONE (2026-12-20): no Status row (it read the Done marks)
+  check("EN1 the lightbox's Info: every number in its own row (no Status — DONE-GONE)", lb.info.map((r) => `${r.label}=${r.value}`), [
+    "Platform=Instagram", `Region=${lb.info[1].value}`, "Views=121K", "Likes=10K", "Comments=310", "Shares=42", "Saves=1K", "Engagement=9.4%", "Followers=48K", "Views ÷ followers=2.5×", "Posted=1 Dec 2026",
   ]);
-  check("EN1 a null number is left out (no followers → no ratio; no date → no Posted)", lbItemOf(part).info.map((r) => r.label), ["Platform", "Region", "Views", "Likes", "Comments", "Shares", "Saves", "Engagement", "Status"]);
+  check("EN1 a null number is left out (no followers → no ratio; no date → no Posted)", lbItemOf(part).info.map((r) => r.label), ["Platform", "Region", "Views", "Likes", "Comments", "Shares", "Saves", "Engagement"]);
   check("EN1 the caption's views (the phone)", [lb.caption?.views, lbItemOf(none).caption?.views], ["121K", null]);
   const four = [full, part, legacy, none];
   const order = (sort: TrFilters["sort"]) => filterRows(four, { ...TR_DEFAULTS, status: "all", sort }, null).map((r) => r.item.id);
@@ -1271,11 +1271,13 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [["o1", "o2"], ["o1", "o2", "o3"], ["o1", "o2", "o3"], 4]);
   // repinned 2026-12-05 (TB4): sort=trending read, never written (the default)
   // repinned 2026-12-12 (RA1): the tab's default is Recently added — sort=trending written again
-  check("OFM the URL: sort=trending and window=week read and written (All never written), tile=ofm read and kept by withOfmTile", [
+  // repinned 2026-12-20 (DONE-GONE: the "Posted" filter is gone): the URL's `window` is no longer read (null); the writers
+  // still write a `win` they are given (none of the pages sets one)
+  check("OFM the URL: sort=trending read and written, window no longer read (All never written), tile=ofm read and kept by withOfmTile", [
     rd("sort=trending&window=week").tr.sort, rd("sort=trending&window=week").tr.win, rd("window=year").tr.win ?? "all", rd("profile=lena.moves&window=month").lib.win,
     trSearch({ ...TR_DEFAULTS, sort: "trending", win: "day" }), trSearch({ ...TR_DEFAULTS, win: "all" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, win: "week" }),
     rd("tile=ofm").ofm, "ofm" in rd(""), TM.withOfmTile("character=all", true), TM.withOfmTile("character=all", false),
-  ], ["trending", "week", "all", "month", "character=all&sort=trending&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
+  ], ["trending", null, "all", null, "character=all&sort=trending&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
   check("OFM the phone's badge counts a window", filterBadge("reels", { tr: { ...TR_DEFAULTS, win: "week" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), 1);
   const tile = (o: Record<string, unknown> = {}) =>
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(hot, elena, chars), id: hot.item.id, media: { kind: "video", url: hot.item.media[0].url, poster_url: hot.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, onHold: () => {}, onDownload: () => {}, ...o }));
@@ -1303,9 +1305,10 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // repinned 2026-12-05 (MX1): the pages read the flag as `tileFlag` (ofm or mix) and keep whichever is on
   // repinned 2026-12-07 (OP3): the grid's clock object is memoized once (`tileClock`) and shared by ofm / mix; the
   // og-wrap draws the host's wrap through its stable aliases (embedWrap, wrapSelect); avatars are 64 px thumbnails
-  check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; the window beside the Sort", [
+  // repinned 2026-12-20 (DONE-GONE): no window control beside the Sort any more
+  check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; no window control", [
     /withOfmTile\(q, tileFlag\)/.test(pg), /ofm=\{url\.ofm \? tileClock : null\}/.test(pg) && /const tileClock = useMemo\(\(\) => \(\{ sort: tileSort, now \}\), \[tileSort, now\]\)/.test(pg), /withOfmTile\(q, tileFlag\)/.test(sv), /ofm=\{tileFlag === "ofm" \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
-  ], [true, true, true, true, 2, 2]);
+  ], [true, true, true, true, 0, 0]);
 
   // ── MX1 (2026-12-05, Adam: EN1's tile with OF1's numbers on the media): `?tile=mix` ──
   check("MX1 the URL: tile=mix read (not ofm), kept by withOfmTile; an unknown value is no flag", [
@@ -1413,7 +1416,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     rd("sort=engagement").tr.sort, rd("profile=lena.moves&sort=engagement").lib.sort, rd("sort=bogus").tr.sort ?? TM.DEFAULT_SORT,
     TM.sortParam("underperforming"), TM.sortParam("engagement"), TM.sortParam("views"), TM.sortParam(null),
     trSearch(rd("sort=underperforming&window=day").tr), sorted({ sort: rd("sort=underperforming").tr.sort }),
-  ], ["trending", "day", "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&sort=trending&window=day", ["u3", "u1", "u2", "u4"]]);
+  ], ["trending", null, "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&sort=trending", ["u3", "u1", "u2", "u4"]]);
   // repinned 2026-12-07 (TS1): the CRM's Trend Hub order; Trending's hint says « of all time » (Trending now beside it)
   check("TB3 the Sort's words and Trending's short hint", [TM.SORT_ORDER, TR_COPY.sortTrendingTip, "sortUnderperformingTip" in TR_COPY, "sortEngagement" in TR_COPY], [
     ["trending_now", "trending", "latest", "newest", "views", "likes"], "Hottest reels of all time", false, false,

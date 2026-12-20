@@ -10,13 +10,14 @@
 // An unknown FIELD is not refused (the CRM validates its own bodies). The body goes to the CRM as sent. A refusal = 400
 // with HUB_CALL_REFUSED's words — `why` is for the log, never shown as the error.
 
-/** The contract's actions, path by path (POST bodies' `action`). */
+/** The contract's actions, path by path (POST bodies' `action`). 2026-12-20 (the CRM's update, contract §8): no "done" /
+ *  "undone" / "doneModel" (Done is gone from Trend Hub and from here) and no "detectModels" (Trend Hub no longer re-reads
+ *  captions). "setOrder" is the ONE account-type order every market shares (`team` names the market the person is in). */
 export const HUB_ACTIONS = {
   "/api/trends": [
-    "done", "undone", "doneModel", "tag", "assign", "delete", "detectModels",
-    "createTag", "renameTag", "recolorTag", "deleteTag",
+    "tag", "assign", "delete", "createTag", "renameTag", "recolorTag", "deleteTag",
   ],
-  "/api/trends/profiles": ["add", "delete", "note", "assignModels", "watch", "retry", "doneModel", "scrapeHighlight"],
+  "/api/trends/profiles": ["add", "delete", "note", "assignModels", "watch", "retry", "scrapeHighlight"],
   "/api/trends/account-types": [
     "createType", "renameType", "addAccount", "removeMember", "assign", "setModels", "setOrder",
     "createPersonal", "deletePersonal", "follow", "setNote",

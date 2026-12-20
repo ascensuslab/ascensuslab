@@ -6,7 +6,6 @@
 // posters (the files aren't opened). Empty storage → 12 items whose media `url` is "" (skeleton tiles).
 // Two followed profiles out of the same items (PROFILES), each with reels AND posts (the handles go by pairs of items);
 // lina.moves has highlights, mara.fit none; another network than instagram = not followed (null).
-// setStatus / setModelsDone work in this server process's memory — on globalThis because each route is its own bundle.
 // The built list is cached per user for TTL_MS.
 
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
@@ -396,24 +395,6 @@ export function mockSource(userId: string): TrendingFeed {
         });
       }
       return { profile: { handle, network: "instagram", country: PROFILES[0].handle === handle ? "FR" : "US" }, highlights, total: highlights.length };
-    },
-    async setStatus(id, status) {
-      if (!(await items(userId)).some((it) => it.id === id)) {
-        throw new TrendingSourceError("This item is gone from the feed.", 404);
-      }
-      const marks = state.marks.get(userId) ?? new Map<string, Mark>();
-      marks.set(id, { ...marks.get(id), status, updated_at: new Date().toISOString() });
-      state.marks.set(userId, marks);
-      return "ok";
-    },
-    async setModelsDone(id, names) {
-      if (!(await items(userId)).some((it) => it.id === id)) {
-        throw new TrendingSourceError("This item is gone from the feed.", 404);
-      }
-      const marks = state.marks.get(userId) ?? new Map<string, Mark>();
-      marks.set(id, { ...marks.get(id), models_done: names, updated_at: new Date().toISOString() });
-      state.marks.set(userId, marks);
-      return "ok";
     },
   };
   return source;
