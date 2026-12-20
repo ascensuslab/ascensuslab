@@ -224,6 +224,8 @@ check("the first render: the Voice title, the shared line, Loading", [html.inclu
   check("the studio: her voice's samples at the top (before the Voice note card)", [studioSrc.indexOf("<VoiceSamples models={mine}") > 0 && studioSrc.indexOf("<VoiceSamples") < studioSrc.indexOf("<VoiceNoteCard")], [true]);
   const css = readFileSync("src/components/characters/voiceStudio/voiceStudio.css", "utf8");
   check("the CSS: the studio takes the section's full width (no 1180 cap on the line, the Voice note card or the grid)", [/max-width:1180px/.test(css), /\.cv-grid\{display:grid;grid-template-columns:400px minmax\(0,1fr\)/.test(css)], [false, true]);
+  const samplesSrc = readFileSync("src/components/characters/voiceStudio/VoiceSamples.tsx", "utf8");
+  check("the CSS: Her voice's title block straight in the column card hugs its two lines (no 260 px basis as its height); the other cards' titles sit in a .cv-cardh row", [/<section className="cv-card cv-samples"[^>]*>\s*<div className="cv-titles">/.test(samplesSrc), /\.cv-card>\.cv-titles\{flex:none\}/.test(css), /\.cv-titles\{[^}]*flex:1 1 260px/.test(css), /\.cv-cardh\{display:flex;flex-wrap:wrap/.test(css), /<div className="cv-cardh">\s*<div className="cv-titles">/.test(clientSrc)], [true, true, true, true, true]);
 }
 
 // ── the WAV encoder (the CRM's: 16 kHz mono 16-bit) ──

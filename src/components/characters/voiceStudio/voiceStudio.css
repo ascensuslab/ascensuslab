@@ -21,6 +21,9 @@
 .cv-grid{display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;align-items:start}
 .cv-cardh{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
 .cv-titles{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 260px}
+/* a .cv-titles straight in a card (Her voice: no .cv-cardh row) sits on the card's column axis, where the 260 px basis
+   would become its height: there it keeps its own height. */
+.cv-card>.cv-titles{flex:none}
 .cv-titles .t{font-size:14px;font-weight:600}
 .cv-titles .s{font-size:12px;color:var(--m-mute)}
 .cv-cardtools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
