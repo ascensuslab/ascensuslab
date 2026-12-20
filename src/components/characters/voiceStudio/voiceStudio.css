@@ -1,10 +1,11 @@
 /* CV1 (2026-12-20): the character Voice tab = the CRM marketing voice studio, in Lab's hairline kit (characters.css's
-   tokens: --m-ink / --m-mute / --m-faint / --m-glass* / --m-edge*; .rs-btn; .ch-viewseg). Desktop: Voice note full width,
-   then Text to speech (400 px) beside the history; phone (≤ 760 px): one column. */
+   tokens: --m-ink / --m-mute / --m-faint / --m-glass* / --m-edge*; .rs-btn; .ch-viewseg). Desktop: the section's full
+   width like the Slots and Library tabs (no cap: a wide screen is not left half empty) — Voice note across, then Text to
+   speech (400 px) beside the history, which takes the rest; phone (≤ 760 px): one column. */
 .cv-studio{gap:12px}
 .cv-small{font-size:12px;line-height:1.4;color:var(--m-mute)}
 .cv-info{margin:0;font-size:12.5px;line-height:1.45;color:var(--m-mute)}
-.cv-mkt{max-width:1180px;box-sizing:border-box;padding:8px 12px;border-radius:6px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-mkt{box-sizing:border-box;padding:8px 12px;border-radius:6px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
 .cv-warn{margin:0;font-size:12.5px;color:var(--m-ink)}
 .cv-bad{margin:0;font-size:12.5px;color:var(--bad)}
 .cv-link{padding:0;border:0;background:none;color:var(--m-mute);font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
@@ -17,8 +18,7 @@
 .cv-off .t{font-size:13.5px;font-weight:600}
 
 .cv-card{box-sizing:border-box;display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border-radius:8px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
-.cv-notecard{max-width:1180px}
-.cv-grid{max-width:1180px;display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;align-items:start}
+.cv-grid{display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;align-items:start}
 .cv-cardh{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
 .cv-titles{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 260px}
 .cv-titles .t{font-size:14px;font-weight:600}
@@ -91,6 +91,26 @@
 .cv-icon:hover:not(:disabled){background:var(--m-glass-2);color:var(--m-ink)}
 .cv-icon:disabled{opacity:.4;cursor:default}
 
+/* CV1 · her voice: one tile per CRM voice (the old VoiceTile: the orb is the play button, the name, the tags, 48 bars, the
+   time), side by side, wrapping; the phone stacks them */
+.cv-sampletiles{display:flex;flex-wrap:wrap;gap:8px}
+.cv-sample{width:386px;max-width:100%;box-sizing:border-box;display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;border-radius:6px;
+  background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-sample .vorb{flex:none}
+.cv-sample .vbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cv-sample .vh{display:flex;align-items:center;min-width:0}
+.cv-sample .vn{min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-sample .vs{font-size:12px;line-height:1.35;color:var(--m-mute)}
+.cv-sample .vp{display:flex;align-items:center;gap:10px;min-width:0;padding-top:4px}
+.cv-sample .bars{height:28px;flex:none;display:flex;align-items:center;gap:1px;border-radius:2px;cursor:pointer}
+.cv-sample .bars:focus-visible{outline:1.5px solid var(--m-edge-2);outline-offset:3px}
+.cv-sample .bars i{display:block;width:2px;flex:none;border-radius:1px;background:var(--m-mute)}
+.cv-sample .bars i.on{background:var(--m-ink)}
+.cv-sample .tm{margin-left:auto;font-size:11.5px;color:var(--m-mute);white-space:nowrap}
+.cv-sample audio{display:none}
+.cv-verr{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.35;color:var(--bad)}
+.cv-verr .w{flex:1;min-width:0}
+
 .cv-history{min-height:420px}
 .cv-histh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .cv-histh .ch-viewseg{align-self:auto}
@@ -118,5 +138,8 @@
   .cv-row.trashed .cv-rowacts{flex-basis:100%;justify-content:flex-end}
   .cv-rows{max-height:none}
   .cv-history{min-height:0}
+  .cv-sampletiles{flex-direction:column;flex-wrap:nowrap}
+  .cv-sample{width:auto}
+  .cv-sample .bars{flex:1;min-width:0;justify-content:space-between;gap:0}
 }
 @media (pointer:coarse){.cv-icon,.cv-play{width:40px;height:40px}}

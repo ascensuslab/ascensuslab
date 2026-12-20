@@ -46,3 +46,11 @@ scratch harness (no logged-in walk: the agent has no Lab session); not committed
 
 **Not verified.** The live CRM endpoints with a real key; a real recording, transcription and generation (no paid
 generation); the CRM's real `options` shape for RealVoice; the import against the CRM.
+
+**Follow-up (Adam, same day).** (1) The history opens on the first tab with rows — Voice notes, else Text to speech
+(`firstHistoryTab`); a click keeps the user's tab. (2) The studio takes the section's full width like the Slots and
+Library tabs (the 1180 px caps on the line, the Voice note card and the grid are gone; Text to speech stays 400 px, the
+history takes the rest). (3) "Her voice" at the top: one tile per CRM voice of her model(s) (`voiceStudio/VoiceSamples.tsx`,
+the old VoiceTile on the CRM's voice — the orb is play / pause, the name, Default, the tags, the bars, the time; one
+`<audio preload="none">` on `sample_url`; no sample → the voice without a play button). Playing a sample is free.
+crm-voices-golden 46/46 (7 new checks), characters:ui-golden 186/186.

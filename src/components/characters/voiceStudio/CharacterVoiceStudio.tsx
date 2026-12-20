@@ -7,7 +7,7 @@
 //     shared marketing history (Voice notes · Text to speech · Trash) — made in the CRM or in Lab, the same rows.
 // States: loading → ready | "Voice studio not connected yet" (the key missing on Lab, the CRM side off, the key refused)
 // | an error with Retry. Nothing waits forever: every call ends (crmClient's timeouts).
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   applyRowAction,
   isNotConnected,
@@ -26,6 +26,7 @@ import { CLIENT_TIMEOUTS, crmVoices } from "./crmClient";
 import HistoryCard, { type HistoryState } from "./HistoryCard";
 import TtsCard from "./TtsCard";
 import VoiceNoteCard, { type NoteReuse } from "./VoiceNoteCard";
+import VoiceSamples from "./VoiceSamples";
 
 type Load =
   | { status: "loading" }
@@ -56,6 +57,8 @@ export default function CharacterVoiceStudio({ agencyNames }: { agencyNames: rea
   const mine = ready ? modelsForCharacter(ready.all, agencyNames) : [];
   const names = mine.map((m) => m.model);
   const namesKey = names.join("|");
+  // every CRM voice id (the orb colours are assigned over the whole listing, as the old Voice tab did)
+  const allIds = useMemo(() => (ready ? ready.all.flatMap((m) => m.voices.map((v) => v.voice_id)) : []), [ready]);
 
   const start = useCallback(async () => {
     setLoad({ status: "loading" });
@@ -182,6 +185,7 @@ export default function CharacterVoiceStudio({ agencyNames }: { agencyNames: rea
           <p className="cv-info cv-mkt" data-voices-purpose="marketing">
             {CV_COPY.marketing}
           </p>
+          <VoiceSamples models={mine} allVoiceIds={allIds} />
           <VoiceNoteCard key={`n:${namesKey}`} models={mine} options={ready.options} reuse={noteReuse} onCreated={onCreated} />
           <div className="cv-grid">
             <TtsCard key={`t:${namesKey}`} models={mine} options={ready.options} reuse={ttsReuse} onCreated={onCreated} />

@@ -23,6 +23,7 @@ import {
   settingsBody,
   settingsOfRow,
   splitHistory,
+  firstHistoryTab,
   tagsAllowed,
   withRow,
   DEFAULT_SETTINGS,
@@ -33,6 +34,8 @@ import { crmVoicesBase, crmVoicesCall, crmVoicesKey, forwardBody, forwardQuery, 
 import { batches, modelOfLine, ownerOfIndexKey, planImport } from "@/lib/crmVoices/importPlan";
 import { encodeWav } from "@/components/characters/voiceStudio/crmClient";
 import StudioMod from "@/components/characters/voiceStudio/CharacterVoiceStudio";
+import HistoryMod from "@/components/characters/voiceStudio/HistoryCard";
+import SamplesMod, { SAMPLE_COPY, sampleVoices } from "@/components/characters/voiceStudio/VoiceSamples";
 
 let pass = 0;
 let fail = 0;
@@ -99,6 +102,18 @@ const page = readHistoryPage({
 const split = splitHistory(page.items);
 check("readHistoryPage: a bad kind / http url dropped; email lower-cased; the cursor kept", [page.items.map((r) => r.id), page.items[0].by_email, page.next_cursor], [["a", "b", "c", "d"], "lab.user@example.com", "cur1"]);
 check("splitHistory: Voice notes · Text to speech (+ sounds) · Trash, newest first", [split.notes.map((r) => r.id), split.tts.map((r) => r.id), split.trash.map((r) => r.id)], [["b"], ["a", "c"], ["d"]]);
+// CV1 follow-up (2026-12-20): the history opens on the first tab with rows (Voice notes, else Text to speech), never the Trash
+check("firstHistoryTab: notes when it has rows; else tts when it has rows; else notes", [
+  firstHistoryTab(split), firstHistoryTab({ notes: [], tts: split.tts }), firstHistoryTab({ notes: [], tts: [] }), firstHistoryTab(splitHistory([page.items[3]])),
+], ["notes", "tts", "notes", "notes"]);
+{
+  const History = (typeof HistoryMod === "function" ? HistoryMod : (HistoryMod as unknown as { default: typeof HistoryMod }).default);
+  const histOf = (rows: typeof page.items) => renderToStaticMarkup(h(History, { state: { rows, status: "ready", error: null, cursor: null, more: false }, me: null, models: ["Anna"], onRetry: () => {}, onMore: () => {}, onAction: async () => null, onReuse: () => {} }));
+  const sel = (x: string) => /aria-selected="true" data-history-tab="([a-z]+)"/.exec(x)?.[1];
+  check("HistoryCard: opens on Text to speech when Voice notes is empty; on Voice notes when it has rows; on Voice notes when both are empty", [
+    sel(histOf(page.items.filter((r) => r.kind !== "voice_note"))), sel(histOf(page.items)), sel(histOf([page.items[3]])),
+  ], ["tts", "notes", "notes"]);
+}
 const t1 = applyRowAction(page.items, "a", "trash", "Lab User", "2026-12-20T12:00:00.000Z");
 check("applyRowAction: trash marks it, restore clears it, delete removes it", [
   t1.find((r) => r.id === "a")?.trashed_by, applyRowAction(t1, "a", "restore", "x", "y").find((r) => r.id === "a")?.trashed_at, applyRowAction(t1, "d", "delete_forever", "x", "y").map((r) => r.id),
@@ -193,6 +208,23 @@ check("the Character page: the Voice tab is the studio (her agency names), the o
 const Studio = (typeof StudioMod === "function" ? StudioMod : (StudioMod as unknown as { default: typeof StudioMod }).default);
 const html = renderToStaticMarkup(h(Studio, { agencyNames: ["Anna"] }));
 check("the first render: the Voice title, the shared line, Loading", [html.includes('data-voice-studio="loading"'), html.includes("Shared with the CRM — Model voices › Marketing"), html.includes("Loading her voices…")], [true, true, true]);
+
+// ── her voice: the samples (the old Voice tab's tiles, on the CRM's voices) ──
+{
+  check("sampleVoices: each model's default voice first, then the CRM's order; the default marked", sampleVoices(models).map((x) => [x.model, x.voice.voice_id, x.isDefault]), [["Anna", "v2", true], ["Anna", "v1", false], ["Valentine", "v9", false]]);
+  const Samples = (typeof SamplesMod === "function" ? SamplesMod : (SamplesMod as unknown as { default: typeof SamplesMod }).default);
+  const sm = renderToStaticMarkup(h(Samples, { models: [models[0]], allVoiceIds: ["v1", "v2", "v9"] }));
+  check("VoiceSamples: one tile per voice (name, Default, tags), ONE <audio preload=\"none\"> for the https sample and none without; \"No sample in the CRM\" where none; no model name for one model", [
+    [...sm.matchAll(/<span class="vn">([^<]*)<\/span>/g)].map((m) => m[1]), (sm.match(/<span class="cv-def">Default<\/span>/g) ?? []).length, (sm.match(/<audio/g) ?? []).length,
+    sm.includes('<audio preload="none" src="https://crm.test/v1.mp3"'), (sm.match(new RegExp(`data-no-sample="">${SAMPLE_COPY.none}</span>`, "g")) ?? []).length, [...sm.matchAll(/data-play="([a-z]+)"/g)].map((m) => m[1]), sm.includes('<span class="vs">Marketing</span>'),
+  ], [["Anna Hooks", "Anna Soft"], 1, 1, true, 1, ["none", "idle"], true]);
+  const two = renderToStaticMarkup(h(Samples, { models, allVoiceIds: [] }));
+  check("VoiceSamples: several models → the model's name on each tile; no voice → nothing", [two.includes('<span class="vs">Valentine</span>'), renderToStaticMarkup(h(Samples, { models: [], allVoiceIds: [] }))], [true, ""]);
+  const studioSrc = readFileSync("src/components/characters/voiceStudio/CharacterVoiceStudio.tsx", "utf8");
+  check("the studio: her voice's samples at the top (before the Voice note card)", [studioSrc.indexOf("<VoiceSamples models={mine}") > 0 && studioSrc.indexOf("<VoiceSamples") < studioSrc.indexOf("<VoiceNoteCard")], [true]);
+  const css = readFileSync("src/components/characters/voiceStudio/voiceStudio.css", "utf8");
+  check("the CSS: the studio takes the section's full width (no 1180 cap on the line, the Voice note card or the grid)", [/max-width:1180px/.test(css), /\.cv-grid\{display:grid;grid-template-columns:400px minmax\(0,1fr\)/.test(css)], [false, true]);
+}
 
 // ── the WAV encoder (the CRM's: 16 kHz mono 16-bit) ──
 {

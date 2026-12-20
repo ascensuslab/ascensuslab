@@ -264,6 +264,12 @@ export function splitHistory(rows: readonly HistoryRow[]): Record<HistoryTab, Hi
   };
 }
 
+/** The tab the history opens on: Voice notes if it has rows, else Text to speech if that has rows, else Voice notes
+ *  (never the Trash). Only until the user picks a tab: their pick stays. */
+export function firstHistoryTab(split: Pick<Record<HistoryTab, readonly unknown[]>, "notes" | "tts">): HistoryTab {
+  return split.notes.length === 0 && split.tts.length > 0 ? "tts" : "notes";
+}
+
 /** A row's place in the history after an action: trash → trashed now by `who`; restore → back; delete → gone. */
 export function applyRowAction(rows: readonly HistoryRow[], id: string, action: "trash" | "restore" | "delete_forever", who: string, at: string): HistoryRow[] {
   if (action === "delete_forever") return rows.filter((r) => r.id !== id);

@@ -6,7 +6,7 @@
 // may do what (own items; Owner / Admin / Manager anyone's; delete forever only Owner / Admin) — a refusal is said here.
 import { useState } from "react";
 import { confirm as confirmDialog } from "@/components/ui/Dialog";
-import { downloadName, splitHistory, type HistoryRow, type HistoryTab } from "@/lib/crmVoices/model";
+import { downloadName, firstHistoryTab, splitHistory, type HistoryRow, type HistoryTab } from "@/lib/crmVoices/model";
 import { saveAudio, whenText } from "./crmClient";
 import { ClipPlayer, Glyph, Pick, REUSE, TRASH, DOWN } from "./parts";
 
@@ -21,12 +21,14 @@ export default function HistoryCard({ state, me, models, onRetry, onMore, onActi
   onAction: (r: HistoryRow | null, action: "trash" | "restore" | "delete_forever" | "empty_trash") => Promise<string | null>;
   onReuse: (r: HistoryRow) => void;
 }) {
-  const [tab, setTab] = useState<HistoryTab>("notes");
+  // null = not picked yet: open on the first tab with rows (Voice notes, else Text to speech); a click keeps that tab.
+  const [picked, setTab] = useState<HistoryTab | null>(null);
   const [model, setModel] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const shown = model ? state.rows.filter((r) => (r.model ?? "").toLowerCase() === model.toLowerCase()) : state.rows;
   const split = splitHistory(shown);
+  const tab = picked ?? firstHistoryTab(split);
   const rows = split[tab];
 
   const act = async (r: HistoryRow | null, action: "trash" | "restore" | "delete_forever" | "empty_trash") => {
