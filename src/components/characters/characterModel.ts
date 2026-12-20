@@ -54,17 +54,6 @@ export const CH_COPY = {
   extraNeedsLabel: "An extra needs a label.",
   extraEvery: "Every model",
   forUse: (name: string) => `For ${name}`,
-  voice: "Voice",
-  voiceSub: "Used for sound in the video workflows, and by the agent",
-  voiceAdd: "Add a voice: one clean recording, 10 to 30 seconds",
-  /** the section's line when the agency has voices for her names (no provider named, no "AI") */
-  voiceFrom: "Voice from the agency — the sample, as the agent and the video workflows will use it",
-  // a voice tile's player (VoiceTile.tsx) — the play button, the two actions, a sample the browser may not play
-  voicePlay: "Play",
-  voicePause: "Pause",
-  voiceDownload: "Download",
-  voiceOpen: "Open",
-  voiceNoSample: "No sample from the agency",
   // the Library section — her folder in the Library (CharacterFolder.tsx), after References
   library: "Library",
   /** the section shows her CLEAN folders only — the sub names the folder, nothing more */

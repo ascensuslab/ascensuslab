@@ -199,45 +199,8 @@ button.pic{cursor:pointer}
 .ch-tmenu .uses{display:flex;flex-direction:column;gap:1px;max-height:220px;overflow:auto}
 .ch-tmenu .lbl{margin:0 2px 4px;height:28px;box-sizing:border-box;padding:0 8px;border:0;border-radius:5px;outline:0;background:var(--m-glass-2);
   box-shadow:inset 0 0 0 1px var(--m-edge-2);font:inherit;font-size:12.5px;color:var(--m-ink)}
-.ch-voiceadd{max-width:780px;height:58px;box-sizing:border-box;border-radius:6px;border:1px dashed var(--m-faint);display:flex;align-items:center;justify-content:center;
-  gap:8px;color:var(--m-mute);font-size:12.5px}
-/* VO1 (2026-11-01): the agency's voices — one tile per voice (the name, its note, the sample's native player), side by side
-   within the empty tile's width; the phone stacks them */
-.ch-voicetiles{max-width:780px;display:flex;flex-wrap:wrap;gap:8px}
-.ch-voicetile{width:386px;max-width:100%;box-sizing:border-box;padding:10px 12px 12px;border-radius:6px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge);
-  display:flex;flex-direction:column;gap:4px;min-width:0}
-.ch-voicetile .vn{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ch-voicetile .vs{font-size:12px;line-height:1.35;color:var(--m-mute)}
-/* CH1 (2026-11-05): the voice tile (VoiceTile.tsx) — the name and, at its right, Download · Open (.ch-vact); the note; the
-   player row (margin-top:auto — the rows align at the tiles' bottom edge when one tile has no note, as VO1's players did):
-   ◯▶ (28, the hairline ring) · the waveform (48 bars: 2 px, 1 px apart, rounded, a 28 px box; --m-mute, the played part
-   --m-ink) · the time (tabular). The native player is gone: the tile's <audio> is never drawn. */
-.ch-voicetile .vh{display:flex;align-items:center;gap:8px;min-width:0}
-.ch-voicetile .vh .vn{flex:1;min-width:0}
-.ch-vact{flex:none;display:flex;gap:2px;margin:-4px -6px -4px 0}
-.ch-vact .b{width:26px;height:26px;border-radius:5px;display:flex;align-items:center;justify-content:center;color:var(--m-mute);text-decoration:none}
-.ch-vact .b:hover{background:var(--m-glass-2);color:var(--m-ink)}
-.ch-voicetile .vp{display:flex;align-items:center;gap:10px;min-width:0;margin-top:auto;padding-top:6px}
-.ch-voicetile .pl{width:28px;height:28px;flex:none;padding:0;border:0;border-radius:var(--r-ctl);background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
-  display:flex;align-items:center;justify-content:center;color:var(--m-ink);cursor:pointer}
-.ch-voicetile .pl:hover:not(:disabled){background:var(--m-glass-2)}
-.ch-voicetile .pl:disabled{color:var(--m-faint);cursor:default}
-.ch-voicetile .bars{height:28px;flex:none;display:flex;align-items:center;gap:1px;border-radius:2px;cursor:pointer}
-.ch-voicetile .bars:not([role]){cursor:default}
-.ch-voicetile .bars:focus-visible{outline:1.5px solid var(--m-edge-2);outline-offset:3px}
-.ch-voicetile .bars i{display:block;width:2px;flex:none;border-radius:1px;background:var(--m-mute)}
-.ch-voicetile .bars i.on{background:var(--m-ink)}
-.ch-voicetile .tm{margin-left:auto;font-size:11.5px;color:var(--m-mute);white-space:nowrap}
-.ch-voicetile audio{display:none}
-/* VP2 (2026-12-13, docs/VOICE.md "Playing a sample"): the sample loading (the button breathes) and a failed try — the reason
-   in --m-red under the player, and Retry (a small text button; its tooltip says what it does) */
-.ch-voicetile .pl.ld{animation:ch-vld 1.1s ease-in-out infinite}
-@keyframes ch-vld{50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.ch-voicetile .pl.ld{animation:none;opacity:.6}}
-.ch-verr{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.35;color:var(--m-red)}
-.ch-verr .w{flex:1;min-width:0}
-.ch-vretry{flex:none;appearance:none;padding:0;border:0;background:transparent;color:var(--m-ink);font:inherit;font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
-.ch-vretry:hover{color:var(--m-red)}
+/* CV1 (2026-12-20): the voice tiles (VO1 / CH1 / VP2) went with the old Voice tab — the tab is the CRM's marketing
+   studio now (voiceStudio/voiceStudio.css) */
 
 /* CH1 §1b (2026-11-05): a reference tile's "…" — its menu (the picture itself opens the lightbox): on the picture's corner,
    shown on hover, on focus and while its menu is open (always on a screen without hover) */
@@ -355,17 +318,6 @@ button.pic{cursor:pointer}
   .ch-sec.ch-look{padding:16px 16px 18px}
   .ch-look .ch-sech{flex-wrap:wrap;align-items:center;row-gap:2px}
   .ch-look .ch-sech .s{order:1;flex-basis:100%}
-  .ch-voiceadd{height:auto;min-height:56px;padding:8px 14px;font-size:13.5px}
-  .ch-voicetiles{flex-direction:column;flex-wrap:nowrap;max-width:none}
-  .ch-voicetile{width:auto;padding:12px 14px 14px}
-  .ch-voicetile .vn{font-size:15px}
-  .ch-voicetile .vs{font-size:13px}
-  /* CH1: the bars fill the width; the actions and the play button at touch size */
-  .ch-voicetile .bars{flex:1;min-width:0;justify-content:space-between;gap:0}
-  .ch-voicetile .tm{margin-left:0;font-size:12.5px}
-  .ch-voicetile .pl{width:32px;height:32px}
-  .ch-vact{margin:-8px -10px -8px 0}
-  .ch-vact .b{width:36px;height:36px}
   /* CH1: the Library section — full bleed like References; the add row under the head; the Library's phone grid */
   .ch-sec.ch-lib{padding:16px 0 18px;gap:10px}
   .ch-lib .ch-sech{flex-direction:column;align-items:flex-start;gap:2px;padding:0 16px}

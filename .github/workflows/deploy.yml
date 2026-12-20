@@ -102,6 +102,9 @@ jobs:
         # has no Vercel seat, so it cannot set them in the project. All four are read at request time on the server, so no
         # --build-env. A missing secret adds no flag (the deploy is then exactly as before; never an empty variable). Daniel
         # / Fable may instead set the four in the Vercel project and delete these flags (docs/changes/2026-12-05-voice-env-through-action.md).
+        # CV1 (2026-12-20): CRM_LAB_VOICES_KEY (the character Voice tab's server-to-server key to the CRM's marketing voice
+        # studio, src/lib/crmVoices/server.ts) reaches production the same way, read at request time; absent → no flag, and
+        # the tab shows "Voice studio not connected yet" (docs/changes/2026-12-20-crm-shared-voices.md).
         # DB1: the deploy runs BESIDE the next step (the worker's `npm ci`) and is waited for in the step after it. It goes
         # up from a copy of the commit's files with no .git (`git archive`), so the checkout stays whole for the worker.
         env:
@@ -109,11 +112,12 @@ jobs:
           CLAUDE_GATEWAY_URL: ${{ secrets.CLAUDE_GATEWAY_URL }}
           CLAUDE_GATEWAY_TOKEN: ${{ secrets.CLAUDE_GATEWAY_TOKEN }}
           RV_PREVIEW_EMAILS: ${{ secrets.RV_PREVIEW_EMAILS }}
+          CRM_LAB_VOICES_KEY: ${{ secrets.CRM_LAB_VOICES_KEY }}
         run: |
           mkdir -p "$RUNNER_TEMP/site"
           git archive HEAD | tar -x -C "$RUNNER_TEMP/site"
           rv=()
-          for n in ELEVENLABS_API_KEY CLAUDE_GATEWAY_URL CLAUDE_GATEWAY_TOKEN RV_PREVIEW_EMAILS; do
+          for n in ELEVENLABS_API_KEY CLAUDE_GATEWAY_URL CLAUDE_GATEWAY_TOKEN RV_PREVIEW_EMAILS CRM_LAB_VOICES_KEY; do
             if [ -n "${!n}" ]; then rv+=(--env "$n=${!n}"); fi
           done
           # its own output files and no terminal, so this step ends at once and the deploy lives on beside the job's next steps

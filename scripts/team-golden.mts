@@ -118,6 +118,7 @@ import { join } from "node:path";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { POST_ROUTES as CRM_VOICE_POSTS } from "@/lib/crmVoices/server";
 
 type Obj = Record<string, unknown>;
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -2677,9 +2678,14 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   };
   walkR(join(ROOT, "src/app/api"));
   const machine = (p: string) => /^\/api\/(webhooks|cron|mcp|auth)(\/|$)/.test(p) || p === "/api/trending/webhook" || p === "/api/workflows/tick";
+  // CV1: an optional catch-all ([[...path]]) serves the named sub-paths of its allow-list (the CRM voice proxy's POST_ROUTES)
+  const CATCH_ALLS: Record<string, string[]> = { "/api/crm-voices": Object.keys(CRM_VOICE_POSTS) };
   const writes = routeFiles.flatMap((f) => {
-    const path = f.slice(join(ROOT, "src/app").length).replace(/\/route\.ts$/, "").replace(/\[[^\]]+\]/g, CID);
+    const raw = f.slice(join(ROOT, "src/app").length).replace(/\/route\.ts$/, "");
     const methods = [...readFileSync(f, "utf8").matchAll(/export (?:async function|const) (POST|PATCH|PUT|DELETE)\b/g)].map((m) => m[1]);
+    const ca = raw.match(/^(.*)\/\[\[\.\.\.[^\]]+\]\]$/);
+    if (ca) return (CATCH_ALLS[ca[1]] ?? [CID]).flatMap((sub) => methods.map((m) => EV.routeActionOf(m, `${ca[1]}/${sub}`)));
+    const path = raw.replace(/\[[^\]]+\]/g, CID);
     return machine(path) || EV.NOT_LOGGED.includes(path) ? [] : methods.map((m) => EV.routeActionOf(m, path));
   });
   const wordless = writes.filter((a) => !AW.APP_WORDS[a]);

@@ -6,17 +6,17 @@
 //   the id, "Copied" 1.4 s); the Agency names row (AgencyNames).
 //   Then References (References.tsx — her sheet of 18 numbered slots, her turn, Extras), Library (LibrarySection below —
 //   her Library folder, mounted from src/components/library/CharacterFolder.tsx), Her look (HerLook.tsx — CSW6: her words
-//   in the Character swap prompt, characters.settings.look), Voice (VoiceSection below), Made with
+//   in the Character swap prompt, characters.settings.look), Voice (voiceStudio/CharacterVoiceStudio.tsx — the CRM marketing studio), Made with
 //   {name} (MadeWith.tsx: the Feed's grid and lightbox; rows / squares · − · + in the floating control ViewTools.tsx,
 //   kept per screen in "rs.character.shape" / "rs.character.size"; "Open in the Feed").
 //   Phone: the pushed strip (Back to Characters · the name; no buttons on the right); References (her turn over the sheet
-//   of 18 as 5 · 5 · 4 · 4, Extras a sideways row); the voice tiles; Made with 3-across 9:16. The settings are
+//   of 18 as 5 · 5 · 4 · 4, Extras a sideways row); the voice studio in one column; Made with 3-across 9:16. The settings are
 //   desktop-only; references can be added on the phone (a tap on an empty slot, Upload, Add an extra; a picture's
 //   actions through the lightbox's (i) sheet).
 // Data: fetchCharacters (every character: the switcher and who carries which agency name), useCharacterStats (the
 // counts, the same match as the grid), GET /api/characters/uses (the tags' words + the tile menu), GET
-// /api/trending/agency-names (the agency's names: meta ∪ profiles), useMadeWith (the character's rows), useAgencyVoices
-// (GET /api/trending/voices).
+// /api/trending/agency-names (the agency's names: meta ∪ profiles), useMadeWith (the character's rows); the Voice tab
+// reads the CRM's marketing voice studio through /api/crm-voices/* (CharacterVoiceStudio).
 // Writes: PATCH /api/characters (agency_names — the whole list; the settings), /api/characters/assets (upload → record —
 // to a slot, or to Extras with its label; Put in a slot / Move to Extras (PATCH slot); an extra's for_use / label;
 // remove — the file stays in storage). The page reads her again after each write.
@@ -33,10 +33,10 @@
 //   slot clears the slot's red and holds the slot until a read that began after its PATCH lands; a Replace names the
 //   picture the person saw (the server replaces only it — a slot changed in between: the new picture goes to Extras,
 //   said); the ambient blurs her avatar, else her first picture (slotsModel.ambientPicture).
-// - Voice: the agency's voices for her agency names (docs/TRENDING.md "Agency voices") — one VoiceTile per voice (the
-//   waveform, ◯▶, the time, Download · Open); none (or the listing not read) → the empty tile.
+// - Voice (CV1, 2026-12-20): the CRM's Model voices › Marketing studio for her agency names, on the CRM's one database —
+//   Voice note, Text to speech, the shared history and trash (voiceStudio/CharacterVoiceStudio.tsx). It replaced the
+//   voice tiles and "Make her say".
 
-import dynamic from "next/dynamic";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -76,7 +76,6 @@ import { uploadFile } from "@/lib/uploadClient";
 import { useIsPhone } from "@/lib/useIsPhone";
 import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { markReturn } from "@/lib/scrollPlace";
-import { voicesForNames, type AgencyVoice } from "@/lib/trending/agencyVoices";
 import AgencyNames from "./AgencyNames";
 import CharacterSettings from "./CharacterSettings";
 import HerLook from "./HerLook";
@@ -90,16 +89,10 @@ import TemplatesView from "./TemplatesView";
 import { CHARACTER_TABS, CH_COPY, libraryHref, shortCharacterId, tagsOf, withName, withoutName, type CharacterTab, type UseNames } from "./characterModel";
 import { SLOT_COPY, ambientPicture, filledSlots, pageMeta, placeFiles, slotAssets } from "./slotsModel";
 import { errText, imageSize, isMigrationError } from "./characterUi";
-import { useAgencyVoices } from "./useAgencyVoices";
-import VoiceTile from "./VoiceTile";
-import { orbFamiliesOf } from "@/components/voice/orbFamilies";
-import { useVoiceGate } from "@/components/voice/useRealVoice";
 import CharacterFolder from "@/components/library/CharacterFolder";
 import type { LibraryPreload } from "@/components/library/LibraryBody";
 import { useCharacterStats, useMadeWith } from "./useCharacterData";
-
-// VE-7 (OP3): "Make her say" loads only for a login on the voice preview list
-const RealVoicePanel = dynamic(() => import("@/components/voice/RealVoicePanel"), { ssr: false });
+import CharacterVoiceStudio from "./voiceStudio/CharacterVoiceStudio";
 
 type Load = "loading" | "ok" | "missing" | "notfound" | "error";
 
@@ -378,7 +371,6 @@ export default function CharacterPage({ id }: { id: string }) {
   // SP-W5 2: her counts and her rows are asked on arrival (not once the list is in: the routes answer only the account's own)
   const stats = useCharacterStats(ids, { early: true });
   const agencyList = useAgencyList();
-  const agencyVoices = useAgencyVoices();
   const tags = useMemo(() => (c ? tagsOf(c) : []), [c]);
   const { names: useNames, uses } = useUses(tags);
   const roles = useRolesReady();
@@ -738,7 +730,6 @@ export default function CharacterPage({ id }: { id: string }) {
   const st = stats[c.id];
   const owners = (all ?? []).map((x) => ({ id: x.id, name: x.name, agency_names: x.agency_names ?? [] }));
   const myNames = c.agency_names ?? [];
-  const myVoices = voicesForNames(agencyVoices.voices, myNames);
   const idLabel = copied ? CH_COPY.copied : shortCharacterId(c.id);
 
   return (
@@ -939,7 +930,7 @@ export default function CharacterPage({ id }: { id: string }) {
         </>
       )}
 
-      {tab === "voice" && <VoiceSection voices={myVoices} phone={phone} rv={{ characterId: c.id, name: c.name, allVoiceIds: agencyVoices.voices.map((v) => v.voice_id) }} />}
+      {tab === "voice" && <CharacterVoiceStudio key={c.id} agencyNames={myNames} />}
 
       <MadeWith c={c} characters={all ?? []} jobs={made.jobs} shape={shape} size={size} phone={phone} more={made} sheet={sheet} />
     </div>
@@ -1006,48 +997,6 @@ export function LibrarySection({ c, phone, onChange, preload, open, dropping }: 
       open={open}
       dropping={dropping}
     />
-  );
-}
-
-/** The Voice section: with the agency's voices for her names, one tile per voice — the name, its note (when the agency
- *  gave one) — under "Voice from the agency…". Each tile a VoiceTile — the waveform, ◯▶ and the time, Download · Open
- *  (one <audio preload="none"> per tile — nothing loads until it is played; only for a sample on the agency's media host
- *  or our storage — else the bars and a play button that is off). Without: the empty tile.
- *  RV1b (2026-12-05, docs/VOICE.md "The UI"): with `rv` and a login on the RV gate (useVoiceGate: GET /api/voice/places
- *  answers 200, else 404 → nothing changes), each tile wears its voice's orb and "Make her say" (RealVoicePanel) follows
- *  her tiles. The orb families are assigned over the agency's whole listing (orbFamilies.ts). */
-export function VoiceSection({ voices, phone, rv }: {
-  voices: readonly AgencyVoice[];
-  phone: boolean;
-  rv?: { characterId: string; name: string; allVoiceIds: readonly string[] };
-}) {
-  const gate = useVoiceGate(!!rv && voices.length > 0);
-  const on = !!rv && !!gate?.allowed && voices.length > 0;
-  const idsKey = rv ? rv.allVoiceIds.join("|") : "";
-  const families = useMemo(() => (on && rv ? orbFamiliesOf([...rv.allVoiceIds, ...voices.map((v) => v.voice_id)]) : {}), [on, idsKey, voices]); // eslint-disable-line react-hooks/exhaustive-deps -- idsKey stands for the listing
-  return (
-    <section className="ch-sec ch-voice">
-      <div className="ch-sech">
-        <span className="t">{CH_COPY.voice}</span>
-        <span className="s">{voices.length ? CH_COPY.voiceFrom : CH_COPY.voiceSub}</span>
-      </div>
-      {voices.length ? (
-        <div className="ch-voicetiles">
-          {voices.map((v) => (
-            <VoiceTile key={`${v.model}|${v.voice_id}`} voice={v} phone={phone} orb={on ? { family: families[v.voice_id] } : undefined} />
-          ))}
-        </div>
-      ) : (
-        // the empty tile; the asset role and the upload come later
-        <div className="ch-voiceadd">
-          <svg width={phone ? 14 : 13} height={phone ? 14 : 13} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M12 5v14 M5 12h14" />
-          </svg>
-          {CH_COPY.voiceAdd}
-        </div>
-      )}
-      {on && rv && gate && <RealVoicePanel key={rv.characterId} characterId={rv.characterId} name={rv.name} voices={voices} families={families} places={gate.places} />}
-    </section>
   );
 }
 

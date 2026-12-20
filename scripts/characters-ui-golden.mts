@@ -115,7 +115,7 @@ const STUB_ROUTER = { push: () => {}, replace: () => {}, refresh: () => {}, pref
 const renderToStaticMarkup = (el: ReactElement): string => renderBare(h(AppRouterContext.Provider, { value: STUB_ROUTER }, el));
 import { SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
-import { VOICE_BARS, VOICE_BAR_H, VOICE_BAR_MIN, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
+import { VOICE_BARS, barHeights, canDecodeSample, peaksOf, seededBars, voiceClock } from "@/lib/voiceWave";
 import type { WardrobeItem } from "@/lib/wardrobe";
 import { SLOTS, SLOT_ROWS_PHONE, slotIsDefault, slotRole, slotTitle } from "@/lib/characterSlots";
 import {
@@ -150,9 +150,6 @@ const References = comp(ReferencesMod);
 const CandidPhotos = comp(CandidPhotosMod);
 const GenerationPicker = comp(GenerationPickerMod);
 const MadeWith = comp(MadeWithMod);
-// VO1: a named export of a "use client" module (tsx may hand it on the namespace or under `default`)
-const VoiceSection = ((CharacterPageMod as unknown as { VoiceSection?: unknown }).VoiceSection ??
-  (CharacterPageMod as unknown as { default: { VoiceSection: unknown } }).default.VoiceSection) as typeof CharacterPageMod.VoiceSection;
 
 let pass = 0;
 let fail = 0;
@@ -671,42 +668,18 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // UI4 REPIN (2026-11-11 — BRIEF-UI4-cards-avatar.md; CHANGES §9): the card's chips are slotsModel.setChips(c, voices) (Set ·
   // n of 18 / No set, Turn, then the Voice chip refChips gives — the voices reach it the same way); was refChips(c, voices).
   // The card itself: scripts/slots-cards-golden.mts.
+  // CV1 REPIN (2026-12-20 — docs/changes/2026-12-20-crm-shared-voices.md): the Character page no longer reads the agency's
+  // voices (its Voice tab is the CRM's marketing studio, scripts/crm-voices-golden.mts) — was: the page once, voicesForNames(…).
   check("(k) the hook: ONE GET /api/trending/voices on the mount, the rows read again, a failure = no voices and no toast; the list reads it once for every card (UI4: setChips), the page once", [
     (hook.match(/apiCall</g) ?? []).length, /apiCall<[^>]*>\("GET", "\/api\/trending\/voices"/.test(hook), /\}, \[\]\);/.test(hook), /readVoices\(r, \(\) => \{\}\)/.test(hook), /toast\(|ui\/feedback/.test(hook),
     (list.match(/useAgencyVoices\(\)/g) ?? []).length, /setChips\(c, voices\)/.test(list), (page.match(/useAgencyVoices\(\)/g) ?? []).length, /voicesForNames\(agencyVoices\.voices, myNames\)/.test(page),
-  ], [1, true, true, true, false, 1, true, 1, true]);
+  ], [1, true, true, true, false, 1, true, 0, false]);
   check("(k) no /speak and no provider named anywhere on the Characters side", [
     [hook, page, list, readFileSync("src/components/characters/characterModel.ts", "utf8")].some((t) => /\/speak|ElevenLabs/i.test(t)), Object.values(CH_COPY).some((v) => typeof v === "string" && /ElevenLabs|\bAI\b/.test(v)),
   ], [false, false]);
 
-  // the voice section rendered
-  const vs = (voices: readonly AgencyVoice[], phone = false) => renderToStaticMarkup(h(VoiceSection, { voices, phone }));
-  const one = vs(voicesForNames(VOICES, elena.agency_names));
-  // CH1 REPIN (2026-11-05): the tile's <audio> carries no controls (the waveform and ◯▶ play it — VoiceTile); was
-  // `<audio controls="" preload="none" src=…>` = 1
-  check("(k) one voice: the line \"Voice from the agency…\", one tile with the name + the note, ONE <audio> (CH1: no controls — preload none, the sample), no empty tile", [
-    count(one, `<span class="s">${CH_COPY.voiceFrom}</span>`), count(one, 'class="ch-voicetile"'), count(one, '<span class="vn">Valentine v2</span>'), count(one, `<span class="vs">${LISTING.voices[2].note}</span>`),
-    count(one, "<audio"), count(one, `<audio preload="none" src="${SAMPLE("vValentine02")}"`), count(one, 'class="ch-voiceadd"'), count(one, CH_COPY.voiceSub), count(one, "controls"),
-  ], [1, 1, 1, 1, 1, 1, 0, 0, 0]);
-  const off = { ...ANNA_STORIES, voice_id: "vOff", voice_name: "Anna Off", note: null, sample_url: "https://evil.example/off.mp3" };
-  const two = vs([...voicesForNames(VOICES, ["Anna"]), off]);
-  check("(k) several voices: a tile each in the listing's order, the note only where given, a player only for a sample on an allowed host (the agency's) — the other host's tile has none", [
-    [...two.matchAll(/<span class="vn">([^<]*)<\/span>/g)].map((m) => m[1]), [...two.matchAll(/<span class="vs">([^<]*)<\/span>/g)].map((m) => m[1]), count(two, "<audio"), count(two, "evil.example"),
-    [...two.matchAll(/data-voice="([^"]*)"/g)].map((m) => m[1]),
-  ], [["Anna Lush", "Anna Stories", "Anna Off"], ["Chatting · Marketing", "Stories"], 2, 0, ["vAnnaLush01", "vAnnaStories", "vOff"]]);
-  const none = vs([]);
-  const nonePhone = vs([], true);
-  check("(k) no voice: D7's empty tile untouched (the words, the line, the + at 13 / 14 on the phone), no tile, no player", [
-    count(none, 'class="ch-voiceadd"'), count(none, `${CH_COPY.voiceAdd}</div>`), count(none, `<span class="s">${CH_COPY.voiceSub}</span>`), count(none, "ch-voicetile"), count(none, "<audio"), count(none, 'width="13"'), count(nonePhone, 'width="14"'),
-  ], [1, 1, 1, 0, 0, 1, 1]);
-  check("(k) the words: the section's line with voices", CH_COPY.voiceFrom, "Voice from the agency — the sample, as the agent and the video workflows will use it");
-  const css = readFileSync("src/components/characters/characters.css", "utf8");
-  const phoneCss = css.slice(css.indexOf("/* ── the phone (phone CHANGES §6) ── */"), css.indexOf("/* EX1 (2026-10-25)"));
-  // CH1 REPIN (2026-11-05): the tile's <audio> is not drawn (was `.ch-voicetile audio{display:block;width:100%;…}` — the native player)
-  check("(k) the CSS: the tiles side by side within 780 (two of 386 + 8), the <audio> not drawn (CH1: the waveform is the player); the phone stacks them", [
-    css.includes(".ch-voicetiles{max-width:780px;display:flex;flex-wrap:wrap;gap:8px}"), /\.ch-voicetile\{width:386px;/.test(css), css.includes(".ch-voicetile audio{display:none}"),
-    phoneCss.includes(".ch-voicetiles{flex-direction:column;flex-wrap:nowrap;max-width:none}") && phoneCss.includes(".ch-voicetile{width:auto;"),
-  ], [true, true, true, true]);
+  // CV1 REPIN (2026-12-20): the voice section's render and CSS checks went with VoiceSection / VoiceTile (the Voice tab is
+  // the CRM's marketing studio now — scripts/crm-voices-golden.mts pins it).
 }
 
 // (l) CH1 (2026-11-05): the Library section, the voice tiles, the References lightbox
@@ -729,10 +702,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
   // ── the words ──
   check("(l) CH1 the words (CH_COPY): the section's, the voice tile's, the reference tile's \"…\"", [
     CH_COPY.library, CH_COPY.librarySub, CH_COPY.libraryOpen, CH_COPY.libraryAdd, CH_COPY.libraryEmpty, CH_COPY.libraryDrop("Anna Lush"),
-    CH_COPY.voicePlay, CH_COPY.voicePause, CH_COPY.voiceDownload, CH_COPY.voiceOpen, CH_COPY.voiceNoSample, CH_COPY.refMore,
+    CH_COPY.refMore,
   ], [
     "Library", "Clean", "Open in the Library", "Add from the Library",
-    "Nothing linked yet — drop pictures here or add from the Library.", "Drop to upload to Anna Lush", "Play", "Pause", "Download", "Open", "No sample from the agency", "Options",
+    "Nothing linked yet — drop pictures here or add from the Library.", "Drop to upload to Anna Lush", "Options",
   ]);
 
   // ── the Library section: Anna Lush's folder = two linked pictures (LB6 REPIN: her ★ default outfit no longer counts — links only) ──
@@ -872,51 +845,10 @@ check("(g) readAgencyNames: absent / refused", [readAgencyNames(undefined), "err
     /\.includes\("Files"\)/.test(folderSrc) && /void body\.addFiles\(files\)/.test(folderSrc), /window\.addEventListener\("drop"/.test(folderSrc),
   ], [true, true, true, true, true, true, false]);
   // CP2 REPIN (2026-12-11): the tabs first, then one tab's section at a time (References · Clothing = the Library · Looks & LoRAs · Voice), the grid last
-  const order = ["<CharacterTabs", "<References", "<LibrarySection", "<HerLook", "<VoiceSection", "<MadeWith"].map((x) => pageSrc.indexOf(x));
+  const order = ["<CharacterTabs", "<References", "<LibrarySection", "<HerLook", "<CharacterVoiceStudio", "<MadeWith"].map((x) => pageSrc.indexOf(x));
   check("(l) CP2 the page's order: the tabs · References · Clothing · Looks & LoRAs · Voice · Generations", [order.every((x) => x > 0), order.every((x, i) => i === 0 || x > order[i - 1])], [true, true]);
 
-  // ── the voice tiles (VoiceTile) ──
-  const vs = (voices: readonly AgencyVoice[], phone = false) => renderToStaticMarkup(h(VoiceSection, { voices, phone }));
-  const heights = (x: string) => [...between(x, '<div class="bars"', "</div>").matchAll(/<i(?: class="on")? style="height:(\d+)px"><\/i>/g)].map((m) => Number(m[1]));
-  const [anV, stV] = voicesForNames(VOICES, ["Anna"]);
-  const an = vs([anV]);
-  const an2 = vs([anV]);
-  const st2 = vs([stV]);
-  check("(l) CH1 a voice tile: 48 bars (data-bars, 48 <i>), drawn from the voice's seeded pattern (barHeights(seededBars(id)) — 3…28 px) until a sample is decoded (data-wave=\"seed\"); stable for an id across renders, another id another pattern", [
-    count(an, 'data-bars="48"'), heights(an).length, JSON.stringify(heights(an)) === JSON.stringify(barHeights(seededBars("vAnnaLush01"))), count(an, 'data-wave="seed"'),
-    an === an2, JSON.stringify(heights(an)) !== JSON.stringify(heights(st2)), Math.min(...heights(an)) >= VOICE_BAR_MIN, Math.max(...heights(an)), count(an, 'class="on"'),
-  ], [1, 48, true, 1, true, true, true, VOICE_BAR_H, 0]);
-  check("(l) CH1 the player: ◯▶ (data-voice-play, \"Play\", on), the bars a slider, the time \"0:00 / –:––\" (nothing loaded — preload none); ONE <audio preload=\"none\"> with the sample and NO controls", [
-    /<button type="button" class="pl" title="Play" aria-label="Play" data-voice-play="">/.test(an), count(an, 'role="slider"'), count(an, '<span class="tm tnum">0:00 / –:––</span>'),
-    count(an, `<audio preload="none" src="${SAMPLE("vAnnaLush01")}"></audio>`), count(an, "controls"), count(an, "<audio"),
-  ], [true, 1, 1, 1, 0, 1]);
-  check("(l) CH1 the two actions (.ch-vact): Download (<a download> on the sample, a new tab when the host refuses the download) and Open (the sample, a new tab)", [
-    /<a class="b" href="([^"]+)" download="" target="_blank" rel="noopener noreferrer" title="Download" aria-label="Download" data-voice-download="">/.exec(an)?.[1],
-    /<a class="b" href="([^"]+)" target="_blank" rel="noopener noreferrer" title="Open" aria-label="Open" data-voice-open="">/.exec(an)?.[1], count(an, '<span class="ch-vact">'),
-  ], [SAMPLE("vAnnaLush01"), SAMPLE("vAnnaLush01"), 1]);
-  const offV = { ...ANNA_STORIES, voice_id: "vOff", voice_name: "Anna Off", note: null, sample_url: "https://evil.example/off.mp3" };
-  const off = vs([offV]);
-  check("(l) CH1 a sample the browser may not play: the name, the seeded bars (its own), ◯▶ off with \"No sample from the agency\", no actions, no <audio>, the other host nowhere", [
-    count(off, '<span class="vn">Anna Off</span>'), JSON.stringify(heights(off)) === JSON.stringify(barHeights(seededBars("vOff"))), count(off, 'aria-hidden="true" data-bars="48"'),
-    /<button type="button" class="pl" title="No sample from the agency" aria-label="No sample from the agency" disabled="" data-voice-play="">/.test(off), count(off, "ch-vact"), count(off, "<audio"), count(off, "evil.example"),
-  ], [1, true, 1, true, 0, 0, 0]);
-  check("(l) CH1 the phone: the same tile (the bars fill the width — CSS)", [vs([anV], true) === an, phoneCss.includes(".ch-voicetile .bars{flex:1;min-width:0;justify-content:space-between;gap:0}")], [true, true]);
-  // DS1 (2026-11-27) repin: ▶ is a button, so radius 6 (var(--r-ctl)) like every pressed thing — no circles but switches
-  check("(l) CH1 the CSS: 2 px bars 1 px apart, rounded, a 28 px box, --m-mute and the played part --m-ink; ▶ 28, radius 6, with the hairline ring", [
-    css.includes(".ch-voicetile .bars{height:28px;flex:none;display:flex;align-items:center;gap:1px;"), css.includes(".ch-voicetile .bars i{display:block;width:2px;flex:none;border-radius:1px;background:var(--m-mute)}"),
-    css.includes(".ch-voicetile .bars i.on{background:var(--m-ink)}"), /\.ch-voicetile \.pl\{width:28px;height:28px;[^}]*border-radius:var\(--r-ctl\);[^}]*box-shadow:inset 0 0 0 1px var\(--m-edge-2\)/.test(css),
-  ], [true, true, true, true]);
-  const tileSrc = readFileSync("src/components/characters/VoiceTile.tsx", "utf8");
-  check("(l) CH1 the tile's wiring: the peaks decoded once (fetch → OfflineAudioContext.decodeAudioData → peaksOf), only where the browser may read the file (canDecodeSample); one voice at a time; the app's one volume", [
-    /decodeAudioData\(/.test(tileSrc) && /peaksOf\(/.test(tileSrc) && /const decoded = new Map/.test(tileSrc), /!canDecodeSample\(src\)/.test(tileSrc),
-    // REPIN (12-12): the one-voice rule moved to src/components/voice/onePlayer.ts in RV1b bfb524da (12-05), shared with the
-    // RealVoice lines — the tile claims on play and lets go on pause and on unmount; the rule itself is run below
-    // REPIN (12-13, VP2): the tile's player state moved to src/components/voice/useSamplePlayer.ts (shared with the lines) —
-    // the tile tells it play / pause; the hook claims on the click and on play, lets go on pause / ended / error / unmount
-    /onPlay=\{\(e\) => player\.note\("play", e\.currentTarget\)\}/.test(tileSrc) && /player\.note\("pause", e\.currentTarget\)/.test(tileSrc) &&
-      ((h) => /if \(ev === "play"\) claimPlayback\(a\);/.test(h) && /releasePlayback\(a\);/.test(h) && /useEffect\(\(\) => \(\) => releasePlayback\(last\.current\), \[\]\);/.test(h))(readFileSync("src/components/voice/useSamplePlayer.ts", "utf8")),
-    /followVolume\(/.test(tileSrc), /<audio[^>]*controls/.test(tileSrc.replace(/^\s*\/\/.*$/gm, "")),
-  ], [true, true, true, true, false]);
+  // CV1 REPIN (2026-12-20): the voice tile checks (VoiceTile: bars, player, actions, CSS, wiring) went with the tile.
   {
     // the one-voice rule, run: b plays → a paused; a let go → a claim of c pauses only b; a paused one let go → no pause
     const fake = () => { const f = { paused: 0, pause() { f.paused++; } }; return f; };
