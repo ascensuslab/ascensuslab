@@ -96,6 +96,7 @@
     "workflows:routes-golden": "tsx scripts/workflows-routes-golden.mts",
     "run-sheet:ui-golden": "tsx scripts/run-sheet-ui-golden.mts",
     "characters:ui-golden": "tsx scripts/characters-ui-golden.mts",
+    "crm-voices:golden": "tsx scripts/crm-voices-golden.mts",
     "character-cover:golden": "tsx scripts/character-cover-golden.mts",
     "character-covers": "tsx scripts/character-covers.mts",
     "characters:reads-golden": "tsx scripts/character-reads-golden.mts",
