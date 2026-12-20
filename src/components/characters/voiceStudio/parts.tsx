@@ -5,7 +5,9 @@
 // VoiceSettingsPanel), the RealVoice effects (the CRM's AudioEffectsPanel, marketing default OFF), the v3 tag chips and
 // the debounced "line" read (the CRM's default engine for this voice and line).
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import AnchoredPop from "@/components/ui/AnchoredPop";
 import { claimPlayback, releasePlayback } from "@/components/voice/onePlayer";
+import { Chevron, Tick } from "@/components/voice/PlaceMenu";
 import {
   DEFAULT_SETTINGS,
   ENGINE_CHOICES,
@@ -118,16 +120,60 @@ export function ClipPlayer({ src, label, autoPlay, compact, onDownload }: { src:
   );
 }
 
-/** A labelled native select in the kit's look (Lab allows them; the CRM's CrmSelect rule is the CRM's). */
+/** A labelled pick in Lab's own menu (VM1 2026-12-20: the Place menu's look — `voice/voice.css` .rv-menu / .rv-pop /
+ *  .rv-row on the popup glass, `ui/AnchoredPop` — never the browser's native select). ↓ ↑ open it; in the menu ↑ ↓ Home
+ *  End step, Enter picks, Esc / Tab close and the keyboard goes back to the button. Same options, same values. */
 export function Pick({ label, value, options, onChange, title, className }: { label?: string; value: string; options: readonly { value: string; label: string }[]; onChange: (v: string) => void; title?: string; className?: string }) {
+  const btn = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  // a value that is not in the list shows the first option, as a native select did
+  const cur = options.find((o) => o.value === value) ?? options[0];
   return (
-    <select className={`cv-select${className ? ` ${className}` : ""}`} value={value} aria-label={label} title={title} onChange={(e) => onChange(e.target.value)}>
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <button
+        ref={btn}
+        type="button"
+        className={`rv-menu cv-pick${className ? ` ${className}` : ""}`}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={label ? `${label}: ${cur?.label ?? ""}` : undefined}
+        title={title ?? cur?.label}
+        disabled={!options.length}
+        onClick={() => setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
+        data-cv-pick={label ?? ""}
+      >
+        <span className="v">{cur?.label ?? ""}</span>
+        <Chevron />
+      </button>
+      <AnchoredPop anchor={btn} open={open} onClose={() => setOpen(false)} className="rv-pop cv-pickpop" role="menu" label={label} fit={320} keys>
+        {options.map((o) => {
+          const on = o.value === (cur?.value ?? value);
+          return (
+            <button
+              key={o.value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={on}
+              className={`rv-row${on ? " on" : ""}`}
+              title={o.label}
+              onClick={() => {
+                setOpen(false);
+                if (o.value !== value) onChange(o.value);
+              }}
+            >
+              <span className="ck">{on ? <Tick /> : null}</span>
+              <span className="nm">{o.label}</span>
+            </button>
+          );
+        })}
+      </AnchoredPop>
+    </>
   );
 }
 
