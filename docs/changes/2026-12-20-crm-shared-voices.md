@@ -54,3 +54,16 @@ history takes the rest). (3) "Her voice" at the top: one tile per CRM voice of h
 the old VoiceTile on the CRM's voice — the orb is play / pause, the name, Default, the tags, the bars, the time; one
 `<audio preload="none">` on `sample_url`; no sample → the voice without a play button). Playing a sample is free.
 crm-voices-golden 46/46 (7 new checks), characters:ui-golden 186/186.
+
+**Follow-up VM1 (Adam, same day): Lab's menus, not the browser's.** Every pick of the Voice tab (the voices of Voice note
+and Text to speech, Model, Language, the RealVoice Filter / Room / Distance, the history's Model filter) was a native
+`<select>`; `voiceStudio/parts.tsx` `Pick` is now Lab's own menu: a `.rv-menu` button (28 px, `--r-ctl`, the ring) and
+the Place menu's list (`ui/AnchoredPop` on the popup glass, `.rv-pop` radius 8, `.rv-row` rows radius 5, the tick and
+`--m-sel` on the current one). Same options, same values, `onChange` only on a change. Keyboard: ↓ / ↑ on the button
+open it, the current row takes the keyboard, ↑ ↓ Home End step, Enter picks, Esc / Tab close and the button gets the
+keyboard back. The list is portalled to `<body>` (no card clips it), at least as wide as its button, at most 320 px
+tall and the room on its side (`fit`), held inside the viewport (`max-width: 100vw − 16`). `.cv-select` is gone.
+crm-voices-golden 49/49 (new: the History's Model filter renders the menu button, no `<select>`/`<option>`; no native
+select anywhere in `voiceStudio/*`). Checked in Chrome on localhost (a read-only CRM stand-in, no key, nothing
+generated): Voice, Language (keyboard: open, step, pick, back to Auto) and Filter, light and dark. **Not checked:** a
+390 px viewport in a real browser (Chrome would not go below 606 px); the layout rules above are what holds it there.

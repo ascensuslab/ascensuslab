@@ -4,7 +4,7 @@
 // server; the CRM's errors), the route's allow-list (no import from the browser; member set on the server), the WAV
 // encoder, the import plan. fetch is STUBBED: nothing reaches the CRM, nothing is generated.
 //   npm run crm-voices:golden
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement as h } from "react";
 import {
@@ -113,6 +113,21 @@ check("firstHistoryTab: notes when it has rows; else tts when it has rows; else 
   check("HistoryCard: opens on Text to speech when Voice notes is empty; on Voice notes when it has rows; on Voice notes when both are empty", [
     sel(histOf(page.items.filter((r) => r.kind !== "voice_note"))), sel(histOf(page.items)), sel(histOf([page.items[3]])),
   ], ["tts", "notes", "notes"]);
+  // VM1 (2026-12-20): the Model filter is Lab's menu (a button + the popup glass), not the browser's select
+  const two = renderToStaticMarkup(h(History, { state: { rows: page.items, status: "ready", error: null, cursor: null, more: false }, me: null, models: ["Anna", "Valentine"], onRetry: () => {}, onMore: () => {}, onAction: async () => null, onReuse: () => {} }));
+  check("HistoryCard: the Model filter = Lab's menu button (closed: no list in the page), All her models shown; no native select", [
+    /<button type="button" class="rv-menu cv-pick" aria-haspopup="menu" aria-expanded="false" aria-label="Model: All her models"/.test(two), two.includes('<span class="v">All her models</span>'), /<select|<option/.test(two),
+  ], [true, true, false]);
+}
+// VM1: no native <select> / <option> anywhere in the Voice tab: every pick is parts.tsx Pick (ui/AnchoredPop, .rv-pop)
+{
+  const dir = "src/components/characters/voiceStudio";
+  const files = readdirSync(dir).filter((f) => /\.(tsx?|css)$/.test(f));
+  const natives = files.filter((f) => /<select\b|<option\b|createElement\(\s*["']select["']|\.cv-select\b/.test(readFileSync(`${dir}/${f}`, "utf8")));
+  const partsSrc = readFileSync(`${dir}/parts.tsx`, "utf8");
+  check("the Voice tab: no native select in voiceStudio/*; Pick = AnchoredPop with the keyboard (keys) and the Place menu's rows", [
+    files.length > 5, natives, /export function Pick\([\s\S]*?<AnchoredPop anchor=\{btn\}[^\n]*className="rv-pop cv-pickpop" role="menu"[^\n]*\bkeys>/.test(partsSrc), /role="menuitemradio"/.test(partsSrc),
+  ], [true, [], true, true]);
 }
 const t1 = applyRowAction(page.items, "a", "trash", "Lab User", "2026-12-20T12:00:00.000Z");
 check("applyRowAction: trash marks it, restore clears it, delete removes it", [
