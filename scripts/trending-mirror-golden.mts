@@ -241,6 +241,8 @@ type Agency = {
   libs: Record<string, { reels: Row[]; posts: Row[]; highlights: Row[] }>;
   /** profiles whose /highlights answers 404 (their reels and posts answer) */
   highlights404?: Set<string>;
+  /** VL1: /api/v1/sync/profiles/{id}?full=1 answers from `libs` (otherwise 404 → the pages) */
+  syncLibs?: boolean;
   accountTypes: Row[];
   briefs: Row[];
   syncOverride?: Row;
@@ -286,6 +288,16 @@ function fakeAgency(a: Agency) {
       return x ? { item: clone(x) } : null;
     }
     if (p === "/api/v1/profiles") return { profiles: clone(a.profiles) };
+    const syncLib = /^\/api\/v1\/sync\/profiles\/([^/]+)$/.exec(p);
+    if (syncLib) {
+      if (!a.syncLibs || sp.get("full") !== "1") return null;
+      const id = decodeURIComponent(syncLib[1]);
+      const h = id.split(":")[1] ?? "";
+      const l = a.libs[h];
+      if (!l) return null;
+      // the CRM's answer: full items (as /reels and /posts, minus profile_models), the highlights as /highlights's
+      return { profile: { id, handle: h, network: "instagram" }, reels: clone(l.reels), posts: clone(l.posts), highlights: clone(l.highlights) };
+    }
     const lib = /^\/api\/v1\/profiles\/([^/]+)\/(reels|posts|highlights)$/.exec(p);
     if (lib) {
       const h = decodeURIComponent(lib[1]);
@@ -565,8 +577,15 @@ const r1 = await mirror(run1.admin, {}, depsOf(ag1.get, clock1, sink1));
   // skipped — on a real clock that stamp is older than the refresh's start and the old count held 2 as well
   check("c: libraries — the counts", r1.libraries && [r1.libraries.items_new, r1.libraries.items_unseen_kept, r1.libraries.highlights_unlisted_kept], [2, 2, 1]);
   check("c: libraries — the refresh stamps a listed, unchanged row only when stale: L1 (stamped at OLD, a day before) keeps its stamp", String(items.get("L1")?.seen_at) < T0, true);
-  check("c: libraries — a whole library read to the end (reels, posts, highlights of each)", ag1.asked.filter((p) => p.startsWith("/api/v1/profiles/")).map((p) => p.split("?")[0]), [
-    "/api/v1/profiles/p2/reels", "/api/v1/profiles/p2/posts", "/api/v1/profiles/p2/highlights", "/api/v1/profiles/p4/reels", "/api/v1/profiles/p4/posts", "/api/v1/profiles/p4/highlights",
+  // VL1 repin: the sync answer first (this fake answers it 404 → the pages, as before); LIBRARY_LANES at a time, so the two
+  // libraries' reads interleave — each one's own order is checked
+  const libReads = (h: string) => ag1.asked.filter((p) => p.startsWith(`/api/v1/profiles/${h}/`)).map((p) => p.split("?")[0]);
+  check("c: libraries — the one sync answer asked first, then (404 here) a whole library read to the end (reels, posts, highlights of each)", [
+    ag1.asked.filter((p) => p.startsWith("/api/v1/sync/profiles/")), libReads("p2"), libReads("p4"),
+  ], [
+    ["/api/v1/sync/profiles/instagram%3Ap2?full=1", "/api/v1/sync/profiles/instagram%3Ap4?full=1"],
+    ["/api/v1/profiles/p2/reels", "/api/v1/profiles/p2/posts", "/api/v1/profiles/p2/highlights"],
+    ["/api/v1/profiles/p4/reels", "/api/v1/profiles/p4/posts", "/api/v1/profiles/p4/highlights"],
   ]);
 
   const types = new Map(run1.tables.trending_account_types.map((r) => [String(r.id), r]));
@@ -625,13 +644,15 @@ section("(e) the 50 % guard, per collection");
   check("e: the guards are in the sync row's words", (String(db.tables.trending_sync[0].error).match(/the 50 % guard/g) ?? []).length, 4);
 }
 
-section("(f) ≤ 10 libraries a run, the oldest mark first; a failed refresh stays dirty");
+section(`(f) ≤ ${LIBRARIES_PER_RUN} libraries a run, the oldest mark first; a failed refresh stays dirty`);
 {
-  const handles = Array.from({ length: 12 }, (_, i) => `q${String(i).padStart(2, "0")}`);
+  // VL1 repin: LIBRARIES_PER_RUN 10 → 60 — the run still holds two more than it takes
+  const N = LIBRARIES_PER_RUN + 2;
+  const handles = Array.from({ length: N }, (_, i) => `q${String(i).padStart(2, "0")}`);
   const ag: Agency = { ...agencyNow(), trending: [], profiles: handles.map((h) => profileRaw(h)), libs: {}, accountTypes: [], briefs: [] };
   for (const h of handles) ag.libs[h] = { reels: [libItem(`R-${h}`, h)], posts: [], highlights: [] };
-  // dirty marks: q11 the oldest … q00 the newest
-  const marks = handles.map((h, i) => new Date(Date.parse(OLD) + (11 - i) * 60_000).toISOString());
+  // dirty marks: the last handle the oldest … q00 the newest
+  const marks = handles.map((h, i) => new Date(Date.parse(OLD) + (N - 1 - i) * 60_000).toISOString());
   const db = fakeDb({
     trending_items: handles.map((h) => storedItem(libItem(`old-${h}`, h))),
     trending_profiles: handles.map((h, i) => storedProfile(profileRaw(h), i, { library_dirty_at: marks[i] })),
@@ -640,13 +661,15 @@ section("(f) ≤ 10 libraries a run, the oldest mark first; a failed refresh sta
     trending_model_briefs: [],
     trending_sync: [],
   });
-  ag.throwsFor = new Set(["/api/v1/profiles/q11/reels"]); // the oldest fails
+  const oldest = handles[N - 1];
+  ag.throwsFor = new Set([`/api/v1/profiles/${oldest}/reels`]); // the oldest fails
   const r = await mirror(db.admin, {}, depsOf(fakeAgency(ag).get, { t: Date.parse(T0) }, sinkOf()));
   const dirtyLeft = db.tables.trending_profiles.filter((p) => p.library_dirty_at).map((p) => p.handle).sort();
-  check(`f: at most ${LIBRARIES_PER_RUN} a run, the oldest first`, r.libraries?.picked, ["q11", "q10", "q09", "q08", "q07", "q06", "q05", "q04", "q03", "q02"].map((h) => `instagram:${h}`));
-  check("f: 9 refreshed, the failed one (q11) left dirty with the 2 not reached (q01, q00)", [r.libraries?.refreshed, r.libraries?.failed, dirtyLeft], [9, 1, ["q00", "q01", "q11"]]);
-  check("f/KP1: the failed library deletes nothing (old-q11 live); a refreshed one keeps what it no longer lists too (old-q10 live)", [db.tables.trending_items.find((x) => x.id === "old-q11")?.deleted_at, db.tables.trending_items.find((x) => x.id === "old-q10")?.deleted_at, r.libraries?.items_unseen_kept], [null, null, 9]);
-  check("f: the failure in the words", /@q11 library: The agency feed didn't answer within 15 s\. — left dirty/.test(r.errors.join(" · ")), true);
+  check(`f: at most ${LIBRARIES_PER_RUN} a run, the oldest first`, r.libraries?.picked, [...handles].reverse().slice(0, LIBRARIES_PER_RUN).map((h) => `instagram:${h}`));
+  check(`f: ${LIBRARIES_PER_RUN - 1} refreshed, the failed one (${oldest}) left dirty with the 2 not reached (q01, q00)`, [r.libraries?.refreshed, r.libraries?.failed, dirtyLeft], [LIBRARIES_PER_RUN - 1, 1, ["q00", "q01", oldest]]);
+  // (each lane's count added after its read — `+= await` lost the other lanes' counts)
+  check("f/KP1: the failed library deletes nothing; a refreshed one keeps what it no longer lists too — every lane counted", [db.tables.trending_items.find((x) => x.id === `old-${oldest}`)?.deleted_at, db.tables.trending_items.find((x) => x.id === "old-q10")?.deleted_at, r.libraries?.items_unseen_kept], [null, null, LIBRARIES_PER_RUN - 1]);
+  check("f: the failure in the words", new RegExp(`@${oldest} library: The agency feed didn't answer within 15 s\\. — left dirty`).test(r.errors.join(" · ")), true);
 }
 
 section("(g) library_etag in /sync decides");
@@ -822,6 +845,54 @@ section("(k) OP6 12-12: a library that fails during its refresh is neither count
     db.tables.trending_items.filter((x) => x.deleted_at != null).length,
     db.tables.trending_items.filter((x) => String(x.id).startsWith("R-")).map((x) => String(x.seen_at) < T0),
   ], [0, [true, true, true]]);
+}
+
+section("(l) VL1 12-20: a library refreshed from ONE sync answer — only new and changed items written");
+{
+  const sP = profileRaw("s", { models: ["aria"] });
+  const ag: Agency = { ...agencyNow(), trending: [], profiles: [sP], libs: {}, accountTypes: [], briefs: [], syncLibs: true };
+  ag.libs.s = {
+    reels: [libItem("S-same", "s"), libItem("S-changed", "s", { caption: "new words", etag: "e-S-changed-v2" }), libItem("S-new", "s")],
+    posts: [libItem("P-new", "s", { type: "carousel" })],
+    highlights: [highlight("H-s")],
+  };
+  const db = fakeDb({
+    trending_items: [
+      storedItem(libItem("S-same", "s"), { profile_models: ["aria"] }),
+      storedItem(libItem("S-changed", "s"), { profile_models: ["aria"] }),
+      storedItem(libItem("S-gone", "s")), // no longer in the answer: kept, counted (KP1)
+    ],
+    trending_profiles: [storedProfile(sP, 0, { library_dirty_at: OLD, models: ["aria"] })],
+    trending_highlights: [],
+    trending_account_types: [],
+    trending_model_briefs: [],
+    trending_sync: [],
+  });
+  const f = fakeAgency(ag);
+  const r = await mirror(db.admin, {}, depsOf(f.get, { t: Date.parse(T0) }, sinkOf()));
+  const items = new Map(db.tables.trending_items.map((x) => [String(x.id), x]));
+  check("l: only the sync answer is asked for the library (no /reels, /posts, /highlights)", [
+    f.asked.filter((p) => p.startsWith("/api/v1/sync/profiles/")), f.asked.filter((p) => p.startsWith("/api/v1/profiles/s/")),
+  ], [["/api/v1/sync/profiles/instagram%3As?full=1"], []]);
+  check("l: refreshed from the answer, clean after; counted from_sync, not walked", [
+    r.libraries?.refreshed, r.libraries?.from_sync, r.libraries?.walked, r.libraries?.failed, db.tables.trending_profiles[0].library_dirty_at,
+  ], [1, 1, 0, 0, null]);
+  check("l: S-new and P-new inserted (lazy); S-changed overwritten (new etag + words); S-same untouched (old stamp)", [
+    items.get("S-new")?.copy_status, items.get("P-new")?.copy_status, items.get("S-changed")?.etag, items.get("S-changed")?.caption, String(items.get("S-same")?.seen_at) < T0,
+  ], ["lazy", "lazy", "e-S-changed-v2", "new words", true]);
+  check("l: the counts — 2 new, 1 changed, S-gone kept visible and counted", [
+    r.libraries?.items_new, r.libraries?.items_changed, r.libraries?.items_unseen_kept, items.get("S-gone")?.deleted_at,
+  ], [2, 1, 1, null]);
+  check("l: the reels carry the profile's models (the sync answer has no profile_models); the highlight stored from the answer", [
+    items.get("S-new")?.profile_models, db.tables.trending_highlights.map((h) => h.id),
+  ], [["aria"], ["H-s"]]);
+  // a second run, nothing changed in the CRM: the answer is read again, nothing written
+  db.tables.trending_profiles[0].library_dirty_at = OLD;
+  db.writes.length = 0;
+  const r2 = await mirror(db.admin, {}, depsOf(fakeAgency(ag).get, { t: Date.parse(T0) + 60_000 }, sinkOf()));
+  check("l: the same answer again → 0 new, 0 changed, no item written", [
+    r2.libraries?.from_sync, r2.libraries?.items_new, r2.libraries?.items_changed, db.writes.filter((w) => / trending_items /.test(w)).length,
+  ], [1, 0, 0, 0]);
 }
 
 console.log(fail ? `${pass}/${pass + fail} OK — ${fail} FAILED` : `${pass}/${pass} OK`);
