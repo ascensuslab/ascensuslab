@@ -966,6 +966,12 @@ page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the pa
   dropped, `next_offset` ↔ cursor —, the store's page — the CRM's order, store rows first, the CRM's item when missing;
   the UI's URL, sort names, period, page merge, chip → library).
 
+## A profile's library: the CRM's live order and stats (VL1, 2026-12-20)
+A profile's Reels / posts (`stored.ts library()`, `libraryIndex`, `libraryItems`) take their stats — so their order — from
+the CRM's `GET /api/v1/sync/profiles/{id}?full=1`, one call for the whole library, kept 60 s per profile (`libraryLive.ts`),
+waited for ≤ 8 s; an item only the CRM holds is answered from its card; the CRM failing / slow = the store alone. Media,
+copies and marks stay the store's. Detail: `docs/changes/2026-12-20-library-views-live-vl1.md`.
+
 ## « Trending now » (TH-AC2, 2026-12-06)
 Adam: the CRM's sort (pathlight `1a9361b`, `lib/trends-profiles-browse.ts`), in a library (Reels / Posts) and in All
 content (Reels). The Trending tab's Sort is unchanged (Newest · Trending · Most views · Most likes).
