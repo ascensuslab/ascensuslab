@@ -319,6 +319,8 @@
 .tr-tyh .cv{display:flex;flex:none;color:var(--m-mute);transition:transform .15s ease}
 .tr-type.open .tr-tyh .cv{transform:rotate(90deg)}
 @media (prefers-reduced-motion:reduce){.tr-tyh .cv{transition:none}}
+/* the name and its ★ hold together: on the phone the header wraps after them */
+.tr-tyh .nl{display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto}
 .tr-tyh .nm{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 .tr-tyh .ct{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;flex:none}
 .tr-tyh .chips{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;flex:0 1 auto}
@@ -472,7 +474,7 @@
   /* account types on the phone: the header wraps (the name, then the stats + chips), 1-up cards, the sheet's search */
   .tr-tyh{padding-right:12px}
   .tr-tyh .tg{padding:10px 0 10px 12px;flex-wrap:wrap;row-gap:6px;white-space:normal;min-height:56px}
-  .tr-tyh .nm{flex:1 1 calc(100% - 30px)}
+  .tr-tyh .nl{flex:1 1 calc(100% - 30px)}
   .tr-tyh .ct{font-size:13px;margin-left:22px}
   .tr-tyh .chips{flex-wrap:wrap}
   .tr-tyh .nt{font-size:13px;min-height:44px;display:flex;align-items:center}

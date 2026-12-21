@@ -11,6 +11,7 @@
 - A country: that market's accounts, counts and models alone.
 - The search and the model filter read the whole merged type. The header counts types by name.
 - A block's « All content » opens every market's reels, or the chosen country's.
+- On the phone a favorite's ★ stays beside the name (it had dropped to the line of the counts).
 - Open / closed is kept per type, so it survives a change of Country; links with any market's id still work.
 
 **Files:** `components/trending/` trendingModel (`mergeTypes`, `typeBlocksOf`; `typeSectionsOf` gone), TrendingAccountTypes,

@@ -127,8 +127,10 @@ export function TypeBlockView({ b, open, onToggle, onOpen, onContent }: { b: Typ
               <path d={CHEVRON} />
             </svg>
           </span>
-          <span className="nm">{b.name}</span>
-          {b.favorite && <FavStar tip={TR_COPY.favoriteTip} size={13} />}
+          <span className="nl">
+            <span className="nm">{b.name}</span>
+            {b.favorite && <FavStar tip={TR_COPY.favoriteTip} size={13} />}
+          </span>
           <span className="ct">{b.stats}</span>
           {b.chips.length > 0 && (
             <span className="chips">
