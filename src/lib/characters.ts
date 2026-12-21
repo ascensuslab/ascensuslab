@@ -34,6 +34,7 @@ import { wardrobePic, type WardrobeItem } from "@/lib/wardrobe";
 import type { BodyLook } from "@/lib/bodyLook";
 import type { StoredLook } from "@/lib/characterSwap/look";
 import type { Krea2CharacterConfig } from "@/lib/krea2/loras";
+import type { MarketKey } from "@/lib/markets";
 import { offerUndo } from "@/lib/trash/undo";
 
 /** A character picture's KIND (character_assets.role). Four kinds only — a new kind of picture is an `extra` with a
@@ -91,8 +92,10 @@ export const SLOT_HOLDS_STAR: Readonly<Record<"face" | "body", string>> = {
  *  (POST /api/ct-export/model is its only writer; every other writer keeps it).
  *  `krea2` (K2, 2026-12-06): her Krea 2 trigger word and ordered Hugging Face LoRA chain (editable on the character page).
  *  `card_cover` (2026-12-13): her card's picture on the /characters grid — display only, on our storage, written only by
- *  scripts/character-covers.mts (characterCover.ts); every other settings writer keeps it. */
-export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null; krea2?: Krea2CharacterConfig | null; card_cover?: string | null };
+ *  scripts/character-covers.mts (characterCover.ts); every other settings writer keeps it.
+ *  `market` (MK1, 2026-12-21): the country her content is made for (markets.ts) — her flag; written by her page's Market
+ *  row (given = checked, null = cleared, absent = kept). */
+export type CharacterSettings = { resolution?: WanResolution; ratio?: WanRatio; describe?: boolean; body?: BodyLook | null; look?: StoredLook | null; ct_model?: string | null; krea2?: Krea2CharacterConfig | null; card_cover?: string | null; market?: MarketKey | null };
 export type Character = {
   id: string;
   user_id: string;
