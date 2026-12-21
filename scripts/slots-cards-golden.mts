@@ -164,9 +164,18 @@ check("B the rest of the card as built: the link, the name + count line, the las
 ], [true, 1, 1]);
 const isaPhone = card(isa, true, VOICES);
 check("B the phone card: the same picture and chips; the name and count on their own lines", [
-  chipsOf(isaPhone), count(isaPhone, `<span class="pic"><img src="${thumbUrl(`${REFS}/01.jpg`, 400)}"`), count(isaPhone, '<span class="body"><span class="name">Isa</span><span class="n tnum">12 videos</span>'),
+  chipsOf(isaPhone), count(isaPhone, `<span class="pic"><img src="${thumbUrl(`${REFS}/01.jpg`, 400)}"`), count(isaPhone, '<span class="body"><span class="pname"><span class="name">Isa</span></span><span class="n tnum">12 videos</span>'),
   count(card(valentine, true), '<span class="ch-fig f01">'), count(isaPhone, "nameline"),
 ], [chipsOf(isaCard), 1, 1, 1, 0]);
+
+// MK1 (2026-12-21): her market's flag right after her name (desktop: before the count; phone: on the name's line)
+const french = card({ ...isa, settings: { market: "fr" } });
+const frenchPhone = card({ ...isa, settings: { market: "fr" } }, true);
+check("B MK1 her market: the flag after her name (France), none without a market or with an unknown one", [
+  count(french, '<span class="name">Isa</span><svg width="16.5" height="11" viewBox="0 0 30 20" role="img" aria-label="France" class="flag"'),
+  count(french, '<title>France</title>'), count(frenchPhone, '<span class="name">Isa</span><svg width="18" height="12" viewBox="0 0 30 20" role="img" aria-label="France" class="flag"'),
+  count(isaCard, 'class="flag"'), count(card({ ...isa, settings: { market: "xx" } as never }), 'class="flag"'),
+], [1, 1, 1, 0, 0]);
 
 // ── C · CharacterPic (her header, the switcher) and the page's wiring ──
 // React 19's server render hoists a <link rel="preload" as="image"> before a non-lazy <img> (its resource hint, not our

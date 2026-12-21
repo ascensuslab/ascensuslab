@@ -3,7 +3,7 @@
 // /characters — All characters.
 //   Desktop: the 60 px title row ("Characters" 20/600 + "3 characters · 227 videos" 12.5 --m-mute, New character on
 //   the right), the 5-column grid (gap 2, the page edge 2) of --m-glass cards (hover --m-glass-2): the 3:4 picture
-//   (CharacterPic), the name 14/600 + "196 videos" 12 --m-mute, the chips (slotsModel.setChips: "Set · {n} of 18" / "No
+//   (CharacterPic), the name 14/600 + her market's flag (MK1) + "196 videos" 12 --m-mute, the chips (slotsModel.setChips: "Set · {n} of 18" / "No
 //   set", "Turn" when she has one, then Voice; 20 px, radius 3, outlined, 11 px; a missing one --m-mute), "Last used
 //   today" 11.5 --m-mute; the last cell = the dashed "New character".
 //   Phone: the root strip's title "Characters" (the shell's); the meta line; 2 columns; the card's "196 videos" on its own
@@ -27,6 +27,8 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import type { WanGender } from "@/lib/wan/types";
 import type { AgencyVoice } from "@/lib/trending/agencyVoices";
 import { FACE_SLOT } from "@/lib/characterSlots";
+import { marketOf } from "@/lib/markets";
+import Flag from "@/components/ui/Flag";
 import { CH_COPY, lastUsedLine } from "./characterModel";
 import { ambientPicture, setChips, slotFigure } from "./slotsModel";
 import { errText, isMigrationError } from "./characterUi";
@@ -119,6 +121,8 @@ export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAsset
   const n = videos == null ? "" : CH_COPY.videos(videos);
   // her card cover (characterCover.ts — the same framing and background for every card), else today's picture
   const cover = cardCoverOf(c.settings);
+  // MK1: her market's flag beside her name
+  const market = marketOf(c.settings);
   return (
     <Link href={`/characters/${c.id}`} className="ch-card" data-id={c.id} title={c.name}>
       <span className="pic" style={cover ? { background: CARD_COVER_BG } : undefined}>
@@ -127,12 +131,16 @@ export function Card({ c, videos, last, voices, phone }: { c: CharacterWithAsset
       <span className="body">
         {phone ? (
           <>
-            <span className="name">{c.name}</span>
+            <span className="pname">
+              <span className="name">{c.name}</span>
+              {market && <Flag market={market} size={12} />}
+            </span>
             <span className="n tnum">{n}</span>
           </>
         ) : (
           <span className="nameline">
             <span className="name">{c.name}</span>
+            {market && <Flag market={market} size={11} />}
             <span className="n tnum">{n}</span>
           </span>
         )}
