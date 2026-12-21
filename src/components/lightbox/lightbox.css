@@ -620,12 +620,12 @@ img.lb-light.gone{visibility:hidden}
   }
 }
 
-/* ED3 · a body part's icon beside its slider's name (one part of a woman's body, drawn for the app: retouch/BodyPartIcon.tsx):
-   muted, the accent once its slider is moved */
+/* ED3 · a body part's icon beside its slider's name (one part of a woman's body, from his Nano Banana 3 sheet, traced:
+   retouch/BodyPartIcon.tsx): muted, the accent once its slider is moved */
 .v2-bp {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   margin-right: 2px;
   color: var(--m-mute);
 }
