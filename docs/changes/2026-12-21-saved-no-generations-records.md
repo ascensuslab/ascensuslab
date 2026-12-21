@@ -1,8 +1,9 @@
 # SL7 · the Generations folders dissolved — records (2026-12-21)
 
 The data behind `supabase/saved-folders-2026-12/03-dissolve-generations-folders.sql` (read from production on 2026-12-21,
-before the SQL runs; account 561c2781…). **Status: NOT APPLIED** — it runs on Bartolic's "apply"; the applying commit
-adds the APPLIED line to the SQL file and to this one.
+before the SQL runs; account 561c2781…). **Status: APPLIED 2026-12-21 15:36Z** on Bartolic's "apply" (15:28Z), after PR 536
+was live and today's 01:22Z daily backup was confirmed: 102 pointers moved, the 6 Generations folders removed; checks 0 folders
+left, 0 pointers in one.
 
 ## The six folders (all created 2026-12-16 06:36:22Z by SL1's SQL, sort 0, user 561c2781-1ac1-4914-8501-82ccb4669f37)
 | Generations folder id | inside her folder | her folder id |
@@ -17,9 +18,9 @@ adds the APPLIED line to the SQL file and to this one.
 Re-make one for a rollback:
 `insert into public.saved_folders (id, user_id, parent_id, name, sort) values ('<id>', '561c2781-1ac1-4914-8501-82ccb4669f37', '<her folder id>', 'Generations', 0);`
 
-## The 101 pointers: where each goes (old folder → new folder; the ids are `saved_items.id`)
+## The 102 pointers: where each goes (old folder → new folder; the ids are `saved_items.id`)
 Totals: Anna 6 · Aria 20 · Isa 1 · Katzu 25 · Valentine 46 up into her own folder; Valentine 1 → Playback, 1 → Talking;
-Elena 1 → Biker girl (these three were made from a reel saved in that content folder). The other 98 come from no reel
+Elena 1 → Biker girl; Valentine 1 → Real uni girl FR (these four were made from a reel saved in that content folder). The other 98 come from no reel
 saved in her folders (most start from Trending directly, or from no reel) or from one saved in her own folder itself, and go
 up into her own folder.
 
@@ -37,6 +38,10 @@ up into her own folder.
 
 ### Katzu — Generations `1e5366ad-afe0-4282-aa64-e8003ee713da` → **Katzu** `bccb5b59-589b-4d59-a47a-c2b9ecb0fdca` · 25
 `0023c053-2960-405b-be57-891542427a24, 08800764-c0d8-41da-a770-244ef3b1406e, 1e8e2b43-3ec2-4b62-896b-3a89521f6dc9, 1fbb5393-34b1-45b6-9084-eb513ec12824, 25846b91-4395-4fba-8de8-89bab803f817, 26337ea4-7929-4deb-87bf-224a39808dbe, 2f246629-6178-4975-b576-52ca045c00d5, 3eccacba-1f73-469f-852a-433c904da5d0, 50f68893-e856-49aa-95e7-baa054b6e079, 52475cfb-d1c8-4b5b-8717-a8a8baa89d4b, 5d7b3d4b-b3ee-438c-a6ce-17163898d829, 64b2cb52-66ff-4d95-b907-e12ff89f4cf3, 6b7f2d95-6d89-4fc2-b408-dc19958ae5af, 6e851af0-6c68-4841-87e4-9fd13632931d, 778d862f-5873-4e8d-8226-02b5284e98a6, 80482ffb-0e7a-4367-967a-4f538cfda04d, 847a2c10-e1d8-4577-805c-5ec45f33bedb, 8726ac6a-d0cb-49eb-8c94-06f679eb7511, 929df6cc-e9d4-4f04-beb1-4d1578c936ef, 94faf390-1d2d-40d4-81ad-792270b07dae, a481671b-d820-463a-9295-be72d4c2d95b, a97b2023-538a-40c5-af9a-e64e95768ea1, d28be69a-b461-43b8-b961-67c7da70eb29, efa7be32-6f86-4767-846a-c8bafc426d12, fc1a2add-047e-4810-b578-4835cc40a3e8`
+
+### Valentine — Generations `804a5c30-080e-4844-8e8d-4b768ed3a121` → **Real uni girl FR** `b6068ffd-3435-4ad8-8865-a4626fba36b7` · 1
+(saved 2026-12-21 15:02:59Z, after the first read; re-read at 15:36Z right before the apply: 102 pointers, 0 duplicates)
+`ee5cff17-f719-47ff-b506-39c98eb96d07`
 
 ### Valentine — Generations `804a5c30-080e-4844-8e8d-4b768ed3a121` → **Playback** `41160db2-3cb5-42c7-ad85-aebae4daa244` · 1
 `661349d3-fcc8-420d-a207-e714175be243`

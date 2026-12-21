@@ -1,5 +1,8 @@
 -- FOR DANIEL TO REVIEW AND RUN (the Supabase SQL editor) — or Fable applies it on "apply"
--- NOT APPLIED YET (written 2026-12-21; waits for Bartolic's "apply"). Run it AFTER the SL7 code is live (the code no longer
+-- APPLIED 2026-12-21 15:36Z on the Pro project by a Claude thread on Bartolic's "apply" (15:28Z), after PR 536 went live
+--   (Deploy run 50834591622, 15:35Z) and the 2026-12-21 01:22Z daily backup was confirmed: 102 pointers moved, 6 folders
+--   removed; checks: 0 Generations folders left, 0 pointers in one.
+-- (Was: NOT APPLIED YET, written 2026-12-21.) Run it AFTER the SL7 code is live (the code no longer
 --   treats a folder named Generations as anything special; run before it, the Studio's Save simply opens on her own folder).
 -- SL7 · no Generations folders: every output saved in a character's "Generations" folder moves OUT of it — into the content
 -- folder of the reel it was made from when that reel is saved in her folders, otherwise up into her own folder — and the
