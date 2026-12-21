@@ -659,16 +659,21 @@ Read-only toward the agency.
   - A third scope: Trending ∣ Profiles ∣ Account types (`?view=types`). The phone's second bar has the same three.
   - Meta: `{n} account types · {m} accounts` (the distinct accounts across the types).
   - Filter row: Country `All ∣ US ∣ FR` (`country`), Model ▾ (`model` = the agency's spelling; one row per character when
-    D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened,
-    with an Account type ▾ to clear it.
+    D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened
+    — its block in every market (merged by name, below) — with an Account type ▾ to change or clear it.
   - Blocks start closed. Within a country they follow `position`, and the countries are sections when Country = All.
     Header: chevron · name · `{n} accounts · {reels} reels` · model chips (our character's when mapped) · `Notion ↗`.
   - Cards look like the Profiles cards and add a status chip: ready = none; `downloading` and `not followed` are muted.
     `in_notion: false` adds a muted `removed`.
   - An account in `/profiles` takes its counts, avatar, name and status from there (the spec). A `not_followed` card is
     not clickable. Any other card opens the library, whose crumb goes back to Account types.
-  - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&type=<id>`. An Account type ▾ filter
-    (`account_type=<id>`) is on the row and in the phone sheet.
+  - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&country=<its market>&type=<id>`
+    (that block alone; Country = All shows the type everywhere). An Account type ▾ filter (`account_type=<id>`) is on the
+    row and in the phone sheet.
+  - **One entry per name (2026-12-21, `lib/trending/typeChoices.ts`)**: the CRM keeps one record per market, each with its
+    own id. Every Account type list merges them by name (trimmed, case aside); picking one filters across every market,
+    Region / Country then narrows. The URL keeps one id (the choice's smallest); any market's id resolves to the choice.
+    The CRM's feed `type=` merges the same way (same group or name). An id no loaded choice has filters alone, as before.
   - US1 (2026-12-17): Profiles has the same search box (`q=`, a profile's @handle or name, client-side — the strip's
     Search palette's rule) on the row and in the phone sheet; Enter opens the first card it leaves. The Studio's
     Trending (the Hub embedded) has it too, so a username is found there without leaving the Studio.

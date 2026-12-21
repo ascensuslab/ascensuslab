@@ -15,13 +15,14 @@
 import { runShortId } from "@/lib/displayIds";
 import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
-import type { AccountType, AccountTypeProfile, AccountTypeRef, TrendingCopy, TrendingItem, TrendingProfile, TrendingRef, TrendingStats } from "@/lib/trending/types";
+import type { AccountType, AccountTypeProfile, AccountTypeRef, TrendingCopy, TrendingItem, TrendingProfile, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { trendingMediaId } from "@/lib/mediaIds";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 import { trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
 import { isMadeFor, type MadeById } from "@/lib/trending/made";
+import { typeChoicesOf, typeIdsOf, type TypeChoice } from "@/lib/trending/typeChoices";
 
 // ── copy ──
 export const TR_COPY = {
@@ -1421,19 +1422,26 @@ export function profileMatchesSearch(card: Pick<ProfileCard, "handle" | "name">,
   if (!h) return true;
   return card.handle.toLowerCase().includes(h) || (!!card.name && card.name.toLowerCase().includes(s));
 }
-export const profilePasses = (card: ProfileCard, f: ProfFilters): boolean =>
+/** every filter. `typeIds` = the ids `f.accountType` stands for (typeIdsOf: the same type in every market); not given =
+ *  that id alone */
+export const profilePasses = (card: ProfileCard, f: ProfFilters, typeIds: readonly string[] = f.accountType ? [f.accountType] : []): boolean =>
   (!f.network || card.platform === f.network) &&
   (!f.country || card.region === f.country) &&
   (!f.character || card.character?.id === f.character) &&
-  (!f.accountType || card.types.some((t) => t.id === f.accountType)) &&
+  (!f.accountType || card.types.some((t) => typeIds.includes(t.id))) &&
   profileMatchesSearch(card, f.q);
 
-/** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, by name */
-export function profileTypeChoices(profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TrendingRef[] {
-  const m = new Map<string, TrendingRef>();
-  for (const p of profiles ?? []) for (const t of p.account_types ?? []) if (!m.has(t.id)) m.set(t.id, { id: t.id, name: t.name });
-  return [...m.values()].sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base" }));
-}
+/** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, ONE per name (the CRM keeps
+ *  one record per market — lib/trending/typeChoices.ts), by name */
+export const profileTypeChoices = (profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TypeChoice[] =>
+  typeChoicesOf((profiles ?? []).flatMap((p) => p.account_types ?? []));
+/** the market of one account type: its own when the types are loaded, else that of a followed profile filed in it —
+ *  null when neither says (a profile's tag then opens the type in every market) */
+export const typeCountryOf = (
+  id: string,
+  types: readonly Pick<AccountType, "id" | "country">[] | null | undefined,
+  profiles: readonly Pick<TrendingProfile, "country" | "account_types">[] | null | undefined,
+): string | null => (types?.find((t) => t.id === id)?.country || profiles?.find((p) => p.account_types?.some((t) => t.id === id))?.country || "").toUpperCase() || null;
 
 // ── Account types ──
 // One collapsible block per account type (closed by default), ordered by `position` (ONE order shared by every market
@@ -1560,11 +1568,12 @@ export function typeMatchesSearch(t: Pick<AccountType, "name" | "profiles">, q: 
   const h = s.replace(/^@/, "");
   return t.name.toLowerCase().includes(s) || (!!h && t.profiles.some((p) => p.handle.toLowerCase().includes(h)));
 }
-/** every filter: the type by id, the country, the model (any spelling of the chosen character / name), the search */
-export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice | null): boolean {
+/** every filter: the type (`typeIds` = the ids `f.type` stands for: its block in every market; not given = that id alone),
+ *  the country, the model (any spelling of the chosen character / name), the search */
+export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice | null, typeIds: readonly string[] = f.type ? [f.type] : []): boolean {
   const names = choice ? choice.names : f.model ? [f.model] : null;
   return (
-    (!f.type || t.id === f.type) &&
+    (!f.type || typeIds.includes(t.id)) &&
     (!f.country || t.country === f.country) &&
     (!names || t.models.some((m) => names.some((n) => n.toLowerCase() === m.toLowerCase()))) &&
     typeMatchesSearch(t, f.q)
@@ -1578,7 +1587,8 @@ export function typeSectionsOf(types: readonly AccountType[], f: TypeFilters, in
   for (const p of profiles ?? []) if (!followed.has(followedKey(p.network, p.handle))) followed.set(followedKey(p.network, p.handle), p);
   const choice = modelChoiceOf(modelChoicesOf(types, index), f.model);
   const order = regionsOf(types.map((t) => t.country));
-  const shown = types.filter((t) => typePasses(t, f, choice));
+  const typeIds = f.type ? typeIdsOf(typeChoicesOf(types), f.type) : [];
+  const shown = types.filter((t) => typePasses(t, f, choice, typeIds));
   const sections: TypeSection[] = [];
   for (const c of [...order, ...(shown.some((t) => !t.country) ? [""] : [])]) {
     const blocks = shown

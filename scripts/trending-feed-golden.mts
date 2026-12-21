@@ -106,6 +106,14 @@ eq("country = the profile's (case-insensitive)", keys(selectProfiles(P, { countr
 eq("network filter", keys(selectProfiles(P, { network: "tiktok" })), ["tiktok:ana", "tiktok:cy"]);
 eq("country + network", keys(selectProfiles(P, { country: "FR", network: "instagram" })), ["instagram:ana"]);
 eq("every profile", selectProfiles(P, { network: "all" }).length, 4);
+{
+  // 2026-12-21: one record per market, one name — any of its ids = the type in every market, the market then narrows
+  const TP = [{ ...P[0], account_types: [{ id: "crm:FR:1", name: "big ass" }] }, { ...P[1], account_types: [{ id: "crm:US:1", name: " Big Ass" }] }, { ...P[3], account_types: [{ id: "crm:US:2", name: "Gym" }] }];
+  eq("type: the same type in every market (by name), from any market's id; the market narrows it; an unknown id: none", [
+    keys(selectProfiles(TP, { network: "all", type: "crm:US:1" })), keys(selectProfiles(TP, { network: "all", type: "crm:FR:1" })),
+    keys(selectProfiles(TP, { network: "all", type: "crm:FR:1", country: "US" })), keys(selectProfiles(TP, { network: "all", type: "crm:DE:9" })),
+  ], [["instagram:ana", "instagram:bea"], ["instagram:ana", "instagram:bea"], ["instagram:bea"], []]);
+}
 eq("type: the profiles filed in that account type (the mock's)", keys(selectProfiles([{ ...P[0], account_types: [{ id: "t1" }] }, { ...P[1], account_types: [{ id: "t2" }] }, P[2]], { network: "all", type: "t1" })), ["instagram:ana"]);
 
 // ── the order across profiles ──

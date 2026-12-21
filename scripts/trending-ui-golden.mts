@@ -586,6 +586,46 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(l) the tags drawn under the stats, one button per type (data-type-tag = its id → ?view=types&type=<id>)", [[...tagHtml.matchAll(/data-type-tag="([^"]+)"[^>]*>([^<]+)</g)].map((m) => `${m[1].slice(0, 8)}=${m[2]}`), (tagHtml.match(/class="tr-ttags"/g) ?? []).length, /<span class="st">[^]*?<\/span><span class="tr-ttags">/.test(tagHtml)], [["c131c122=viral seedance reels", "0f6a0f1e=fille d&#x27;à côté"], 1, true]);
   check("(l) no types → no tag row", renderToStaticMarkup(h(TypeTags, { types: [] })), "");
   check("(l) Account type ▾: the choices from the loaded profiles, by name; the filter", [M.profileTypeChoices(pt).map((t) => t.name), ptc.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, accountType: T3 })).map((c) => c.card.handle), ptc.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, accountType: null })).length], [["fille d'à côté", "viral seedance reels"], ["lena.moves"], 3]);
+
+  // 2026-12-21: the CRM keeps one record per market — one choice per name, any market's id resolves to it
+  {
+    const TC = await import("@/lib/trending/typeChoices");
+    const { ContentSheet } = await import("@/components/trending/TrendingContent");
+    const [US, FR, DE, GYM] = ["c131c122-3267-450e-8d13-91f4542378a6", "crm:FR:aa11", "crm:DE:bb22", "crm:US:cc33"];
+    const mp = [
+      prof("de.one", undefined, { country: "DE", account_types: [{ id: DE, name: " big ASS " }] }),
+      prof("us.one", undefined, { country: "US", account_types: [{ id: US, name: "Big ass" }, { id: GYM, name: "Gym" }] }),
+      prof("fr.one", undefined, { country: "FR", account_types: [{ id: FR, name: "big ass" }] }),
+      prof("us.two", undefined, { country: "US", account_types: [] }),
+    ];
+    const ch = M.profileTypeChoices(mp);
+    check("(l) Account type ▾: one row per name (trimmed, case aside), every market's id in it, a representative", ch, [{ id: US, name: "Big ass", ids: [US, DE, FR] }, { id: GYM, name: "Gym", ids: [GYM] }]);
+    check("(l) … the same whatever the profiles' order; an id under two spellings is in ONE choice; no name = alone", [
+      JSON.stringify(M.profileTypeChoices([...mp].reverse())) === JSON.stringify(ch),
+      TC.typeChoicesOf([{ id: "a", name: "New" }, { id: "a", name: "Old" }, { id: "b", name: "old" }]).map((c) => c.ids),
+      TC.typeChoicesOf([{ id: "x", name: "" }, { id: "y", name: " " }]).map((c) => c.ids),
+    ], [true, [["a"], ["b"]], [["x"], ["y"]]]);
+    check("(l) … any id of it → its row and its ids; an id no choice has → itself, no row; none → the All row", [
+      [US, FR, DE].map((id) => [TC.typeChoiceOf(ch, id)?.name, TC.typeKeyOf(ch, id)]), TC.typeChoiceOf(ch, "crm:US:zz"), TC.typeKeyOf(ch, "crm:US:zz"), TC.typeIdsOf(ch, "crm:US:zz"), TC.typeKeyOf(ch, null), TC.typeIdsOf(ch, null),
+    ], [[["Big ass", US], ["Big ass", US], ["Big ass", US]], null, "crm:US:zz", ["crm:US:zz"], "", []]);
+    const cards = mp.map((p) => profileCardOf(p, index, NOW));
+    const pass = (id: string, country: string | null = null) => cards.filter((c) => profilePasses(c, { network: null, country, character: null, accountType: id }, TC.typeIdsOf(ch, id))).map((c) => c.handle);
+    check("(l) … the filter keeps every market's profiles, Region then narrows; an unknown id keeps none", [pass(US), pass(DE), pass(DE, "FR"), pass(GYM), pass("crm:US:zz")], [["de.one", "us.one", "fr.one"], ["de.one", "us.one", "fr.one"], ["fr.one"], ["us.one"], []]);
+    const drop = (value: string | null) => strip(renderToStaticMarkup(h(TFilter.TypeDrop, { types: ch, value, onPick: () => {} })));
+    check("(l) … the button names the type from any market's id; an unknown id: 'Account type'", [/Big ass/.test(drop(DE)), /Big ass/.test(drop("crm:US:zz")), /Account type/.test(drop("crm:US:zz")), /All account types/.test(drop(null))], [true, false, true, true]);
+    const chips = (id: string) => {
+      const html = renderToStaticMarkup(h(ContentSheet, { f: { network: null, country: null, kind: "reels", status: "all", character: null, accountType: id }, regions: [], chars: [], types: ch, total: null, onChange: () => {} }));
+      const from = html.slice(html.indexOf('data-chips="account_type"'));
+      return [(html.match(/>Big ass</g) ?? []).length, [...from.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</g)][0]?.[1]];
+    };
+    check("(l) … the phone's chips (All content): one chip, pressed from any market's id; an unknown id keeps its own chip", [chips(FR), chips("crm:US:zz")], [[1, "Big ass"], [1, "Account type"]]);
+    // the Account types view: a block per market stays; the pick shows the type's block in each, a tag its own market's
+    const ty = (id: string, name: string, country: string) => ({ ...types[0], id, name, country, position: 0, profiles: [] });
+    const tl = [ty(US, "Big ass", "US"), ty(FR, "big ass", "FR"), ty(DE, "Big ass", "DE"), ty(GYM, "Gym", "US")];
+    const blocks = (type: string | null, country: string | null = null) => M.typeSectionsOf(tl, { ...all, type, country }, index, []).flatMap((s) => s.blocks.map((b) => b.id)).sort();
+    check("(l) Account types: every market's block with no pick; a pick = that type in every market; + Country = one", [blocks(null).length, blocks(US), blocks(DE), blocks(DE, "DE"), blocks("crm:US:zz")], [4, [US, DE, FR], [US, DE, FR], [DE], []]);
+    check("(l) a tag's market: the type's own, else its profile's, else none", [M.typeCountryOf(DE, tl, []), M.typeCountryOf(DE, null, mp), M.typeCountryOf("crm:US:zz", tl, mp)], ["DE", "DE", null]);
+  }
   check("(l) readProfile passes account_types through (only when sent)", [readProfile({ handle: "a", account_types: [{ id: T1, name: "x" }] })?.account_types, "account_types" in (readProfile({ handle: "a" }) ?? {})], [[{ id: T1, name: "x" }], false]);
 }
 

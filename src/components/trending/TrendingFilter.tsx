@@ -25,6 +25,7 @@ import {
   type Platform,
   type TrSort,
 } from "@/components/trending/trendingModel";
+import { typeChoiceOf, type TypeChoice } from "@/lib/trending/typeChoices";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string; /** a region's flag emoji, after the label */ flag?: string };
 
@@ -269,9 +270,9 @@ export function SortChips({ value, lib, onPick }: { value: TrSort; lib?: boolean
 }
 
 /** Account type ▾: All account types · each one (by name) — Profiles', All content's and Account types' rows
- *  (moved here from TrendingPage, 2026-12-20, so All content uses it too) */
-export function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name: string }[]; value: string | null; onPick: (id: string | null) => void }) {
-  const t = types.find((x) => x.id === value) ?? null;
+ *  (moved here from TrendingPage, 2026-12-20, so All content uses it too). One row per name; `value` = any id of a row */
+export function TypeDrop({ types, value, onPick }: { types: readonly TypeChoice[]; value: string | null; onPick: (id: string | null) => void }) {
+  const t = typeChoiceOf(types, value);
   return (
     <Drop label={t ? t.name : value ? TR_COPY.accountType : TR_COPY.allAccountTypes} chosen={!!value} title={TR_COPY.accountTypeTip} control="account_type">
       {(close) => (
@@ -288,7 +289,7 @@ export function TypeDrop({ types, value, onPick }: { types: readonly { id: strin
           {types.map((x) => (
             <MenuRow
               key={x.id}
-              on={x.id === value}
+              on={x === t}
               label={x.name}
               data={x.id}
               onPick={() => {

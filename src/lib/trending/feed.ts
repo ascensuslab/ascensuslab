@@ -8,9 +8,9 @@
 //   market   the PROFILE's country (the Followed profiles tab's Region — the CRM's `team`); absent / "all" = every
 //            followed profile. network: instagram | tiktok | all (the CRM's `platform`).
 //   period   the CRM's posted-date window: 30 | 90 | 365 days; absent = all time.
-//   type     one account type's id (2026-12-20, contract §8): the CRM applies it exactly as its own All content — the
-//            profiles filed in that type, within its market; absent = every profile. The mock: the profile's
-//            `account_types`.
+//   type     one account type's id, any market's (2026-12-20, contract §8; 2026-12-21): the CRM keeps the profiles filed
+//            in that type in every market (same group or name), "market" then narrows; absent = every profile. The mock:
+//            the profiles' `account_types`, merged by name (typeChoices.ts).
 //   ↗ / ↘    each reel's multiplier = its profile's library multiplier (over that profile's WHOLE history), in
 //            `stats.viral_multiplier` (rounded to 0.1), as on the per-profile routes — the CRM's own number.
 //   sorts    reels: trending_now | trending | newest | views | likes | oldest · posts: newest | likes | oldest (posts
@@ -22,6 +22,7 @@
 import { libraryMultipliersRaw, roundViral, sampleOfRow, withLibraryViral } from "@/lib/trending/libraryViral";
 import { orderIds, type OrderRow } from "@/lib/trending/order";
 import type { MadeById } from "@/lib/trending/made";
+import { typeChoicesOf, typeIdsOf } from "@/lib/trending/typeChoices";
 import { TRENDING_MAX_LIMIT, type TrendingItem, type TrendingProfile, type TrendingSourceKind } from "@/lib/trending/types";
 
 export type FeedKind = "reels" | "posts";
@@ -144,13 +145,14 @@ export function feedQueryOf(sp: { get(name: string): string | null }): { query: 
 }
 
 /** the followed profiles of the market + network (the Followed profiles tab's Region filter: the profile's country) and,
- *  when asked, one account type (the profile's `account_types`) */
-export function selectProfiles<P extends { network: string; country: string; account_types?: readonly { id: string }[] }>(profiles: readonly P[], q: Pick<FeedQuery, "country" | "network" | "type">): P[] {
+ *  when asked, one account type (the profile's `account_types`), under any of its markets' ids (merged by name) */
+export function selectProfiles<P extends { network: string; country: string; account_types?: readonly { id: string; name?: string }[] }>(profiles: readonly P[], q: Pick<FeedQuery, "country" | "network" | "type">): P[] {
+  const typeIds = q.type ? typeIdsOf(typeChoicesOf(profiles.flatMap((p) => p.account_types ?? [])), q.type) : [];
   return profiles.filter(
     (p) =>
       (q.network === "all" || p.network === q.network) &&
       (!q.country || (p.country ?? "").toUpperCase() === q.country) &&
-      (!q.type || (p.account_types ?? []).some((x) => x.id === q.type)),
+      (!q.type || (p.account_types ?? []).some((x) => typeIds.includes(x.id))),
   );
 }
 

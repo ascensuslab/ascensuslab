@@ -42,6 +42,7 @@ import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
+import { typeChoiceOf, typeChoicesOf, typeIdsOf, typeKeyOf } from "@/lib/trending/typeChoices";
 import type { TrendingCopiedFile, TrendingItem, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
@@ -125,6 +126,7 @@ import {
   profilePasses,
   profileTypeChoices,
   typeCountriesOf,
+  typeCountryOf,
   typeSectionsOf,
   typesMetaOf,
   typesSearch,
@@ -329,7 +331,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const profF: ProfFilters = { ...url.prof, q: profQ };
   // the blocks opened by hand; the one a tag named (?type=) opens by itself
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set());
-  const [closedUrlType, setClosedUrlType] = useState<string | null>(null);
+  const [closedUrlTypes, setClosedUrlTypes] = useState<ReadonlySet<string>>(new Set());
   // where a library was opened from (its crumb goes back there)
   const [libFrom, setLibFrom] = useState<"profiles" | "types" | "content">("profiles");
   // All content opened from an account type's block (its « All content »): the row's crumb back to Account types
@@ -676,27 +678,33 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (selectWhole) queueMicrotask(readAll);
   }, [selectWhole]);
   const cards = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, card: profileCardOf(p, index, now) })), [prof.profiles, index, now]);
-  const shownCards = cards.filter((c) => profilePasses(c.card, profF));
   const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
+  // one choice per name; the URL's id stands for every id of its choice (the same type in every market)
   const profTypes = useMemo(() => profileTypeChoices(prof.profiles), [prof.profiles]);
+  const profTypeIds = typeIdsOf(profTypes, profF.accountType);
+  const shownCards = cards.filter((c) => profilePasses(c.card, profF, profTypeIds));
   // the account types as the section shows them
   const typeList = at.types ?? [];
   const typeChoices = useMemo(() => modelChoicesOf(at.types ?? [], index), [at.types, index]);
   const typeChoice = modelChoiceOf(typeChoices, url.types.model);
+  const typePicks = useMemo(() => typeChoicesOf(at.types ?? []), [at.types]);
   const typeSections = typeSectionsOf(typeList, typeF, index, prof.profiles);
   const typeBlocksN = typeSections.reduce((n, sct) => n + sct.blocks.length, 0);
   const typesMeta = typesMetaOf(typeList);
   const typeCountries = typeCountriesOf(typeList);
-  const openSet: ReadonlySet<string> = url.types.type && closedUrlType !== url.types.type ? new Set([...openTypes, url.types.type]) : openTypes;
+  // the type the URL names is opened, in every market it is shown in
+  const urlTypeIds = typeIdsOf(typePicks, url.types.type);
+  const openSet: ReadonlySet<string> = new Set([...openTypes, ...urlTypeIds.filter((id) => !closedUrlTypes.has(id))]);
   const toggleType = (id: string) => {
     const close = openSet.has(id);
-    setOpenTypes((o) => {
+    const flip = (o: ReadonlySet<string>, add: boolean) => {
       const n = new Set(o);
-      if (close) n.delete(id);
-      else n.add(id);
+      if (add) n.add(id);
+      else n.delete(id);
       return n;
-    });
-    if (id === url.types.type) setClosedUrlType(close ? id : null);
+    };
+    setOpenTypes((o) => flip(o, !close));
+    if (urlTypeIds.includes(id)) setClosedUrlTypes((o) => flip(o, close));
   };
 
   const ambient = rows[0]?.item.media[0]?.poster_url ?? null;
@@ -813,10 +821,16 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setContentFrom("types");
     pushQs(contentSearch({ network: null, country: b.country || null, kind: "reels", status: "all", character: url.content.character, accountType: b.id }));
   };
-  // a profile's tag → the Account types scope, that type alone (opened)
+  // a profile's tag → the Account types scope, that type alone (opened): its market's block — Country = All then shows
+  // the type in every market
   const openType = (id: string) => {
-    setClosedUrlType(null);
-    pushQs(typesSearch({ country: null, model: null, q: "", type: id }));
+    setClosedUrlTypes(new Set());
+    pushQs(typesSearch({ country: typeCountryOf(id, at.types, prof.profiles), model: null, q: "", type: id }));
+  };
+  // the Account types row's Account type ▾ → that type, its blocks opened
+  const pickType = (id: string | null) => {
+    setClosedUrlTypes(new Set());
+    setTypes({ type: id });
   };
   // a card's chip → its library (KS1: All content's place comes back with its query, below)
   function openFromContent(chip: ContentChip) {
@@ -877,7 +891,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   // an account type's All content opened from its block: the crumb (desktop) / a pushed screen (phone) names the type
   const typeContent =
     isContent && contentFrom === "types" && url.content.accountType
-      ? { id: url.content.accountType, name: profTypes.find((t) => t.id === url.content.accountType)?.name ?? typeList.find((t) => t.id === url.content.accountType)?.name ?? TR_COPY.accountType }
+      ? { id: url.content.accountType, name: typeChoiceOf(profTypes, url.content.accountType)?.name ?? typeList.find((t) => t.id === url.content.accountType)?.name ?? TR_COPY.accountType }
       : null;
   const pushed = useMemo<PushedStripProps | null>(
     () =>
@@ -944,7 +958,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           : "";
 
   // the switch's count: the profiles the tab shows (All content: those of its network + Region — the ones it lists)
-  const followedN = isContent ? cards.filter((c) => profilePasses(c.card, { network: url.content.network, country: url.content.country, character: null, accountType: url.content.accountType ?? null })).length : shownCards.length;
+  const contentTypeIds = typeIdsOf(profTypes, url.content.accountType);
+  const followedN = isContent ? cards.filter((c) => profilePasses(c.card, { network: url.content.network, country: url.content.country, character: null, accountType: url.content.accountType ?? null }, contentTypeIds)).length : shownCards.length;
   const followedSwitch = (ph: boolean) => <FollowedSwitch mode={isContent ? "content" : "profiles"} n={prof.profiles ? followedN : null} onPick={switchFollowed} phone={ph} />;
   const contentProps = { f: url.content, regions: profRegions, chars, types: profTypes, total: content.items ? content.total : null, onChange: setContent };
   const row2 = isContent ? (
@@ -994,7 +1009,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             </>
           )}
         </Drop>
-        {url.types.type && <TypeDrop types={typeList.map((t) => ({ id: t.id, name: t.name }))} value={url.types.type} onPick={(id) => setTypes({ type: id })} />}
+        {url.types.type && <TypeDrop types={typePicks} value={url.types.type} onPick={pickType} />}
         <TypeSearch value={typesQ} onChange={setTypesQ} />
         <span className="sp" />
         <Count text={countText} />
@@ -1329,7 +1344,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
               filled
               data="account_type"
               opts={[{ key: "", label: TR_COPY.all }, ...profTypes.map((t) => ({ key: t.id, label: t.name }))]}
-              on={(k) => (url.prof.accountType ?? "") === k}
+              on={(k) => typeKeyOf(profTypes, url.prof.accountType) === k}
               onPick={(k) => setProf({ accountType: k || null })}
             />
           </SheetGroup>
@@ -1359,9 +1374,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             <Chips
               filled
               data="type"
-              opts={[{ key: "", label: TR_COPY.all }, ...typeList.filter((t) => t.id === url.types.type).map((t) => ({ key: t.id, label: t.name }))]}
-              on={(k) => (url.types.type ?? "") === k}
-              onPick={(k) => setTypes({ type: k || null })}
+              opts={[{ key: "", label: TR_COPY.all }, ...typePicks.filter((t) => t.ids.includes(url.types.type ?? "")).map((t) => ({ key: t.id, label: t.name }))]}
+              on={(k) => typeKeyOf(typePicks, url.types.type) === k}
+              onPick={(k) => pickType(k || null)}
             />
           </SheetGroup>
         )}

@@ -41,6 +41,7 @@ import {
   type OurCharacter,
   type Platform,
 } from "@/components/trending/trendingModel";
+import { typeChoiceOf, typeKeyOf, type TypeChoice } from "@/lib/trending/typeChoices";
 
 /** the switch: Profiles (the cards) ∣ All content (one grid) — a pushed view each, kept per browser */
 export function FollowedSwitch({ mode, n, onPick, phone = false }: { mode: FollowedMode; n: number | null; onPick: (m: FollowedMode) => void; phone?: boolean }) {
@@ -105,7 +106,7 @@ export type ContentBarProps = {
   regions: readonly string[];
   chars: readonly OurCharacter[];
   /** the Account type choices (the followed profiles' types — profileTypeChoices) */
-  types: readonly { id: string; name: string }[];
+  types: readonly TypeChoice[];
   /** the whole list's size (the route's total) — null until it answered */
   total: number | null;
   count: string;
@@ -148,8 +149,8 @@ export function ContentSheet({ f, regions, chars, types, total, onChange }: Omit
           <Chips
             filled
             data="account_type"
-            opts={[{ key: "", label: TR_COPY.all }, ...types.map((t) => ({ key: t.id, label: t.name })), ...(f.accountType && !types.some((t) => t.id === f.accountType) ? [{ key: f.accountType, label: TR_COPY.accountType }] : [])]}
-            on={(k) => (f.accountType ?? "") === k}
+            opts={[{ key: "", label: TR_COPY.all }, ...types.map((t) => ({ key: t.id, label: t.name })), ...(f.accountType && !typeChoiceOf(types, f.accountType) ? [{ key: f.accountType, label: TR_COPY.accountType }] : [])]}
+            on={(k) => typeKeyOf(types, f.accountType) === k}
             onPick={(k) => onChange({ accountType: k || null })}
           />
         </SheetGroup>
