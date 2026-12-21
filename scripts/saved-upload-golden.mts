@@ -7,7 +7,7 @@
 // (the route, the page's drop, the tree's and cards' `files`, the picker's "upload" mode, the tray's rows).
 // Run: npm run saved-upload:golden
 import { readFileSync } from "node:fs";
-import { UPLOAD_ACCEPT, UPLOAD_BODY_MAX, UPLOAD_COPY, UPLOAD_DROP_MAX, UPLOAD_MODEL, cleanName, isFileDrag, isUploadRow, readUploadBody, sortUploads, uploadKindOf, uploadRowOf } from "@/lib/saved/upload";
+import { COUNT_AS_MAX, UPLOAD_ACCEPT, UPLOAD_BODY_MAX, UPLOAD_COPY, UPLOAD_DROP_MAX, UPLOAD_MODEL, cleanName, isFileDrag, isUploadRow, outputClassOf, paramsCountedAs, readCountAsBody, readUploadBody, sortUploads, uploadClassOf, uploadClassOfAs, uploadKindOf, uploadRowOf } from "@/lib/saved/upload";
 import { UPLOAD_MAX_BYTES } from "@/lib/mediaTypes";
 import { isEditRow, editSecondsOf } from "@/lib/editedMediaModel";
 import { MODEL_NAMES, galleryOf } from "@/components/feed/jobsView";
@@ -175,6 +175,20 @@ check("runner: kept out of the Library, never re-encoded (the one upload path)",
 check("runner: one filing request at a time", /if \(!filing\) filing = file\(\)/.test(runner), true);
 const tray = src("src/components/runTray/RunTray.tsx");
 check("tray: the upload rows", [/<UploadRow /.test(tray), /useUploads\(\)/.test(tray), /dismissUploads\(upEnded/.test(tray)], [true, true, true]);
+
+// ── UA1 (2026-12-21): what an upload counts as in Saved — Imported until counted as Generated or an Original ──
+const upRow = uploadRowOf({ url: "https://x/a.png", kind: "image", name: "a.png", bytes: 1, width: 1, height: 1, duration: null }, { id: "i", userId: "u", startedBy: null, now: "n" }) as { model: string; mode: string; params: Record<string, unknown> };
+check("ua1: a new upload is Imported; a row made in the app is not an upload (Generated)", [uploadClassOf(upRow), uploadClassOf({ model: "seedream", mode: "image", params: { saved_as: "original" } }), outputClassOf({ model: "seedream", mode: "image" }), outputClassOf(upRow)], ["imported", null, "generated", "imported"]);
+check("ua1: counted, it is what it was counted as; an unknown value reads as Imported", [uploadClassOf({ ...upRow, params: paramsCountedAs(upRow.params, "generated") }), uploadClassOf({ ...upRow, params: paramsCountedAs(upRow.params, "original") }), uploadClassOf({ ...upRow, params: { ...upRow.params, saved_as: "x" } }), uploadClassOfAs(null), uploadClassOfAs("original")], ["generated", "original", "imported", "imported", "original"]);
+const counted = paramsCountedAs(upRow.params, "generated");
+check("ua1: counting keeps every other key; back to Imported takes the key away; the row's params are not changed in place", [counted.upload, counted.edit, counted.saved_as, "saved_as" in paramsCountedAs(counted, "imported"), "saved_as" in upRow.params, paramsCountedAs(null, "original")], [upRow.params.upload, upRow.params.edit, "generated", false, false, { saved_as: "original" }]);
+const U1 = "11111111-1111-4111-8111-111111111111";
+check("ua1: the route's body", [
+  "ok" in readCountAsBody({ ids: [U1.toUpperCase()], as: "generated" }) ? (readCountAsBody({ ids: [U1.toUpperCase(), U1], as: "generated" }) as { ok: { ids: string[] } }).ok.ids : null,
+  "error" in readCountAsBody({ ids: [U1], as: "trending" }), "error" in readCountAsBody({ ids: [], as: "original" }), "error" in readCountAsBody({ ids: ["x"], as: "original" }), "error" in readCountAsBody({ ids: Array.from({ length: COUNT_AS_MAX + 1 }, () => U1), as: "imported" }), "error" in readCountAsBody(null),
+], [[U1], true, true, true, true, true]);
+check("ua1: the route changes only the account's upload rows, one row at a time, keeping its params", [/\.eq\("user_id", user\.id\)\s*\.eq\("model", UPLOAD_MODEL\)\s*\.eq\("mode", EDIT_MODE\)/.test(route), /update\(\{ params: paramsCountedAs\(r\.params, b\.ok\.as\) \}\)\.eq\("user_id", user\.id\)\.eq\("id", r\.id\)/.test(route), /export async function PATCH/.test(route)], [true, true, true]);
+check("ua1: the tree's read counts the Imported uploads and the Originals apart", /select\("id, saved_as:params->>saved_as"\)/.test(src("src/lib/saved/store.ts")), true);
 
 console.log(`saved-upload golden: ${ok} ok, ${bad} failing`);
 if (bad) process.exit(1);
