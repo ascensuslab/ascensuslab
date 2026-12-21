@@ -19,6 +19,9 @@
 // VC1 (2026-12-18, Bartolic: "if I right-click it in inputs, I'm able to see the video editor and timeline and then just
 // cut it"): Cut video after Edit, on a video right-clicked inside the Studio's bar that its bar holds (inputCut.ts) —
 // the Studio opens its cut editor (studio/play/cut/CutPick.tsx) and the cut takes the video's place there.
+// UA1 (2026-12-21, Bartolic: "uploads should count as uploads/imported unless we move it to other … with right click or
+// in lightbox"): on an uploaded file (its row read as the menu opens: model "upload"), Count as Generated · Count as
+// Original · Back to Imported (the two it is not) — on Saved's Select picks when there are some ("Count N selected as …").
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -39,9 +42,12 @@ import { postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsav
 import { clipTargetNow, setClip } from "./clip";
 import { askEdit } from "./editAsk";
 import { STUDIO_INPUTS, inputCutOf } from "./inputCut";
-import { findItem, pickedNow } from "./registry";
+import { findItem, pickedNow, pickedRowsNow } from "./registry";
+import { countUploadsAs } from "@/components/saved/useSaved";
+import { COUNT_AS_COPY, isUploadRow, uploadClassOfAs, type UploadClass } from "@/lib/saved/upload";
 import {
   CM_WORDS as W,
+  COUNT_ROW,
   clipItemOf,
   clipWords,
   contentOfFile,
@@ -66,7 +72,7 @@ const UP = 6;
 
 type Media = HTMLImageElement | HTMLVideoElement;
 /** `cut`: VC1 — the Studio's cut editor on this video of its bar (null = not one) */
-type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; studio: boolean; cut: (() => void) | null; seq: number };
+type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; rows: readonly string[] | null; studio: boolean; cut: (() => void) | null; seq: number };
 let openSeq = 0;
 type Her = { id: string; name: string; avatar: string | null };
 
@@ -141,6 +147,14 @@ function contentAt(hit: Element, x: number, y: number, from: string): Content | 
   return null;
 }
 
+// ── UA1: an output row's category when it is an uploaded file (null = not an upload) ──
+async function uploadClassOfRow(row: string): Promise<UploadClass | null> {
+  const { data, error } = await createClient().from("generations").select("model, mode, saved_as:params->>saved_as").eq("id", row).maybeSingle();
+  if (error) throw new Error(error.message);
+  const r = data as { model: string | null; mode: string | null; saved_as: unknown } | null;
+  return r && isUploadRow(r) ? uploadClassOfAs(r.saved_as) : null;
+}
+
 // ── her characters (the candid photos' list), read in the browser once a minute at most ──
 let herCache: { at: number; list: Promise<Her[]> } | null = null;
 function readHers(): Promise<Her[]> {
@@ -175,7 +189,7 @@ export default function ContentMenu() {
   const [hers, setHers] = useState<Her[] | null>(null);
   const [herOf, setHerOf] = useState<{ url: string; id: string | null } | null>(null);
   // UN1: is what was clicked saved — a post's pointers, our file's row's (read as the menu opens)
-  const [savedOf, setSavedOf] = useState<{ key: string; n: number; row: string | null } | null>(null);
+  const [savedOf, setSavedOf] = useState<{ key: string; n: number; row: string | null; as: UploadClass | null } | null>(null);
   const touch = useRef(false);
 
   useEffect(() => {
@@ -194,7 +208,7 @@ export default function ContentMenu() {
       e.preventDefault();
       wantMediaIds([c.idItem]);
       const cut = c.kind === "video" && t.closest(STUDIO_INPUTS) ? inputCutOf(c.url) : null;
-      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), studio: !!clipTargetNow(), cut, seq: ++openSeq });
+      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), rows: pickedRowsNow(), studio: !!clipTargetNow(), cut, seq: ++openSeq });
     };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("contextmenu", onMenu);
@@ -230,20 +244,33 @@ export default function ContentMenu() {
     if (!savePost && !saveFile) return;
     let live = true;
     const key = savePost ? `p:${savePost}:${seq}` : `f:${saveFile}:${seq}`;
-    const read = async (): Promise<{ n: number; row: string | null }> => {
-      if (savePost) return { n: await savedCountOf({ kind: "post", id: savePost }), row: null };
+    const read = async (): Promise<{ n: number; row: string | null; as: UploadClass | null }> => {
+      if (savePost) return { n: await savedCountOf({ kind: "post", id: savePost }), row: null, as: null };
       const rows = await readRowsOfFiles(createClient() as unknown as RowsOfFilesClient, [saveFile!]);
       const row = rows.get(saveFile!) ?? null;
-      return { n: row ? await savedCountOf({ kind: "output", id: row }) : 0, row };
+      if (!row) return { n: 0, row, as: null };
+      // UA1: an uploaded file's category beside its saved count (a failed read offers no Count rows)
+      const [n, as] = await Promise.all([savedCountOf({ kind: "output", id: row }), uploadClassOfRow(row).catch(() => null)]);
+      return { n, row, as };
     };
     read()
       .then((r) => live && setSavedOf({ key, ...r }))
-      .catch(() => live && setSavedOf({ key, n: 0, row: null }));
+      .catch(() => live && setSavedOf({ key, n: 0, row: null, as: null }));
     return () => {
       live = false;
     };
   }, [savePost, saveFile, seq]);
   const savedHere = !!saveKey && savedOf?.key === saveKey && savedOf.n > 0 ? savedOf : null;
+  // UA1: the clicked upload's category (null = not an upload, or not read yet)
+  const countsHere = !!saveKey && savedOf?.key === saveKey && savedOf.row ? savedOf.as : null;
+  const countAs = (o: Open, as: UploadClass) => {
+    const rows = o.rows?.length ? o.rows : countsHere && savedOf?.row ? [savedOf.row] : [];
+    if (!rows.length) return;
+    setSavedOf(null);
+    countUploadsAs(rows, as)
+      .then(({ changed }) => toast(changed ? { title: COUNT_AS_COPY.done(changed, as) } : { title: COUNT_AS_COPY.none }))
+      .catch((e: unknown) => toast({ kind: "err", title: COUNT_AS_COPY.failed, detail: e instanceof Error ? e.message : String(e) }));
+  };
   const unsave = (c: Content) => {
     if (c.save?.kind === "post") void unsaveNow({ ids: postTargetsOf(c.save.post, c.save.slides) });
     else if (savedHere?.row) void unsaveNow({ outputs: [savedHere.row] });
@@ -312,7 +339,7 @@ export default function ContentMenu() {
     const { c, picked, studio } = o;
     const pickedN = picked?.length ?? 0;
     // in Select mode a right-click is about the selection: no Open / Edit there (the page's Lightbox is off)
-    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(o.cut ? { cut: true } : {}), ...(pickedN ? { open: false, edit: false, cut: false } : {}) });
+    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(o.cut ? { cut: true } : {}), ...(pickedN ? { open: false, edit: false, cut: false } : {}), ...(countsHere ? { countAs: countsHere } : {}) });
     const one = clipItemOf(c);
     const out: ContextMenuItem[] = [];
     let seps = 0;
@@ -341,6 +368,12 @@ export default function ContentMenu() {
       } else if (k === "copy" && one) out.push(row(W.copy, { name: W.copy, say: W.copyTip }, () => copy([one], studio, c.kind)));
       else if (k === "save") out.push(row(W.save, { name: W.save, say: W.saveTip }, () => void save(c, o.at)));
       else if (k === "unsave") out.push(row(W.unsave, { name: W.unsave, say: W.unsaveTip }, () => unsave(c)));
+      else if (k === COUNT_ROW.generated || k === COUNT_ROW.original || k === COUNT_ROW.imported) {
+        const as: UploadClass = k === COUNT_ROW.generated ? "generated" : k === COUNT_ROW.original ? "original" : "imported";
+        const n = o.rows?.length ?? 0;
+        const label = n > 1 ? COUNT_AS_COPY.toPicked(n, as) : COUNT_AS_COPY.to[as];
+        out.push(row(label, { name: label, say: COUNT_AS_COPY.tip[as] }, () => countAs(o, as)));
+      }
       else if (k === "candid") out.push(...candidRows(c));
       else if (k === "download") out.push(row(W.download, { name: W.download, say: W.downloadTip }, () => void downloadUrl(c.url)));
       else if (k === "copy-id") out.push(row(W.copyId, { name: W.copyId, say: W.copyIdTip }, () => copyId(c, document.activeElement)));

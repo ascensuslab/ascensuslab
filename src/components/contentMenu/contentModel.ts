@@ -10,6 +10,7 @@ import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import { isOwnStorageUrl, isTrendingFile } from "@/lib/media";
 import { USER_ROOTS, posterUrlOf, storeStillOf } from "@/lib/poster";
 import type { BarItem, TrendingDrop } from "@/lib/studio/source";
+import type { UploadClass } from "@/lib/saved/upload";
 
 // ── which file ──
 /** a file's key: its path on its host, no query, no fragment, no image-resize prefix (thumb.ts's `/cdn-cgi/image/<opts>/`
@@ -327,9 +328,16 @@ export type MenuFacts = {
   openInStudio: boolean;
   /** VC1: a video in the Studio's bar (contentMenu/inputCut.ts) — Cut video after Edit */
   cut?: boolean;
+  /** UA1: an uploaded file's category in Saved (read as the menu opens; null / absent = not an upload) — the two other
+   *  categories it can be counted as, in their own group under Save to… */
+  countAs?: UploadClass | null;
 };
 export type MenuRowKey =
-  | "put-picked" | "copy-picked" | "open" | "edit" | "cut" | "put" | "copy" | "save" | "unsave" | "candid" | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
+  | "put-picked" | "copy-picked" | "open" | "edit" | "cut" | "put" | "copy" | "save" | "unsave" | "candid"
+  | "count-generated" | "count-original" | "count-imported"
+  | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
+/** UA1: the rows that count an upload as each category */
+export const COUNT_ROW: Record<UploadClass, MenuRowKey> = { generated: "count-generated", original: "count-original", imported: "count-imported" };
 export type MenuPlanRow = MenuRowKey | "sep";
 
 export function menuPlanOf(f: MenuFacts): MenuPlanRow[] {
@@ -337,6 +345,7 @@ export function menuPlanOf(f: MenuFacts): MenuPlanRow[] {
     f.picked > 0 ? [...(f.studio ? (["put-picked"] as const) : []), "copy-picked"] : [],
     [...(f.open && !f.shown ? (["open"] as const) : []), ...(f.edit ? (["edit"] as const) : []), ...(f.cut ? (["cut"] as const) : [])],
     [...(f.bar && f.studio ? (["put"] as const) : []), ...(f.bar ? (["copy"] as const) : []), ...(f.save ? (["save"] as const) : []), ...(f.save && f.unsave ? (["unsave"] as const) : []), ...(f.candid ? (["candid"] as const) : [])],
+    f.countAs ? (["generated", "original", "imported"] as const).filter((c) => c !== f.countAs).map((c) => COUNT_ROW[c]) : [],
     ["download", "copy-id", "copy-link", "new-tab", ...(f.link === "post" ? (["post"] as const) : f.link === "run" ? (["run"] as const) : []), ...(f.openInStudio ? (["studio"] as const) : [])],
   ];
   const out: MenuPlanRow[] = [];

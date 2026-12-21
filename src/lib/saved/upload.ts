@@ -157,3 +157,66 @@ export function uploadRowOf(f: UploadedFile, o: { id: string; userId: string; st
 
 /** an upload's row (model "upload" on the edit's mode). Pure. */
 export const isUploadRow = (r: { model?: string | null; mode?: string | null }): boolean => r.model === UPLOAD_MODEL && r.mode === EDIT_MODE;
+
+// ── UA1 (2026-12-21, Bartolic: "uploads should count as uploads/imported unless we move it to other … we can move it to
+// other category with right click or in lightbox if that item is in imported") ──
+// What an uploaded file counts as in Saved: Imported, its own category beside Generated and Originals (From's fourth
+// choice, its own shelf in a folder) — until someone counts it as Generated (our own content made outside the app, e.g.
+// a swap made on the Mac) or as an Original (something to copy). One row, one answer, for the whole account: the row's
+// params.saved_as ("generated" | "original"; absent = Imported). Only an upload's row can be counted; a row made in the
+// app is always Generated.
+
+/** an upload's category in Saved */
+export type UploadClass = "imported" | "generated" | "original";
+/** the row's params key that holds a counted upload's category */
+export const UPLOAD_AS_KEY = "saved_as";
+/** the most rows one request counts (the Saved route's batch) */
+export const COUNT_AS_MAX = 200;
+
+/** an output row's category when it is an upload (null = not an upload — made in the app, always Generated). Pure. */
+export function uploadClassOf(r: { model?: string | null; mode?: string | null; params?: unknown }): UploadClass | null {
+  if (!isUploadRow(r)) return null;
+  const v = isObj(r.params) ? r.params[UPLOAD_AS_KEY] : null;
+  return v === "generated" || v === "original" ? v : "imported";
+}
+/** a stored value of params.saved_as read back (the tree's lean read: `params->>saved_as`) */
+export const uploadClassOfAs = (v: unknown): UploadClass => (v === "generated" || v === "original" ? v : "imported");
+/** an upload's params counted as `as` (Imported = the key taken away). Pure. */
+export function paramsCountedAs(params: unknown, as: UploadClass): Record<string, unknown> {
+  const p: Record<string, unknown> = isObj(params) ? { ...params } : {};
+  if (as === "imported") delete p[UPLOAD_AS_KEY];
+  else p[UPLOAD_AS_KEY] = as;
+  return p;
+}
+
+/** PATCH /api/saved/uploads { ids: [<generation row id>, …] (1–COUNT_AS_MAX), as: "generated" | "original" | "imported" } */
+export function readCountAsBody(b: unknown): { ok: { ids: string[]; as: UploadClass } } | { error: string } {
+  if (!isObj(b)) return { error: 'expected { ids: [<upload row id>, …], as: "generated" | "original" | "imported" }' };
+  if (b.as !== "generated" && b.as !== "original" && b.as !== "imported") return { error: 'as: "generated", "original" or "imported"' };
+  if (!Array.isArray(b.ids) || !b.ids.length) return { error: "ids: one or more upload row ids" };
+  if (b.ids.length > COUNT_AS_MAX) return { error: `ids: at most ${COUNT_AS_MAX} a request` };
+  const ids = [...new Set(b.ids.map((x) => (typeof x === "string" ? x.trim().toLowerCase() : "")))];
+  if (ids.some((x) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x))) return { error: "ids: row ids (uuids)" };
+  return { ok: { ids, as: b.as } };
+}
+
+export const COUNT_AS_COPY = {
+  /** the Lightbox's row and the menu's words */
+  row: "Counts as",
+  of: { imported: "Imported", generated: "Generated", original: "Original" } as Record<UploadClass, string>,
+  to: { generated: "Count as Generated", original: "Count as Original", imported: "Back to Imported" } as Record<UploadClass, string>,
+  toPicked: (n: number, as: UploadClass) => (as === "imported" ? `Back to Imported (${n} selected)` : `Count ${n} selected as ${as === "generated" ? "Generated" : "Original"}`),
+  tip: {
+    generated: "An uploaded file of ours: it shows under Generated and in All generations (for everyone on the account)",
+    original: "An uploaded file to copy: it shows under Originals (for everyone on the account)",
+    imported: "Back to Imported, where every uploaded file starts",
+  } as Record<UploadClass, string>,
+  done: (n: number, as: UploadClass) => `${n.toLocaleString("en-US")} ${n === 1 ? "file counts" : "files count"} as ${as === "generated" ? "Generated" : as === "original" ? "Original" : "Imported"} now`,
+  none: "Nothing changed: only uploaded files can be counted, and these already count that way",
+  failed: "Not changed",
+} as const;
+/** an output row's category in Saved: Generated (made in the app, or an upload counted so), Imported, Original. Pure. */
+export const outputClassOf = (r: { model?: string | null; mode?: string | null; params?: unknown }): UploadClass => uploadClassOf(r) ?? "generated";
+/** UA1: the account's uploads that do NOT count as Generated, by row id (the tree's counts); an upload counted as
+ *  Generated is in neither */
+export type UploadSets = { imported: ReadonlySet<string>; original: ReadonlySet<string> };

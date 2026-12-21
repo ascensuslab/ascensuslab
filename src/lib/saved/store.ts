@@ -98,7 +98,7 @@ import type { R2Head } from "@/lib/r2";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { EDIT_MODE } from "@/lib/editedMediaModel";
-import { UPLOAD_MODEL } from "@/lib/saved/upload";
+import { UPLOAD_MODEL, uploadClassOfAs, type UploadSets } from "@/lib/saved/upload";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { trashDelete } from "@/lib/trash/store";
 import { entriesWithViral } from "@/lib/saved/viral";
@@ -170,9 +170,9 @@ export interface SavedDb {
   /** SS3: the user's generations rows (archived ones left out) holding these files → file URL → row id (a URL no
    *  row of theirs holds is absent) */
   rowIdsOfUrls(userId: string, urls: readonly string[]): Promise<Map<string, string>>;
-  /** SL6: the ids of the user's uploaded files' rows (lib/saved/upload isUploadRow) — the tree counts them as To copy;
-   *  absent (a memory db) = none counted */
-  uploadIds?(userId: string): Promise<Set<string>>;
+  /** SL6 + UA1: the user's uploaded files' rows (lib/saved/upload isUploadRow) that do not count as Generated — still
+   *  Imported, or counted as Originals (params.saved_as) — the tree counts them apart; absent (a memory db) = none counted */
+  uploadSets?(userId: string): Promise<UploadSets>;
   /** SL6: the Trending items each row was made from (its run's params.originals, "<item id>#<n>" → the item id); a row
    *  with none is absent. Absent (a memory db) = none known */
   sourcesOfRows?(userId: string, rowIds: readonly string[]): Promise<Map<string, string[]>>;
@@ -221,7 +221,8 @@ const asSaveRow = (t: ShownTarget): SaveRow => ({ id: "", character_id: null, no
 
 // ── the reads ──
 /** SL6: `uploads` = how many of `outputs` are uploaded files (absent = not counted) */
-export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; uploads?: number; folder_count: number };
+/** UA1: `imported` = how many of `outputs` are uploads still Imported, `up_originals` = uploads counted as Originals */
+export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; imported?: number; up_originals?: number; folder_count: number };
 
 /** a body's ids (a reel / post id, or `<id>#<n>`) → the targets, deduped in order (`ref` = the address as the app
  *  shows it; index 0-based, -1 = the bare id). An id that does not read is dropped (the routes / the tools refused it). */
@@ -271,17 +272,18 @@ const inOwnTargets = (shown: readonly ShownTarget[], rows: readonly SavedFolderR
 
 export async function tree(db: SavedDb, userId: string): Promise<SavedTree> {
   // OP7: the shown targets in one read when the database has the function; else every pointer + the outputs' visibility
-  // SL6: the uploads' rows beside them (a failed read counts none — the tree never breaks on it)
+  // SL6 + UA1: the uploads' rows beside them (a failed read counts none — the tree never breaks on it)
   const [rows, shown, uploads] = await Promise.all([
     db.folders(userId),
     db.shownTargets ? db.shownTargets(userId) : Promise.resolve(null),
-    db.uploadIds ? db.uploadIds(userId).catch(() => null) : Promise.resolve(null),
+    db.uploadSets ? db.uploadSets(userId).catch(() => null) : Promise.resolve(null),
   ]);
   // SV3a (A8): a folder linked to a character no longer there is drawn as a plain folder (read only when a link exists)
   const namesRead = rows.some((r) => r.character_id) ? db.characterNames(userId) : Promise.resolve(new Map<string, string>());
   const [saves, names] = await Promise.all([shown ? Promise.resolve(inOwnTargets(shown, rows)) : readShown(db, userId, rows), namesRead]);
   const m = treeMeta(saves, rows);
-  const up = uploads ? { uploads: new Set(saves.filter((s) => !s.item_id && s.generation_id && uploads.has(s.generation_id)).map((s) => s.generation_id)).size } : {};
+  const among = (set: ReadonlySet<string>) => new Set(saves.filter((s) => !s.item_id && s.generation_id && set.has(s.generation_id)).map((s) => s.generation_id)).size;
+  const up = uploads ? { imported: among(uploads.imported), up_originals: among(uploads.original) } : {};
   return { folders: buildTree(rows, saves, new Set(names.keys()), uploads ?? undefined), reels: m.reels, outputs: m.outputs, ...up, folder_count: m.folders };
 }
 
@@ -1523,10 +1525,16 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       for (const r of pages.flat()) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
       return out;
     },
-    async uploadIds(userId) {
-      const { data, error } = await admin.from("generations").select("id").eq("user_id", userId).eq("model", UPLOAD_MODEL).eq("mode", EDIT_MODE).is("archived_at", null).limit(10_000);
+    async uploadSets(userId) {
+      const { data, error } = await admin.from("generations").select("id, saved_as:params->>saved_as").eq("user_id", userId).eq("model", UPLOAD_MODEL).eq("mode", EDIT_MODE).is("archived_at", null).limit(10_000);
       check(error, "uploads read");
-      return new Set(((data ?? []) as { id: string }[]).map((r) => r.id));
+      const imported = new Set<string>(), original = new Set<string>();
+      for (const r of (data ?? []) as { id: string; saved_as: unknown }[]) {
+        const c = uploadClassOfAs(r.saved_as);
+        if (c === "imported") imported.add(r.id);
+        else if (c === "original") original.add(r.id);
+      }
+      return { imported, original };
     },
     async sourcesOfRows(userId, rowIds) {
       const out = new Map<string, string[]>();

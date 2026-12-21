@@ -374,6 +374,29 @@ The owner: "upload content directly to saved locally it should be as easy as dra
 - **Progress** = a running-jobs tray row (`lib/uploads/`, `runTray/UploadRow.tsx`), by the bytes; the row opens the folder.
 - Golden `npm run saved-upload:golden`; walk `scripts/saved-upload-walk.mts` (fake data, synthetic file drags).
 
+## Imported: uploads are their own kind (UA1, 2026-12-21 — `docs/changes/2026-12-21-saved-imported-ua1.md`)
+The owner, after a teammate saw made pictures under « To copy » (36 Qwen swaps uploaded through Saved's Upload): "no
+uploads should count as uploads/imported unless we move it to other we can move it to other category with right click
+on in lightbox if that item id is in imported". This replaces SL6's « an upload is an original ».
+- **Three kinds of file in Saved**: **Generated** (made in the app), **Imported** (uploaded through Saved's Upload; where
+  every upload starts), **Originals** (saved from Trending). From = **All · Generated · Originals · Imported** (URL keys
+  `ours` / `trending` / `uploads`); every folder's shelves read Generated, Imported, Originals; the card words « 2
+  generated · 1 imported · 5 originals » (a zero part is left out).
+- **Moving an upload to another kind**: on an imported (or counted) file, the right-click menu has its own group
+  « Count as Generated » / « Count as Original » / « Back to Imported » (the two it is not), and the Lightbox's Saved
+  rows show « Counts as · Imported » with the same two buttons. With files selected, the menu counts the whole
+  selection (« Count 36 selected as Generated »); only uploads change, anything else in it is left as it is. A toast
+  says how many changed. It is the account's: everyone on it sees the file under its new kind.
+- **Where it is kept**: `generations.params.saved_as` = `"generated"` | `"original"` on the upload's row (model `upload`,
+  mode `edit`); no key = Imported. No migration. `PATCH /api/saved/uploads` `{ids (≤ 200), as}` changes only the
+  caller's own live upload rows (`paramsCountedAs`), answers `{changed, same, missing}`; `countUploadsAs` (useSaved)
+  chunks it and refreshes the tiles. The menu reads the class at open (`uploadClassOfRow`), the Lightbox from the row.
+- **Counts**: `SavedDb.uploadSets` → the tree's `imported` / `up_originals` (an upload counted as Generated is in
+  neither); **All generations** = outputs − imported − counted originals, so a counted-Generated upload shows there.
+- Pure helpers `lib/saved/upload.ts` (`uploadClassOf`, `outputClassOf`, `paramsCountedAs`, `readCountAsBody`,
+  `COUNT_AS_COPY`), `model.ts` (`outputFromOf`, `cardWords`); goldens `saved:golden` (ua1), `saved-upload:golden`,
+  `content-menu:golden` (F10–F12, G13); walk `scripts/saved-cards-walk.mts` section 10.
+
 ## No Generations folders (SL7, 2026-12-21 — `docs/changes/2026-12-21-saved-no-generations-sl7.md`)
 The owner: "The team doesn't really like that we have a generations folder, and then we can also simultaneously filter
 through just generated. So the generations folder kind of doesn't make sense … we have our folders like Anna Branding,
@@ -407,7 +430,7 @@ that are not generated that we just want to copy" · "we need to be clearly able
 and content that needs to be copied or is imported or saved from trending"; his pick: "Same folder, two shelves".
 - **Every folder** = **Generated · N** on top (outputs made in the app), then **Originals · N** (uploaded files, then the
   Trending reels, posts and pictures; « To copy » before SL7). One sentinel under everything; the list is still cut at one offset for both kinds.
-- **From** = All · Generated (`ours`) · Originals (`trending`): an upload is an original (`outputPasses`, `isUploadRow`).
+- **From** = All · Generated (`ours`) · Originals (`trending`): an upload was an original (`outputPasses`, `isUploadRow`) until UA1 gave uploads their own Imported kind.
 - **All generations** — the pane's row under All saved (`SavedTree generated`): All saved + From Generated; the count =
   outputs − uploads (`SavedTree.uploads`, `SavedDb.uploadIds`). Leaving it for a folder / the Trash sets From back to All.
 - **Every output tile** carries its foot tag (no longer team mode only): a spark + who made it (« Generated »), or an
