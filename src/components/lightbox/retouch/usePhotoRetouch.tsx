@@ -5,7 +5,8 @@ import type { RetouchOpts, RetouchSession, UseRetouch } from "@/components/light
 import { saveEditedMedia, type SavedEdit } from "@/lib/editedMedia";
 import { analyzePhotoSubject } from "./v2/detectSubject";
 import { buildTwoLayers, type TwoLayerTextures } from "./v2/cleanPlate";
-import { buildAiCleanPlate } from "./v2/aiInpaint";
+import { buildAiCleanPlate, type AiPlateStage } from "./v2/aiInpaint";
+import { BodyPartIcon } from "./BodyPartIcon";
 import { V2GLCompositor } from "./v2/glCompositor";
 import { buildDisplacementField } from "./v2/warpEngine";
 import {
@@ -31,11 +32,11 @@ type SliderDef = {
   label: string;
   left: string;
   right: string;
-  extra?: boolean;
 };
 
 const BODY_SLIDERS: SliderDef[] = [
   { key: "head", label: "Head", left: "Smaller", right: "Bigger" },
+  { key: "neck", label: "Neck", left: "Shorter", right: "Longer" },
   { key: "shoulders", label: "Shoulders", left: "Narrower", right: "Broader" },
   { key: "breasts", label: "Breasts", left: "Smaller", right: "Bigger" },
   { key: "waist", label: "Waist", left: "Slimmer", right: "Wider" },
@@ -43,7 +44,6 @@ const BODY_SLIDERS: SliderDef[] = [
   { key: "arms", label: "Arms", left: "Slimmer", right: "Fuller" },
   { key: "thighs", label: "Thighs", left: "Slimmer", right: "Fuller" },
   { key: "legs", label: "Legs", left: "Shorter", right: "Longer" },
-  { key: "neck", label: "Neck", left: "Shorter", right: "Longer", extra: true },
 ];
 
 function cloneRecipe(r: V2Recipe): V2Recipe {
@@ -365,7 +365,6 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [brushSize, setBrushSize] = useState(14); // 4..35 (% of short side)
   const [brushStrength, setBrushStrength] = useState(65); // 10..100
   const [showMeshLines, setShowMeshLines] = useState(true);
-  const [showMoreParts, setShowMoreParts] = useState(false);
   const [showZones, setShowZones] = useState(false);
   const [activeZone, setActiveZone] = useState<keyof BodyValues | null>(null);
   const [editingZone, setEditingZone] = useState<keyof BodyValues | "all" | null>(null);
@@ -375,6 +374,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [compareOn, setCompareOn] = useState(false);
   const [inspectMode, setInspectMode] = useState<0 | 1 | 2>(0); // 0=edit, 1=mask, 2=clean bg
   const [aiBgStatus, setAiBgStatus] = useState<"idle" | "running" | "ready" | "error">("idle");
+  /** ED3: where the AI clean plate is while it runs (the model's download %, its preparation, the fill) */
+  const [aiBgStage, setAiBgStage] = useState<AiPlateStage | null>(null);
   const [aiBgInfo, setAiBgInfo] = useState<string | null>(null);
   const [useAiBg, setUseAiBg] = useState(true);
   const [bgVersion, setBgVersion] = useState(0);
@@ -675,10 +676,13 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       if (gone) return;
       setAiBgStatus("running");
       try {
-        const aiRes = await buildAiCleanPlate(img, det.alpha, det.maskW, det.maskH);
+        const aiRes = await buildAiCleanPlate(img, det.alpha, det.maskW, det.maskH, (st) => {
+          if (!gone) setAiBgStage(st);
+        });
         if (gone) return;
         aiBgCanvasRef.current = aiRes.canvas;
         setAiBgStatus("ready");
+        setAiBgStage(null);
         setAiBgInfo(`AI BG (${aiRes.backend.toUpperCase()} · ${aiRes.ms}ms)`);
         if (useAiBgRef.current) {
           compRef.current?.uploadBgClean(aiRes.canvas);
@@ -688,6 +692,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
         if (!gone) {
           setAiBgStatus("error");
+          setAiBgStage(null);
           setAiBgInfo("Fast BG");
         }
       }
@@ -1342,6 +1347,28 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           ? "crosshair"
           : "default";
 
+  // ── ED3: every loading step on the stage (Bartolic, 2026-12-21: "i wanna see every loading … when i make the head smaller so
+  // it fixes the background"): opening the picture, finding the body, the AI background fill (the model's download with
+  // its percent, its preparation, the fill), and a save in progress. Shown only while one of them runs. ──
+  type LoadRow = { key: string; label: string; state: "wait" | "active" | "done" };
+  const fillLabel =
+    aiBgStatus === "running"
+      ? aiBgStage?.step === "download"
+        ? `Downloading the AI fill model${aiBgStage.pct === null ? "" : ` · ${aiBgStage.pct} %`}`
+        : aiBgStage?.step === "prepare"
+          ? "Preparing the AI fill model"
+          : "Filling in the background behind her"
+      : aiBgStatus === "ready"
+        ? "Background filled"
+        : "Background filled (quick fill)";
+  const loadRows: LoadRow[] = [
+    { key: "open", label: "Opening the picture", state: ready ? "done" : "active" },
+    { key: "body", label: "Finding the body and the background", state: !ready ? "wait" : analyzing ? "active" : "done" },
+    ...(aiBgStatus !== "idle" ? [{ key: "fill", label: fillLabel, state: aiBgStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
+    ...(busy ? [{ key: "busy", label: busy, state: "active" } satisfies LoadRow] : []),
+  ];
+  const loadOn = !error && Boolean(src) && loadRows.some((r) => r.state === "active");
+
   // ── STAGE JSX ──
   const stage = (
     <div
@@ -1369,12 +1396,6 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           <span>Clean background plate</span>
         </div>
       )}
-      {!compareOn && inspectMode === 0 && analyzing && (
-        <div className="v2-tag">
-          <span className="v2-tag-dot busy" />
-          <span>Detecting body & locking background…</span>
-        </div>
-      )}
       {!compareOn && inspectMode === 0 && !analyzing && tab === "body" && editingZone && (
         <div className="v2-tag interactive">
           <span className="v2-tag-dot" />
@@ -1389,6 +1410,19 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           <button type="button" className="v2-tag-btn primary" onClick={() => setEditingZone(null)}>
             Done
           </button>
+        </div>
+      )}
+
+      {loadOn && (
+        <div className="v2-load" role="status" aria-live="polite">
+          {loadRows.map((r) => (
+            <div key={r.key} className={`v2-load-row ${r.state}`}>
+              <span className="v2-load-mark" aria-hidden>
+                {r.state === "done" ? "✓" : r.state === "active" ? <i /> : null}
+              </span>
+              <span>{r.label}</span>
+            </div>
+          ))}
         </div>
       )}
 
@@ -2127,6 +2161,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       >
         <div className="v2-slider-head">
           <span className="v2-slider-name">
+            <BodyPartIcon part={def.key} />
             {def.label}
             {active && <span className="v2-dot" />}
             {detected && (
@@ -2227,13 +2262,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       {/* BODY TAB — all key proportion sliders visible at once, zero presets */}
       {tab === "body" && (
         <div className="v2-scroll">
-          {BODY_SLIDERS.filter((s) => !s.extra).map(renderBodySlider)}
-
-          <button type="button" className="v2-disclosure" onClick={() => setShowMoreParts((v) => !v)}>
-            <span>More parts (Neck)</span>
-            <span>{showMoreParts ? "▾" : "▸"}</span>
-          </button>
-          {showMoreParts && BODY_SLIDERS.filter((s) => s.extra).map(renderBodySlider)}
+          {BODY_SLIDERS.map(renderBodySlider)}
 
           <div className="v2-action-row">
             <button

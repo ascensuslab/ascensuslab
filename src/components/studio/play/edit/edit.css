@@ -16,8 +16,11 @@
 .ed-panel{display:flex;flex-direction:column;padding:10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
 .ed-wait{margin:0;padding:18px 4px;font-size:12.5px;color:var(--m-mute)}
 
-/* the Output side: the engines' stage fills the box (the stage's padding goes; a black box, as in the Lightbox) */
-.bp-out .st-view>.stage.ed-stage{position:relative;display:block;padding:0;background:#000}
+/* the Output side: the engines' stage fills the box (the stage's padding goes). ED3 (Bartolic: "i dont like the background is
+   black"): the box is the page's own tile tone, not the Lightbox's black — the editors' stages (.v2-stage, .vr-stage) are
+   see-through here, so the picture or video sits on it */
+.bp-out .st-view>.stage.ed-stage{position:relative;display:block;padding:0;background:var(--m-tile)}
+.ed-box .v2-stage,.ed-box .vr-stage{background:transparent}
 .ed-box{position:absolute;inset:0}
 .ed-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .ed-redo svg{transform:scaleX(-1)}
