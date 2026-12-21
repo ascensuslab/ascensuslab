@@ -31,6 +31,9 @@ const die = (msg, code = 1) => {
   console.error(`edit: ${msg}`);
   process.exit(code);
 };
+// print the result and exit once it is written: process.exit() right after a big write to a pipe cuts it at 64 KB
+const emit = (obj, code = 0, pretty = true) =>
+  new Promise(() => process.stdout.write(JSON.stringify(obj, null, pretty ? 2 : 0) + "\n", () => process.exit(code)));
 
 // ---------------------------------------------------------------- arguments
 function parseArgs(argv) {
@@ -367,8 +370,7 @@ async function main() {
     const out = { node: process.version, chrome: exe, cache: CACHE, cached: existsSync(CACHE) ? readdirSync(CACHE).filter((f) => f.endsWith(".bin")).length : 0 };
     if (!exe) {
       out.problem = "no Chrome found: install Google Chrome or set CHROME_PATH";
-      console.log(JSON.stringify(out, null, 2));
-      process.exit(1);
+      return emit(out, 1);
     }
     const { server, port } = await startServer({ in: {}, out: {} });
     const s = await openPage({ port, software: opt.software, verbose: opt.verbose });
@@ -418,16 +420,14 @@ async function main() {
       }
     };
     const results = await runJobs(jobs.map((j) => ({ ...j, in: fix(j.in), out: fix(j.out), preview: fix(j.preview), guides: fix(j.guides), settings: settingsOf(j.settings) })), opt);
-    console.log(JSON.stringify({ ok: results.every((r) => r.ok), jobs: results }, null, opt.json ? 0 : 2));
-    process.exit(results.every((r) => r.ok) ? 0 : 1);
+    return emit({ ok: results.every((r) => r.ok), jobs: results }, results.every((r) => r.ok) ? 0 : 1, !opt.json);
   }
 
   if (cmd === "analyze") {
     if (!pos[1]) die("analyze needs a picture: node edit.mjs analyze picture.jpg");
     const guides = opt.guides ?? join(dirname(resolve(pos[1])), `${basename(pos[1], extname(pos[1]))}-guides.jpg`);
     const results = await runJobs([{ in: pos[1], guides, settings: settingsFrom(opt), aiBackground: "off" }], opt);
-    console.log(JSON.stringify({ ok: results[0].ok, ...results[0] }, null, opt.json ? 0 : 2));
-    process.exit(results[0].ok ? 0 : 1);
+    return emit({ ok: results[0].ok, ...results[0] }, results[0].ok ? 0 : 1, !opt.json);
   }
 
   // the default command: <picture> <result>
@@ -437,8 +437,7 @@ async function main() {
     [{ in: inPath, out: outPath, preview: opt.preview, guides: opt.guides, settings: settingsFrom(opt), format: opt.format, aiBackground: opt["ai-bg"], previewMax: opt["preview-max"] ? Number(opt["preview-max"]) : undefined }],
     opt,
   );
-  console.log(JSON.stringify({ ok: results[0].ok, ...results[0] }, null, opt.json ? 0 : 2));
-  process.exit(results[0].ok ? 0 : 1);
+  return emit({ ok: results[0].ok, ...results[0] }, results[0].ok ? 0 : 1, !opt.json);
 }
 
 main().catch((e) => {
