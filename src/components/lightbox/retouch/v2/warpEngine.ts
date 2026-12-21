@@ -496,7 +496,10 @@ export function buildDisplacementField(
             const px = arm.x0 + ax * proj;
             const py = arm.y0 + ay * proj;
             const d = Math.hypot((u - px) * aspect, v - py);
-            const f = falloff((d / (arm.r * 1.65)) ** 2) * (0.35 + 0.65 * endTaper);
+            // a part-map arm (BP2, fit): r is her arm's half thickness → the whole arm moves evenly (0.9 at its edge, as
+            // the wide pose capsule moved it) and nothing past 1.8 r (her chest, her waist) moves
+            const reach = arm.fit ? 1 - smoothstep(arm.r * 0.8, arm.r * 1.8, d) : falloff((d / (arm.r * 1.65)) ** 2);
+            const f = reach * (0.35 + 0.65 * endTaper);
             if (f > 0) {
               du += (u - px) * kBase * f;
               dv += (v - py) * kBase * f;

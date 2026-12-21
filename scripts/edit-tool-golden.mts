@@ -102,5 +102,61 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("a second box far lower is not her other breast (one box's rule)", [far?.leftCx, r3(far?.rightCx ?? 0)], [0.35, 0.45]);
 }
 
+// ── BP2 (2026-12-21): Arms, Waist and Thighs fitted to her body-part map (SCHP), trimmed to her cut-out (the owner:
+// "everything needs to be super precise"; "dont we have like segmentation models on hugging face that are like super
+// accurate??") ──
+{
+  const { armFromMap, waistFromMap, thighsFromMap, trimToCutout } = await import("@/components/lightbox/retouch/v2/partZones");
+  const { PART } = await import("@/components/lightbox/retouch/v2/partMap");
+  const { buildDisplacementField } = await import("@/components/lightbox/retouch/v2/warpEngine");
+  const { createEmptyRecipe } = await import("@/components/lightbox/retouch/v2/types");
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  // a 200 × 400 map (aspect 0.5): paint(id, x0, x1, y0, y1) in 0..1 picture units
+  const W = 200;
+  const H = 400;
+  const blank = () => ({ w: W, h: H, data: new Uint8Array(W * H) });
+  const paint = (m: { data: Uint8Array }, id: number, x0: number, x1: number, y0: number, y1: number) => {
+    for (let y = Math.round(y0 * H); y < Math.round(y1 * H); y++) for (let x = Math.round(x0 * W); x < Math.round(x1 * W); x++) m.data[y * W + x] = id;
+  };
+  // an upright arm 0.08 wide (0.04 tall-units at aspect 0.5) whose pose line runs 0.02 off its middle
+  const am = blank();
+  paint(am, PART.upperArm, 0.28, 0.36, 0.2, 0.6);
+  paint(am, PART.torso, 0.4, 0.7, 0.2, 0.6);
+  const wide = { x0: 0.3, y0: 0.2, x1: 0.3, y1: 0.6, r: 0.06 };
+  const arm = armFromMap(wide, am, 0.5);
+  check("Arms: the capsule moves onto her arm's middle, radius = her arm's half thickness (height units), fit; the torso beside it is not arm", [r3(arm.x0), r3(arm.x1), r3(arm.r), arm.fit], [0.32, 0.32, 0.02, true]);
+  check("Arms: never wider than the pose zone; no arm pixels → the pose zone as it was", [armFromMap({ ...wide, r: 0.012 }, am, 0.5).r, armFromMap(wide, blank(), 0.5)], [0.012, wide]);
+  // a torso 0.2 wide at the waist line with an arm hanging against it
+  const wm = blank();
+  paint(wm, PART.torso, 0.4, 0.6, 0.3, 0.7);
+  paint(wm, PART.upperArm, 0.6, 0.66, 0.3, 0.7);
+  const waist = { cx: 0.53, cy: 0.5, rx: 0.15, ry: 0.06 };
+  const wf = waistFromMap(waist, wm, 0, 1);
+  check("Waist: her torso's middle and half width × 1.15 (the arm beside her is not waist); height kept", [r3(wf.cx), r3(wf.rx), wf.cy, wf.ry], [0.5, 0.115, 0.5, 0.06]);
+  const hidden = blank();
+  paint(hidden, PART.torso, 0.45, 0.5, 0.3, 0.7);
+  check("Waist: a torso read under 40 % of the pose width (hidden behind a hand) or not found → the pose zone", [waistFromMap(waist, hidden, 0, 1), waistFromMap(waist, blank(), 0, 1)], [waist, waist]);
+  // two thighs touching: one run of thigh pixels 0.3 → 0.7
+  const tm = blank();
+  paint(tm, PART.upperLeg, 0.3, 0.7, 0.55, 0.85);
+  const th = thighsFromMap({ left: { cx: 0.62, cy: 0.7, rx: 0.09, ry: 0.12 }, right: { cx: 0.42, cy: 0.7, rx: 0.09, ry: 0.12 } }, tm);
+  check("Thighs touching: the run is split halfway between the pose thighs (0.52); each its own middle and half width × 1.15; height kept", [r3(th.left!.cx), r3(th.left!.rx), r3(th.right!.cx), r3(th.right!.rx), th.left!.cy, th.left!.ry], [0.61, 0.104, 0.413, 0.129, 0.7, 0.12]);
+  // trimmed to her cut-out: a 2 × 1 matte, her on the left half only
+  const tr = trimToCutout({ w: 4, h: 1, data: new Uint8Array([PART.torso, PART.torso, PART.torso, PART.torso]) }, new Float32Array([1, 0]), 2, 1);
+  check("the map counts only inside her cut-out (alpha ≥ 0.5)", [...tr.data], [PART.torso, PART.torso, PART.background, PART.background]);
+  // the fitted arm in the warp: the whole arm moves (0.9 at its edge), her chest 3 radii away does not; the wide pose arm moved it
+  const fieldAt = (a: { x0: number; y0: number; x1: number; y1: number; r: number; fit?: boolean }, u: number) => {
+    const rec = createEmptyRecipe();
+    rec.body.arms = -100;
+    const an = { hasPose: true, arms: { left: a, right: null }, thighs: { left: null, right: null } } as unknown as Parameters<typeof buildDisplacementField>[1];
+    const f = buildDisplacementField(rec, an, 1000, 1000, 101);
+    const x = Math.round(u * (f.w - 1));
+    const y = Math.round(0.5 * (f.h - 1));
+    return f.data[(y * f.w + x) * 2];
+  };
+  const fitArm = { x0: 0.5, y0: 0.3, x1: 0.5, y1: 0.7, r: 0.03, fit: true };
+  check("warp: a fitted arm moves its edge like the pose capsule did (≈ 0.9 × the full squeeze), nothing 3 r away; the wide pose arm reached it", [r3(fieldAt(fitArm, 0.53) / (0.03 * 0.42)), fieldAt(fitArm, 0.59), Math.abs(fieldAt({ ...fitArm, r: 0.1, fit: false }, 0.59)) > 0.01], [0.896, 0, true]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

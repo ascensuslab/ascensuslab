@@ -155,7 +155,11 @@ export type BodyAnalysis = {
   waist: { cx: number; cy: number; rx: number; ry: number } | null;
   hips: { cx: number; cy: number; rx: number; ry: number; backBias: number } | null;
   thighs: { left: { cx: number; cy: number; rx: number; ry: number } | null; right: { cx: number; cy: number; rx: number; ry: number } | null };
-  arms: { left: { x0: number; y0: number; x1: number; y1: number; r: number } | null; right: { x0: number; y0: number; x1: number; y1: number; r: number } | null };
+  /** shoulder → elbow capsules; r = the falloff radius's base, or (fit, BP2) her arm's own half thickness from the part map */
+  arms: {
+    left: { x0: number; y0: number; x1: number; y1: number; r: number; fit?: boolean } | null;
+    right: { x0: number; y0: number; x1: number; y1: number; r: number; fit?: boolean } | null;
+  };
   shoulders: { y: number; leftX: number; rightX: number; width: number } | null;
   legsBand: { hipY: number; footY: number } | null;
   neckBand: { chinY: number; shoulderY: number; cx: number; rx: number } | null;

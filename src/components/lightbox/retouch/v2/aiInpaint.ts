@@ -15,7 +15,7 @@
 import { storageBase } from "@/lib/brand";
 
 const ORT_VERSION = "1.31.1";
-const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist`;
+export const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist`;
 const MODEL_PATH = "vendor/edit-v2/migan_pipeline_v2.onnx";
 
 export interface OrtTensor {
