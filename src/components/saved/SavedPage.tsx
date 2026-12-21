@@ -824,7 +824,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     setOpenKey(null);
     endSelect();
     setFolderSheet(false);
-    // SL3: a folder opened shows its subfolders in the pane too (Generations first — model.buildTree), kept open
+    // SL3: a folder opened shows its subfolders in the pane too (model.buildTree), kept open
     if (id && !openSet.has(id) && findNode(folders, id)?.children.length) toggleOpen(id);
     // SL6: out of All generations, From goes back to All (Kind stays)
     nav.push(savedSearch({ ...url, q, folder: id, trash: false, ...(allGenOn ? { more: { ...MORE_NONE, kind: flt.kind } } : {}) }));
@@ -1466,7 +1466,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // SL1: the open folder's folders as cards (not while a filter or a search looks through everything inside), then what
   // sits in it itself; a card takes a drag as the pane's row does
   const kids = !trashView && node && !narrowing ? node.children : [];
-  const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} her={!!node?.character_id} onOpen={goFolder} onDrop={phone ? undefined : onDrop} files={!embed} /> : null;
+  const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} onOpen={goFolder} onDrop={phone ? undefined : onDrop} files={!embed} /> : null;
   const inside =
     narrowing && node ? (
       <div className="svd-inside" data-saved-inside>

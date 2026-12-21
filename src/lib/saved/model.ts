@@ -112,16 +112,17 @@ export const SAVED_COPY = {
   kindTip: "Videos = reels and our video outputs; Photos = posts, pictures and our picture outputs",
   from: "From",
   // SL6 (the owner 12-17: "clearly able to distinguish between generated content and content that needs to be copied or
-  // is imported or saved from trending"): From = Generated (made in the app) · To copy (saved from Trending + uploaded);
+  // is imported or saved from trending"): From = Generated (made in the app) · Originals (saved from Trending + uploaded);
+  // SL7 (12-21, "filter through generated and through original saved content"): "To copy" is now "Originals";
   // the keys stay "ours" / "trending" (old links)
-  fromOpts: [["all", "All"], ["ours", "Generated"], ["trending", "To copy"]] as const,
-  fromTip: "Generated = made in the app; To copy = reels, posts and pictures saved from Trending, and files you uploaded",
+  fromOpts: [["all", "All"], ["ours", "Generated"], ["trending", "Originals"]] as const,
+  fromTip: "Generated = made in the app; Originals = reels, posts and pictures saved from Trending, and files you uploaded",
   /** a popover filter that keeps one kind: its section's note (picking it switches From) */
   onlyTrending: "Trending saves only",
   onlyOurs: "Generated only",
-  /** SL6: a folder's two shelves — what we made on top, what is there to copy under it */
+  /** SL6: a folder's two shelves — what we made on top, the originals under it */
   genHead: "Generated",
-  copyHead: "To copy",
+  copyHead: "Originals",
   genTip: "Made in the app",
   copyTip: "Saved from Trending, and files you uploaded",
   /** SL6: the pane's row of every generation, wherever it is filed (All saved, From = Generated) */
@@ -136,18 +137,15 @@ export const SAVED_COPY = {
   /** the items saved in the open folder itself, under its folders' cards */
   hereHead: (name: string) => `In ${name} itself`,
   /** a folder card's count: what is inside it, its subfolders too */
-  // SL6: generated first, then to copy (Trending saves + uploads — `uploads` of the outputs)
+  // SL6: generated first, then originals (Trending saves + uploads — `uploads` of the outputs)
   cardWords: (total: number, outputs: number, uploads = 0) => {
     const gen = Math.max(0, outputs - uploads), copy = total - gen;
-    return gen === 0 ? `${copy.toLocaleString("en-US")} to copy` : copy === 0 ? `${gen.toLocaleString("en-US")} generated` : `${gen.toLocaleString("en-US")} generated · ${copy.toLocaleString("en-US")} to copy`;
+    return gen === 0 ? `${copy.toLocaleString("en-US")} ${copy === 1 ? "original" : "originals"}` : copy === 0 ? `${gen.toLocaleString("en-US")} generated` : `${gen.toLocaleString("en-US")} generated · ${copy.toLocaleString("en-US")} ${copy === 1 ? "original" : "originals"}`;
   },
   cardTip: (total: number, outputs: number, uploads = 0) => {
     const gen = Math.max(0, outputs - uploads);
-    return `${total.toLocaleString("en-US")} saved inside — ${gen.toLocaleString("en-US")} generated, ${(total - gen).toLocaleString("en-US")} to copy`;
+    return `${total.toLocaleString("en-US")} saved inside — ${gen.toLocaleString("en-US")} generated, ${(total - gen).toLocaleString("en-US")} ${total - gen === 1 ? "original" : "originals"}`;
   },
-  /** the Generations card's tag (her folder's). SL6: Save now opens on her content folder when it can tell (the reel's
-   *  folder, else the last one used) — Generations is where it falls back */
-  studioLands: "Save falls back here",
   /** the header's line in a folder: everything inside it, its folders */
   insideMeta: (n: number, folders: number) => `${n.toLocaleString("en-US")} saved inside${folders ? ` · ${folders.toLocaleString("en-US")} ${folders === 1 ? "folder" : "folders"}` : ""}`,
   searchInside: "Search inside this folder",
@@ -563,17 +561,13 @@ export function pathOf(rows: readonly SavedFolderRow[], id: string, sep: string 
 }
 
 const order = (a: SavedFolderRow, b: SavedFolderRow) => a.sort - b.sort || a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.id.localeCompare(b.id);
-/** SL3 (Bartolic 12-16: "make sure the generations are priority on top in subfolder"): among a folder's subfolders
- *  "Generations" (where her outputs are saved — GENERATIONS_FOLDER) comes first, whatever its `sort`; the others keep
- *  the order above (a stable sort). Not at the top level (the models' folders lead there). */
-const generationsFirst = (a: SavedFolderRow, b: SavedFolderRow) => Number(!isGenerationsName(a.name)) - Number(!isGenerationsName(b.name));
 /** the top level: a model's folder (character_id kept by buildTree) before any other folder */
 const modelsFirst = (a: SavedFolderNode, b: SavedFolderNode) => Number(!a.character_id) - Number(!b.character_id);
 
 /** The nested tree. `saves` = the user's pointers (folder_id + item_id | generation_id): `own` counts a folder's,
 *  `total` its subtree's distinct targets (a reel or an output — `outputs` of them outputs). A folder whose parent is
-*  gone sits at the top. Siblings by `sort`, then name — under a folder its "Generations" first (SL3); at the top the
-*  models' folders (linked to a character still there) come first, then the others. SV3a (A4): a loop already in the rows never hides its folders —
+*  gone sits at the top. Siblings by `sort`, then name (SL7 12-21: no folder leads any more — there is no Generations
+*  folder); at the top the models' folders (linked to a character still there) come first, then the others. SV3a (A4): a loop already in the rows never hides its folders —
 *  its first folder (by the siblings' order) sits at the top, the others under it. SV3a (A8): `live` = the user's
 *  characters there now; given, a folder linked to a character no longer there is drawn as a plain folder. */
 export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveTarget[], live?: ReadonlySet<string>, uploads?: ReadonlySet<string>): SavedFolderNode[] {
@@ -593,7 +587,6 @@ export function buildTree(rows: readonly SavedFolderRow[], saves: readonly SaveT
     const children = rows
       .filter((c) => c.parent_id === r.id && !seen.has(c.id))
       .sort(order)
-      .sort(generationsFirst)
       .map((c) => {
         const k = node(c, level + 1, path, seen);
         for (const x of k.all) all.add(x);
@@ -778,16 +771,6 @@ export function rowCharacterOf(row: Pick<GenRow, "character_id" | "params">): st
   const rc = run && typeof run === "object" ? (run as { characterId?: unknown }).characterId : null;
   return typeof rc === "string" && rc ? rc : null;
 }
-/** SS3 (2026-12-03 — the owner: "each model should have … a generations folder"): the Studio's outputs of a character
- *  are saved, by default, into "Generations" under her folder (CF1: the top-level folder linked to her —
- *  `characterFolderPlan`); no character → "Generations" at the top. */
-export const GENERATIONS_FOLDER = "Generations";
-/** a folder named "Generations" (any case, spaces around ignored) */
-export function isGenerationsName(name: string): boolean {
-  return name.trim().toLowerCase() === GENERATIONS_FOLDER.toLowerCase();
-}
-export const generationsPathOf = (herFolder: string | null): string => (herFolder ? `${herFolder}/${GENERATIONS_FOLDER}` : GENERATIONS_FOLDER);
-
 /** CF1 (2026-12-03 — the owner: "whenever a new model or character is created, automatically attach it to a folder in
  *  saved tied to its name"): what makes a character's folder when she has none — `link` a free top-level folder named
  *  exactly as she is (case aside), else `make` one by her name ("Mia 2", "Mia 3"… when that name is another
