@@ -61,7 +61,9 @@ const CLIP = "https://storage.realstagram.ai/trending/items/x/0.mp4";
 // CR2 REPIN (2026-12-13): the Copy routes are gone (the Queue, the price) and with them the sheet's words, its price
 // maths (D, E), the run items (B), the copy-run body (G) and the route's reading of builtin:video (C, but the cap: below).
 section("A the making part's words");
-check("A the lightbox's making words (§5)", [C.forLabel, C.doneOn, C.retire, C.collapse, C.collapseTip], ["For", "Done ✓", "Retire", "Collapse", "Collapse — your settings stay"]);
+check("A the lightbox's making words (§5)", [C.forLabel, C.collapse, C.collapseTip], ["For", "Collapse", "Collapse — your settings stay"]);
+// DONE-GONE (2026-12-20, CRM Trend Hub §8): no Done / Retire words left (C.done stays: the phone sheet's close button)
+check("A DONE-GONE no Done ✓ / Retire / Retired words left", ["doneOn", "retire", "retired"].filter((k) => k in C), []);
 check("A CR1 no Copy this reel… / Copy · c / c key words left", ["copyReel", "copyTip", "keys", "keysOne"].filter((k) => k in C), []);
 check("A CR2 none of the sheet's words left (titles, Queue, the price, the outfit modes)", ["titleOne", "titleSet", "queue", "hint", "over", "firstN", "toast", "modes", "rowModes", "modeText", "openLibrary"].filter((k) => k in C), []);
 check("A CR2 none of the price / run-item / footer maths left", ["priceOf", "queueLabel", "overOf", "footerOf", "runItemOf", "copyInputsOf", "priceWaitOf", "outfitWords", "nextMode", "OUTFIT_MODES"].filter((k) => k in M), []);
@@ -231,14 +233,14 @@ section("N H4: the For row always renders (Daniel 23:48: \"I still don't see the
     { id: VALE, mapped: true }, { id: VALE, mapped: false }, { id: VALE, mapped: false }, { id: VALE, mapped: false }, { id: ELENA, mapped: false }, { id: ELENA, mapped: false }, { id: null, mapped: false },
   ]);
   const chs = [{ id: ELENA, name: "Elena/Valentine", avatar: null }, { id: VALE, name: "Isabelle", avatar: null }];
-  const mk = (o: Record<string, unknown>) => ({ ready: true, reelId: null, caption: null, rows: [], forChar: chs[1], forMapped: false, forChoices: chs, onFor: () => {}, doneOn: false, retired: false, onDone: () => {}, onRetire: () => {}, ...o }) as never;
+  const mk = (o: Record<string, unknown>) => ({ ready: true, reelId: null, caption: null, rows: [], forChar: chs[1], forMapped: false, forChoices: chs, onFor: () => {}, ...o }) as never;
   const pickHtml = renderToStaticMarkup(h(MakingFor, { m: mk({}) }));
-  check("N no mapped character → the row renders with a select of ours (the chosen one selected), Done + Retire beside it", [
-    /data-for="pick"/.test(pickHtml), /<select aria-label="For which character" title="Done marks this reel for the chosen character"[^>]*data-for-pick/.test(pickHtml),
+  check("N no mapped character → the row renders with a select of ours (the chosen one selected), no Done / Retire (DONE-GONE)", [
+    /data-for="pick"/.test(pickHtml), /<select aria-label="For which character" title="The character this reel is for"[^>]*data-for-pick/.test(pickHtml),
     [...pickHtml.matchAll(/<option value="([^"]+)"[^>]*>([^<]+)<\/option>/g)].map((x) => [x[1], x[2]]), /<option value="[^"]+" selected="">Isabelle/.test(pickHtml), /data-done[^>]*>Done</.test(pickHtml) || />Done<\/button>/.test(pickHtml), /Retire/.test(pickHtml), /class="n"/.test(pickHtml),
-  ], [true, true, [[ELENA, "Elena/Valentine"], [VALE, "Isabelle"]], true, true, true, false]);
-  const mapHtml = renderToStaticMarkup(h(MakingFor, { m: mk({ forMapped: true, doneOn: true }) }));
-  check("N a mapped character → the row as before (the name, no picker); Done ✓ when its mark is set", [/data-for="mapped"/.test(mapHtml), /<span class="n">Isabelle<\/span>/.test(mapHtml), /<select/.test(mapHtml), /aria-pressed="true"[^>]*>Done ✓</.test(mapHtml)], [true, true, false, true]);
+  ], [true, true, [[ELENA, "Elena/Valentine"], [VALE, "Isabelle"]], true, false, false, false]);
+  const mapHtml = renderToStaticMarkup(h(MakingFor, { m: mk({ forMapped: true }) }));
+  check("N a mapped character → the row as before (the name, no picker); no Done ✓ (DONE-GONE)", [/data-for="mapped"/.test(mapHtml), /<span class="n">Isabelle<\/span>/.test(mapHtml), /<select/.test(mapHtml), /Done ✓/.test(mapHtml)], [true, true, false, false]);
   const phoneHtml = renderToStaticMarkup(h(MakingFor, { m: mk({}), phone: true }));
   check("N the phone's details sheet: the picker too (For Name), no label", [/class="mk-pfor" data-for="pick"/.test(phoneHtml), />For Isabelle<\/option>/.test(phoneHtml), /class="lab"/.test(phoneHtml)], [true, true, false]);
   check("N no characters at all → no row (nothing to mark for)", renderToStaticMarkup(h(MakingFor, { m: mk({ forChar: null }) })), "");

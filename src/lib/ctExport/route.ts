@@ -31,6 +31,17 @@ export async function requireCtUser(): Promise<{ user: SessionUser; refusal: nul
   return { user, refusal: null };
 }
 
+/** NE3: a send's real failures, reported to the CRM after the answer (never awaited, never changes the answer) — the
+ *  app's send and the connector's (lib/mcp/appTracker.ts) */
+export function reportCtFailuresAfter(reports: CtFailureReport[]): void {
+  try {
+    after(() => sendCtFailureReports(ctCaller({ timeoutMs: CT_REPORT_TIMEOUT_MS }), reports).then(() => undefined));
+  } catch {
+    // outside a request's scope: sent now, still never awaited (sendCtFailureReports never throws)
+    void sendCtFailureReports(ctCaller({ timeoutMs: CT_REPORT_TIMEOUT_MS }), reports);
+  }
+}
+
 /** the send (`dry` false: the body's own `dry` is honoured, for an older page) or the dry check (`dry` true, always) */
 export async function exportRoute(req: NextRequest, dry: boolean): Promise<NextResponse> {
   const { user, refusal } = await requireCtUser();
@@ -39,9 +50,7 @@ export async function exportRoute(req: NextRequest, dry: boolean): Promise<NextR
   if ("error" in b) return badBody(b.error);
   const isDry = dry || !!b.ok.dry;
   const by = byOfPerson(user.actorName, user.email);
-  const report = (reports: CtFailureReport[]) => {
-    after(() => sendCtFailureReports(ctCaller({ timeoutMs: CT_REPORT_TIMEOUT_MS }), reports).then(() => undefined));
-  };
+  const report = reportCtFailuresAfter;
   try {
     const items = await exportOutputs(dbCt(createAdminClient()), ctCaller(), user.id, b.ok.items, {
       characterId: b.ok.character_id,

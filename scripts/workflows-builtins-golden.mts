@@ -337,7 +337,7 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
     { name: "04 · a messy answer (labels, people, tokens, 7 notes, 9 changes, 4 sentences, quoted words, a blank target)", c: c04, who: messy, figure: BIG, seconds: 9.5 },
     { name: "04 · picture only (no size words)", c: c04, who: cleanWho(c04), figure: null, seconds: 9.5 },
   ];
-  const OFF = { fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
+  const OFF = { fitLine: false, clingyFabric: false, skinLine: false, handsLine: false };
   const bodyIn = (figure: Obj | null) => (figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" });
   /** the women the sizes go to: a woman with a body picture (merge.js / the two-call path's bodyMessage rule) */
   const sized = (job: Any) => job.characters.flatMap((g: Any, i: number) => (g.gender === "woman" && g.body ? [i] : []));
@@ -377,24 +377,23 @@ const asParts = (items: Any[]) => items.map((it) => (it.kind === "text" ? { text
     const holds = { ...cleanWho(c02), notes: ["Subject 1 holds a phone."] };
     const who = sx("video/check-who", { answer: holds, job });
     const on = sx("video/merge", { job, analysis: who.analysis, checks: who.checks, dropped: who.dropped, whoUsd: USD.who, model: MODELS.wanAnalyze, sizes: "picture only",
-      fitLine: true, naturalButt: true, clingyFabric: true, skinLine: true, handsLine: true });
+      fitLine: true, clingyFabric: true, skinLine: true, handsLine: true });
     const L = on.analysis.standardLines as string[];
     const g = job.characters[0];
     const want: string[] = [];
     if (g.outfit && g.body) want.push("fit");
-    if (g.gender === "woman" && g.body) want.push("butt");
     if (g.gender === "woman") want.push("clingy");
     want.push("skin", "hands");
-    const kind = (x: string) => (x.includes("flat product photo") ? "fit" : x.includes("butt is big and round") ? "butt" : x.includes("follows her natural curves") ? "clingy" : x.includes("skin is smooth") ? "skin" : x.includes("holds something in @Video1") ? "hands" : "?");
+    const kind = (x: string) => (x.includes("flat product photo") ? "fit" : x.includes("follows her natural curves") ? "clingy" : x.includes("skin is smooth") ? "skin" : x.includes("holds something in @Video1") ? "hands" : "?");
     check("X merge · the standard lines: each switch's line, in order, the user's extra last (trimmed)",
       same(L.map(kind), want) && on.job.user === [...L, "keep the neon sign"].join(" ") &&
       L.includes("Subject 1's skin is smooth, firm and clear — even tone, fine natural texture and a healthy glow — with no wrinkles, creases, sagging, dimpling or crepey, aged-looking skin anywhere: face, neck, chest, belly, arms, hands, thighs and legs.") &&
       L.includes("Every hand that holds something in @Video1 stays fully visible as in @Video1 — a complete hand with all fingers, gripping the same object the same way in every frame; nothing floats and no hand disappears. Nobody holds anything that is not in @Video1."),
       { L, want, user: on.job.user });
-    const noHold = sx("video/merge", { job, analysis: sx("video/check-who", { answer: cleanWho(c02), job }).analysis, sizes: "picture only", handsLine: true, fitLine: false, naturalButt: false, skinLine: false });
+    const noHold = sx("video/merge", { job, analysis: sx("video/check-who", { answer: cleanWho(c02), job }).analysis, sizes: "picture only", handsLine: true, fitLine: false, skinLine: false });
     check("X merge · handsLine: no line when Gemini's notes hold nothing (never names an object the clip does not have)", same(noHold.analysis.standardLines, []), noHold.analysis.standardLines);
     const dflt = sx("video/merge", { job, analysis: null, sizes: "picture only" });
-    check("X merge · the switches absent = their defaults (fitLine · naturalButt · skinLine · handsLine on, clingyFabric off)",
+    check("X merge · the switches absent = their defaults (fitLine · skinLine · handsLine on, clingyFabric off)",
       dflt.analysis.standardLines.some((x: string) => x.includes("skin is smooth")) && !dflt.analysis.standardLines.some((x: string) => x.includes("natural curves")), dflt.analysis.standardLines);
   }
   {
@@ -582,7 +581,7 @@ const PINS: Record<BuiltinSlug, string> = {
   // llm and paid step ({ on: "transient", times: 1 }; the carousel's edits on: ["declined", "transient"]) and nothing
   // else — with those fields taken out each definition hashes to its RAW pin again (fd79b808… / 3f0f6bf2… / 95a2f753… /
   // 7ba50069…; opus5-changes/2026-10-12-hairline/e1/NOTES.md)
-  video: "0bd4edabb36cc0956b11e9d616de71041337fc775292252c40e8fc23d147a8ea", // WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
+  video: "d4e7603d3f92a5926db8048c74d3b4d620cde7d94f086e7c5e72db9bc53b896f", // NE1 (2026-12-18): the "Butt natural, never exaggerated" switch removed (its input, the merge port and its binding; Bartolic: "removed everywhere"); version 5 kept (was 0bd4edab… — WL1's). WL1 (2026-11-04): the words say "Wan 3.0 Prime" — the name "Video · Wan 3.0 Prime", the video step's title, the description's "the Wan 3.0 Prime model"; version 5 kept (was 2e74b9fc… — PK1's). PK1 (2026-10-30): the analyze note "· app" → "· your key" (one word; was 43c1cf97… — EX2's). EX2 (2026-10-25): version 5 — the who step's `extrasAsProps` (her extras = the job's first props), the characters / props notes, the description (was fb35f71a… — V1's version 4, one Gemini call)
   image: "477edcb4dcc9593e92a593fdfde8d801a44dff7bc9e2ac3cf8b996b81d5a321b", // EX1 (2026-10-25): version 5 — the slots are positions, her extras (`extraAssets` → the who step's `extras`), the message's kinds / herExtras / extras out, the gpu step's extras from it, AR1's solo / full gone (was 5e0eb717… — AR1's version 4; before it 22d1f136…)
   upscale: "f4c492532608716f6999f4cb61693d688797734266055647fa72fe04a8947376",
   carousel: "30c15e76ca0c906ca43c5eb60cfaf56f221bc5bfaece4271899a6cb5990e4445", // CT1 (2026-12-18): the optional `slideModels` input (json — each position's own model) after `size`, the header's CT1 paragraph; steps unchanged, version 4 kept (was 0237d6ee… NG1 (2026-12-15): the Grid's bust = her Bust-up 06 (the gridReading script takes the extra it is given, no label; the grid prompt says "its clothes", not "its grey clothes"; the bust note); version 4 kept (was f40d9011… CM1 (2026-12-12): the ten optional model inputs (reader · readerName · maker · makerSpec · makerName · size · gridMaker · gridMakerSpec · gridMakerName · gridSize), the header's CM1 paragraph; steps unchanged, version 4 kept (was 25041c6f… CB5b (2026-12-02): the `templates` input (json, ≤ 120 000 characters, optional — the account's Carousel templates) wired into the four scripts (reading → its output `templates` → plan; gridReading → its output `template` → gridPlan); version 4 kept (was daf8ae28… 12-02: the grid steps titled plainly (Grid meta prompt · Grid · Cut into 4; was 7483db01…) — CB4 (2026-12-02): version 4 — the owner's 2×2 grid: the `grid` (0–3) and `bust` inputs, the grid's six steps (gridRefs · gridReading · gridRead · gridPlan · grid at 4k · split), `when` on both branches, the outputs grids / gridSlides (was 8513e4cd… CP1 (2026-11-29): every slide at once (edit.concurrency 38 = MAX_CAROUSEL_SLIDES; the description says so); version 3 kept (was b107c78a… SC1: the scene styles, was c0e21ec6…)))))
@@ -774,7 +773,7 @@ for (const slug of T.BUILTIN_SLUGS) {
     inputs: [port("answer", "json"), port("job", "job")], outputs: [port("analysis", "json"), port("checks", "json"), port("dropped", "json")],
   }, { answer: "$steps.analysis.outputs.json", job: "$steps.who.outputs.job" });
   check("W video: ONE Gemini call — no step asks for the body sizes (V1)", V.steps.filter((x) => x.kind === "llm").map((x) => x.key).join() === "analysis" && !V.steps.some((x) => x.key === "bodies" || x.key === "bodyMessage"));
-  const BODY = ["sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"];
+  const BODY = ["sizes", "bust", "waist", "hips", "butt", "fitLine", "clingyFabric", "skinLine", "handsLine"];
   script("video", "merge", "video/merge", {
     inputs: [
       port("job", "job"), port("analysis", "json", true), port("checks", "json", true), port("dropped", "json", true), port("whoUsd", "number", true), port("model", "text", true),
@@ -1087,7 +1086,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   const REMOVED = new Set(["upscale.sourceId"]);
   const ADDED = new Set(["upscale.characterId",
     // V1: the one-call Video's instructions + body inputs (Daniel's saved "Wan 3.0 · one call")
-    ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`),
+    ...["instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "clingyFabric", "skinLine", "handsLine"].map((k) => `video.${k}`),
     // EX1: her extras by id
     "image.extraAssets",
     // CB4: the Carousel's grids (0–3) and her bust extra
@@ -1120,7 +1119,7 @@ for (const slug of T.BUILTIN_SLUGS) {
   }
   // version 2's inputs, key for key (the Run sheet and presetValuesFor read them): only the words that said Prompt enhance
   const V2: Record<BuiltinSlug, string[]> = {
-    video: ["clip", "characters", "backgroundId", "props", "notes", "extra", "instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine",
+    video: ["clip", "characters", "backgroundId", "props", "notes", "extra", "instructions", "sizes", "bust", "waist", "hips", "butt", "fitLine", "clingyFabric", "skinLine", "handsLine",
       "describe", "analyze", "resolution", "duration", "ratio", "audio", "seed", "promptOverride"],
     // EX1: + extraAssets (her extras) after refAssets
     image: ["photo", "characterId", "refAssets", "extraAssets", "outfitId", "extras", "task", "prompt", "steps", "batch", "seed", "lutStrength", "megapixels"],

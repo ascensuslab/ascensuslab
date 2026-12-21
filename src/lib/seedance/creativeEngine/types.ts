@@ -38,7 +38,7 @@ export type SeedanceOutputFormat = "mp4" | "mov";
 /**
  * Soft-tissue / gravity / jiggle physics calibration.
  * - "pronounced": Proven Dec 4 filter-safe physics (heavy gravity, elastic rebound, wobble, settling ripples)
- * - "natural": Authentic soft-tissue mass and realistic movement without exaggeration
+ * - "natural": Authentic soft-tissue mass and realistic movement, matched to how fast she moves
  * - "subtle": Understated natural fabric/body weight
  */
 export type PhysicsPreset = "pronounced" | "natural" | "subtle";

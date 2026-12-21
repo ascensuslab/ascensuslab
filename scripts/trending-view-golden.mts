@@ -305,7 +305,8 @@ section("(f) PR 3: a followed profile's library on the same contract");
   check("a row the agency calls a trend is never in a library (inLibrary, as the page read it)", libraryViewOf({ items: withTrend, sorted: "newest" }, { kind: "reels", status: "all", character: null, sort: "newest" }, chars, marks, NOW).ids.includes("t:trend-in-library"), false);
   // the query: the page's libSearch, and the profile's own character when the URL names none
   const given = TM.libViewSearch({ handle: "lena.k", network: "instagram" }, { kind: "posts", status: "todo", character: "11111111-1111-1111-1111-111111111111", sort: "views", win: "month" }, true);
-  check("query: the URL's character is sent", libraryQueryOf(new URLSearchParams(given)), { handle: "lena.k", network: "instagram", library: "posts", sort: "views", f: { kind: "posts", status: "todo", character: "11111111-1111-1111-1111-111111111111", sort: "views", win: "month" }, given: true });
+  // repinned 2026-12-20 (DONE-GONE, contract §8e): the URL's status / window are no longer read (All, no Posted filter)
+  check("query: the URL's character is sent (status / window ignored)", libraryQueryOf(new URLSearchParams(given)), { handle: "lena.k", network: "instagram", library: "posts", sort: "views", f: { kind: "posts", status: "all", character: "11111111-1111-1111-1111-111111111111", sort: "views" }, given: true });
   const auto = TM.libViewSearch({ handle: "lena.k" }, { kind: "reels", status: "all", character: "22222222-2222-2222-2222-222222222222" }, false);
   check("query: no character in the URL → none sent, the last used as `last` (the server tries the profile's own first)", [new URLSearchParams(auto).has("character"), libraryQueryOf(new URLSearchParams(auto))?.given, libraryQueryOf(new URLSearchParams(auto))?.f.character], [false, false, "22222222-2222-2222-2222-222222222222"]);
   check("query: a library is told from the Trending tab; highlights have no view", [libraryQueryOf(new URLSearchParams("character=all")), libraryQueryOf(new URLSearchParams("profile=lena.k&kind=highlights&character=all"))], [null, null]);
@@ -320,7 +321,7 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
   const timed = V.timed as (<T>(t: Record<string, number> | undefined, k: string, p: () => Promise<T>, now?: () => number) => Promise<T>) | undefined;
   check("viewTimingOf: each part measured, in the parts' order, ms to 0.1; nothing measured = empty", viewTimingOf ? [viewTimingOf({ saved: 4, gate: 12.34, index: 30.06, read: 50, other: Number.NaN }), viewTimingOf({})] : null, ["gate;dur=12.3, read;dur=50, index;dur=30.1, saved;dur=4", ""]);
   // SP-W5 13 REPIN (2026-12-12): + kept (the first page's ids read early, a count) and again (the ids they missed, read after)
-  check("the parts: the gate, the read, round 1 (index, chars, marks, other), the view, round 2 (rows, copies, saved), kept, again, json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"]);
+  check("the parts: the gate, the read, round 1 (index, chars, marks, other), HD1 made, the view, round 2 (rows, copies, saved), kept, again, json, bytes", V.VIEW_TIMING_PARTS ?? null, ["gate", "read", "index", "chars", "marks", "made", "other", "view", "rows", "copies", "saved", "kept", "again", "json", "bytes"]);
   if (timed) {
     let clock = 0;
     const t: Record<string, number> = {};
@@ -342,7 +343,7 @@ section("(g) SP-W5 4: where the view's time goes on the server (Server-Timing), 
     [/Promise\.all\(\[\s*timed\(t, "index", \(\) => indexOf\(source, f\.type, sort\)\),\s*timed\(t, "chars", \(\) => charactersOf\(accountId\)\),\s*timed\(t, "marks", \(\) => marksOf\(accountId\)\),\s*\]\)/.test(view),
       /const otherTotal = settled\(\s*timed\(t, "other", \(\) =>/.test(view), view.includes("summary: { ...v.summary, other: valueOf(await otherTotal) },")], [true, true, true]);
   // SP-W5 13 REPIN: round 2 = pagePartsOf (early for the remembered page, else after the view), timed either way
-  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\)\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view),
+  check("readView: the view computed is timed; round 2 gets the timings", [/const v0 = performance\.now\(\);\s*const v = viewOf\(list, f, chars, marks, Date\.now\(\), made\);\s*if \(t\) t\.view = performance\.now\(\) - v0;/.test(view),
     view.includes("settled(pagePartsOf(accountId, known, source, t))") && view.includes("[await pagePartsOf(accountId, page, source, t)]")], [true, true]);
   check("withAccount: rows, copies and saved still side by side, each timed", /Promise\.all\(\[timed\(t, "rows", read\), timed\(t, "copies", \(\) => withCopies\(accountId, keys\)\), timed\(t, "saved", \(\) => withSaved\(accountId, keys\)\)\]\)/.test(view), true);
   check("a library's view: its reads timed the same way", [/Promise\.all\(\[timed\(t, "index", \(\) => libraryIndexOf\(source, q\)\), timed\(t, "chars", \(\) => charactersOf\(accountId\)\), timed\(t, "marks", \(\) => marksOf\(accountId\)\)\]\)/.test(view), view.includes("readLibraryView(accountId, sp, t)")], [true, true]);

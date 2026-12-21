@@ -24,6 +24,8 @@ export interface MrtTarget {
   fbo: WebGLFramebuffer;
   c0: Target;
   c1: Target;
+  /** the skin mask for the tone (r): S before the eye / brow / lip / nostril cut-outs */
+  c2: Target;
 }
 
 const BPP: Record<TargetFormat, number> = { rgba16f: 8, rgba8: 4 };
@@ -83,20 +85,22 @@ export class TargetPool {
     let m = this.mrts.get(key);
     if (!m) {
       const gl = this.gl;
-      const c0 = this.createTex(W, H, fmt0), c1 = this.createTex(W, H, "rgba8");
+      const c0 = this.createTex(W, H, fmt0), c1 = this.createTex(W, H, "rgba8"), c2 = this.createTex(W, H, "rgba8");
       const fbo = gl.createFramebuffer()!;
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, c0.tex, 0);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, c1.tex, 0);
-      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-      m = { fbo, c0, c1 };
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, c2.tex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+      m = { fbo, c0, c1, c2 };
       this.mrts.set(key, m);
       const id = `mrt:${key}`;
-      this.budget.track(id, c0.bytes + c1.bytes, () => {
+      this.budget.track(id, c0.bytes + c1.bytes + c2.bytes, () => {
         this.mrts.delete(key);
         gl.deleteFramebuffer(fbo);
         gl.deleteTexture(c0.tex);
         gl.deleteTexture(c1.tex);
+        gl.deleteTexture(c2.tex);
       });
     }
     this.budget.touch(`mrt:${key}`);

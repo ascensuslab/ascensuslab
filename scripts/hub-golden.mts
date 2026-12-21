@@ -18,9 +18,8 @@
 //      unreachable → 502; not configured → 503; the audit line; no token text in any answer, error or log line
 //   I  the allow-list (hubCalls.ts): EVERY action of the contract §2, path by path; list "track", an unknown action, the
 //      wrong path for an action, PUT off /api/trends, > 16 KB, > 200 ids refused; an unknown field taken
-//   J  markTrend (POST /api/trending/mark): connected → done / undone / doneModel with the character's agency name (our mark
-//      written as today; the stored row written ahead of the webhook in store mode); not connected → today's path, no hub
-//      call; the connection gone meanwhile → today's path; Trend Hub's refusal → its words
+//   J  (2026-12-20 — Done is gone, contract §8e) no mark route, no markTrend / asPerson, no markDone; done / undone /
+//      doneModel / detectModels refused by the allow-list
 //   K  the Settings box (HubConnectBox.tsx — ST1, 2026-11-05: on Costs before): the three states, the three notices, desktop +
 //      phone, the Connect link, Disconnect, the sentence, not configured; readHubNotice; SettingsPage mounts it under the
 //      Claude connector in both layouts (CostsNext no more). SR1 REPIN (2026-12-15 — the Settings frame): the box is Trend
@@ -40,7 +39,7 @@
 //   npm run hub:golden        exit 0 = all passed; otherwise the failures, exit 1
 
 import { createCipheriv, createHash, generateKeyPairSync, randomBytes, sign as signWith } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement as h, type ReactElement } from "react";
@@ -122,8 +121,6 @@ const O = await import("@/lib/trending/hubOauth");
 const C = await import("@/lib/trending/hubConnections");
 const Calls = await import("@/lib/trending/hubCalls");
 const Hub = await import("@/lib/trending/hub");
-const { markDone } = await import("@/lib/trending/markDone");
-const { TrendingSourceError } = await import("@/lib/trending/errors");
 
 // every token text the golden hands out — none may appear in an answer, an error or a log line
 const SECRETS = new Set<string>();
@@ -584,8 +581,8 @@ const rotating: Route = (r) => {
 {
   const A = Calls.HUB_ACTIONS as Record<string, readonly string[]>;
   const CONTRACT: Record<string, string[]> = {
-    "/api/trends": ["done", "undone", "doneModel", "tag", "assign", "delete", "detectModels", "createTag", "renameTag", "recolorTag", "deleteTag"],
-    "/api/trends/profiles": ["add", "delete", "note", "assignModels", "watch", "retry", "doneModel", "scrapeHighlight"],
+    "/api/trends": ["tag", "assign", "delete", "createTag", "renameTag", "recolorTag", "deleteTag"],
+    "/api/trends/profiles": ["add", "delete", "note", "assignModels", "watch", "retry", "scrapeHighlight"],
     "/api/trends/account-types": ["createType", "renameType", "addAccount", "removeMember", "assign", "setModels", "setOrder", "createPersonal", "deletePersonal", "follow", "setNote"],
     "/api/trends/model-briefs": ["brief", "star", "typeNote", "example", "type", "addOther", "editOther"],
   };
@@ -610,110 +607,26 @@ const rotating: Route = (r) => {
   const big = { path: "/api/trends", body: { action: "tag", ids: ["a"], add: ["t"], note: "z".repeat(16 * 1024) } };
   check("I a body over 16 KB refused; one just under taken", no(big) && Calls.checkHubCall({ path: "/api/trends", body: { action: "tag", ids: ["a"], note: "z".repeat(16 * 1024 - 60) } }).ok);
   const ids = (n: number) => Array.from({ length: n }, (_, i) => `id-${i}`);
-  check("I ids ≤ 200 (201 refused; not a list of strings refused)", Calls.checkHubCall({ path: "/api/trends", body: { action: "done", ids: ids(200) } }).ok && no({ path: "/api/trends", body: { action: "done", ids: ids(201) } }) &&
-    no({ path: "/api/trends", body: { action: "done", ids: "a,b" } }) && no({ path: "/api/trends", body: { action: "done", ids: [1, 2] } }));
+  check("I ids ≤ 200 (201 refused; not a list of strings refused)", Calls.checkHubCall({ path: "/api/trends", body: { action: "tag", ids: ids(200) } }).ok && no({ path: "/api/trends", body: { action: "tag", ids: ids(201) } }) &&
+    no({ path: "/api/trends", body: { action: "tag", ids: "a,b" } }) && no({ path: "/api/trends", body: { action: "tag", ids: [1, 2] } }));
   check("I id / typeId / model / market: strings of 1–200 (a number, empty, 201 characters refused)",
-    no({ path: "/api/trends", body: { action: "done", id: 42 } }) && no({ path: "/api/trends", body: { action: "done", id: "" } }) && no({ path: "/api/trends/account-types", body: { action: "renameType", typeId: "t".repeat(201), name: "x" } }) &&
+    no({ path: "/api/trends", body: { action: "delete", id: 42 } }) && no({ path: "/api/trends", body: { action: "delete", id: "" } }) && no({ path: "/api/trends/account-types", body: { action: "renameType", typeId: "t".repeat(201), name: "x" } }) &&
     no({ path: "/api/trends/model-briefs", body: { action: "brief", market: 1, model: "valentine", text: "x" } }) && Calls.checkHubCall({ path: "/api/trends/model-briefs", body: { action: "brief", market: "FR", model: "valentine", text: "x" } }).ok);
-  const unk = Calls.checkHubCall({ path: "/api/trends", body: { action: "done", id: "x", somethingNew: { deep: true } } }) as Any;
-  check("I an unknown FIELD is not refused, and the body goes as sent (nothing rewritten)", unk.ok && eq(unk.call.body, { action: "done", id: "x", somethingNew: { deep: true } }));
+  const unk = Calls.checkHubCall({ path: "/api/trends", body: { action: "tag", id: "x", somethingNew: { deep: true } } }) as Any;
+  check("I an unknown FIELD is not refused, and the body goes as sent (nothing rewritten)", unk.ok && eq(unk.call.body, { action: "tag", id: "x", somethingNew: { deep: true } }));
   check("I not a path of the contract / not an object / no body → refused", no({ path: "/api/v1/trending", body: { action: "done" } }) && no({ path: "/api/trends/../admin", body: { action: "done" } }) && no(null) && no("x") && no({ path: "/api/trends" }));
   check("I the audit's action word: the body's action, a PUT = add", Calls.hubActionOf({ method: "POST", body: { action: "tag" } }) === "tag" && Calls.hubActionOf({ method: "PUT", body: { links: [] } }) === "add");
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
-// J. markTrend — the lightbox's Done / Retire
+// J. Done is gone (2026-12-20, contract §8e): no mark route, nothing writes done back to Trend Hub
 {
-  const ELENA = "22222222-2222-4222-8222-222222222222";
-  const ID = "-1004285810078:3095";
-  const item = (over: Obj = {}): Any => ({
-    id: ID, type: "reel", network: "instagram", country: "US", status: "todo", author_handle: "@maker", original_url: "https://www.instagram.com/reel/DAbcdef123/",
-    caption: null, tags: [], model: null, models: ["Elena"], models_done: ["Anna"], added_by: { id: "Adam", name: "Adam" },
-    created_at: "2026-11-01T10:00:00Z", updated_at: "2026-11-01T10:00:00Z", media: [{ kind: "video", url: "https://x.example/a.mp4" }], source: "telegram", ...over,
-  });
-  type Log = { base: string[]; hub: Obj[]; marks: string[]; rows: Obj[] };
-  const world = (connected: boolean, hubAnswer: (c: Obj) => { status: number; data: unknown } = () => ({ status: 200, data: { ok: true } }), it: Any = item()) => {
-    const log: Log = { base: [], hub: [], marks: [], rows: [] };
-    const base: Any = {
-      kind: "agency",
-      async get(id: string) { return id === ID ? it : null; },
-      async setStatus(id: string, s: string) { log.base.push(`setStatus ${id} ${s}`); return "ok"; },
-      async setModelsDone(id: string, names: string[]) { log.base.push(`setModelsDone ${id} ${JSON.stringify(names)}`); return "ok"; },
-    };
-    const marks: Any = {
-      async read() { return []; },
-      async upsert(row: Any) { log.marks.push(`upsert ${row.source_key} ${row.character_id}`); return { ...row, marked_at: "2026-11-01T15:00:00Z" }; },
-      async remove(_u: string, key: string, cid: string) { log.marks.push(`remove ${key} ${cid}`); return true; },
-      async characters() { return [{ id: ELENA, name: "Elena/Valentine", agency_names: ["elena"] }]; },
-    };
-    const deps: Any = {
-      source: () => base,
-      marks,
-      markDone,
-      connected: async () => connected,
-      hub: async (_uid: string, call: Any) => { log.hub.push(call); return hubAnswer(call.body); },
-      optimistic: async (id: string, patch: Obj) => { log.rows.push({ id, ...patch }); },
-    };
-    return { deps, log };
-  };
-  {
-    const { deps, log } = world(true);
-    const r = await Hub.markTrend(deps, UID, { id: ID, action: "retire" });
-    check("J connected · Retire → POST /api/trends { action: \"done\", id } as the person; the app's PATCH NOT called; the stored row written ahead of the webhook",
-      eq(log.hub, [{ path: "/api/trends", method: "POST", body: { action: "done", id: ID } }]) && log.base.length === 0 && eq(log.rows, [{ id: ID, status: "done" }]) && eq(r, { ok: true, result: "ok", via: "hub" }), { log, r });
-  }
-  {
-    const { deps, log } = world(true);
-    await Hub.markTrend(deps, UID, { id: ID, action: "unretire" });
-    check("J connected · Unretire → { action: \"undone\", id }", eq(log.hub.map((c) => c.body), [{ action: "undone", id: ID }]) && log.base.length === 0 && eq(log.rows, [{ id: ID, status: "todo" }]));
-  }
-  {
-    const { deps, log } = world(true);
-    const r = (await Hub.markTrend(deps, UID, { id: ID, action: "done", character_id: ELENA })) as Any;
-    check("J connected · Done for a character → { action: \"doneModel\", id, model: the agency name as marks.ts resolves it (the item's spelling), done: true }",
-      eq(log.hub.map((c) => c.body), [{ action: "doneModel", id: ID, model: "Elena", done: true }]) && log.base.length === 0, log);
-    check("J … OUR mark written as today (source_marks, the post key), the row's models_done written ahead, the answer as today + via",
-      eq(log.marks, [`upsert post:instagram:DAbcdef123 ${ELENA}`]) && eq(log.rows, [{ id: ID, models_done: ["Anna", "Elena"] }]) && r.ok === true && r.mark?.character_id === ELENA &&
-      r.agency?.result === "ok" && r.agency?.name === "Elena" && r.via === "hub", r);
-  }
-  {
-    const { deps, log } = world(true, undefined, item({ models_done: ["Anna", "Elena"] }));
-    await Hub.markTrend(deps, UID, { id: ID, action: "undo", character_id: ELENA });
-    check("J connected · Undo → { action: \"doneModel\", …, done: false }; our mark removed (every key of the item)",
-      eq(log.hub.map((c) => c.body), [{ action: "doneModel", id: ID, model: "Elena", done: false }]) && log.marks.length === 2 && log.marks.every((m) => m.startsWith("remove ")) && log.base.length === 0, log);
-  }
-  {
-    const { deps, log } = world(false);
-    const r1 = await Hub.markTrend(deps, UID, { id: ID, action: "retire" });
-    const r2 = (await Hub.markTrend(deps, UID, { id: ID, action: "done", character_id: ELENA })) as Any;
-    check("J NOT connected → exactly today's path: the app's setStatus / setModelsDone, no Trend Hub call, no row written here, our mark written",
-      log.hub.length === 0 && eq(log.base, [`setStatus ${ID} done`, `setModelsDone ${ID} ["Anna","Elena"]`]) && log.rows.length === 0 &&
-      eq(log.marks, [`upsert post:instagram:DAbcdef123 ${ELENA}`]) && eq(r1, { ok: true, result: "ok", via: "app" }) && r2.via === "app" && r2.agency?.result === "ok", { log, r1, r2 });
-  }
-  {
-    const { deps, log } = world(true, () => ({ status: 428, data: { error: "x", code: "no_hub_connection" } }));
-    const r = await Hub.markTrend(deps, UID, { id: ID, action: "retire" });
-    const r2 = (await Hub.markTrend(deps, UID, { id: ID, action: "done", character_id: ELENA })) as Any;
-    check("J connected, but the connection went meanwhile (428) → today's path, never a 428 from the mark route",
-      eq(r, { ok: true, result: "ok", via: "app" }) && log.base.includes(`setStatus ${ID} done`) && log.base.includes(`setModelsDone ${ID} ["Anna","Elena"]`) && r2.via === "app" && log.rows.length === 0, { r, r2, log });
-  }
-  {
-    const { deps, log } = world(true, () => ({ status: 403, data: { error: "Outside your market" } }));
-    const e = await thrown(Hub.markTrend(deps, UID, { id: ID, action: "retire" }));
-    const r = (await Hub.markTrend(deps, UID, { id: ID, action: "done", character_id: ELENA })) as Any;
-    check("J Trend Hub refuses (403) → Retire answers 403 with the CRM's words; Done keeps our mark and says the refusal in `agency` (as today)",
-      e instanceof TrendingSourceError && e.status === 403 && e.message === "Outside your market" && r.agency?.result === "refused" && r.agency?.error === "Outside your market" &&
-      log.marks.length === 1 && log.base.length === 0 && log.rows.length === 0, { e: e?.message, r });
-  }
-  {
-    const { deps, log } = world(true);
-    deps.connected = async () => { throw new Error("db down"); };
-    const r = await Hub.markTrend(deps, UID, { id: ID, action: "retire" });
-    check("J the connection check failing reads as not connected → today's path", eq(r, { ok: true, result: "ok", via: "app" }) && log.hub.length === 0);
-  }
-  const route = src("src/app/api/trending/mark/route.ts");
-  check("J the mark route wires markTrend: isHubConnected, hubCall, the store's row writer only in store mode; no 428 of its own",
-    /markTrend\(/.test(route) && /isHubConnected\(admin, uid\)/.test(route) && /hubCall\(admin, uid, call\)/.test(route) && /usesStore\(\) \? storedRowWriter\(admin\) : null/.test(route) && !/428/.test(route.replace(/^\/\/.*$/gm, "")));
+  check("J done / undone / doneModel (both paths) and detectModels are refused by the allow-list",
+    ["done", "undone", "doneModel", "detectModels"].every((action) => !Calls.checkHubCall({ path: "/api/trends", body: { action, id: "x" } }).ok) &&
+      !Calls.checkHubCall({ path: "/api/trends/profiles", body: { action: "doneModel", id: "x" } }).ok);
+  const hubSrc = src("src/lib/trending/hub.ts").replace(/^\s*\/\/.*$/gm, "");
+  check("J hub.ts has no markTrend / asPerson / storedRowWriter; the mark route and markDone.ts are gone",
+    !/markTrend|asPerson|storedRowWriter|setStatus|setModelsDone/.test(hubSrc) && !existsSync(join(ROOT, "src/app/api/trending/mark/route.ts")) && !existsSync(join(ROOT, "src/lib/trending/markDone.ts")));
 }
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════════════
@@ -794,8 +707,9 @@ const named = <T,>(m: unknown, k: string): T => {
   check("L another refusal (a 403, a 428 of another kind) → not this toast",
     hubRefusalToast(Object.assign(new Error("x"), { status: 403 })) === null && hubRefusalToast(Object.assign(new Error("x"), { status: 428, code: "no_atlas_key" })) === null && hubRefusalToast(null) === null);
   const ucd = src("src/components/trending/copy/useCopyData.ts");
-  check("L useCopyData: a refusal carries the route's `code`; toastHubRefusal toasts the words with the Settings link; markReel routes a failure through it",
-    /\.\.\.\(typeof code === "string" \? \{ code \} : \{\}\)/.test(ucd) && /export function toastHubRefusal\(/.test(ucd) && /action: \{ label: t\.action\.label, run: \(\) => window\.location\.assign\(t\.action\.href\) \}/.test(ucd) && /toastHubRefusal\(e\);/.test(ucd));
+  // (2026-12-20: markReel is gone with Done)
+  check("L useCopyData: a refusal carries the route's `code`; toastHubRefusal toasts the words with the Settings link; no markReel",
+    /\.\.\.\(typeof code === "string" \? \{ code \} : \{\}\)/.test(ucd) && /export function toastHubRefusal\(/.test(ucd) && /action: \{ label: t\.action\.label, run: \(\) => window\.location\.assign\(t\.action\.href\) \}/.test(ucd) && !/markReel|\/api\/trending\/mark/.test(ucd));
   const start = src("src/app/api/agency/oauth/start/route.ts");
   const cb = src("src/app/api/agency/oauth/callback/route.ts");
   // TM1 (2026-11-04) repin: the seal and the bind name the PERSON (user.actorId — a connection is never the account's)

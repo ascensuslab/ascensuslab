@@ -70,11 +70,10 @@ const nextConfig: NextConfig = {
     "/api/webhooks/runpod": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/swap/status": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // H1 lockdown (2026-10-24, scaling P10): routes whose module graph reaches sharp (statically: wan/media.ts,
-    // swapPrompt.ts) or runs the workflow engine, and had no entry. /api/trending/mark — copyItemMedia (posters: ffmpeg) + mcp/tools/trending → read.ts → trimServer →
-    // wan/media (sharp). /api/characters (every route under it: assets → nodes/character → … → wan/media; uses →
+    // swapPrompt.ts) or runs the workflow engine, and had no entry (/api/trending/mark had one — the route is gone with
+    // Done, 2026-12-20). /api/characters (every route under it: assets → nodes/character → … → wan/media; uses →
     // runpodWorkers → swapStart → swapPrompt), /api/search (search/deps → runpodWorkers → swapStart → swapPrompt),
     // /api/models/estimate (models/validate → upscaleStart → wan/media) — sharp only (none spawns ffmpeg).
-    "/api/trending/mark": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/characters": [...SHARP_LINUX],
     // SA1: the sheet's line-up reads a picture's alpha with sharp (lib/subjectBoxServer.ts)
     "/api/characters/subject-box": [...SHARP_LINUX],

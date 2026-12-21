@@ -902,6 +902,8 @@ function asHerExtras(seed: ReturnType<typeof seedVideo>, k: number): string[] {
 /** (c) against (b): the recipe sends what the graph runner sends — every upload, every LLM request and the submit body
  *  byte for byte — and leaves the same steps (status, attempt, what went in, what came out) and the same run. (b) is
  *  compared BEFORE its settle (its model step still running), so the run and the paid step are compared after (c)'s. */
+/** NE1 (2026-12-18): script ports the recording has and today's definition no longer does (the butt switch, removed) */
+const RETIRED_PORTS: ReadonlySet<string> = new Set(["naturalButt"]);
 function recipeCase(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: Log, runId: string, cRun: { outcome: string; waits: number }, refused: boolean): void {
   const t = `${tag} · RECIPE`;
   check(`${t}: WIRE every upload (order, type, bytes, name), every LLM request and every submit body = the graph runner's, byte for byte`,
@@ -917,8 +919,12 @@ function recipeCase(tag: string, dbB: FakeDb, logB: Log, dbC: FakeDb, logC: Log,
     if (row.kind !== "script") return row.inputs;
     const { code: _c, ports, ...rest } = row.inputs as Any;
     void _c;
-    return Object.fromEntries((ports.inputs as Any[]).map((p) => [p.key, rest[p.key] ?? null]));
+    return Object.fromEntries((ports.inputs as Any[]).filter((p) => !RETIRED_PORTS.has(p.key)).map((p) => [p.key, rest[p.key] ?? null]));
   };
+  // NE1 (2026-12-18): the recording predates the removed "Butt natural, never exaggerated" switch; every recorded case
+  // had it off (no line), so the merge's lines are the same without it — the check says so instead of ignoring it.
+  const retiredOn = sb.filter((x) => x.kind === "script" && isObj(x.inputs) && [...RETIRED_PORTS].some((k) => (x.inputs as Any)[k] === true));
+  check(`${t}: the recording's retired switches (NE1: naturalButt) were off`, retiredOn.length === 0, retiredOn.map((x) => x.key));
   const diffs: unknown[] = [];
   for (const x of sb) {
     const y = sc.find((z) => z.key === x.key);
@@ -981,7 +987,7 @@ async function videoCase(c: GoldenCase, analyze: boolean, promptOverride?: strin
   // V1: the body as inputs — the sizes today's stub answers (when the analysis is on and the call answers), else picture
   // only; the standard lines off (today's path has none)
   const figure = analyze && !bodiesFail ? (c.job.characters.find((g) => g.gender === "woman" && g.body && g.figure)?.figure ?? null) : null;
-  const body = { ...(figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" }), fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
+  const body = { ...(figure ? { sizes: "use sizes", ...figure } : { sizes: "picture only" }), fitLine: false, clingyFabric: false, skinLine: false, handsLine: false };
   const runId = idOf("7ec17e00", videoRuns + 1);
   const b = graphPart<Any>(`V ${tag}`, seedB.db, { log: true });
   const logB = log;
@@ -1131,7 +1137,7 @@ check("the Video template is the raw one, ONE Gemini call: measure → character
   llmAnswers = { who: answers.who, bodies: answers.bodies };
   resetLog();
   const seed = seedVideo(c);
-  const values = { ...seed.values, analyze: true, sizes: "picture only", fitLine: false, naturalButt: false, clingyFabric: false, skinLine: false, handsLine: false };
+  const values = { ...seed.values, analyze: true, sizes: "picture only", fitLine: false, clingyFabric: false, skinLine: false, handsLine: false };
   const id = idOf("7ec17e00", 900);
   const run0 = await makeBuiltinRun(seed.db, BUILTINS.video, "builtin:video", values, id);
   const row = runOf(seed.db, run0.id);

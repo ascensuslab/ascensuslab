@@ -35,7 +35,7 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { downloadUrl } from "@/lib/download";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { useLightboxId } from "@/components/lightbox/mediaIdStore";
-import { LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
+import { LB_COPY, clockOf, compareSourceOf, fileMetaOf, lbShownOf, rawWordOf, refStageOf, stagePictureOf, whoRowsOf, type LbDownload, type LbItem, type LbVariant } from "@/components/lightbox/lightboxModel";
 import { MakingCaption, MakingFor, type Making } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
@@ -249,7 +249,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
           <button type="button" className={`plb-44 plb-raw${raw ? " on" : ""}`} title={LB_COPY.tipRaw} aria-pressed={raw} data-raw onClick={onRaw}>
             <span className="v">
               <RawGlyph size={16} />
-              {LB_COPY.raw}
+              {rawWordOf(item)}
             </span>
           </button>
         )}

@@ -9,7 +9,9 @@
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useEffect, useRef, useState } from "react";
 import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
-import type { TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
+import { compareTypes } from "@/lib/trending/typeChoices";
+import type { AccountTypeRef, TrendingProfile, TrendingProfilesAnswer, TrendingSourceKind } from "@/lib/trending/types";
+import FavStar from "@/components/trending/FavStar";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import { regionTag, TR_COPY, type ProfileCard } from "@/components/trending/trendingModel";
 import { useKeeper } from "@/components/studio/play/keep/useKept";
@@ -80,15 +82,33 @@ function Av({ src, cls }: { src: string | null; cls: string }) {
 }
 
 /** a profile's account types as small tags: a click = the Account types scope filtered by that id */
-export function TypeTags({ types, onType }: { types: readonly { id: string; name: string }[]; onType?: (id: string) => void }) {
+/** the account-type tags, the favorites first (★; the tag's tip says it), then by name (compareTypes); a pending AI suggestion (contract §8) wears the ✨ AI chip — a suggestion, never confirmed */
+export function TypeTags({ types, onType }: { types: readonly Pick<AccountTypeRef, "id" | "name" | "pending" | "favorite" | "position">[]; onType?: (id: string) => void }) {
   if (!types.length) return null;
   return (
     <span className="tr-ttags">
-      {types.map((t) => (
-        <button key={t.id} type="button" className="tr-ttag" data-type-tag={t.id} aria-label={TR_COPY.typeTag(t.name)} title={TR_COPY.typeTag(t.name)} onClick={() => onType?.(t.id)}>
-          {t.name}
-        </button>
-      ))}
+      {[...types].sort(compareTypes).map((t) => {
+        const ai = t.pending === true;
+        const what = ai ? TR_COPY.typeTagAi(t.name) : TR_COPY.typeTag(t.name);
+        const tip = t.favorite ? TR_COPY.typeTagFav(what) : what;
+        return (
+          <button key={t.id} type="button" className={ai ? "tr-ttag ai" : "tr-ttag"} data-type-tag={t.id} data-ai={ai || undefined} aria-label={tip} title={tip} onClick={() => onType?.(t.id)}>
+            {ai && <AiChip />}
+            {t.favorite && <FavStar size={10} />}
+            {t.name}
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** the CRM's violet ✨ AI chip (Sorted by AI, not confirmed yet) */
+export function AiChip() {
+  return (
+    <span className="tr-ai" title={TR_COPY.aiChipTip} data-ai-chip>
+      <span aria-hidden="true">✨</span>
+      {TR_COPY.aiChip}
     </span>
   );
 }
@@ -118,6 +138,11 @@ export function ProfileCards({ cards, onOpen, onType }: { cards: readonly { card
             {c.stats}
             {c.fresh && <span className="fr"> · {c.fresh}</span>}
           </span>
+          {c.nothingPublic && (
+            <span className="np" title={TR_COPY.nothingPublicTip} data-nothing-public>
+              {c.nothingPublic}
+            </span>
+          )}
           <TypeTags types={c.types} onType={onType} />
           <div className="for">
             {c.character ? (

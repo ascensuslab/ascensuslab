@@ -25,15 +25,14 @@ import Link from "next/link";
 import { isOwnStorageUrl } from "@/lib/media";
 import { displayStillOf } from "@/lib/poster";
 import type { EditFrom, SavedEdit } from "@/lib/editedMedia";
-import { EDIT_COPY, type EditKind } from "@/lib/editedMediaModel";
+import { EDIT_COPY, editFileNameOf, generationRowOfUrl, type EditKind } from "@/lib/editedMediaModel";
 import { confirm } from "@/components/ui/Dialog";
 import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import type { RetouchOpts, RetouchSession } from "@/components/lightbox/retouch/types";
 import { RT_COPY } from "@/components/lightbox/retouch/retouchModel";
-import dynamic from "next/dynamic";
-
-// OP2 (VE-1): the engines (both kinds' session hooks) load on Edit, not with the page — RetouchSessionHost.tsx
-const RetouchSessionHost = dynamic(() => import("@/components/lightbox/RetouchSessionHost"), { ssr: false });
+// OP2 (VE-1): the engines (both kinds' session hooks) load on Edit, not with the page — useRetouchHost.tsx (ED1: shared
+// with the Studio's Edit tool)
+import { useRetouchHost } from "@/components/lightbox/retouch/useRetouchHost";
 
 /** what the lightbox hands the retouch: the item on show, the file as shown (raw / no-background / original), where it
  *  came from (for the new output), the Saved folder the original sits in */
@@ -55,11 +54,26 @@ export function editKindOf(item: LbItem, url: string, variant: LbVariant): EditK
   return item.video ? "video" : "image";
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Resolve the source output's generations UUID: item.key (Feed/Saved), item.dbId, Lightbox resolved id (Studio), or URL path. */
+function rowUuidOf(item: LbItem, url: string, resolvedRow?: string | null): string | null {
+  for (const cand of [item.key.split("#")[0], item.dbId, resolvedRow]) {
+    if (typeof cand === "string" && UUID_RE.test(cand)) return cand.toLowerCase();
+  }
+  return generationRowOfUrl(url);
+}
+
 /** the target for an item (Lightbox.tsx): `url` = the file on show, `folder` = the Saved folder the original sits in */
-export function editTargetOf(item: LbItem, url: string, variant: LbVariant, folder: { id: string; path: string } | null): EditTarget | null {
+export function editTargetOf(
+  item: LbItem,
+  url: string,
+  variant: LbVariant,
+  folder: { id: string; path: string } | null,
+  resolvedRow?: string | null,
+): EditTarget | null {
   const kind = editKindOf(item, url, variant);
   if (!kind) return null;
-  const row = item.key.split("#")[0];
   return {
     kind,
     url,
@@ -67,20 +81,17 @@ export function editTargetOf(item: LbItem, url: string, variant: LbVariant, fold
     ...(item.video ? { poster: item.poster ?? displayStillOf(item.url) ?? undefined } : {}),
     from: {
       url,
-      row: /^[0-9a-f-]{36}$/i.test(row) ? row.toLowerCase() : null,
+      row: rowUuidOf(item, url, resolvedRow),
       item: null,
       folder,
     },
   };
 }
 
-/** the file's name from its URL (the photo engine picks PNG / JPEG by it) */
-const fileNameOf = (url: string, kind: EditKind) => decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "") || (kind === "image" ? "picture.jpg" : "video.mp4");
-
 /** the line after a save (or a failure): "Saved as a new picture · Open" — Open goes to the folder, else All generations */
 export type EditNote = { text: string; href?: string; error?: boolean };
 export const editNoteOf = (s: SavedEdit): EditNote => ({
-  text: `${s.kind === "image" ? EDIT_COPY.savedPicture : EDIT_COPY.savedVideo}${s.folder ? EDIT_COPY.savedIn(s.folder.path) : ""}`,
+  text: `${s.kind === "image" ? EDIT_COPY.savedPicture : EDIT_COPY.savedVideo}${s.folder ? EDIT_COPY.savedIn(s.folder.path) : ""}${s.resized ? ` (resized to ${s.resized.width} × ${s.resized.height})` : ""}`,
   href: s.href,
 });
 
@@ -91,7 +102,7 @@ export type LbRetouch = {
   target: EditTarget | null;
   /** the kind's session — null while the kind is loading */
   session: RetouchSession | null;
-  /** the engine's host (RetouchSessionHost, loaded on demand) — rendered once, by RetouchStage / PhoneRetouch */
+  /** the engine's host (RetouchSessionHost, loaded on demand) — rendered once at Lightbox root so resizing across 700 px keeps work */
   host: ReactNode;
   /** a save or a download is running (Cancel waits) */
   working: boolean;
@@ -119,19 +130,11 @@ export function useLightboxRetouch({ open, itemKey, phone, onNote, focusRoot }: 
   if (rt && (!open || rt.key !== itemKey)) setRt(null);
 
   const opts = useMemo<RetouchOpts | null>(
-    () => (rt?.src ? { src: rt.src, name: fileNameOf(rt.src, rt.target.kind) || rt.target.note, poster: rt.target.poster, from: rt.target.from, phone } : null),
+    () => (rt?.src ? { src: rt.src, name: editFileNameOf(rt.src, rt.target.kind) || rt.target.note, poster: rt.target.poster, from: rt.target.from, phone } : null),
     [rt, phone],
   );
-  // the session the host hands up, tagged with its retouch's key: only this retouch's session is drawn (a new one
-  // starts from null, "Preparing"); a late hand-off from a host that went away never clears a newer one
-  const [hosted, setHosted] = useState<{ key: string; session: RetouchSession | null } | null>(null);
-  const onSession = useCallback(
-    (key: string, s: RetouchSession | null) => setHosted((cur) => (s || cur?.key === key ? { key, session: s } : cur)),
-    [],
-  );
-  const rtKey = rt ? `${rt.key}|${rt.src}` : null;
-  const session = rtKey && hosted?.key === rtKey ? hosted.session : null;
-  const host = rt && rtKey && opts ? <RetouchSessionHost key={rtKey} sessionKey={rtKey} kind={rt.target.kind} opts={opts} onSession={onSession} /> : null;
+  // the engines' host and the session it hands up, tagged with its retouch's key (useRetouchHost)
+  const { host, session } = useRetouchHost(rt && opts ? { key: `${rt.key}|${rt.src}`, kind: rt.target.kind, opts } : null);
 
   const cbs = useRef({ onNote, focusRoot });
   useEffect(() => {
@@ -247,7 +250,7 @@ const I_DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
 const I_BEFORE = "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M12 4v16";
 
 /** Before: hold to see the original (the pointer, or Space / Enter on the focused button); `\` does the same on the stage */
-function BeforeButton({ c, className, children }: { c: RetouchSession["compare"]; className: string; children: ReactNode }) {
+export function BeforeButton({ c, className, children }: { c: RetouchSession["compare"]; className: string; children: ReactNode }) {
   const on = !!c?.on;
   const set = (v: boolean) => c?.set(v);
   return (
@@ -352,13 +355,11 @@ export function RetouchPanel({ r }: { r: LbRetouch }) {
 }
 
 /** The stage while retouching: the media's own box (same place, same size); the kind's stage once it has one, the file
- *  on show until then. It also mounts the engine's host (r.host — the desktop frame's one place drawn only while
- *  retouching; PhoneRetouch is the phone's). */
+ *  on show until then. (r.host is mounted once at Lightbox root so crossing the 700 px breakpoint never drops work.) */
 export function RetouchStage({ r, style, poster }: { r: LbRetouch; style?: CSSProperties; poster?: string }) {
   const t = r.target;
   return (
     <div className="lb-media lb-rt-media" style={style} onClick={(e) => e.stopPropagation()} data-rt-stage>
-      {r.host}
       {r.session ? (
         r.session.stage
       ) : t ? (
@@ -379,7 +380,6 @@ export function PhoneRetouch({ r, rootRef, label }: { r: LbRetouch; rootRef?: (e
   return (
     <section ref={rootRef} className="plb-root plb-rt" role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} data-lightbox data-phone data-retouch>
       <span className="plb-ground" aria-hidden="true" />
-      {r.host}
       <div className="plb-top">
         <button type="button" className="plb-rt-cancel" onClick={r.cancel} disabled={r.working} data-rt-cancel>
           {RT_COPY.cancel}

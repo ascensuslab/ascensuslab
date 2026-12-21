@@ -1,5 +1,5 @@
-// The voice tile's waveform. PURE (no React, no fetch, no Web Audio): the Character page's VoiceTile
-// (src/components/characters/VoiceTile.tsx) decodes a sample once and hands its channels here;
+// A voice sample's waveform. PURE (no React, no fetch, no Web Audio): a player decodes a sample once and hands its
+// channels here (the Character page's VoiceTile used it until CV1, 2026-12-20; the Studio's picture panel still does);
 // scripts/characters-ui-golden.mts pins every function.
 //   peaksOf(samples, n)    a decoded sample (one channel, or every channel) → n RMS buckets, the loudest = 1 (3 decimals);
 //                          silence / nothing → n zeros

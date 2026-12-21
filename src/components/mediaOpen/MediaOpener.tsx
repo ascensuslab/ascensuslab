@@ -13,7 +13,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Lightbox from "@/components/lightbox/Lightbox";
 import "@/components/lightbox/lightbox.css";
-import { lightboxItemsOf, openedItemsOf } from "@/components/feed/feedItems";
+import { lightboxItemsOf, openedItemsOf, type FeedItem } from "@/components/feed/feedItems";
+import { useByOf } from "@/components/feed/rowMakers";
 import { useFeedRuns } from "@/components/feed/useFeedRuns";
 import { dismissToast, toast } from "@/components/ui/feedback";
 import { rowToJob, type Job } from "@/lib/jobs";
@@ -23,6 +24,7 @@ import type { LbItem } from "@/components/lightbox/lightboxModel";
 import { OPEN_MEDIA_EVENT, listenMedia } from "./openMedia";
 
 const NO_JOBS: readonly Job[] = [];
+const NO_ITEMS: readonly FeedItem[] = [];
 const TOAST_KEY = "media-open";
 
 async function fetchHit(id: string): Promise<{ hit: MediaHit } | { error: string; status: number }> {
@@ -77,6 +79,9 @@ export default function MediaOpener() {
   const job = useMemo(() => (hit?.kind === "generation" ? rowToJob(hit.row) : null), [hit]);
   const jobs = useMemo(() => (job ? [job] : NO_JOBS), [job]);
   const runs = useFeedRuns(jobs);
+  const all = useMemo(() => (hit?.kind === "generation" ? openedItemsOf(jobs, runs) : NO_ITEMS), [hit, jobs, runs]);
+  // BY1: who made it, as the Feed's last Info row (team mode only)
+  const byOf = useByOf(all);
 
   const { items, first } = useMemo((): { items: LbItem[]; first: string | null } => {
     if (!hit) return { items: [], first: null };
@@ -84,18 +89,18 @@ export default function MediaOpener() {
       const one = lbItemOfHit(hit);
       return one ? { items: [one], first: one.key } : { items: [], first: null };
     }
-    const all = openedItemsOf(jobs, runs);
     const files = hit.row.image_urls ?? [];
     const link = hit.run ? { href: runViewHref(hit.run.id) } : null;
     const list = lightboxItemsOf(
       all.filter((it) => it.status === "done" && !!it.url),
       all,
+      byOf,
     ).map((x) => ({ ...x, dbId: generationMediaId(hit.row.id, files, x.url), ...(link ? { link } : {}) }));
     // the file the id names: an output, or a swap's raw (its output's item, where the Raw toggle shows it)
     const want = fileOfHit(hit);
     const at = want ? list.find((x) => pathOf(x.url) === pathOf(want) || (!!x.raw && pathOf(x.raw) === pathOf(want))) : undefined;
     return { items: list, first: (at ?? list[0])?.key ?? null };
-  }, [hit, jobs, runs]);
+  }, [hit, all, byOf]);
 
   const onOpen = useCallback((key: string | null) => {
     if (key) setOpenKey(key);

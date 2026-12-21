@@ -4,9 +4,10 @@
 //   - useVoiceGate: the account's `rv` flag (the layout's rvAllowed — no request at all for anyone else, so no 404 in their
 //     console), then ONE GET /api/voice/places per page load (module promise) — 200 = on the gate (the places come with
 //     it); 404 (or any failure) = not on it → nothing new renders, the page stays as it was.
-//   - useVoiceLines: her lines (GET /api/voice/history?characterId=), newest first; `add` puts a new one in front.
+//   (useVoiceLines — the Character page's "Make her say" lines — went with that panel: CV1, 2026-12-20; the Voice tab is the
+//   CRM's marketing studio now.)
 //   - sayLine: POST /api/voice/say (the route's `error` text is thrown as the message, as apiCall does everywhere).
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccount } from "@/components/shell/AppShell";
 import { apiCall } from "@/lib/apiCall";
 import type { VoiceLine } from "@/lib/voice/history";
@@ -58,27 +59,6 @@ export function useVoiceGate(want = true): RvGate | null {
     };
   }, [on]);
   return on ? g : null;
-}
-
-export function useVoiceLines(characterId: string | null) {
-  const [lines, setLines] = useState<RvLine[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!characterId) return;
-    let live = true;
-    apiCall<{ lines?: RvLine[] }>("GET", `/api/voice/history?characterId=${encodeURIComponent(characterId)}`, undefined, "voice history")
-      .then((r) => {
-        if (!live) return;
-        setLines(Array.isArray(r.lines) ? r.lines : []);
-        setError(null);
-      })
-      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : String(e)));
-    return () => {
-      live = false;
-    };
-  }, [characterId]);
-  const add = useCallback((l: RvLine) => setLines((cur) => [l, ...(cur ?? []).filter((x) => x.id !== l.id)]), []);
-  return { lines, error, add };
 }
 
 export type SayAnswer = {

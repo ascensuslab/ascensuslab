@@ -67,7 +67,7 @@ export const video: Recipe = {
       analysis: checked?.analysis, checks: checked?.checks, dropped: checked?.dropped,
       whoUsd: analysis?.usd, model: get(analysis, "request", "model"),
       sizes: input("sizes"), bust: input("bust"), waist: input("waist"), hips: input("hips"), butt: input("butt"),
-      fitLine: input("fitLine"), naturalButt: input("naturalButt"), clingyFabric: input("clingyFabric"),
+      fitLine: input("fitLine"), clingyFabric: input("clingyFabric"),
       skinLine: input("skinLine"), handsLine: input("handsLine"),
     });
 

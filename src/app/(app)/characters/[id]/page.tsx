@@ -4,6 +4,7 @@
 
 import "@/components/characters/characters.css";
 import "@/components/voice/voice.css";
+import "@/components/characters/voiceStudio/voiceStudio.css";
 import "@/components/feed/feed.css";
 import "@/components/lightbox/lightbox.css";
 import "@/components/videoEditor/retouch.css"; // the lightbox's video retouch (LE2)

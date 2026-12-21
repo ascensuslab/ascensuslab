@@ -773,7 +773,10 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     "bytedance/seedance-2.5-flash/image-to-video", "google/nano-banana-2/edit-developer", "bytedance/seedream-v5.5/edit",
     "black-forest-labs/flux-2-pro/edit", "byteplus/video/upscaler", "alibaba/wan-3.0-prime/image-to-video", "alibaba/wan-3.0-prime/text-to-video", "alibaba/wan-3.0/reference-to-video",
   ]);
-  check("J5 pickerLead: the curated set's size when nothing is starred (the important ones are curated)", cat.pickerLead(CURATED, ENTRIES, null).length, CURATED.length);
+  // MS2 (2026-12-19; was "= the curated set's size (the important ones are curated)"): a curated model the provider withdrew
+  // leaves curated.json in the daily sync, while important.json (edited by hand) may still name it — the lead is the union
+  check("J5 pickerLead: the important set + the curated set, each once, when nothing is starred",
+    cat.pickerLead(CURATED, ENTRIES, null).length, new Set([...cat.IMPORTANT_IDS.filter((id) => ENTRIES.some((e) => e.id === id)), ...CURATED.map((e) => e.id)]).size);
   const VIDS = [...CURATED, ...ENTRIES].filter((e, i, a) => e.kind === "video" && e.task !== "tools" && a.findIndex((x) => x.id === e.id) === i);
   const label = (n: string) => n.replace(/([A-Za-z0-9])-(?=\d|[A-Z])/g, "$1 ");
   const menu = cat.modelMenuOptions(VIDS, { favourites: ["kwaivgi/kling-v3.0-pro/image-to-video"], twins, label });
@@ -934,10 +937,13 @@ const ROWS0 = cat.catalogRows(ENTRIES, { ...ROWS_OPTS, hasPicture: () => false }
     [UROWS.length, UROWS.filter((r) => r.provider === "atlas").length, UROWS.filter((r) => r.provider === "openrouter").length, UROWS.filter((r) => r.provider === "runpod").length, byKind("llm"), byKind("gpu"), new Set(UROWS.map((r) => r.id)).size],
     [880, 504, 375, 1, 375, 1, 880]);
   const NM = CUR.filter((e) => e.kind !== "llm" && e.kind !== "gpu").length;
-  check("K4 the curated order: the media curation (99 since VX2), then the seven chat models, then the worker; then the rest",
+  // MS2 (2026-12-19; was 99, typed): the media curation = curated.json's ids the (frozen) catalog lists — the daily sync
+  // takes a withdrawn one out of curated.json
+  const NCUR = Object.keys(curatedJson).filter((id) => ALL.some((e) => e.id === id && e.kind !== "llm" && e.kind !== "gpu")).length;
+  check("K4 the curated order: the media curation (curated.json's, counted), then the seven chat models, then the worker; then the rest",
     // MU1: the chat rows counted from the curated list (the frozen LLM snapshot lacks one curated id — DeepSeek, 12-03)
     [NM, UROWS.slice(0, NM).every((r) => r.provider === "atlas"), UROWS.slice(NM, NM + CUR.filter((e) => e.kind === "llm").length).map((r) => r.id), UROWS[NM + CUR.filter((e) => e.kind === "llm").length].id, UROWS[NM + 1 + CUR.filter((e) => e.kind === "llm").length].provider],
-    [99, true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
+    [NCUR, true, CUR.filter((e) => e.kind === "llm").map((e) => e.id), "worker:qwen21-bfs", "atlas"]);
   const aion = UROWS.find((r) => r.id === "llm:aion-labs/aion-2.0")!;
   // PC1 (2026-10-31; repinned — was "…, the text glyph (no picture)" with picture null): its developer's chat picture (part 2)
   check("K4 a text-only chat model's row: Text to text, per 1M in / out, its developer, its own page, its facts, PC1 its developer's chat picture",

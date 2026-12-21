@@ -242,6 +242,7 @@ export const LB_COPY = {
   of: (i: number, n: number) => `${i} of ${n}`,
   // the LUT toggle: the top bar's "Raw", its tooltip, the Details LUT row
   raw: "Raw",
+  noLut: "No LUT",
   tipRaw: "Without the LUT (l)",
   lut: "LUT",
   /** the LUT row with the graded picture shown: its strength ("0.3"), "on" when it is not known */
@@ -309,6 +310,11 @@ export function followOf(outT: number, origLen: number): { t: number; rest: bool
 
 /** …and the shared bar's word: "Together" while linked, "Separate" once a player's own controls were used. */
 export const linkWordOf = (linked: boolean): string => (linked ? LB_COPY.together : LB_COPY.separate);
+
+/** LT2 (2026-12-18 — the owner, on Qwen 2.1's two pictures: "one has LUT in it and one not"): the toggle's word — "No
+ *  LUT" on a picture graded with a known LUT strength (a Qwen 2.1 swap), "Raw" otherwise (a Krea 2 picture before its
+ *  post, an old swap whose strength is not known) */
+export const rawWordOf = (item: Pick<LbItem, "lut">): string => (typeof item.lut === "number" && lutText(item.lut) ? LB_COPY.noLut : LB_COPY.raw);
 
 /** a LUT strength in words — "0.3", "0.25", "1" (two decimals at most, no trailing zeros); "" when not known. */
 export function lutText(lut: number | null | undefined): string {

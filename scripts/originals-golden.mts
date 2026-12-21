@@ -154,5 +154,36 @@ eq("AM2 one rule: the page, the badge's route and AM1 read madeOutputs.ts; no ho
   ["components/trending/TrendingPage.tsx", "components/studio/play/source/SourcePane.tsx", "components/saved/SavedPage.tsx", "components/originals/OriginalsView.tsx"].some((p) => /<(UsesBadge|DoneTag)[^>]* n=/.test(src(p))),
 ], [true, true, true, true, false]);
 
+// BY1 (2026-12-18 — the owner: "we dont see who made the reel in lightbox"): an opened generation's last Info row says who
+// made it (the Feed's "By | Simon · 17 Dec", team mode only: feed/rowMakers.ts useByOf) wherever the Lightbox of our
+// outputs is built off the Feed's items; the original's Made from line says who posted it
+const { originalFromOf } = await import("@/components/originals/OriginalBox");
+const post = (handle: string, kind: string) => ({ author_handle: handle, media: [{ url: "https://storage.ascensuslab.com/trending/instagram/x/0.mp4", kind }] }) as never;
+eq("BY1 the original's line: who posted it (a reel, a picture; the @ never doubled); no handle → as before", [
+  originalFromOf(post("carolinezalog", "video"), 0)?.meta, originalFromOf(post("@carolinezalog", "image"), 0)?.meta, originalFromOf(post("", "video"), 0)?.meta, originalFromOf(post(" ", "image"), 0)?.meta,
+], ["Reel by @carolinezalog", "Picture by @carolinezalog", "The reel it was made from", "The picture it was made from"]);
+eq("BY1 the By row in every Lightbox of our outputs: Made from this (the badge, Already made), By original, her page's Made with, ⌘K's opened id", [
+  /const byOf = useByOf\(outs \?\? NO_OUTS\);/.test(src("components/originals/OriginalFamily.tsx")) && /lightboxItemsOf\(outs, outs, byOf\)/.test(src("components/originals/OriginalFamily.tsx")),
+  /const byOf = useByOf\(made \?\? NO_MADE\);/.test(src("components/originals/OriginalsView.tsx")),
+  /const byOf = useByOf\(items\);/.test(src("components/characters/MadeWith.tsx")) && /, items, byOf\), \[items, byOf\]\)/.test(src("components/characters/MadeWith.tsx")),
+  /const byOf = useByOf\(all\);/.test(src("components/mediaOpen/MediaOpener.tsx")) && /all,\s*byOf,\s*\)\.map/.test(src("components/mediaOpen/MediaOpener.tsx")),
+], [true, true, true, true]);
+{
+  const { useByOf } = await import("@/components/feed/rowMakers");
+  const { TeamProvider } = await import("@/lib/useTeam");
+  const { soloSeed } = await import("@/lib/team");
+  let got: unknown[] = [];
+  const Probe = () => {
+    const byOf = useByOf([made]);
+    got = [typeof byOf, byOf ? byOf(made) : null];
+    return null;
+  };
+  renderToStaticMarkup(createElement(Probe));
+  const solo = got;
+  const two = { ...soloSeed("acc", "Ascensus Lab"), mode: true, people: [{ id: "p1", name: "daniel" }, { id: "p2", name: "Simon" }] } as never;
+  renderToStaticMarkup(createElement(TeamProvider, { team: two, children: createElement(Probe) }));
+  eq("BY1 useByOf: an individual account → no row (undefined, nothing read); a team before its read → no row yet (null, never a wrong name)", [solo, got], [["undefined", null], ["function", null]]);
+}
+
 console.log(fail ? `\n${fail} failed` : "\nall passed");
 process.exit(fail ? 1 : 0);

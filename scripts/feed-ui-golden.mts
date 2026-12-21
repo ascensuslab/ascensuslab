@@ -847,7 +847,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   check("(m2) the wiring: the runs read takes place / photo / reel (inputs->>…) as `from`; Saved's lightbox and Made with read the runs; an original's box marks what was made from it", [
     /place:inputs->>place, photo:inputs->>photo, reel:inputs->>reel/.test(runCols) && /const \[id, info\] = runInfoOf\(r\);/.test(runsRead), /from: runFromOf\(r\),/.test(runCols),
     /const outRuns = useFeedRuns\(outJobs\);/.test(saved), /lightboxItemsOf\(withRunFrom\(outItems\.filter\(/.test(saved), /from "@\/components\/feed\/useFeedRuns"/.test(made),
-    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made\)/.test(ogView),
+    // BY1 (2026-12-18) REPIN: By original's walk takes the By row too (rowMakers.ts useByOf)
+    /outputsOfRuns\(t\.runs, originalFromOf\(t\.item, t\.n\)\)/.test(box), /lightboxItemsOf\(madeFrom\(made, from\), made, byOf\)/.test(ogView),
   ], [true, true, true, true, true, true, true]);
   // the lightbox: Side by side plays the marked original even when it is not the first of its kind
   const marked = { video: false, sources: [{ label: "Face", meta: "", thumb: P("f.jpg"), url: P("f.jpg") }, { label: "Original", meta: "", thumb: place, url: place, original: true as const }] };
@@ -1503,7 +1504,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const a = lbHtml({ openKey: lb0.key });
   const ta = top(a);
   check("(t) desktop, off: \"Raw\" before Side by side (its tooltip, aria-pressed false), the keys with l; the stage = output_0; the rail: LUT 0.3, File output_0.png", [
-    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="Raw" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/button>/.test(ta),
+    [...ta.matchAll(/title="([^"]+)"/g)].map((m) => m[1]), /<button type="button" class="lb-btn lb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true" data-tip="No LUT" data-tip-say="[^"]+"><svg[^>]*>[\s\S]*?<\/svg>No LUT<\/button>/.test(ta), // LT2 REPIN (2026-12-18): a picture graded with a known LUT (0.3) says "No LUT"
     count(ta, ">← → · i · c · l · esc<"), stageSrc(a, "lb-img lb-light lb-tile"), stageSrc(a, "lb-img lb-light lb-fade"), count(a, "data-original"), railRows(a).slice(-2),
   // LE1 REPIN (2026-12-05): Edit after Side by side (the picture on show — the raw while Raw is on)
   // OP12 REPIN (2026-12-08): the stage's first paint is the tile's preview (lb-light); the original output_0 comes after the
@@ -1529,7 +1530,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
   const pNo = renderToStaticMarkup(h(PhoneLightbox, { items, index: 2, onOpen: () => {}, raw: true }));
   const pTop = (html: string) => html.slice(html.indexOf('<div class="plb-top"'), html.indexOf('<div class="plb-media"'));
   check("(t) phone: the top bar's Raw (a 44 px target, the word, aria-pressed; .on while on), the media's file; none without onRaw", [
-    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>Raw<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too
+    /<button type="button" class="plb-44 plb-raw" title="Without the LUT \(l\)" aria-pressed="false" data-raw="true"><span class="v"><svg[^>]*>[\s\S]*?<\/svg>No LUT<\/span><\/button>/.test(pTop(pOff)), stageSrc(pOff, "plb-img lb-light lb-tile"), // OP12 REPIN: the phone's first paint = the tile's preview too; LT2 REPIN: "No LUT"
     // LS1 REPIN (2026-12-14): the tile under the screen picture; Raw on → the raw's own screen picture
     stageSrc(pOff, "plb-img lb-light lb-fade"), count(pTop(pOn), 'class="plb-44 plb-raw on"'), stageSrc(pOn, "plb-img lb-light"), count(pNo, "data-raw"),
   ], [true, tilePreviewOf(o0), displayUrl(o0), 1, displayUrl(r0), 0]);
@@ -2128,7 +2129,8 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     /export const RUN_COLS_BY = `\$\{RUN_COLS_BASE\}, started_by, created_at`;/.test(runCols) && /const cols = flags\.byCol \? RUN_COLS_BY : RUN_COLS_BASE;/.test(sharedRead) && /read\(colsOf\(embed\)\)/.test(sharedRead),
     /if \(error && flags\.byCol && missingColumn\(error, "started_by"\)\) \{\s*flags\.byCol = false;/.test(sharedRead) && /const flags: RunsReadFlags = \{ byCol: true, embed: true \};/.test(runsRead) && /await readRunRounds\(runsClient\(\), ids, asked, flags, /.test(runsRead),
     /typeof o\.name === "string" && "startedBy" in o && "from" in o;/.test(runsRead), /const rowsBy = useFeedRowStarters\(jobs, team\.mode\);/.test(next),
-    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(next),
+    // BY1 (2026-12-18) REPIN: the rows' read moved unchanged to rowMakers.ts (one store, shared with the other Lightboxes)
+    /\.from\("generations"\)\.select\("id, started_by"\)\.in\("id", [^)]*\)\)\.not\("started_by", "is", null\)/.test(readFileSync("src/components/feed/rowMakers.ts", "utf8")) && /return useRowMakers\(ids, on\);/.test(next),
     /lightboxItemsOf\([^\n]*, all, team\.mode \? byOf : undefined\)/.test(next), /return s \? whoRowOf\(team\.mode, s\.by, people, s\.at\) : null;/.test(next),
   ], [true, true, true, true, true, true, true]);
 }

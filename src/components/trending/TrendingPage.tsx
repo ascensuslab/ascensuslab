@@ -42,6 +42,7 @@ import { toast } from "@/components/ui/feedback";
 import AddTrendsDialog, { ADD_COPY } from "@/components/trending/AddTrendsDialog";
 import { SAVED_COPY } from "@/lib/saved/model";
 import { downloadUrl } from "@/lib/download";
+import { typeChoiceOf, typeChoicesOf, typeIdsOf, typeKeyOf } from "@/lib/trending/typeChoices";
 import type { TrendingCopiedFile, TrendingItem, TrendingProfile } from "@/lib/trending/types";
 import { FilterTool, ShapeZoomTools, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
 import { useHideTabBar } from "@/components/shell/phoneSlots";
@@ -79,10 +80,10 @@ import {
   MenuRow,
   Seg,
   SheetGroup,
+  TypeDrop,
+  typeChipOpts,
   SortChips,
   SortDrop,
-  WindowChips,
-  WindowDrop,
   networkOpts,
   regionOpts,
   type SegOpt,
@@ -93,7 +94,6 @@ import {
   ADDED_PROFILES,
   FOLLOWED_MODE_KEY,
   NETWORK_ORDER,
-  STATUS_ORDER,
   TR_COLS,
   TR_COLS_DEFAULT,
   DEFAULT_SORT,
@@ -115,7 +115,6 @@ import {
   feedReadOf,
   filterBadge,
   filterRows,
-  inWindow,
   tileFlagOf,
   withOfmTile,
   lbItemOf,
@@ -128,7 +127,8 @@ import {
   profilePasses,
   profileTypeChoices,
   typeCountriesOf,
-  typeSectionsOf,
+  typeCountryOf,
+  typeBlocksOf,
   typesMetaOf,
   typesSearch,
   readTrUrl,
@@ -141,7 +141,6 @@ import {
   setIdsText,
   shortName,
   regionFlag,
-  statusOfRow,
   tileOf,
   setPickOf,
   toggleOf,
@@ -150,6 +149,7 @@ import {
   trSortOf,
   libViewSearch,
   type AccountCard,
+  type TypeBlock,
   type ContentChip,
   type ContentFilters,
   type ContentItemKeyed,
@@ -161,7 +161,6 @@ import {
   type ProfFilters,
   type ReelRow,
   type TrFilters,
-  type TrStatus,
   type TrType,
   type TypeFilters,
 } from "@/components/trending/trendingModel";
@@ -317,7 +316,6 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   /** the Trending tab's numbers come from the server (null elsewhere — All content counts what it holds) */
   const sum = view === "reels" ? trView.summary : null;
   /** a library's: its To do count and its tiles (PR 3) */
-  const libSum = view === "library" ? libView.summary : null;
   const { meta } = useTrendingMeta();
   // (OP3 / TR-8: re-read on a return to the tab only where the cards are listed — elsewhere the names serve as read)
   const prof = useProfiles(true, view === "profiles" || isContent);
@@ -334,9 +332,11 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const profF: ProfFilters = { ...url.prof, q: profQ };
   // the blocks opened by hand; the one a tag named (?type=) opens by itself
   const [openTypes, setOpenTypes] = useState<ReadonlySet<string>>(new Set());
-  const [closedUrlType, setClosedUrlType] = useState<string | null>(null);
+  const [closedUrlTypes, setClosedUrlTypes] = useState<ReadonlySet<string>>(new Set());
   // where a library was opened from (its crumb goes back there)
   const [libFrom, setLibFrom] = useState<"profiles" | "types" | "content">("profiles");
+  // All content opened from an account type's block (its « All content »): the row's crumb back to Account types
+  const [contentFrom, setContentFrom] = useState<"types" | null>(null);
   const chars = useOurCharacters();
   const marks = useDoneMarks();
   const index = useMemo(() => agencyIndex(chars), [chars]);
@@ -423,7 +423,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     [markUnsaved],
   );
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
-  const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks), [items, chars, prof.profiles, marks]);
+  // HD1: what was made from each tile (its ✦ badge), as the server read it with the view — Status' Done reads it
+  const made = feed.made;
+  const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks, made), [items, chars, prof.profiles, marks, made]);
   // OP3 (2026-12-07): the React Compiler is NOT installed — the derived lists below are memoized by hand, the rows the
   // grid draws keep their identity while their tile is unchanged (useStableRows) and every handler the grid gets is
   // stable, so a state the tiles do not show (the lightbox, a menu, Select's set, a poll that changed one reel) redraws
@@ -647,12 +649,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const gridPaint = useStableCallback(paintPick);
   // the open lightbox item → its tile (a slide's tile in the slide view)
   const openTile = openKey ? (slideView ? (gridRows.find((r) => lbKeyOfRow(r) === openKey)?.item.id ?? null) : openKey.split("#")[0]) : null;
-  // the numbers: the Trending tab's and a library's from the server's view (`sum`, `libSum`), All content's from what it
-  // holds
-  const todoN = isContent
-    ? rows.filter((r) => inWindow(r, url.content.win) && statusOfRow(r, contentChar) === "todo").length
-    : view === "library" ? (libSum?.todo ?? 0) : (sum?.todo ?? 0);
-  const counts = useMemo(() => (sum ? { tracked: sum.tracked, recreated: sum.recreated } : countsOf(rows, now)), [sum, rows, now]);
+  // the numbers: the Trending tab's from the server's view (`sum`), else from what is held
+  // (DONE-GONE 2026-12-20: no To do count — the Status tabs are gone)
+  const counts = useMemo(() => (sum ? { tracked: sum.tracked } : countsOf(rows, now)), [sum, rows, now]);
   const regions = useMemo(() => regionsOf([...(meta?.countries ?? []), ...(sum ? sum.countries : rows.map((r) => r.item.country))]), [sum, rows, meta]);
   const tags = useMemo(() => sum?.tags ?? topTags(rows), [sum, rows]);
   const added = useMemo(() => sum?.added ?? addedChoices(rows), [sum, rows]);
@@ -680,27 +679,36 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     if (selectWhole) queueMicrotask(readAll);
   }, [selectWhole]);
   const cards = useMemo(() => (prof.profiles ?? []).map((p) => ({ profile: p, card: profileCardOf(p, index, now) })), [prof.profiles, index, now]);
-  const shownCards = cards.filter((c) => profilePasses(c.card, profF));
   const profRegions = useMemo(() => regionsOf((prof.profiles ?? []).map((p) => p.country)), [prof.profiles]);
+  // one choice per name; the URL's id stands for every id of its choice (the same type in every market)
   const profTypes = useMemo(() => profileTypeChoices(prof.profiles), [prof.profiles]);
+  const profTypeIds = typeIdsOf(profTypes, profF.accountType);
+  const shownCards = cards.filter((c) => profilePasses(c.card, profF, profTypeIds));
   // the account types as the section shows them
   const typeList = at.types ?? [];
   const typeChoices = useMemo(() => modelChoicesOf(at.types ?? [], index), [at.types, index]);
   const typeChoice = modelChoiceOf(typeChoices, url.types.model);
-  const typeSections = typeSectionsOf(typeList, typeF, index, prof.profiles);
-  const typeBlocksN = typeSections.reduce((n, sct) => n + sct.blocks.length, 0);
+  const typePicks = useMemo(() => typeChoicesOf(at.types ?? []), [at.types]);
+  const typeBlocks = typeBlocksOf(typeList, typeF, index, prof.profiles);
   const typesMeta = typesMetaOf(typeList);
   const typeCountries = typeCountriesOf(typeList);
-  const openSet: ReadonlySet<string> = url.types.type && closedUrlType !== url.types.type ? new Set([...openTypes, url.types.type]) : openTypes;
+  // the type the URL names is opened; a type is open or closed under every market's id at once, so a block keeps its state
+  // when the Country changes
+  const urlTypeIds = typeIdsOf(typePicks, url.types.type);
+  const openSet: ReadonlySet<string> = new Set([...openTypes, ...urlTypeIds.filter((id) => !closedUrlTypes.has(id))]);
   const toggleType = (id: string) => {
     const close = openSet.has(id);
-    setOpenTypes((o) => {
+    const ids = typeIdsOf(typePicks, id);
+    const flip = (o: ReadonlySet<string>, add: boolean) => {
       const n = new Set(o);
-      if (close) n.delete(id);
-      else n.add(id);
+      for (const x of ids) {
+        if (add) n.add(x);
+        else n.delete(x);
+      }
       return n;
-    });
-    if (id === url.types.type) setClosedUrlType(close ? id : null);
+    };
+    setOpenTypes((o) => flip(o, !close));
+    if (urlTypeIds.includes(id)) setClosedUrlTypes((o) => flip(o, close));
   };
 
   const ambient = rows[0]?.item.media[0]?.poster_url ?? null;
@@ -812,10 +820,21 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setLibFrom("types");
     pushQs(libSearch({ handle: p?.handle ?? a.handle, ...(followed.length > 1 || (!p && a.network !== "instagram") ? { network: a.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? prefs.lastChar }));
   };
-  // a profile's tag → the Account types scope, that type alone (opened)
+  // an opened account type's « All content » → that type's All content (the CRM feed's `type`: every market, or the chosen one)
+  const openTypeContent = (b: TypeBlock) => {
+    setContentFrom("types");
+    pushQs(contentSearch({ network: null, country: b.country || null, kind: "reels", status: "all", character: url.content.character, accountType: b.id }));
+  };
+  // a profile's tag → the Account types scope, that type alone (opened), its market's accounts — Country = All then shows
+  // every market's
   const openType = (id: string) => {
-    setClosedUrlType(null);
-    pushQs(typesSearch({ country: null, model: null, q: "", type: id }));
+    setClosedUrlTypes(new Set());
+    pushQs(typesSearch({ country: typeCountryOf(id, at.types, prof.profiles), model: null, q: "", type: id }));
+  };
+  // the Account types row's Account type ▾ → that type, opened
+  const pickType = (id: string | null) => {
+    setClosedUrlTypes(new Set());
+    setTypes({ type: id });
   };
   // a card's chip → its library (KS1: All content's place comes back with its query, below)
   function openFromContent(chip: ContentChip) {
@@ -873,14 +892,21 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const reelN = shownProfile?.reel_count ?? null;
   const postN = shownProfile?.post_count ?? null;
   const libStats = reelN !== null && postN !== null ? TR_COPY.libStats(reelN, postN) : undefined;
+  // an account type's All content opened from its block: the crumb (desktop) / a pushed screen (phone) names the type
+  const typeContent =
+    isContent && contentFrom === "types" && url.content.accountType
+      ? { id: url.content.accountType, name: typeChoiceOf(profTypes, url.content.accountType)?.name ?? typeList.find((t) => t.id === url.content.accountType)?.name ?? TR_COPY.accountType }
+      : null;
   const pushed = useMemo<PushedStripProps | null>(
     () =>
       phone && view === "library" && profile
         ? { title: `@${profile.handle}`, back: libFrom === "types" ? "/trending?view=types" : libFrom === "content" ? "/trending?view=content" : "/trending?view=profiles", ...(libStats ? { meta: libStats } : {}), actions: filterBtn }
-        : null,
+        : phone && typeContent
+          ? { title: typeContent.name, back: "/trending?view=types", meta: TR_COPY.allContent, actions: filterBtn }
+          : null,
     // filterBtn is rebuilt every render; what it shows is the badge and the sheet state
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [phone, view, profile?.handle, libStats, badge, sheet, libFrom],
+    [phone, view, profile?.handle, libStats, badge, sheet, libFrom, typeContent?.id, typeContent?.name],
   );
 
   // the open tile scrolls into view as the lightbox steps
@@ -901,7 +927,6 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   }, [openTile]);
 
   // ── the controls ──
-  const statusOpts = (n: number): SegOpt[] => STATUS_ORDER.map((s) => ({ key: s, label: s === "todo" ? TR_COPY.todo : s === "done" ? TR_COPY.done : TR_COPY.all, count: s === "todo" ? n : null }));
   const typeOpts: SegOpt[] = [
     { key: "reel", label: TR_COPY.reels, count: kindCount("reel") },
     { key: "carousel", label: TR_COPY.carousels, count: kindCount("carousel") },
@@ -924,7 +949,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           : ""
       : view === "types"
         ? at.types
-          ? TR_COPY.typesCount(typeBlocksN)
+          ? TR_COPY.typesCount(typeBlocks.length)
           : ""
       : view === "library"
         ? libKind === "highlights"
@@ -937,9 +962,10 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           : "";
 
   // the switch's count: the profiles the tab shows (All content: those of its network + Region — the ones it lists)
-  const followedN = isContent ? cards.filter((c) => profilePasses(c.card, { network: url.content.network, country: url.content.country, character: null })).length : shownCards.length;
+  const contentTypeIds = typeIdsOf(profTypes, url.content.accountType);
+  const followedN = isContent ? cards.filter((c) => profilePasses(c.card, { network: url.content.network, country: url.content.country, character: null, accountType: url.content.accountType ?? null }, contentTypeIds)).length : shownCards.length;
   const followedSwitch = (ph: boolean) => <FollowedSwitch mode={isContent ? "content" : "profiles"} n={prof.profiles ? followedN : null} onPick={switchFollowed} phone={ph} />;
-  const contentProps = { f: url.content, regions: profRegions, chars, todoN, total: content.items ? content.total : null, onChange: setContent };
+  const contentProps = { f: url.content, regions: profRegions, chars, types: profTypes, total: content.items ? content.total : null, onChange: setContent };
   const row2 = isContent ? (
     <>
       {followedSwitch(false)}
@@ -987,7 +1013,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             </>
           )}
         </Drop>
-        {url.types.type && <TypeDrop types={typeList.map((t) => ({ id: t.id, name: t.name }))} value={url.types.type} onPick={(id) => setTypes({ type: id })} />}
+        {url.types.type && <TypeDrop types={typePicks} value={url.types.type} onPick={pickType} />}
         <TypeSearch value={typesQ} onChange={setTypesQ} />
         <span className="sp" />
         <Count text={countText} />
@@ -996,10 +1022,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       <>
         <Seg label={TR_COPY.library} opts={libOpts} value={libKind} onPick={(k) => setLib({ kind: k as LibKind })} />
         {libKind === "highlights" && <span className="hint">{TR_COPY.highlightsHint}</span>}
-        <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
         <CharacterDrop chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} />
         {libKind !== "highlights" && <SortDrop value={url.lib.sort ?? DEFAULT_SORT} lib onPick={(k) => setLib({ sort: k })} />}
-        {libKind !== "highlights" && <WindowDrop value={url.lib.win ?? "all"} onPick={(k) => setLib({ win: k })} />}
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -1007,7 +1031,6 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       <>
         <Seg label={TR_COPY.type} opts={typeOpts} value={url.tr.type} onPick={(k) => setTr({ type: k as TrType })} />
         {regions.length > 0 && <Seg label={TR_COPY.region} opts={regionOpts(regions)} value={url.tr.country ?? "all"} onPick={(k) => setTr({ country: k === "all" ? null : k })} />}
-        <Seg label={TR_COPY.status} opts={statusOpts(todoN)} value={url.tr.status} onPick={(k) => setTr({ status: k as TrStatus })} />
         <Seg label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.tr.network ?? "all"} onPick={(k) => setTr({ network: k === "all" ? null : (k as Platform) })} />
         <Drop label={tagsLabel} chosen={url.tr.tags.length > 0} title={TR_COPY.tagsTip} control="tags">
           {() => (
@@ -1054,7 +1077,6 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           )}
         </Drop>
         <SortDrop value={trSortOf(url.tr)} onPick={(k) => setTr({ sort: k })} />
-        <WindowDrop value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
         <span className="sp" />
         <Count text={countText} />
       </>
@@ -1208,6 +1230,21 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         </nav>
         {acts}
       </>
+    ) : typeContent ? (
+      <>
+        <nav className="tr-crumb" aria-label={TR_COPY.breadcrumb}>
+          <button type="button" className="back" onClick={() => pushQs(lastQs.current.types)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+            {TR_COPY.accountTypes}
+          </button>
+          <span className="sl">/</span>
+          <span className="h">{typeContent.name}</span>
+          <span className="st">· {TR_COPY.allContent}</span>
+        </nav>
+        {acts}
+      </>
     ) : (
       <>
         <div className="tr-seg" role="group" aria-label={TR_COPY.viewsAll}>
@@ -1231,7 +1268,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
                 ? TR_COPY.typesMeta(typesMeta.types, typesMeta.accounts)
                 : ""
               : feed.items
-                ? TR_COPY.meta(counts.tracked, counts.recreated)
+                ? TR_COPY.meta(counts.tracked)
                 : ""}
         </span>
         {addBtn}
@@ -1271,7 +1308,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     );
   const summary = isContent
     ? content.items
-      ? TR_COPY.libSummary(url.content.status, contentChar?.name ?? null, shown.length)
+      ? TR_COPY.libSummary(contentChar?.name ?? null, shown.length)
       : ""
     : view === "profiles"
       ? prof.profiles
@@ -1282,9 +1319,9 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           ? TR_COPY.typesMeta(typesMeta.types, typesMeta.accounts)
           : ""
       : view === "library"
-        ? TR_COPY.libSummary(url.lib.status, libChar?.name ?? null, libKind === "highlights" ? hlStories : shownN)
+        ? TR_COPY.libSummary(libChar?.name ?? null, libKind === "highlights" ? hlStories : shownN)
         : feed.items
-          ? TR_COPY.summary(url.tr.status, trChar?.name ?? null, shownN, url.tr.type)
+          ? TR_COPY.summary(trChar?.name ?? null, shownN, url.tr.type)
           : "";
 
   const sheetBody: ReactNode = isContent ? (
@@ -1310,8 +1347,8 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             <Chips
               filled
               data="account_type"
-              opts={[{ key: "", label: TR_COPY.all }, ...profTypes.map((t) => ({ key: t.id, label: t.name }))]}
-              on={(k) => (url.prof.accountType ?? "") === k}
+              opts={[{ key: "", label: TR_COPY.all }, ...typeChipOpts(profTypes)]}
+              on={(k) => typeKeyOf(profTypes, url.prof.accountType) === k}
               onPick={(k) => setProf({ accountType: k || null })}
             />
           </SheetGroup>
@@ -1341,30 +1378,22 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             <Chips
               filled
               data="type"
-              opts={[{ key: "", label: TR_COPY.all }, ...typeList.filter((t) => t.id === url.types.type).map((t) => ({ key: t.id, label: t.name }))]}
-              on={(k) => (url.types.type ?? "") === k}
-              onPick={(k) => setTypes({ type: k || null })}
+              opts={[{ key: "", label: TR_COPY.all }, ...typeChipOpts(typePicks.filter((t) => t.ids.includes(url.types.type ?? "")))]}
+              on={(k) => typeKeyOf(typePicks, url.types.type) === k}
+              onPick={(k) => pickType(k || null)}
             />
           </SheetGroup>
         )}
       </>
     ) : view === "library" ? (
       <>
-        <SheetGroup label={TR_COPY.status}>
-          <Seg phone label={TR_COPY.status} opts={statusOpts(todoN)} value={url.lib.status} onPick={(k) => setLib({ status: k as TrStatus })} />
-        </SheetGroup>
         <SheetGroup label={TR_COPY.character}>
           <CharacterChips chars={chars} value={libCharId} onPick={(id) => setLib({ character: id })} short={shortName} />
         </SheetGroup>
         {libKind !== "highlights" && (
-          <>
-            <SheetGroup label={TR_COPY.sort}>
-              <SortChips value={url.lib.sort ?? DEFAULT_SORT} lib onPick={(k) => setLib({ sort: k })} />
-            </SheetGroup>
-            <SheetGroup label={TR_COPY.window}>
-              <WindowChips value={url.lib.win ?? "all"} onPick={(k) => setLib({ win: k })} />
-            </SheetGroup>
-          </>
+          <SheetGroup label={TR_COPY.sort}>
+            <SortChips value={url.lib.sort ?? DEFAULT_SORT} lib onPick={(k) => setLib({ sort: k })} />
+          </SheetGroup>
         )}
       </>
     ) : (
@@ -1377,9 +1406,6 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             <Seg phone label={TR_COPY.region} opts={regionOpts(regions)} value={url.tr.country ?? "all"} onPick={(k) => setTr({ country: k === "all" ? null : k })} />
           </SheetGroup>
         )}
-        <SheetGroup label={TR_COPY.status}>
-          <Seg phone label={TR_COPY.status} opts={statusOpts(todoN)} value={url.tr.status} onPick={(k) => setTr({ status: k as TrStatus })} />
-        </SheetGroup>
         <SheetGroup label={TR_COPY.network}>
           <Seg phone label={TR_COPY.network} opts={networkOpts(NETWORK_ORDER)} value={url.tr.network ?? "all"} onPick={(k) => setTr({ network: k === "all" ? null : (k as Platform) })} />
         </SheetGroup>
@@ -1411,9 +1437,6 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         </SheetGroup>
         <SheetGroup label={TR_COPY.sort}>
           <SortChips value={trSortOf(url.tr)} onPick={(k) => setTr({ sort: k })} />
-        </SheetGroup>
-        <SheetGroup label={TR_COPY.window}>
-          <WindowChips value={url.tr.win ?? "all"} onPick={(k) => setTr({ win: k })} />
         </SheetGroup>
       </>
     );
@@ -1447,10 +1470,10 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         <Empty text={at.error} onReload={at.reload} />
       ) : !at.types ? null : at.types.length === 0 ? (
         <Empty text={TR_COPY.noTypes} />
-      ) : typeBlocksN === 0 ? (
+      ) : typeBlocks.length === 0 ? (
         <Empty text={TR_COPY.nothingMatches} />
       ) : (
-        <AccountTypeList sections={typeSections} sectioned={!url.types.country} open={openSet} onToggle={toggleType} onOpen={openAccount} />
+        <AccountTypeList blocks={typeBlocks} open={openSet} onToggle={toggleType} onOpen={openAccount} onContent={openTypeContent} />
       )
     ) : view === "library" && libKind === "highlights" && profile ? (
       <div className="tr-hl">
@@ -1581,40 +1604,6 @@ function MoreWhenSeen({ onMore }: { onMore: () => void }) {
 
 /** Country: All · the codes (the Region control's look, "All countries") */
 const countryOpts = (codes: readonly string[]): SegOpt[] => [{ key: "all", label: TR_COPY.all, aria: TR_COPY.allCountries }, ...codes.map((c) => ({ key: c, label: c, flag: regionFlag(c), aria: c }))];
-
-/** Account type ▾: All account types · each one (by name) */
-function TypeDrop({ types, value, onPick }: { types: readonly { id: string; name: string }[]; value: string | null; onPick: (id: string | null) => void }) {
-  const t = types.find((x) => x.id === value) ?? null;
-  return (
-    <Drop label={t ? t.name : value ? TR_COPY.accountType : TR_COPY.allAccountTypes} chosen={!!value} title={TR_COPY.accountTypeTip} control="account_type">
-      {(close) => (
-        <>
-          <MenuRow
-            on={!value}
-            label={TR_COPY.allAccountTypes}
-            data="all"
-            onPick={() => {
-              onPick(null);
-              close();
-            }}
-          />
-          {types.map((x) => (
-            <MenuRow
-              key={x.id}
-              on={x.id === value}
-              label={x.name}
-              data={x.id}
-              onPick={() => {
-                onPick(x.id);
-                close();
-              }}
-            />
-          ))}
-        </>
-      )}
-    </Drop>
-  );
-}
 
 function Empty({ text, onReload, action = TR_COPY.reload }: { text: string; onReload?: () => void; action?: string }) {
   return (

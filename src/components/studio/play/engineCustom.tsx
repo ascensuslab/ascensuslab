@@ -2,7 +2,7 @@
 
 // The Engine menu's own rows (CSW1, 2026-12-01 — the Character swap handoff, section 3, in the menu's existing look:
 // Bartolic, 2026-12-01, "the engine visual should stay the same … it looks better than whats in the designer version").
-// Custom (Character swap; later more) and Tools (Keyframe · Cut-out · Depth map · Prompt · Draw, DT1) are rows built like the
+// Custom (Character swap; later more — Edit too since ED2: the Lightbox's editor) and Tools (Keyframe · Cut-out · Depth map · Prompt · Draw, DT1) are rows built like the
 // model rows: the mark in the icon slot (a custom engine: the app's mark on a black tile; a tool: its line icon), the
 // name, a tag and a price chip. Character swap's detail sits in the right pane like a family's models: its header, one
 // real example (Yours → Her: the carousel tutorial's run of 30 Nov), "One press runs" with each step, its model and
@@ -29,6 +29,7 @@ import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, QWEN21_WRITER_NAME, QWEN21_WR
 import { QWEN21_DEFAULT_STEPS } from "@/lib/qwen21/constants";
 import { estSwapUsd } from "@/lib/pricing";
 import { TOOL_NAME, toolId } from "@/lib/studio/tools";
+import { EDIT_WORDS } from "@/lib/studio/edit";
 import { SWAP_VIDEO_NAME, VIDEO_PRICES, swapPartUsd } from "@/lib/characterSwap/video";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { VOICE_ENGINE, VOICE_NAME, VOICE_WORDS, voiceMenuPrice } from "@/lib/studio/voiceEngine";
@@ -81,6 +82,8 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
         // Q21: the Qwen 2.1 BFS head swap on the account's RunPod, after Krea 2
         { id: QWEN21_ENGINE, name: QWEN21_NAME, tag: QWEN21_WORDS.tag, price: `≈ ${usd(qwen21PressUsd(1))}`, icon: null, custom: true, ready: true },
+        // ED2: the Lightbox's editor (body, mesh, skin; a picture or a video) — a custom engine whose id is the tool's
+        { id: toolId("edit"), name: TOOL_NAME.edit, tag: EDIT_WORDS.tag, price: "Free", icon: null, custom: true, ready: true },
       ]
     : [
         // HFD7 (the owner 12-13 06:48Z: "remove character swap please"): the video Character swap (off since PR1, NEON_VIDEO_OFF)
@@ -463,6 +466,37 @@ export function Qwen21Detail() {
       <div className="bp-mgrp">One press runs</div>
       {row(Icon.spark(13), "The swap prompt", QWEN21_WRITER_NAME, `≈ ${usd(QWEN21_WRITER_USD)}`)}
       {row(Icon.image(14), "Qwen 2.1 · BFS head swap", `RunPod · ${QWEN21_DEFAULT_STEPS} steps`, `≈ ${usd(estSwapUsd(QWEN21_DEFAULT_STEPS, 1))} a try`)}
+    </>
+  );
+}
+
+/** ED2: Edit's detail (the right pane): what the editor does with a picture and with a video, and what Save as new keeps */
+export function EditDetail() {
+  const row = (icon: ReactNode, name: string, what: string, price: string) => (
+    <div className="bp-mrow vp-ver cs-step">
+      <ExtraMark row={{ custom: false, icon }} />
+      <span className="tx">
+        <span className="n">{name}</span>
+        <span className="vp-chips">
+          <span className="md">{what}</span>
+          <span className="vp-chip price">{price}</span>
+        </span>
+      </span>
+    </div>
+  );
+  return (
+    <>
+      <div className="vp-sidehd">
+        <CustomMark />
+        <span className="tx">
+          <span className="n">{TOOL_NAME.edit}</span>
+          <span className="s">Free</span>
+        </span>
+      </div>
+      <p className="vp-note cb-in">{EDIT_WORDS.pane}</p>
+      <div className="bp-mgrp">What it edits</div>
+      {row(Icon.image(14), "A picture", "Body · Mesh · Skin · Steps", "Free")}
+      {row(Icon.film(14), "A video", "Body · Face · Skin · Steps", "Free")}
     </>
   );
 }

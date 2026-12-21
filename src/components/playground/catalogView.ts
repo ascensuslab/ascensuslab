@@ -113,8 +113,8 @@ export const ARROW_PATH = "M5 12h14 M13 6l6 6-6 6";
 /** the workflow icon of the "used" badge (two boxes + an elbow) */
 export const WORKFLOW_PATH = "M4 4.5h6.5v5H4z M13.5 14.5H20v5h-6.5z M7.25 9.5v4.5a3 3 0 0 0 3 3h3.25";
 export const CHECK_PATH = "M5 12.5l4.5 4.5L19 7.5";
-/** the ★ (a favourite) — a five-point star in the 24 px box */
-export const STAR_PATH = "M12 3.6l2.55 5.17 5.7.83-4.13 4.02.98 5.68L12 16.62l-5.1 2.68.98-5.68-4.13-4.02 5.7-.83z";
+/** the ★ (a favourite) */
+export { STAR_PATH } from "@/components/ui/starPath";
 
 // ── the capability ───────────────────────────────────────────────────────────────────────────────────────────────────
 export type Capability = { cap: string; ins: InType[]; out: OutType };

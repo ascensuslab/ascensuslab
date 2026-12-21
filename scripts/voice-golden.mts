@@ -280,7 +280,9 @@ try {
 
 // ── the routes and the config (their source) ──
 const src = (p: string) => readFileSync(p, "utf8");
-for (const r of ["say", "history", "places", "file/[id]"]) {
+// CV1 REPIN (2026-12-20): GET /api/voice/history went with the character tab's "Make her say" (the Voice tab is the CRM's
+// marketing studio now: /api/crm-voices, scripts/crm-voices-golden.mts); was ["say", "history", "places", "file/[id]"]
+for (const r of ["say", "places", "file/[id]"]) {
   const s = src(`src/app/api/voice/${r}/route.ts`);
   eq(`route ${r}: the RV gate first`, /const \{ user, refusal \} = await requireVoiceUser\(\);\s*if \(!user\) return refusal;/.test(s), true);
 }

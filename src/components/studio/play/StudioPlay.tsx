@@ -48,7 +48,7 @@ import { WorkflowsApiError, cancelRun, continueRun, getRun, runDefinition, type 
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, CHARACTER_SWAP, SWAP_BULK_MAX, SWAP_NAME, controlNameOf, countOf, isCarouselEngine, isCharacterSwap, swapModelDraftOf, swapSettingsValue, swapTryOf, usd, type SwapOpenFrom, type SwapReuse, type SwapSettings } from "@/lib/studio/characterSwap";
 import { CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, carouselRunOf, carouselStateOf, carouselSettingsOf, handedCarousel, isCarouselRun, slidesOfCopy } from "@/lib/studio/carouselEngine";
 // LB1: the output's media in THE lightbox
-import { carouselItems, originalIndexOf, outSized, plainTryItems, stepItems, swapSteps, toolItems, videoSwapSteps } from "@/lib/studio/outputLightbox";
+import { carouselItems, originalIndexOf, outSized, plainTryItems, recordedOriginalOf, stepItems, swapSteps, toolItems, videoSwapSteps, withRecordedOriginal } from "@/lib/studio/outputLightbox";
 import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
@@ -133,7 +133,7 @@ import { SC_ENGINE, isScEngine } from "@/lib/studio/seedanceCreative";
 import { useSeedanceCreative } from "./seedanceCreative/useSeedanceCreative";
 import { SC_CLIP_PLACE, SC_PICS_PLACE, ScBlock, ScFoot, scSpotOf } from "./seedanceCreative/SeedanceCreativeBar";
 import { HW_ENGINE, HW_NAME, hwIsOutfitPic, isHwEngine } from "@/lib/studio/happywanEngine";
-import { HW_REEL_MAX_S } from "@/lib/happywan/model";
+import { HW_REEL_MAX_S, hwMaxSecondsOf } from "@/lib/happywan/model";
 import { useHappyWan } from "./happywan/useHappyWan";
 import { HW_PICS_PLACE, HW_REEL_PLACE, HwBlock, HwFoot, hwSpotOf } from "./happywan/HappyWanBar";
 import { useSwapViews } from "./swap/useSwapViews";
@@ -178,6 +178,7 @@ import { engineLabel } from "@/lib/studio/engineLabel";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
+import { EditStage } from "./edit/EditStage";
 // CSW2: the right side's sources, the bar's places (source/)
 import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, mediaAccepts, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SEEDANCE_REF_MAX_S } from "@/lib/seedance/creativeEngine/manifest";
@@ -186,6 +187,9 @@ import { herThree, type HerThree } from "@/lib/studio/characterSwap";
 import { customUseAgainOf, herOverridesOf } from "@/lib/studio/customUseAgain";
 import { BarProvider, SOUNDS_SPOT, useBar, useBarAim, useBarPlace, useIncoming } from "./source/useBar";
 import ClipPaste from "@/components/contentMenu/ClipPaste";
+import { useCutInputs, type CutInput } from "./cut/useCutInputs";
+import { withCut } from "@/lib/studio/cut";
+import { SC_CLIP_MAX_S } from "@/lib/seedanceCreative/model";
 import { SourceSwitch, useRightSide } from "./source/SourceSwitch";
 import SourcePane, { DragTile, type SourceKeep } from "./source/SourcePane";
 import { MediaDrags } from "./source/dragMedia";
@@ -688,7 +692,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const carouselOn = isCarouselEngine(draft?.model);
   // CSW3: a tool in the bar (tools/useTools.ts)
   const toolOn = isToolEngine(draft?.model);
-  const tools = useTools({ studio: VIEW_KEY, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
+  const tools = useTools({ studio: VIEW_KEY, draft, setDraft, characters, tries: runs.tries, add: runs.add, sel, select: setSel });
   const videoSwapOn = isCharacterSwapVideo(draft?.model);
   const describeOn = isDescribeEngine(draft?.model);
   const krea2On = isKrea2Engine(draft?.model);
@@ -806,6 +810,24 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const madeSources = useMemo(() => sourcesOf(draft?.model ?? "", carouselPics ?? pics, candidsOf(character).map((a) => a.url)), [draft?.model, carouselPics, pics, character]);
   // CSW4: Character swap in the Video Studio — its bar, its presses and its tries (one run each)
   const vswap = useSwapVideo({ on: videoSwapOn, draft, setDraft, character, herSwap: herOver, add: runs.add, drop: runs.drop, select: setSel, tries: useMemo(() => runs.tries.filter((t) => isCharacterSwapVideo(t.model)).map((t) => t.id), [runs.tries]) });
+  // VC1: the bar's videos a right-click can cut (the content menu's Cut video): its own pictures in every engine (a plain
+  // model's, Character swap's reels, Motion control's reel, Seedance creative's clip, the Voice engine's reels) and
+  // Seedance creative's reference videos; each with its place's limit (the editor opens on the first seconds it takes)
+  const hwControl = hw.settings.control;
+  const { items: scItems, replaceItem: scReplace } = sc;
+  const cutInputs = useMemo<CutInput[]>(() => {
+    const limit = toolOn || voiceOn ? null : hwOn ? hwMaxSecondsOf(hwControl) : scOn ? SC_CLIP_MAX_S : videoSwapOn ? SWAP_VIDEO_MAX_SECONDS : REF_VIDEO_MAX_S;
+    const own = pics
+      .filter((p) => p.kind === "video")
+      .map((p): CutInput => ({ pic: p, limit, put: (cut) => setDraft((d) => ({ ...d, pictures: withCut(d.pictures, p.url, cut) })) }));
+    const scRefs = scOn
+      ? scItems
+          .filter((i) => i.kind === "video" && !pics.some((p) => p.url === i.url))
+          .map((i): CutInput => ({ pic: { url: i.url, kind: "video", label: "Reference", from: "Reference" }, limit: SEEDANCE_REF_MAX_S, put: (cut) => scReplace(i.url, cut.url) }))
+      : [];
+    return [...own, ...scRefs];
+  }, [pics, toolOn, voiceOn, hwOn, hwControl, scOn, videoSwapOn, setDraft, scItems, scReplace]);
+  const cutting = useCutInputs(cutInputs);
   // HC1: the files this press sends that may be another character's (lib/studio/herCheck.ts) — a plain model's pictures,
   // each engine's pictures / reels / references (its Inputs list where it has one); the tools make no try of hers
   const herCheckPics: readonly HerCheckPic[] = toolOn
@@ -1444,7 +1466,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     tapped.current = t.key;
   };
   // US1: unified tries strip — image, video, custom, and tool tries of the open session together
-  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
+  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise; ED1: + Edit's
   // SS1: the browser's tries of the open session (the runs are read by session)
   // SR2: a try taken out of the session by hand is not in it (a whole try by its id; one take of a swap run by its key)
   const sf = sessions.filter;
@@ -1461,11 +1483,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return askedN[t.id] ?? askedNOf(usedViewOf(t)?.inputs);
     };
     return tilesOf(
-      [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
+      [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries, ...tools.edit.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
         .sort((a, b) => b.at - a.at),
       partsOf,
     ).filter((t) => !outOfStrip(sf, t));
-  }, [runs.tries, tools.frameTries, tools.draw.tries, sf, team.actor.id, tries.byId, carouselRuns.byId, errs, askedN]);
+  }, [runs.tries, tools.frameTries, tools.draw.tries, tools.edit.tries, sf, team.actor.id, tries.byId, carouselRuns.byId, errs, askedN]);
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
@@ -1795,6 +1817,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
           const reel = tools.frameById.get(shown.id)?.reel;
           if (reel) return [{ ...reel, kind: "video" as const }];
+          // ED1: a saved edit — the file it was edited from
+          const edited = tools.edit.byId.get(shown.id);
+          if (edited) return [{ url: edited.from.url, kind: edited.from.kind, label: edited.from.label, from: edited.from.from }];
           const inp = tv?.input?.input;
           return inp ? [{ url: inp.url, kind: inp.kind, label: "The picture", from: TOOL_NAMES[shown.tool] ?? "", ...(inp.origin ? { origin: inp.origin } : {}) }] : null;
         })()
@@ -1829,6 +1854,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     const r = readOf(id);
     return r && r !== "none" ? openedDraft({ ...r.view, model, characterId: null }, newDraft()) : null;
   };
+  // AO4d: a try's run stamp (params.studio) as read, for the original it names
+  const studioOf = (id: string): unknown => {
+    const r = readOf(id);
+    return r && r !== "none" ? r.view.studio : null;
+  };
   // GP1: a try's run inputs as sent (its settings for the lightbox's Info)
   const inputsOf = (id: string): unknown => {
     const r = readOf(id);
@@ -1842,21 +1872,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const name = TOOL_NAMES[shown.tool] ?? shown.tool;
       const frame = shown.tool === "keyframe" ? tools.frameById.get(shown.id) : undefined;
       const drawn = shown.tool === "draw" ? tools.draw.byId.get(shown.id) : undefined;
+      const edited = shown.tool === "edit" ? tools.edit.byId.get(shown.id) : undefined;
       const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
       const k = shown.tool === "cutout" || shown.tool === "depth" ? shown.tool : null;
       outItems = toolItems({
         no,
         tool: name,
-        made: !isBrowserTool(shown.tool),
-        url: frame?.url ?? drawn?.url ?? (tv?.status === "done" && shown.tool !== "neon" ? tv.url : null),
+        // ED1: a saved edit is a new output of the account (Edit again, in the Lightbox too)
+        made: !isBrowserTool(shown.tool) || shown.tool === "edit",
+        url: frame?.url ?? drawn?.url ?? edited?.url ?? (tv?.status === "done" && shown.tool !== "neon" ? tv.url : null),
         madeWith: k ? `${name} · ${IMAGE_TOOL_SPEC[k].models.find((m) => m.id === tv?.input?.model)?.name ?? IMAGE_TOOL_SPEC[k].models[0].name}` : name,
         from: frame
           ? { url: frame.reel.url, video: true, label: "The reel", meta: `At ${hundredthClock(frame.time)}` }
           : drawn
             ? { url: drawn.from.url, video: false, label: "The picture", meta: drawn.from.from || drawn.from.label }
-            : tv?.input
-              ? { url: tv.input.input.url, video: false, label: "The picture", meta: name }
-              : null,
+            : edited
+              ? { url: edited.from.url, video: edited.from.kind === "video", label: edited.from.kind === "video" ? "The video" : "The picture", meta: edited.from.from || edited.from.label }
+              : tv?.input
+                ? { url: tv.input.input.url, video: false, label: "The picture", meta: name }
+                : null,
       });
     } else if (isCharacterSwapVideo(shown.model)) {
       const view = vswap.views.byId[shown.id];
@@ -1890,7 +1924,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
             inputs: inputsOf(t.id),
             // VX2: Dubbing + Lip-sync words its own rows (an old run's `veed: false` never reads "Veed: Off")
             ...(isVoiceEngine(t.model) ? { settings: voiceTryRows(inputsOf(t.id)) } : {}),
-            sources: pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
+            // AO4d: the original its run names (a connector run's reel, not among what it sent) wins
+            sources: withRecordedOriginal(
+              pics.map((p, i) => ({ url: p.url, video: p.kind === "video", label: p.label, from: p.from, ...(i === at ? { original: true } : {}) })),
+              recordedOriginalOf(studioOf(t.id)),
+            ),
           };
           // PS1: a tile of a try of N pictures is its picture ("Try 4 · 2/5"); RV1c: the try on show with her voice added
           // opens as its voiced video
@@ -2046,7 +2084,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
         </div>
       </header>
       <div className="bp-body">
-        <aside className="bp-side" aria-label="What to make" {...bar.barProps}>
+        <aside className="bp-side" aria-label="What to make" data-studio-inputs="" {...bar.barProps}>
           <span className="bp-glass side" aria-hidden />
           <div className="bp-scroll" {...kv.bar}>
             {infoErr ? <div className="bp-err">{infoErr}</div> : null}
@@ -2272,7 +2310,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           <MediaDrags pics={shownPics}>
           <SavedFilesContext.Provider value={savedFiles}>
           <div className="bp-out">
-            {shown && shown.tool ? (
+            {tools.edit.stageUp && !sessFull ? (
+              // ED1: the Edit tool's stage, while a file is in its bar and no try is picked over it
+              <EditStage e={tools.edit} />
+            ) : shown && shown.tool ? (
               <ToolTry
                 key={shown.key}
                 no={shownNo}
@@ -2836,6 +2877,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       />
       {picked && compareItems.length > 0 ? <CompareLightbox items={compareItems} onClose={() => setComparing(false)} /> : null}
       {vswap.asking ? <KeyframeQueue ask={vswap.asking} onClose={vswap.closeAsk} /> : null}
+      {cutting}
     </div>
     </SentZoomProvider>
     </InputsPickerProvider>

@@ -73,9 +73,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { KREA2_ENGINE, KREA2_NAME, KREA2_WORDS, krea2PressUsd } from "@/lib/studio/krea2Engine";
 import { QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS, qwen21Body, qwen21MissingKey, qwen21PicsOf, qwen21PressUsd, readQwen21Settings } from "@/lib/studio/qwen21Engine";
 import { definition as qwen21Def } from "@/lib/qwen21/definition";
+import { swapSteps } from "@/lib/studio/outputLightbox";
+import { rawWordOf } from "@/components/lightbox/lightboxModel";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { composeSystem } from "@/lib/swapPrompt";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
+import { EDIT_WORDS } from "@/lib/studio/edit";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
 
@@ -756,7 +759,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
 
 // DT1 · the Draw tool
 {
-  ok(TOOL_KEYS.length === 5 && TOOL_KEYS[4] === "draw" && toolKeyOf("tool:draw") === "draw" && toolId("draw") === "tool:draw" && toolKeyOf("tool:drawing") === null, "DT Draw is the fifth tool, engine id tool:draw");
+  ok(TOOL_KEYS.length === 6 && TOOL_KEYS[4] === "draw" && toolKeyOf("tool:draw") === "draw" && toolId("draw") === "tool:draw" && toolKeyOf("tool:drawing") === null, "DT Draw is the fifth tool (Edit, ED1, the sixth), engine id tool:draw");
   ok(TOOL_NAME.draw === "Draw" && TOOL_VERB.draw === "Save" && TOOL_PRICE.draw === 0, "DT its name, its button Save, free");
   ok(isBrowserTool("draw") && isBrowserTool("keyframe") && !isBrowserTool("cutout") && !isBrowserTool("depth") && !isBrowserTool("neon") && !isBrowserTool(null), "DT Draw and Keyframe make no run: their tries are kept in the browser");
   const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
@@ -782,7 +785,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(/import MarkCanvas, \{ type Placed \} from "\.\/MarkCanvas";/.test(block) && /<MarkCanvas\b/.test(block) && /<DrawBlock draw=\{t\.draw\}/.test(readFileSync("src/components/studio/play/tools/ToolBar.tsx", "utf8")), "DT the bar is the drawing surface (moved from the removed Edit page, draw/MarkCanvas.tsx)");
   const tryView = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
   ok(["Use in Character swap", "Use as a picture", "Cut-out", "Depth map", "Make a video", "Draw on it again"].every((w) => tryView.includes(`"${w}"`)) && /t\.openTool\("draw", dp\)/.test(tryView), "DT a Draw try's Next row");
-  ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries\]/.test(page), "DT Draw's tries are numbered with the rest");
+  ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries, \.\.\.tools\.edit\.tries\]/.test(page), "DT Draw's tries are numbered with the rest (ED1: and Edit's)");
 }
 
 
@@ -857,6 +860,8 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price, !!r.testing])) === JSON.stringify([[CHARACTER_SWAP, "Pose control", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`, false], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`, false],
     // Q21 REPIN (2026-12-14): Qwen 2.1 (its name, tag and price: the writer + one 80-step try)
     [QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS.tag, `≈ ${usd(qwen21PressUsd(1))}`, false],
+    // ED2 (2026-12-21, the owner: "i want custom engine editor instead"): Edit (the Lightbox's editor) is a Custom row, id tool:edit, Free
+    ["tool:edit", "Edit", EDIT_WORDS.tag, "Free", false],
     ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide", true],
     // REPIN (12-12): K2 11414bb6 (12-06) Krea 2 (its own name, tag and price)
     [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`, true]]) &&
@@ -1263,6 +1268,25 @@ function CB_ALL_OFF(ce: typeof import("@/lib/studio/carouselEngine")) {
     `Q21 a try read back: Original · Meta prompt · Qwen 2.1, no depth map, no Open in (${qt.steps.map((x) => x.name).join(" · ")})`);
   ok(JSON.stringify(qt.sent) === JSON.stringify(["F", "B", "E", "X"]) && JSON.stringify(qt.sentNames) === JSON.stringify(["Her face", "Her body", "Her expressions", "Extra"]) && qt.reader === "Gemini 3.8 Flash" && qt.prompt === "FULL" && JSON.stringify(qt.makerSettings) === JSON.stringify({ steps: 40, seed: 7 }) && Math.abs(qt.total - (0.0087 + 0.032)) < 1e-9,
     `Q21 what went to Qwen 2.1 (her pictures by name), the writer, the full prompt, steps + seed, the cost: ${JSON.stringify([qt.sent, qt.makerSettings, qt.total])}`);
+  // LT2 (2026-12-18, the owner: "we are getting 2 pics from the qwen 2.1 … one has LUT in it and one not? we need to be
+  // able to see both pics"): the GPU step's raw decode is the try's No LUT picture, and its Lightbox walks both
+  ok(qt.noLut === null, "LT2 a Qwen 2.1 try whose GPU step gave no raw has no No LUT picture");
+  const qRaw = qSteps.map((x) => (x.key === "swaps" ? { ...x, outputs: { image: "OUT", graded: ["OUT"], raw: ["RAW"], seed: 7 } } : x));
+  const ql = swapTryOf(run("done", qRaw, q.inputs), 1, place, { qwen21: true });
+  const qItems = swapSteps(ql).filter((x) => x.url);
+  ok(ql.result === "OUT" && ql.noLut === "RAW" && qItems.map((x) => `${x.name}=${x.url}`).slice(0, 3).join(" | ") === `Original=${place.url} | ${QWEN21_NAME} · With LUT=OUT | ${QWEN21_NAME} · No LUT=RAW` && qItems[2].original === place.url && qItems[2].made === true,
+    `LT2 the try keeps both pictures (With LUT = output, No LUT = raw), both in its Lightbox, the No LUT one made from the photo: ${qItems.map((x) => x.name).join(" · ")}`);
+  const qRun = swapTryOf(run("running", qRaw.slice(0, 1), q.inputs), 1, place, { qwen21: true });
+  const notQ = swapTryOf(run("done", qRaw, q.inputs), 1, place, { describe: true });
+  ok(qRun.noLut === null && notQ.noLut === undefined && !swapSteps(notQ).some((x) => / · (With|No) LUT$/.test(x.name)),
+    "LT2 a running Qwen 2.1 try has no No LUT picture yet; another engine's try never has one (its steps keep their names)");
+  ok(rawWordOf({ lut: 0.3 }) === "No LUT" && rawWordOf({ lut: null }) === "Raw" && rawWordOf({}) === "Raw",
+    "LT2 the Lightbox toggle reads No LUT on a Qwen 2.1 picture (a known LUT strength), Raw otherwise (Krea 2, old swaps)");
+  const { lutVersionOf } = await import("@/lib/mcp/appRun");
+  ok(lutVersionOf("https://s/x/swaps/g/output_0.png", [{ url: "https://s/x/swaps/g/output_0.png", prefix: "output" }], 0.3) === "with LUT 0.3" &&
+    lutVersionOf("https://s/x/swaps/g/raw_0.png", null, 0.3) === "no LUT" && lutVersionOf("https://s/x/swaps/g/output_1.png", [], null) === "with LUT" &&
+    lutVersionOf("https://s/x/a.png", [], 0.3) === null,
+    "LT2 the connector's get_run names a Qwen 2.1 file's version: with LUT (its strength) / no LUT, by the worker's list else the file name");
   const qr = swapTryOf(run("running", qSteps.slice(0, 1), q.inputs), 1, place, { qwen21: true });
   ok(qr.status === "running" && JSON.stringify(qr.sent) === JSON.stringify(["F", "B", "E"]) && qr.reader === "Gemini 3.8 Flash", "Q21 before the GPU step: her pictures as the character step picked them, the writer named");
   ok(swapRetry({ ...qt, steps: qt.steps.map((x) => (x.key === "swap" ? { ...x, state: "failed" as const } : x)) }).reuse.paragraph === "WORDS", "Q21 Try again after a failed GPU job reuses Gemini's words (only Qwen 2.1 runs again)");

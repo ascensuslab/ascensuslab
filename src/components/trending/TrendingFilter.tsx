@@ -21,13 +21,12 @@ import {
   SORT_TIP,
   SORT_WORD,
   TR_COPY,
-  WINDOW_ORDER,
-  WINDOW_WORD,
   type OurCharacter,
   type Platform,
   type TrSort,
-  type TrWindow,
 } from "@/components/trending/trendingModel";
+import FavStar from "@/components/trending/FavStar";
+import { typeChoiceOf, type TypeChoice } from "@/lib/trending/typeChoices";
 
 export type SegOpt = { key: string; label?: string; icon?: string; count?: number | null; aria?: string; /** a region's flag emoji, after the label */ flag?: string };
 
@@ -112,12 +111,13 @@ export function Drop({ label, avatar, letter, chosen, title, control, phone, chi
   );
 }
 
-/** a menu row (30 high, the ✓ at the end when on) */
-export function MenuRow({ on, avatar, letter, label, onPick, data, title }: { on: boolean; avatar?: string | null; letter?: string; label: string; onPick: () => void; data?: string; title?: string }) {
+/** a menu row (30 high, the ✓ at the end when on); `star` = a favorite's ★ after the label (its `title` says it) */
+export function MenuRow({ on, avatar, letter, label, onPick, data, title, star }: { on: boolean; avatar?: string | null; letter?: string; label: string; onPick: () => void; data?: string; title?: string; star?: boolean }) {
   return (
     <button type="button" role="menuitemcheckbox" aria-checked={on} className={on ? "on" : undefined} data-row={data} title={title} onClick={onPick}>
       {letter ? <Av src={null} cls="av" letter={letter} /> : avatar !== undefined && <Av src={avatar} cls="av" />}
       <span className="l">{label}</span>
+      {star && <FavStar />}
       <span className="ok">{on && <Glyph d={TICK} size={12} sw={2.6} />}</span>
     </button>
   );
@@ -221,12 +221,17 @@ export function CharacterChips({ chars, value, onPick, short }: { chars: readonl
   );
 }
 
-/** 36 high chips (Tags: several at once; Added by: one — "Anyone" filled when none) */
-export function Chips({ opts, on, onPick, filled = false, data }: { opts: readonly { key: string; label: string }[]; on: (key: string) => boolean; onPick: (key: string) => void; filled?: boolean; data: string }) {
+export type ChipOpt = { key: string; label: string; star?: boolean };
+/** the Account type chips (the phone's sheet), the favorites with their ★ */
+export const typeChipOpts = (types: readonly TypeChoice[]): ChipOpt[] => types.map((t) => ({ key: t.id, label: t.name, ...(t.favorite ? { star: true } : {}) }));
+
+/** 36 high chips (Tags: several at once; Added by: one — "Anyone" filled when none); `star` = a favorite's ★ */
+export function Chips({ opts, on, onPick, filled = false, data }: { opts: readonly ChipOpt[]; on: (key: string) => boolean; onPick: (key: string) => void; filled?: boolean; data: string }) {
   return (
     <div className={`tr-schips${filled ? " filled" : ""}`} data-chips={data}>
       {opts.map((o) => (
-        <button key={o.key} type="button" className={on(o.key) ? "on" : undefined} aria-pressed={on(o.key)} onClick={() => onPick(o.key)}>
+        <button key={o.key} type="button" className={on(o.key) ? "on" : undefined} aria-pressed={on(o.key)} title={o.star ? TR_COPY.favoriteRow(o.label) : undefined} onClick={() => onPick(o.key)}>
+          {o.star && <FavStar size={12} />}
           {o.label}
         </button>
       ))}
@@ -271,31 +276,48 @@ export function SortChips({ value, lib, onPick }: { value: TrSort; lib?: boolean
   return <Chips filled data="sort" opts={(lib ? LIB_SORT_ORDER : SORT_ORDER).map((k) => ({ key: k, label: word[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrSort)} />;
 }
 
-/** the posted-date window (Past day · Past week · Past month · All time — the network's posting date, else the day it was
- *  added); on = anything but All time */
-export function WindowDrop({ value, onPick }: { value: TrWindow; onPick: (w: TrWindow) => void }) {
+/** Account type ▾: All account types · the Favorites (★, the owners' order) · a line · the others by name — Profiles', All content's and Account types' rows
+ *  (moved here from TrendingPage, 2026-12-20, so All content uses it too). One row per name; `value` = any id of a row */
+export function TypeDrop({ types, value, onPick }: { types: readonly TypeChoice[]; value: string | null; onPick: (id: string | null) => void }) {
+  const t = typeChoiceOf(types, value);
+  const favs = types.filter((x) => x.favorite);
+  const rest = types.filter((x) => !x.favorite);
+  const row = (x: TypeChoice, close: () => void) => (
+    <MenuRow
+      key={x.id}
+      on={x === t}
+      label={x.name}
+      data={x.id}
+      {...(x.favorite ? { star: true, title: TR_COPY.favoriteRow(x.name) } : {})}
+      onPick={() => {
+        onPick(x.id);
+        close();
+      }}
+    />
+  );
   return (
-    <Drop label={WINDOW_WORD[value]} chosen={value !== "all"} title={TR_COPY.windowTip} control="window">
+    <Drop label={t ? t.name : value ? TR_COPY.accountType : TR_COPY.allAccountTypes} chosen={!!value} title={TR_COPY.accountTypeTip} control="account_type">
       {(close) => (
         <>
-          {WINDOW_ORDER.map((k) => (
-            <MenuRow
-              key={k}
-              on={k === value}
-              label={WINDOW_WORD[k]}
-              data={k}
-              onPick={() => {
-                onPick(k);
-                close();
-              }}
-            />
-          ))}
+          <MenuRow
+            on={!value}
+            label={TR_COPY.allAccountTypes}
+            data="all"
+            onPick={() => {
+              onPick(null);
+              close();
+            }}
+          />
+          {favs.length > 0 && (
+            <div className="tr-mhd" role="presentation" title={TR_COPY.favoriteTip}>
+              {TR_COPY.favorites}
+            </div>
+          )}
+          {favs.map((x) => row(x, close))}
+          {favs.length > 0 && rest.length > 0 && <div className="tr-msep" role="separator" />}
+          {rest.map((x) => row(x, close))}
         </>
       )}
     </Drop>
   );
-}
-/** the phone sheet's window: one chip each */
-export function WindowChips({ value, onPick }: { value: TrWindow; onPick: (w: TrWindow) => void }) {
-  return <Chips filled data="window" opts={WINDOW_ORDER.map((k) => ({ key: k, label: WINDOW_WORD[k] }))} on={(k) => k === value} onPick={(k) => onPick(k as TrWindow)} />;
 }

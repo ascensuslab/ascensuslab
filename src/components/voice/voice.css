@@ -2,11 +2,6 @@
    The design kit (docs/DESIGN.md): tokens only, controls 28 / radius 6, menus radius 8 with rows radius 5, small tags
    radius 3; the orb is round on purpose (the owner's Orb Kit, 2026-12-05), like the switch. */
 
-/* the voice tile with its orb: the orb at the left is the play button, the name / note / bars beside it */
-.ch-voicetile.has-orb{flex-direction:row;align-items:center;gap:12px}
-.ch-voicetile.has-orb .vorb{flex:none}
-.ch-voicetile.has-orb .vbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.ch-voicetile.has-orb .vp{padding-top:4px}
 .vo-box{display:inline-block;flex:none;line-height:0}
 /* VP1 (2026-12-12, docs/VOICE.md "Hear her voice"): the orb you click to hear her voice (PreviewOrb) — the whole orb is the
    button; a hairline ring while her sample plays; still and not clickable without a sample. Menus' row styles are undone. */

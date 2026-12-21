@@ -666,6 +666,10 @@ export type SwapTryView = {
   failed: { step: SwapStep; reason: string } | null;
   /** the picture made, else null */
   result: string | null;
+  /** LT2 (2026-12-18 — the owner: "we are getting 2 pics from the qwen 2.1 … one has LUT in it and one not? we need to be
+   *  able to see both pics"): a Qwen 2.1 try's same picture before the LUT (the worker's raw_<k>.png; `result` is the
+   *  graded output_<k>.png); absent or null = none (every other engine, a try not done, an old one without its raw) */
+  noLut?: string | null;
   /** what went to Seedream, in order: [depth map or room-only map, face, bust, body]; "" = not made yet (the others keep their numbers) */
   sent: string[];
   /** CS4: Seedream's own settings as the call got them (size, output format, background …; not its pictures, prompt or
@@ -786,6 +790,8 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
   const promptGiven = s(inputs.prompt);
   const paragraph = s(para?.outputs?.paragraph) || paraGiven || s(describe?.outputs?.text);
   const swapUrl = s(child?.outputs?.url) || s(child?.outputs?.image) || null;
+  // LT2: the GPU step's raw decode (runpodWorkers qwen21 outputs: graded / raw, one each per take)
+  const rawOut = Array.isArray(child?.outputs?.raw) ? s(child.outputs.raw[0]) : s(child?.outputs?.raw);
 
   // a run that failed with a row left open: that row is the one that failed; a cancelled run's open rows were stopped
   const waitingAfterEnd = (st: SwapStepState): SwapStepState => (ended && (st === "waiting" || st === "running") ? "failed" : cancelled && st === "running" ? "waiting" : st);
@@ -902,6 +908,7 @@ export function swapTryOf(view: Pick<RunView, "status" | "steps" | "inputs" | "e
     progress,
     failed: failedStep ? { step: failedStep, reason: failedStep.line } : status === "failed" ? { step: steps[steps.length - 1], reason: (view.error ?? "The run failed.").replace(/^Step "[^"]*":\s*/, "") } : null,
     result: status === "done" ? swapUrl : null,
+    ...(isQwen ? { noLut: status === "done" && rawOut && rawOut !== swapUrl ? rawOut : null } : {}),
     sent: sentRaw.map(s),
     makerSettings: isQwen ? qwen21SettingsOf(isObjV(child?.inputs) ? child.inputs : inputs, child?.outputs)
       : isObjV(child?.inputs) ? swapParamsOf({ ...child.inputs, characterId: "" }, true) : swapParamsOf({ ...(s(inputs.size) ? { size: s(inputs.size) } : {}), ...(isObjV(inputs.params) ? inputs.params : {}) }, true),

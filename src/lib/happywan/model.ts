@@ -885,6 +885,17 @@ export const controlUsdOf = (seconds: number, control: HwControl): number =>
  *  are) at that same input rate. Pure. */
 export const hwUsdOf = (seconds: number, outUsd: number, control: HwControl = HW_CONTROL_DEFAULT, videoSeconds = 0, inRate = 1): number =>
   Math.round((outUsd + outUsd * inRate + (seconds > 0 ? (outUsd / seconds) * videoSeconds * inRate : 0) + controlUsdOf(seconds, control)) * 10000) / 10000;
+/** HP1 (2026-12-18, the owner: "something is wrong with the prices"): what one second of the reel it watches really
+ *  costs, read off two of Atlas's own quotes — the video alone (`outUsd`) and the same body with the reel as its
+ *  reference video (`withReelUsd`): their difference over the reel's seconds (Atlas measures at most 45). Atlas bills it
+ *  at the output rate (HappyWan), at 60 % (Prime) and, on an ESR tier, at the source clip's rate (Prime 720p-ESR = 60 %
+ *  of 480p's — `inRate` × the 720p-ESR rate showed $0.23 too much on 15 s): no table here, the quote says. null = no
+ *  quote with the reel (not read yet, or Atlas could not read the file): the caller keeps `inRate`. Pure. */
+export function hwWatchUsdPerS(outUsd: number | null, withReelUsd: number | null, reelSeconds: number | null | undefined): number | null {
+  if (outUsd === null || withReelUsd === null || !(withReelUsd > outUsd)) return null;
+  if (typeof reelSeconds !== "number" || !Number.isFinite(reelSeconds) || reelSeconds <= 0) return null;
+  return (withReelUsd - outUsd) / Math.min(reelSeconds, HW_VIDEO_TOTAL_S);
+}
 /** PB1: Gemini 3.8 Flash's two reads on the account's OpenRouter key, what they really cost (workflow_steps.usd of the
  *  done runs, 12-06..16: the scene description ≈ $0.0027 over 13, the read of her pictures ≈ $0.0095 over 11) */
 export const HW_SCENE_USD = 0.003;
@@ -892,16 +903,21 @@ export const HW_SORT_USD = 0.01;
 /** PB1: a press step by step (Generate's hover; its price = their total): what drives her (SAM 3 · the depth map on the
  *  app's WaveSpeed key · the 3D previs · nothing), the scene description and the read of her pictures when the press
  *  makes them, then HappyWan — the video, the reel it watches (at `inRate`), her videos (at `inRate`). `outUsd` = the
- *  quote for the video alone (null: not read yet); `videoSeconds` null = her videos' length not read yet. Pure. */
+ *  quote for the video alone (null: not read yet); `videoSeconds` null = her videos' length not read yet. HP1:
+ *  `watchUsdPerS` = a second watched as Atlas quotes it (hwWatchUsdPerS) — the reel and her videos at that; absent,
+ *  `inRate` × the output's rate. Pure. */
 export function hwPriceLines(o: {
   seconds: number; outUsd: number | null; control: HwControl; model: string; resolution: string;
-  inRate?: number; videos?: number; videoSeconds?: number | null; scene?: boolean; sort?: boolean;
+  inRate?: number; watchUsdPerS?: number | null; videos?: number; videoSeconds?: number | null; scene?: boolean; sort?: boolean;
 }): PriceLine[] {
   const s = o.seconds;
-  const inRate = o.inRate ?? 1;
-  const at = inRate < 1 ? ` at ${Math.round(inRate * 100)} %` : "";
   const name = hwModelName(o.model);
-  const rate = o.outUsd !== null && s > 0 ? o.outUsd / s : null;
+  const outRate = o.outUsd !== null && s > 0 ? o.outUsd / s : null;
+  const quoted = typeof o.watchUsdPerS === "number" && o.watchUsdPerS > 0 ? o.watchUsdPerS : null;
+  /** a second watched: Atlas's quote, else the model's share of a second made */
+  const rate = outRate === null ? null : (quoted ?? outRate * (o.inRate ?? 1));
+  const share = rate !== null && outRate ? rate / outRate : (o.inRate ?? 1);
+  const at = share < 0.995 ? ` at ${Math.round(share * 100)} %` : "";
   const r4 = (n: number) => Math.round(n * 10000) / 10000;
   const lines: PriceLine[] = [];
   const label = HW_CONTROLS.find((c) => c.key === o.control)?.label ?? "";
@@ -911,14 +927,14 @@ export function hwPriceLines(o: {
   if (o.scene) lines.push({ name: "Scene description", model: "Gemini 3.8 Flash", usd: HW_SCENE_USD, approx: true, payer: "openrouter" });
   if (o.sort) lines.push({ name: "Reads her pictures", model: "Gemini 3.8 Flash", usd: HW_SORT_USD, approx: true, payer: "openrouter" });
   lines.push({ name: "Video", model: `${name} · ${o.resolution} · ${s} s`, usd: o.outUsd, payer: "atlas" });
-  lines.push({ name: "The reel it watches", model: `${name} · ${s} s${at}`, usd: o.outUsd === null ? null : r4(o.outUsd * inRate), payer: "atlas" });
+  lines.push({ name: "The reel it watches", model: `${name} · ${s} s${at}`, usd: rate === null ? null : r4(rate * s), payer: "atlas" });
   const n = o.videos ?? 0;
   if (n > 0) {
     const vs = o.videoSeconds;
     lines.push({
       name: n === 1 ? "Her video" : "Her videos", ...(n > 1 ? { times: n } : {}),
       model: `${name}${typeof vs === "number" ? ` · ${Math.round(vs)} s` : ""}${at}`,
-      usd: rate === null || typeof vs !== "number" ? null : r4(rate * vs * inRate),
+      usd: rate === null || typeof vs !== "number" ? null : r4(rate * vs),
       payer: "atlas",
     });
   }

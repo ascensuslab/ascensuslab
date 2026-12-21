@@ -28,6 +28,17 @@ export function editSecondsOf(params: unknown): number {
   return typeof d === "number" && Number.isFinite(d) && d > 0 ? d : 0;
 }
 
+/** ED1: the generations row a stored file belongs to — its key's `/generations/<user>/<row>…` (a file of another kind of
+ *  key: null). The edit carries that row's character; a file with no row simply has none. */
+export function generationRowOfUrl(url: string): string | null {
+  const m = /\/generations\/[^/]+\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i.exec(url);
+  return m ? m[1].toLowerCase() : null;
+}
+
+/** the file's name from its URL (the photo engine picks PNG / JPEG by it; the video's name is its file's) */
+export const editFileNameOf = (url: string, kind: EditKind): string =>
+  decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "") || (kind === "image" ? "picture.jpg" : "video.mp4");
+
 /** the file types an edit may be (the app's one upload path takes more; an edit is one of these) */
 export const EDIT_TYPES: Record<EditKind, readonly string[]> = { image: ["image/jpeg", "image/png"], video: ["video/mp4"] };
 

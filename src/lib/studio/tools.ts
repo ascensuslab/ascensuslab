@@ -4,7 +4,8 @@
 // helper runs (one-step runs stamped params.studio.page "helper", src/lib/studio/helperTools.ts and helper.ts); Keyframe
 // is free and makes no run (POST /api/blueprints/frame), so its tries are kept in the browser. DT1: Draw (shapes and
 // marks on a picture, saved as a new picture: an upload, free, no run) is the fifth; its tries are kept in the browser
-// too (lib/studio/draw.ts). Pure.
+// too (lib/studio/draw.ts). ED1 (2026-12-21): Edit — the Lightbox's retouch (body, mesh, skin; a picture or a video) as
+// the sixth: its tries (the saved edits, each a new output) are kept in the browser too (lib/studio/edit.ts). Pure.
 
 import { PICTURE_READER_USD } from "@/lib/llm-models";
 import { CUTOUT, DEPTH, type ImageToolSpec } from "@/lib/studio/helperTools";
@@ -12,25 +13,26 @@ import { DEFAULT_MODEL, type StudioPic } from "@/lib/studio/play";
 import { isSessionId } from "@/lib/studio/session";
 import { readOrigin, type Origin } from "@/lib/originals";
 
-export type ToolKey = "keyframe" | "cutout" | "depth" | "neon" | "draw";
-export const TOOL_KEYS: readonly ToolKey[] = ["keyframe", "cutout", "depth", "neon", "draw"];
+export type ToolKey = "keyframe" | "cutout" | "depth" | "neon" | "draw" | "edit";
+export const TOOL_KEYS: readonly ToolKey[] = ["keyframe", "cutout", "depth", "neon", "draw", "edit"];
 export const toolId = (k: ToolKey) => `tool:${k}`;
 /** the tool an engine id names ("tool:cutout" → "cutout"), else null */
 export function toolKeyOf(id: string | null | undefined): ToolKey | null {
-  const m = /^tool:(keyframe|cutout|depth|neon|draw)$/.exec(id ?? "");
+  const m = /^tool:(keyframe|cutout|depth|neon|draw|edit)$/.exec(id ?? "");
   return m ? (m[1] as ToolKey) : null;
 }
 export const isToolEngine = (id: string | null | undefined): boolean => toolKeyOf(id) !== null;
-/** the tools that are free and make no run: their tries are kept in the browser (Keyframe's frames, Draw's pictures) */
-export const isBrowserTool = (k: ToolKey | null | undefined): k is "keyframe" | "draw" => k === "keyframe" || k === "draw";
+/** the tools that are free and make no run: their tries are kept in the browser (Keyframe's frames, Draw's pictures,
+ *  Edit's saved edits) */
+export const isBrowserTool = (k: ToolKey | null | undefined): k is "keyframe" | "draw" | "edit" => k === "keyframe" || k === "draw" || k === "edit";
 
-export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyframe", cutout: "Cut-out", depth: "Depth map", neon: "Prompt", draw: "Draw" };
+export const TOOL_NAME: Readonly<Record<ToolKey, string>> = { keyframe: "Keyframe", cutout: "Cut-out", depth: "Depth map", neon: "Prompt", draw: "Draw", edit: "Edit" };
 /** the picture tools' specs (this morning's: their models, the default first) */
 export const IMAGE_TOOL_SPEC: Readonly<Record<"cutout" | "depth", ImageToolSpec>> = { cutout: CUTOUT, depth: DEPTH };
 /** the price shown on the tool's button (the handoff's section 10; the app's estimate replaces it once read) */
-export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cutout: 0.02, depth: 0.002, neon: PICTURE_READER_USD, draw: 0 };
+export const TOOL_PRICE: Readonly<Record<ToolKey, number>> = { keyframe: 0, cutout: 0.02, depth: 0.002, neon: PICTURE_READER_USD, draw: 0, edit: 0 };
 /** the tool's one black button */
-export const TOOL_VERB: Readonly<Record<ToolKey, string>> = { keyframe: "Take this frame", cutout: "Cut out", depth: "Make the depth map", neon: "Write", draw: "Save" };
+export const TOOL_VERB: Readonly<Record<ToolKey, string>> = { keyframe: "Take this frame", cutout: "Cut out", depth: "Make the depth map", neon: "Write", draw: "Save", edit: "Save as new" };
 
 /** a run's params.studio → the tool that made it (this morning's helper stamps: tool "prompt" is Prompt) */
 export function toolOfStamp(v: unknown): ToolKey | null {

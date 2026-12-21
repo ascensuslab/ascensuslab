@@ -1,4 +1,4 @@
-# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17, AO3 2026-12-18)
+# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17, AO3 2026-12-18, AO5 2026-12-19)
 
 **What it is.** `POST https://www.ascensuslab.com/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless,
 JSON answers). The owner adds it to the Claude they already use — claude.ai (Settings › Connectors › Add custom
@@ -64,7 +64,7 @@ chat; the code makes skipping the dry run impossible and binds the yes to what w
 AO4) runs as the Studio's Generate builds it (`qwen21Body`: the photo = `pictures[0]`, her picks for Qwen 2.1,
 `inputs.outfit`, `inputs.steps` 20 / 40 / 60 / 80, `prompt` = a finished swap prompt that skips Gemini). `get_run` marks a
 run still queued and never started 2 min after it was made `stalled` and stops waiting (12-18: Trigger.dev took no run
-19:44Z–07:00Z and Claude polled for 4½ min).
+19:44Z–07:00Z and Claude polled for 4½ min). **The Library** (AO4b): `find_media { source: "library", character?, her_folder?, library_kind?, query?, folder_name? }`: the Library page's read (`listWardrobeForUser` + `wardrobeLinks.linkedList`). With a character it shows her pictures at `her_folder` ("clean" by default, "raw", "clean/<name>", "all") and `her_folders` with their counts. An outfit's url is Qwen 2.1's `inputs.outfit`. **The original** (AO4c): a run names what it remakes: `source`, else the engine's own original (Qwen 2.1's photo, the cut-out's picture), or `source: "none"`. Without one the dry run gives no confirm code and the run is refused. The original is part of the code.
 
 **Settings, as the Studio sends them** (`prepare` in appRun.ts follows StudioPlay's order): the Studio's starting values
 (`studioStarts`: quality ladders at the top step, 1 picture per request, PNG, no watermark, random seed), what Claude set
@@ -172,6 +172,24 @@ connector run: "MCP"), and Saved's tile tag a black **MCP** mark (`TileTag` mark
 the app, added through MCP" / "· through MCP" in its tooltip. History's bar: "Motion control · MCP"
 (`historyModel.ts barWorkflowOf`). `43c2009c` now has engine Motion control and source the reel it reproduces,
 `trends/profiles/instagram_senyamarin/DeaHQ-gSCSV.mp4` (found by frame match among Elena's "Biker girl" folder).
+
+## AO5 · sending to the Content Tracker (`src/lib/mcp/appTracker.ts`, 2026-12-19)
+Bartolic (12-19, on his 93 Elena carousel picks in Saved): "ok can we also send them to content tracker via mcp? … with
+native export on … yes i want the connector to be able to do that". Two tools over the app's own send (`lib/ctExport`:
+`exportOutputs`, `statusOfOutputs`, the same CRM calls and the same Native Export worker `ct-native-export`):
+
+| tool | what it does |
+|---|---|
+| `send_to_content_tracker { folder? \| folder_name? \| files?, character?, native_export?, replace?, ct_model?, dry_run?, confirm? }` | The files: a Saved folder with its subfolders (by id, or its name / path as `find_media` takes it) or up to 200 files (our storage URLs, a generation id = every file it shows, `<id>#<n>` = its n-th file, the app's Copy ID). A whole saved output stands for the files the app shows of it (`jobs.ts rowToJob`: a Qwen 2.1 / Krea 2 swap row's graded pictures, not their raw decodes; a row added from outside with two files shows both). `dry_run: true` = the app's dry check (`exportOutputs` with `dry`: only files saved in a character's folder go, which character, her Content Tracker model: her stored `ct_model`, else her agency names matched on the CRM's list — the native send's own rule), the Content Tracker's state of each file (`statusOfOutputs`: already in, on its way, will be sent, replaced) and `show_the_person` (the files, the character, her model, Native Export in words) + a confirm code. The send needs that code (`confirm.ts ConfirmSend`: the files' labIds in order, the character asked, the Native Export settings, replace, the model the send sets), then `exportOutputs` in batches of 50 with `by` = the person's name, failures reported to the CRM after the answer (`ctExport/route.ts reportCtFailuresAfter`). |
+| `content_tracker_status { folder? \| folder_name? \| files? }` (read-only) | Each file: in the tracker (its model, whether its file is the Native Export one, when, by whom, its link), on its way (the worker's run queued / running), failed, or not sent; and the counts. |
+
+**Native Export is on by default** (the dialog's own start): her saved settings (`characters.settings.native_export`,
+else iPhone 17 Pro Max · United States, a random city · original size); `native_export` changes a field (a new country
+without a city = a random city of it), `enabled: false` sends the files as they are. The settings sent are saved on her,
+as the dialog does. **Her model unknown** (her names match no CT model, or several) is a question, not a refusal: the dry
+run lists the CRM's models under `missing_model` and gives no code; `ct_model` answers it and the send saves it on her
+(`setCtModel`). **The gate** is the app's (`ctPersonGate`): the token's PERSON connected to the CRM in Settings › Trend
+Hub. Nothing is generated and no provider is called; Native Export runs on the worker on a copy, the originals untouched.
 
 ## Kept from before
 The route (`app/api/mcp/[token]/route.ts`), the token check (`auth.ts`), the stateless transport (`http.ts`), the guard

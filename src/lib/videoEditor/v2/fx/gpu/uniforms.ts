@@ -34,6 +34,7 @@ export interface SkinUniforms {
   finish: boolean;
   kMid: number; kCon: number; kEvY: number; kEvC: number; keep: number;
   glow: number; brighten: number; shine: number; teeth: number; eyes: number; circles: number;
+  tone: number; warmth: number;
   /** σ des trois bandes, px de sortie. */
   sigma: [number, number, number];
 }
@@ -197,11 +198,12 @@ export function packUniforms(fxRaw: ClipFx | null | undefined, ctx: UniformCtx):
   const kCon = (0.45 * sk.conceal) / 100;
   const kEvY = (0.35 * sk.even) / 100, kEvC = (0.8 * sk.even) / 100;
   const composite = kMid > 0 || kCon > 0 || kEvY > 0 || sk.shine > 0 || sk.circles > 0;
-  const finish = sk.glow !== 0 || sk.brighten > 0 || sk.shine > 0 || sk.teeth > 0 || sk.eyes > 0 || sk.circles > 0;
+  const finish = sk.glow !== 0 || sk.brighten > 0 || sk.shine > 0 || sk.teeth > 0 || sk.eyes > 0 || sk.circles > 0 || sk.tone !== 0 || sk.warmth !== 0;
   const skin: SkinUniforms = {
     composite, finish, kMid, kCon, kEvY, kEvC, keep: sk.texture / 100,
     glow: sk.glow / 100, brighten: sk.brighten / 100, shine: sk.shine / 100,
     teeth: sk.teeth / 100, eyes: sk.eyes / 100, circles: sk.circles / 100,
+    tone: sk.tone / 100, warmth: sk.warmth / 100,
     sigma: skinSigmas(ctx.faceHOut ?? null, uOut),
   };
 

@@ -20,12 +20,9 @@ export const CS_COPY = {
   forPhone: (name: string) => `For ${name}`,
   /** a reel with no mapped character picks one in the For row */
   forPick: "For which character",
-  forPickTip: "Done marks this reel for the chosen character",
+  forPickTip: "The character this reel is for",
+  /** the phone sheet's close button (iOS "Done"), not a mark: the Done mark is gone (2026-12-20) */
   done: "Done",
-  doneOn: "Done ✓",
-  retire: "Retire",
-  /** not drawn: the agency's retire taken back */
-  retired: "Retired ✓",
   addedBy: "Added by",
   posted: "Posted",
   length: "Length",

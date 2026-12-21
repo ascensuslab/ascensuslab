@@ -12,6 +12,7 @@
 import { keptList } from "@/lib/keptList";
 import { isViewAnswer } from "@/lib/early/trendingEarly";
 import type { TrendingViewSummary } from "@/lib/trending/view";
+import type { MadeById } from "@/lib/trending/made";
 import type { TrendingItem, TrendingListSort, TrendingSourceKind } from "@/lib/trending/types";
 
 /** the sessionStorage key */
@@ -24,6 +25,8 @@ export type KeptView = {
   items: TrendingItem[];
   summary: TrendingViewSummary;
   character: string | null;
+  /** HD1: the items made from (absent in a view kept before it) */
+  made?: MadeById;
   asOf: string | null;
   sorted: TrendingListSort | null;
   source: TrendingSourceKind;
@@ -61,5 +64,5 @@ export function keptOfHeld(h: HeldView): KeptView {
     if (!it) break;
     items.push(it);
   }
-  return { ids, items, summary: h.summary, character: h.character, asOf: h.asOf, sorted: h.sorted, source: h.source, at: h.at };
+  return { ids, items, summary: h.summary, character: h.character, made: h.made, asOf: h.asOf, sorted: h.sorted, source: h.source, at: h.at };
 }

@@ -98,6 +98,8 @@ import TrendingReelsMod, { ReelTileView } from "@/components/trending/TrendingRe
 import { ProfileCards } from "@/components/trending/TrendingProfiles";
 import * as TFilter from "@/components/trending/TrendingFilter";
 import { readFileSync } from "node:fs";
+import { usesOf } from "@/lib/originals";
+import { madeOfItems, mergeMade, readMadeById, runsOfItems } from "@/lib/trending/made";
 import { CharacterChips, Count, Seg, networkOpts, regionOpts } from "@/components/trending/TrendingFilter";
 import { ActionSetBar, PhoneActionBar, PhoneSelSummary, ToolsTrending, downloadChunksOf } from "@/components/trending/TrendingSelect";
 import * as RC from "@/components/trending/recreateModel";
@@ -232,12 +234,13 @@ const isa = chars[1];
 const tq = tileOf(qRows[0], elena, chars);
 check("(c) tile: region · duration · network · our chip · Queued (from copies)", [tq.region, tq.corner, tq.platform, tq.chip?.name, tq.mark], ["FR", "0:15", "instagram", "Elena/Valentine", { kind: "queued", tip: "Queued in run a41c, for Elena/Valentine" }]);
 check("(c) tile: under the media — handle, host (no www.), the caption on one line", [tq.handle, tq.host, tq.href, tq.caption, tq.aria], ["@lena.moves", "instagram.com", "https://www.instagram.com/reel/DPx3/", "first match of the season, forgot how to walk in these", "Open @lena.moves"]);
-check("(c) Done from a MARK (set by hand), for the chosen character", tileOf(qRows[1], elena, chars).mark, { kind: "done", tip: "Done for Elena/Valentine" });
+// DONE-GONE (2026-12-20, CRM Trend Hub §8): a Done mark (by hand) no longer shows on the tile — the rule stays internal
+check("(c) DONE-GONE a reel Done by a MARK shows no mark on its tile", tileOf(qRows[1], elena, chars).mark, null);
 check("(c) a settled copy alone is NOT Done (Daniel: Done only by hand) — no mark, To do, for the character and under All", [tileOf(settledOnly, elena, chars).mark, isDoneFor(settledOnly, elena), statusOfRow(settledOnly, elena), markOf(settledOnly, null, chars), isDoneFor(settledOnly, null)], [null, false, "todo", null, false]);
 check("(c) Queued for another character: its batch's run named", tileOf(qRows[1], isa, chars).mark, { kind: "queued", tip: "Queued in run c0de, for Isabelle" });
-check("(c) under All characters: Queued wins (any of ours), then Done (a mark) for the first", [tileOf(qRows[1], null, chars).mark?.kind, markOf({ ...qRows[1], item: { ...qRows[1].item, copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] } }, null, chars)], ["queued", { kind: "done", tip: "Done for Elena/Valentine" }]);
+check("(c) under All characters: Queued (any of ours); a Done mark alone → none (DONE-GONE)", [tileOf(qRows[1], null, chars).mark?.kind, markOf({ ...qRows[1], item: { ...qRows[1].item, copies: [{ character_id: "c-elena", run_id: RUN_D, status: "done" }] } }, null, chars)], ["queued", null]);
 check("(c) a failed copy is neither (the tile drops back to plain)", [tileOf(qRows[3], elena, chars).mark, isDoneFor(qRows[3], elena)], [null, false]);
-check("(c) no copies field → never Queued (until H2 fills it)", [tileOf(rows[3], elena, chars).mark, tileOf(rows[0], elena, chars).mark], [null, { kind: "done", tip: "Done for Elena/Valentine" }]);
+check("(c) no copies field → never Queued (until H2 fills it); a Done reel → no mark (DONE-GONE)", [tileOf(rows[3], elena, chars).mark, tileOf(rows[0], elena, chars).mark], [null, null]);
 check("(c) a carousel: 1/N top-right, 3:4", [tileOf(qRows[2], null, chars).corner, tileOf(qRows[2], null, chars).carousel], ["1/4", true]);
 check("(c) no length → no corner", tileOf(reelRowsOf([item("-100:24", { media: [{ ...rows[0].item.media[0], duration_seconds: null }] })], chars, profiles, [])[0], null, chars).corner, null);
 check("(c) the phone's chip: the short name, its tooltip the full one", [tileOf(qRows[0], elena, chars, { phone: true }).chip?.name, tileOf(qRows[0], elena, chars, { phone: true }).chip?.tip, shortName("Elena/Valentine"), shortName("Aria")], ["Elena", "For Elena/Valentine", "Elena", "Aria"]);
@@ -258,50 +261,63 @@ const tileHtml = (r: ReelRow, o: { phone?: boolean; library?: boolean; c?: typeo
 const m0 = tileHtml(qRows[0]);
 check("(c) markup: a cell, the media a button 9:16 labelled 'Open @handle'", /^<div class="tr-cell" data-id="-100:20"><button type="button" class="tr-tile" data-id="-100:20" style="aspect-ratio:9 \/ 16" aria-label="Open @lena.moves">/.test(m0), true);
 check("(c) markup: the five marks on the media", [/class="tr-rg">FR 🇫🇷</.test(m0), /class="tr-dur">0:15</.test(m0), /class="tr-pf" title="Instagram"/.test(m0), /class="tr-ch" title="For Elena\/Valentine"/.test(m0), /class="tr-mark queued" title="Queued in run a41c, for Elena\/Valentine">.*Queued<\/span>/.test(m0)], [true, true, true, true, true]);
-check("(c) markup: Done's white mark", /class="tr-mark done" title="Done for Elena\/Valentine">.*Done<\/span>/.test(tileHtml(qRows[1])), true);
+check("(c) markup: DONE-GONE no Done white mark", /class="tr-mark done"/.test(tileHtml(qRows[1])), false);
 check("(c) markup: under the media — handle, ↗ Open original · host (a new tab), the caption", [/<span class="hd">@lena\.moves<\/span>/.test(m0), /<a class="og" href="https:\/\/www\.instagram\.com\/reel\/DPx3\/" target="_blank" rel="noopener noreferrer">.*Open original<span class="host">· instagram\.com<\/span><\/a>/.test(m0), /<span class="cap">first match of the season, forgot how to walk in these<\/span>/.test(m0)], [true, true, true]);
 const pm = tileHtml(qRows[0], { phone: true });
 check("(c) phone markup: no host, the short chip name", [/class="host"/.test(pm), /<span class="nm">Elena<\/span>/.test(pm)], [false, true]);
 const lm = tileHtml(qRows[1], { library: true });
-check("(c) library markup: no chip; caption 2 lines; the date · the done check · ↗ · ↓", [/class="tr-ch"/.test(lm), /class="cap2"/.test(lm), /<span class="dt">2026-10-10<\/span><span class="ok" title="Done for Elena\/Valentine"/.test(lm), /aria-label="Open original"/.test(lm), /aria-label="Download original"/.test(lm), /class="tr-mark done"/.test(lm)], [false, true, true, true, true, false]);
+check("(c) library markup: no chip; caption 2 lines; the date · ↗ · ↓ — no done check (DONE-GONE)", [/class="tr-ch"/.test(lm), /class="cap2"/.test(lm), /<span class="dt">2026-10-10<\/span>/.test(lm), /class="ok"/.test(lm), /aria-label="Open original"/.test(lm), /aria-label="Download original"/.test(lm), /class="tr-mark done"/.test(lm)], [false, true, true, false, true, true, false]);
 check("(c) library markup: Queued stays on the media", /class="tr-mark queued"/.test(tileHtml(qRows[0], { library: true })), true);
 check("(c) markup: the agency's names never show", [/Valentine"|>Valentine</.test(m0.replace(/Elena\/Valentine/g, "")), /Belle|Elsa/.test(tileHtml(rows[1]))], [false, false]);
 
 // (d) the lightbox
-check("(d) Status: recreated in run, for", statusOf(rows[0]), "recreated in run fde5, for Elena/Valentine");
-check("(d) Status: not recreated yet, for", statusOf({ recreated: { done: false, run: null }, character: chars[1] }), "not recreated yet, for Isabelle");
-check("(d) Status: no character — the words alone", [statusOf(rows[3]), statusOf({ recreated: { done: true, run: "b07e" }, character: null })], ["not recreated yet", "recreated in run b07e"]);
+// DONE-GONE (2026-12-20): no "recreated" words (they read the Done marks) — the phone caption names the character
+check("(d) DONE-GONE the caption's line: For the character, else nothing", [statusOf(rows[0]), statusOf({ character: chars[1] }), statusOf(rows[3]), statusOf({ character: null })], ["For Elena/Valentine", "For Isabelle", "", ""]);
 const lb = lbItemOf(rows[0]);
 check("(d) Info rows, each a field", lb.info, [
   { label: "Platform", value: "Instagram", glyph: lb.info[0].glyph },
   { label: "Region", value: "France 🇫🇷" },
   { label: "Views", value: "4.1M" },
-  { label: "Status", value: "recreated in run fde5, for Elena/Valentine" },
   { label: "Tags", value: "#grwm #gymtok #ootd" },
 ]);
 // LT1 REPIN (2026-11-04, Daniel: "rename the trending to 'Trending Hub'"): the second line names the page
 check("(d) the item: the reel id, @handle, On Trending, the original, 9:16", [lb.id, lb.name, lb.sub, lb.url, lb.ratio, lb.video, lb.seconds, lb.link], ["profile:instagram:DPx3kQ2jA7b", "@lena.moves", "On Trending Hub", "https://cdn.agency.example/r.mp4", "9:16", true, 12, null]);
 check("(d) the reel's poster rides on the item (no mp4 probe in the strips)", lb.poster, "https://cdn.agency.example/r.jpg");
 check("(d) the Platform row carries the logo for the phone", [lb.info[0].glyph?.startsWith("M7 3h10"), lbItemOf(rows[3]).info[0].glyph], [true, undefined]);
-check("(d) the phone caption", lb.caption, { glyph: lb.info[0].glyph, platform: "Instagram", handle: "@lena.moves", views: "4.1M", avatar: "https://storage.realstagram.ai/e.jpg", status: "recreated in run fde5, for Elena/Valentine" });
-check("(d) the phone caption without views / character", [lbItemOf(rows[3]).caption?.views, lbItemOf(rows[3]).caption?.avatar, lbItemOf(rows[3]).caption?.status], [null, null, "not recreated yet"]);
-check("(d) no views / no tags → those rows left out", lbItemOf(rows[3]).info.map((r) => r.label), ["Platform", "Region", "Status"]);
+check("(d) the phone caption", lb.caption, { glyph: lb.info[0].glyph, platform: "Instagram", handle: "@lena.moves", views: "4.1M", avatar: "https://storage.realstagram.ai/e.jpg", status: "For Elena/Valentine" });
+check("(d) the phone caption without views / character", [lbItemOf(rows[3]).caption?.views, lbItemOf(rows[3]).caption?.avatar, lbItemOf(rows[3]).caption?.status], [null, null, ""]);
+check("(d) no views / no tags → those rows left out; no Status row (DONE-GONE)", lbItemOf(rows[3]).info.map((r) => r.label), ["Platform", "Region"]);
 
 // (e) per character: Status, the counts, the meta
 check("(e) Status: To do = not marked for the chosen one; a mark / the mirror / retired = Done; a settled copy alone = To do", [statusOfRow(rows[0], elena), statusOfRow(rows[1], elena), statusOfRow(rows[1], isa), statusOfRow(rows[2], elena), statusOfRow(qRows[1], elena), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, isa), statusOfRow(settledOnly, elena)], ["done", "todo", "done", "done", "done", "done", "todo"]);
-check("(e) under All characters: the agency's own status", [statusOfRow(rows[0], null), statusOfRow({ ...rows[0], item: { ...rows[0].item, status: "done" } }, null)], ["todo", "done"]);
+// HD1 (2026-12-19): under All characters, Done = retired, any of our Done marks, or made for anyone
+check("(e) HD1 under All characters: retired, any of our marks or made = Done", [statusOfRow(rows[3], null), statusOfRow({ ...rows[3], item: { ...rows[3].item, status: "done" } }, null), statusOfRow(rows[0], null), statusOfRow({ ...rows[3], made: [""] }, null)], ["todo", "done", "done", "done"]);
+check("(e) HD1 made: Done for the character it was made for (or anyone under All), To do for another", [statusOfRow({ ...rows[3], made: [isa.id] }, isa), statusOfRow({ ...rows[3], made: [isa.id] }, elena), statusOfRow({ ...rows[3], made: [""] }, elena), statusOfRow({ ...rows[3], made: [isa.id] }, null)], ["done", "todo", "todo", "done"]);
+check("(e) HD1 reelRowsOf carries the made of its items only", [reelRowsOf([rows[3].item], [elena, isa], null, [], { [rows[3].item.id]: [isa.id], other: [""] })[0].made, reelRowsOf([rows[3].item], [elena, isa], null, [], {})[0].made], [[isa.id], undefined]);
+{
+  // HD1: made = the ✦ badge's runs (runsOf over the whole item) with a finished output; the characters they were made for
+  const u = usesOf([
+    { id: "r1", at: "2026-12-03T00:00:00Z", originals: ["-100:20#0"], character: isa.id },
+    { id: "r2", at: "2026-12-02T00:00:00Z", originals: ["-100:21#0", "-100:20#0"], character: null },
+    { id: "r3", at: "2026-12-01T00:00:00Z", originals: ["-100:23#0"], character: elena.id },
+  ]);
+  const its = [{ id: "-100:20", original_url: "" }, { id: "-100:21", original_url: "" }, { id: "-100:23", original_url: "" }, { id: "-100:9", original_url: "" }];
+  check("(e) HD1 runsOfItems: every run that used one of them, once", runsOfItems(its, u).sort(), ["r1", "r2", "r3"]);
+  check("(e) HD1 madeOfItems: only runs with a finished output count; their characters, '' for none", madeOfItems(its, u, new Map([["r1", 2], ["r2", 1], ["r3", 0]])), { "-100:20": [isa.id, ""], "-100:21": [""] });
+  check("(e) HD1 the answer's made read back and merged", [readMadeById({ a: ["x"], b: "no", c: [1] }), readMadeById(null), mergeMade({ a: ["x"] }, { b: [""] })], [{ a: ["x"] }, {}, { a: ["x"], b: [""] }]);
+}
 const all = [...rows, ...qRows];
 const F = (f: Partial<TrFilters>) => ({ ...TR_DEFAULTS, ...f });
 // TB4: Trending is the default Sort — these pin the filters on Newest
-const ids = (f: Partial<TrFilters>, c: typeof elena | null = elena) => filterRows(all, F({ sort: "newest", ...f }), c).map((r) => r.item.id);
+const ids = (f: Partial<TrFilters>, c: typeof elena | null = elena) => filterRows(all, F({ sort: "newest", status: "todo", ...f }), c).map((r) => r.item.id);
 check("(e) To do for Elena/Valentine (reels only, newest first; the id breaks a tie)", ids({}), ["-100:20", "-100:23", "-100:7", "-100:9"]);
 check("(e) Done for Elena/Valentine", ids({ status: "done" }), ["-100:21", "profile:instagram:DPx3kQ2jA7b", "-100:8"]);
 check("(e) All", ids({ status: "all" }).length, 7);
-check("(e) To do · n = the rows every other filter leaves that are to do", [todoCount(all, F({}), elena), todoCount(all, F({ status: "done" }), elena), todoCount(all, F({ network: "tiktok" }), elena)], [4, 4, 1]);
+check("(e) To do · n = the rows every other filter leaves that are to do", [todoCount(all, F({ status: "todo" }), elena), todoCount(all, F({ status: "done" }), elena), todoCount(all, F({ network: "tiktok" }), elena)], [4, 4, 1]);
 check("(e) region · network · tags · added by", [ids({ status: "all", country: "UK" }), ids({ status: "all", network: "tiktok" }), ids({ status: "all", tags: ["ootd"] }), ids({ status: "all", addedBy: "Mia" })], [["-100:8"], ["-100:21", "-100:7"], ["profile:instagram:DPx3kQ2jA7b"], []]);
 check("(e) carousels", ids({ type: "carousel", status: "all" }), ["-100:22"]);
 const c = countsOf(rows, Date.parse("2026-10-12T12:00:00Z"));
-check("(e) the meta (this week, recreated)", TR_COPY.meta(c.tracked, c.recreated), "3 reels tracked this week · 3 recreated");
+check("(e) the meta (this week; DONE-GONE: no recreated count)", TR_COPY.meta(c.tracked), "3 reels tracked this week");
 check("(e) the profiles meta", TR_COPY.profilesMeta(9), "9 profiles the agency follows");
 check("(e) the count", [TR_COPY.count(20), TR_COPY.count(1), TR_COPY.count(3, "carousel"), TR_COPY.profilesCount(9)], ["20 reels", "1 reel", "3 carousels", "9 profiles"]);
 const ab = (id: string) => addedByOf({ added_by: { id, name: id } });
@@ -330,16 +346,17 @@ check("(f) the count", renderToStaticMarkup(h(Count, { text: TR_COPY.count(20) }
 check("(f) the phone's Character chips", [[...renderToStaticMarkup(h(CharacterChips, { chars, value: "c-elena", onPick: () => {}, short: shortName })).matchAll(/data-character="([^"]+)"[^>]*>(?:<img[^>]*>|<i><\/i>)?([^<]+)</g)].map((m) => `${m[1]}=${m[2]}`)], [["all=All", "c-elena=Elena", "c-isa=Isabelle", "c-aria=Aria"]]);
 // the URL (trending-filters.json)
 const rd = (q: string, last: string | null = null) => readTrUrl(new URLSearchParams(q), last);
-check("(f) URL: the defaults (Type Reels, Region All, Status To do, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
+check("(e) DONE-GONE no Status: the URL's status / window ignored (an old link opens on All, All time)", [TR_DEFAULTS.status, rd("").tr.status, rd("status=todo").tr.status, rd("profile=lena.moves&status=done").lib.status, rd("view=content&status=todo").content.status, trSearch(TR_DEFAULTS).includes("status="), rd("window=week").tr.win, rd("profile=lena.moves&window=day").lib.win, rd("view=content&window=month").content.win], ["all", "all", "all", "all", "all", false, undefined, undefined, undefined]);
+check("(f) URL: the defaults (Type Reels, Region All, Status All, Network All, no tags, Added by all)", rd("").tr, { ...TR_DEFAULTS });
 check("(f) URL: Character = the last used when the URL names none; the URL's wins; 'all' = All characters", [rd("", "c-elena").tr.character, rd("character=c-isa", "c-elena").tr.character, rd("character=all", "c-elena").tr.character, rd("", "c-elena").characterGiven, rd("character=all").characterGiven], ["c-elena", "c-isa", null, false, true]);
-check("(f) URL: the json's examples", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
-check("(f) URL: status=done|all · added_by · the old ?type=carousel", [rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], ["done", "all", "Adam", "profile:@lena.moves", "carousel"]);
+check("(f) URL: the json's examples (DONE-GONE: status ignored)", [rd("status=todo&character=b990f6fe&country=FR").tr, rd("type=carousels&network=instagram&tag=%23ootd&tag=%23grwm").tr], [F({ character: "b990f6fe", country: "FR" }), F({ type: "carousel", network: "instagram", tags: ["ootd", "grwm"] })]);
+check("(f) URL: status=done|all ignored · added_by · the old ?type=carousel", [rd("status=done").tr.status, rd("status=all").tr.status, rd("added_by=Adam").tr.addedBy, rd("added_by=profile%3A%40lena.moves").tr.addedBy, rd("type=carousel").tr.type], ["all", "all", "Adam", "profile:@lena.moves", "carousel"]);
 check("(f) URL: each control → its parameter", [trSearch(F({})), trSearch(F({ type: "carousel" })), trSearch(F({ country: "US" })), trSearch(F({ status: "done" })), trSearch(F({ network: "tiktok" })), trSearch(F({ tags: ["grwm", "ootd"] })), trSearch(F({ character: "c-elena" })), trSearch(F({ addedBy: "Mia" }))], ["character=all", "type=carousels&character=all", "country=US&character=all", "status=done&character=all", "network=tiktok&character=all", "tag=grwm&tag=ootd&character=all", "character=c-elena", "character=all&added_by=Mia"]);
 const full = F({ type: "carousel", country: "FR", status: "all", network: "instagram", tags: ["a", "b"], character: "c-isa", addedBy: "profile:@x" });
 check("(f) URL: a round trip keeps every filter", rd(trSearch(full)).tr, full);
 check("(f) URL: Sound is never in it", /sound/.test(trSearch(full)), false);
 check("(f) the views: reels · profiles · a library (?profile=)", [rd("").view, rd("view=profiles").view, rd("scope=profiles").view, rd("profile=lena.moves").view, rd("profile=lena.moves&network=tiktok").profile], ["reels", "profiles", "profiles", "library", { handle: "lena.moves", network: "tiktok" }]);
-check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=all&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 3, 0, 2]);
+check("(f) the phone's Filter badge (the filters off their defaults; a chosen character counts — the prototype's)", [filterBadge("reels", rd("")), filterBadge("reels", rd("character=c-elena")), filterBadge("reels", rd("status=todo&tag=x&country=US")), filterBadge("library", rd("profile=x&status=all")), filterBadge("profiles", rd("view=profiles&network=tiktok&country=US"))], [0, 1, 2, 0, 2]);
 check("(f) the columns: 9 · 8 · 7 · 6 · 5 · 4, 6 by default", [TR_COLS, TR_COLS[TR_COLS_DEFAULT]], [[9, 8, 7, 6, 5, 4], 6]);
 
 // (h) Profiles as cards
@@ -376,18 +393,19 @@ check("US1 the search in the URL: q= both ways, absent when not typed; only on P
 ], ["view=profiles&q=lena", "lena", false, false, 1, 0]);
 
 // (i) a profile's library
-check("(i) URL: Reels and All by default (like the agency); kind / status / character", [rd("profile=lena.moves").lib, rd("profile=lena.moves&kind=posts&status=todo&character=c-isa").lib, rd("profile=lena.moves&kind=highlights").lib.kind], [{ kind: "reels", status: "all", character: null }, { kind: "posts", status: "todo", character: "c-isa" }, "highlights"]);
+check("(i) URL: Reels and All by default (like the agency); kind / character (status ignored — DONE-GONE)", [rd("profile=lena.moves").lib, rd("profile=lena.moves&kind=posts&status=todo&character=c-isa").lib, rd("profile=lena.moves&kind=highlights").lib.kind], [{ kind: "reels", status: "all", character: null }, { kind: "posts", status: "all", character: "c-isa" }, "highlights"]);
 check("(i) the json's example + a round trip", [rd("profile=lena.moves&kind=reels&status=all").lib, libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null }), libSearch({ handle: "lena.moves", network: "instagram" }, { kind: "posts", status: "done", character: "c-elena" })], [{ kind: "reels", status: "all", character: null }, "profile=lena.moves&character=all", "profile=lena.moves&network=instagram&kind=posts&status=done&character=c-elena"]);
 const libHtml = renderToStaticMarkup(h(Seg, { label: "Library", opts: [{ key: "reels", label: "Reels", count: 48 }, { key: "posts", label: "Posts", count: 12 }, { key: "highlights", label: "Highlights", count: 0 }], value: "reels", onPick: () => {} }));
 check("(i) the seg: 'Reels · 48' ∣ 'Posts · 12' ∣ 'Highlights · 0'", libHtml.replace(/<[^>]+>/g, "|").split("|").filter(Boolean), ["Reels", "· 48", "Posts", "· 12", "Highlights", "· 0"]);
 check("(i) To do ∣ Done ∣ All per character", [libRows(all, { kind: "reels", status: "todo", character: "c-elena" }, elena).length, libRows(all, { kind: "reels", status: "done", character: "c-elena" }, elena).length, libRows(all, { kind: "reels", status: "all", character: null }, null).length], [5, 3, 8]);
-check("(i) the summary lines (phone)", [TR_COPY.libSummary("all", "Elena/Valentine", 6), TR_COPY.libSummary("todo", null, 9), TR_COPY.summary("todo", "Elena/Valentine", 20), TR_COPY.summary("done", null, 3, "carousel")], ["All · Elena/Valentine · 6", "To do · All characters · 9", "To do for Elena/Valentine · 20 reels", "Done for all characters · 3 carousels"]);
+check("(i) the summary lines (phone; DONE-GONE: no Status word)", [TR_COPY.libSummary("Elena/Valentine", 6), TR_COPY.libSummary(null, 9), TR_COPY.summary("Elena/Valentine", 20), TR_COPY.summary(null, 3, "carousel")], ["Elena/Valentine · 6", "All characters · 9", "For Elena/Valentine · 20 reels", "For all characters · 3 carousels"]);
 check("(i) the crumb and the phone's pushed strip", [TR_COPY.crumbStats(48, 12), TR_COPY.libStats(48, 12)], ["· 48 reels · 12 posts", "48 reels · 12 posts"]);
 
 // (j) the strings, verbatim from CHANGES
-check("(j) the row", [TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.todo, TR_COPY.reels, TR_COPY.carousels], ["All tags", "All characters", "Added by", "Select", "To do", "Reels", "Carousels"]);
-check("(j) the tile", [TR_COPY.doneTip("Elena/Valentine"), TR_COPY.queuedTip("a41c", "Elena/Valentine"), TR_COPY.openOriginal, TR_COPY.downloadOriginal, TR_COPY.queued], ["Done for Elena/Valentine", "Queued in run a41c, for Elena/Valentine", "Open original", "Download original", "Queued"]);
-check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Character · drives Status and the Done mark"]);
+check("(j) the row", [TR_COPY.allTags, TR_COPY.allCharacters, TR_COPY.addedBy, TR_COPY.select, TR_COPY.reels, TR_COPY.carousels], ["All tags", "All characters", "Added by", "Select", "Reels", "Carousels"]);
+check("(j) DONE-GONE no Status / To do / Done / Done-tip / Posted words left", ["status", "todo", "done", "doneTip", "window", "windowTip", "windowDay"].filter((k) => k in TR_COPY), []);
+check("(j) the tile", [TR_COPY.queuedTip("a41c", "Elena/Valentine"), TR_COPY.openOriginal, TR_COPY.downloadOriginal, TR_COPY.queued], ["Queued in run a41c, for Elena/Valentine", "Open original", "Download original", "Queued"]);
+check("(j) the cards + the library + the phone", [TR_COPY.forLine("Isabelle"), TR_COPY.noCharacter, TR_COPY.openLibrary, TR_COPY.fresh(2), TR_COPY.highlightsHint, TR_COPY.crumbBack, TR_COPY.followedProfiles, TR_COPY.anyone, TR_COPY.characterTip], ["For Isabelle", "No character yet", "Open library", "+2 new", "Highlights hold videos only.", "Profiles", "Followed profiles", "Anyone", "Character · whose Queued mark and made ✦ badge the tiles show"]);
 
 // (g) the agency's fields pass through
 const ri = readItem({ id: "profile:instagram:X1", type: "reel", network: "instagram", created_at: "2026-10-12T09:00:00Z", models: [], models_done: ["Elsa"], profile_models: ["Elsa", "Valentine"], media: [{ kind: "video", url: "https://a.example/x.mp4" }] });
@@ -440,7 +458,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
 
   // the set bar's model: a hidden pick stays selected (plan call 1), Select all = what the filters leave, Clear = all
   check("(k) selectable: reels with a video; carousels never", [selectable(qRows[0]), selectable(qRows[2]), selectable({ ...qRows[0], item: { ...qRows[0].item, media: [] } })], [true, false, false]);
-  const shownE = filterRows(all, F({}), elena); // To do for Elena: -100:20, -100:23, -100:7, -100:9
+  const shownE = filterRows(all, F({ status: "todo" }), elena); // To do for Elena: -100:20, -100:23, -100:7, -100:9
   const picked = new Set(["-100:7", "-100:20", "-100:21", "-100:22"]); // -100:21 is Done for Elena by its MARK (hidden by To do); -100:22 a carousel
   const b = setBarOf(picked, all, shownE);
   check("(k) the bar: the picks in grid order (newest first), the carousel left out, 1 hidden", [b.rows.map((r) => r.item.id), b.hidden, b.allN], [["-100:20", "-100:21", "-100:7"], 1, 4]);
@@ -504,9 +522,9 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const T3 = "0f6a0f1e-0000-4000-8000-000000000003";
   const acc = (handle: string, status: string, over: Record<string, unknown> = {}) => ({ handle, network: "instagram", status, in_notion: true, added_at: null, name: handle, avatar_url: null, reel_count: 10, post_count: 2, ...over });
   const types = [
-    { id: T2, name: "Biker girl", country: "US", position: 1, models: ["Katzu"], notion_url: null, profiles: [acc("moto.mia", "not_followed", { network: "tiktok", reel_count: 0, post_count: 0 })], links: [], created_at: null, updated_at: null },
-    { id: T3, name: "fille d'à côté", country: "FR", position: 0, models: ["Elsa"], notion_url: null, profiles: [acc("lena.moves", "ready")], links: [], created_at: null, updated_at: null },
-    { id: T1, name: "viral seedance reels", country: "US", position: 0, models: ["Valentine", "Elena", "Elsa"], notion_url: "https://www.notion.so/x", profiles: [acc("lena.moves", "downloading"), acc("nora.night", "downloading", { in_notion: false, reel_count: 7, post_count: 1 }), acc("june.out", "not_followed")], links: [], created_at: null, updated_at: null },
+    { id: T2, name: "Biker girl", country: "US", position: 1, favorite: false, models: ["Katzu"], notion_url: null, profiles: [acc("moto.mia", "not_followed", { network: "tiktok", reel_count: 0, post_count: 0 })], links: [], created_at: null, updated_at: null },
+    { id: T3, name: "fille d'à côté", country: "FR", position: 0, favorite: false, models: ["Elsa"], notion_url: null, profiles: [acc("lena.moves", "ready")], links: [], created_at: null, updated_at: null },
+    { id: T1, name: "viral seedance reels", country: "US", position: 0, favorite: false, models: ["Valentine", "Elena", "Elsa"], notion_url: "https://www.notion.so/x", profiles: [acc("lena.moves", "downloading"), acc("nora.night", "downloading", { in_notion: false, reel_count: 7, post_count: 1 }), acc("june.out", "not_followed")], links: [], created_at: null, updated_at: null },
   ];
   // lena.moves is followed (/profiles: 48 reels · 12 posts, ready) — its counts and status win over the type's copy
   const followed = [prof("lena.moves", ["Valentine"], { post_count: 12, status: "ready" })];
@@ -539,25 +557,24 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(l) not followed: a plain div (not clickable), its chip's tooltip", [card3.startsWith('<div class="tr-pcard tr-acard off"'), /<button/.test(card3), /title="Not followed yet — no reel or post history to open">not followed</.test(card3)], [true, false, true]);
   check("(l) ready: no chip at all (free of noise)", /tr-badge/.test(renderToStaticMarkup(h(AccountCardView, { c: c1, onOpen: () => {} }))), false);
 
-  // the sections and the blocks
-  const secs = M.typeSectionsOf(types, all, index, followed);
-  check("(l) Country = All: the countries as sections (US, FR), position ascending within", secs.map((x) => [x.country, x.label, x.blocks.map((b) => b.name)]), [["US", "United States", ["viral seedance reels", "Biker girl"]], ["FR", "France", ["fille d'à côté"]]]);
-  const b0 = secs[0].blocks[0];
+  // the blocks
+  const list0 = M.typeBlocksOf(types, all, index, followed);
+  check("(l) Country = All: one list, by name whatever the country (no favorite: the position does not order them)", list0.map((b) => [b.name, b.country]), [["Biker girl", ""], ["fille d'à côté", ""], ["viral seedance reels", ""]]);
+  const b0 = list0[2];
   check("(l) a block's header: '{n} accounts · {reels} reels' (the followed account's own count), the chips, Notion", [b0.stats, b0.chips.map((c) => c.label), b0.notion], ["3 accounts · 65 reels", ["Elena/Valentine", "Elena"], "https://www.notion.so/x"]);
   check("(l) one of each: 'account', 'reel'", TR_COPY.typeStats(1, 1), "1 account · 1 reel");
-  const pick = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeSectionsOf(types, { ...all, ...f }, index, followed).flatMap((x) => x.blocks.map((b) => b.id));
-  check("(l) filters: country · model (Elena: only the types whose models include Elena — the spec's acceptance) · the character's spellings · search by name / @handle · the type", [pick({ country: "FR" }), pick({ model: "Elena" }), pick({ model: "Valentine" }), pick({ q: "BIKER" }), pick({ q: "@june" }), pick({ q: "nobody" }), pick({ type: T2 })], [[T3], [T1], [T1, T3], [T2], [T1], [], [T2]]);
+  const pick = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeBlocksOf(types, { ...all, ...f }, index, followed).map((b) => b.id);
+  check("(l) filters: country · model (Elena: only the types whose models include Elena — the spec's acceptance) · the character's spellings · search by name / @handle · the type", [pick({ country: "FR" }), pick({ model: "Elena" }), pick({ model: "Valentine" }), pick({ q: "BIKER" }), pick({ q: "@june" }), pick({ q: "nobody" }), pick({ type: T2 })], [[T3], [T1], [T3, T1], [T2], [T1], [], [T2]]);
   check("(l) the meta: '21 account types · 96 accounts' — the distinct accounts across the types", [TR_COPY.typesMeta(21, 96), M.typesMetaOf(types), TR_COPY.typesMeta(1, 1)], ["21 account types · 96 accounts", { types: 3, accounts: 4 }, "1 account type · 1 account"]);
   check("(l) the Country control: All · US · FR always (the spec's two), any other code after", [M.typeCountriesOf([]), M.typeCountriesOf([{ country: "DE" }])], [["US", "FR"], ["US", "FR", "DE"]]);
   check("(l) the empty words", [TR_COPY.noTypes, TR_COPY.nothingMatches], ["No account types yet", "Nothing matches"]);
 
   const closed = strip(renderToStaticMarkup(h(TypeBlockView, { b: b0, open: false, onToggle: () => {}, onOpen: () => {} })));
-  check("(l) a block CLOSED (the default): the disclosure (aria-expanded false), name · stats · chips, Notion ↗ — no cards", [/aria-expanded="false" aria-label="Open viral seedance reels"/.test(closed), /<span class="nm">viral seedance reels<\/span><span class="ct">3 accounts · 65 reels<\/span><span class="chips"><span class="tr-mchip ch" data-model="Valentine"><img class="av" src="https:\/\/storage.realstagram.ai\/cdn-cgi\/image\/width=64,quality=78,format=auto\/e.jpg" alt="" loading="lazy"\/><span class="l">Elena\/Valentine<\/span><\/span><span class="tr-mchip" data-model="Elena"><span class="l">Elena<\/span><\/span><\/span>/.test(closed), /<a class="nt" href="https:\/\/www.notion.so\/x" target="_blank" rel="noopener noreferrer">Notion ↗<\/a>/.test(closed), /tr-acard/.test(closed)], [true, true, true, false]);
+  check("(l) a block CLOSED (the default): the disclosure (aria-expanded false), name · stats · chips, Notion ↗ — no cards", [/aria-expanded="false" aria-label="Open viral seedance reels"/.test(closed), /<span class="nl"><span class="nm">viral seedance reels<\/span><\/span><span class="ct">3 accounts · 65 reels<\/span><span class="chips"><span class="tr-mchip ch" data-model="Valentine"><img class="av" src="https:\/\/storage.realstagram.ai\/cdn-cgi\/image\/width=64,quality=78,format=auto\/e.jpg" alt="" loading="lazy"\/><span class="l">Elena\/Valentine<\/span><\/span><span class="tr-mchip" data-model="Elena"><span class="l">Elena<\/span><\/span><\/span>/.test(closed), /<a class="nt" href="https:\/\/www.notion.so\/x" target="_blank" rel="noopener noreferrer">Notion ↗<\/a>/.test(closed), /tr-acard/.test(closed)], [true, true, true, false]);
   const opened = renderToStaticMarkup(h(TypeBlockView, { b: b0, open: true, onToggle: () => {}, onOpen: () => {} }));
   check("(l) a block OPEN: aria-expanded true, 'Close …', its three cards", [/class="tr-type open"/.test(opened), /aria-expanded="true" aria-label="Close viral seedance reels"/.test(opened), (opened.match(/class="tr-pcard tr-acard/g) ?? []).length], [true, true, 3]);
-  const list = renderToStaticMarkup(h(AccountTypeList, { sections: secs, sectioned: true, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
-  check("(l) the list: the country headings with their counts, only the opened block's cards", [[...list.matchAll(/<h2 class="tr-tysh">([^<]+)<span class="fl" aria-hidden="true">([^<]+)<\/span><span class="n">(\d+)<\/span><\/h2>/g)].map((m) => `${m[1]} ${m[2]}=${m[3]}`), (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [["United States 🇺🇸=2", "France 🇫🇷=1"], 1, true]);
-  check("(l) one country chosen: no headings", /tr-tysh/.test(renderToStaticMarkup(h(AccountTypeList, { sections: M.typeSectionsOf(types, { ...all, country: "US" }, index, followed), sectioned: false, open: new Set<string>(), onToggle: () => {}, onOpen: () => {} }))), false);
+  const list = renderToStaticMarkup(h(AccountTypeList, { blocks: list0, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
+  check("(l) the list: no country heading, each type once, only the opened block's cards", [/<h2/.test(list), [...list.matchAll(/<span class="nm">([^<]+)</g)].length, (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [false, 3, 1, true]);
   check("(l) the search box: 'Name or @handle', 16 px on the phone (the class)", [strip(renderToStaticMarkup(h(TypeSearch, { value: "mo", onChange: () => {} }))), /class="tr-search ph"/.test(renderToStaticMarkup(h(TypeSearch, { value: "", onChange: () => {}, phone: true })))], ['<label class="tr-search" data-control="search"><input type="search" placeholder="Name or @handle" aria-label="Search" spellCheck="false" autoComplete="off" value="mo"/></label>', true]);
 
   // the Profiles: each card's account types as tags; the Account type ▾ filter
@@ -565,9 +582,115 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   const ptc = pt.map((p) => ({ profile: p, card: profileCardOf(p, index, NOW) }));
   check("(l) a profile card's tags = its account_types ([] when none / not said)", ptc.map((c) => c.card.types.map((t) => t.name)), [["viral seedance reels", "fille d'à côté"], [], []]);
   const tagHtml = renderToStaticMarkup(h(ProfileCards, { cards: ptc, onOpen: () => {}, onType: () => {} }));
-  check("(l) the tags drawn under the stats, one button per type (data-type-tag = its id → ?view=types&type=<id>)", [[...tagHtml.matchAll(/data-type-tag="([^"]+)"[^>]*>([^<]+)</g)].map((m) => `${m[1].slice(0, 8)}=${m[2]}`), (tagHtml.match(/class="tr-ttags"/g) ?? []).length, /<span class="st">[^]*?<\/span><span class="tr-ttags">/.test(tagHtml)], [["c131c122=viral seedance reels", "0f6a0f1e=fille d&#x27;à côté"], 1, true]);
+  check("(l) the tags drawn under the stats, one button per type (data-type-tag = its id → ?view=types&type=<id>)", [[...tagHtml.matchAll(/data-type-tag="([^"]+)"[^>]*>([^<]+)</g)].map((m) => `${m[1].slice(0, 8)}=${m[2]}`), (tagHtml.match(/class="tr-ttags"/g) ?? []).length, /<span class="st">[^]*?<\/span><span class="tr-ttags">/.test(tagHtml)], [["0f6a0f1e=fille d&#x27;à côté", "c131c122=viral seedance reels"], 1, true]);
   check("(l) no types → no tag row", renderToStaticMarkup(h(TypeTags, { types: [] })), "");
   check("(l) Account type ▾: the choices from the loaded profiles, by name; the filter", [M.profileTypeChoices(pt).map((t) => t.name), ptc.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, accountType: T3 })).map((c) => c.card.handle), ptc.filter((c) => profilePasses(c.card, { network: null, country: null, character: null, accountType: null })).length], [["fille d'à côté", "viral seedance reels"], ["lena.moves"], 3]);
+
+  // 2026-12-21: the CRM keeps one record per market — one choice per name, any market's id resolves to it
+  {
+    const TC = await import("@/lib/trending/typeChoices");
+    const { ContentSheet } = await import("@/components/trending/TrendingContent");
+    const [US, FR, DE, GYM] = ["c131c122-3267-450e-8d13-91f4542378a6", "crm:FR:aa11", "crm:DE:bb22", "crm:US:cc33"];
+    const mp = [
+      prof("de.one", undefined, { country: "DE", account_types: [{ id: DE, name: " big ASS " }] }),
+      prof("us.one", undefined, { country: "US", account_types: [{ id: US, name: "Big ass" }, { id: GYM, name: "Gym" }] }),
+      prof("fr.one", undefined, { country: "FR", account_types: [{ id: FR, name: "big ass" }] }),
+      prof("us.two", undefined, { country: "US", account_types: [] }),
+    ];
+    const ch = M.profileTypeChoices(mp);
+    check("(l) Account type ▾: one row per name (trimmed, case aside), every market's id in it, a representative", ch, [{ id: US, name: "Big ass", ids: [US, DE, FR], favorite: false }, { id: GYM, name: "Gym", ids: [GYM], favorite: false }]);
+    check("(l) … the same whatever the profiles' order; an id under two spellings is in ONE choice; no name = alone", [
+      JSON.stringify(M.profileTypeChoices([...mp].reverse())) === JSON.stringify(ch),
+      TC.typeChoicesOf([{ id: "a", name: "New" }, { id: "a", name: "Old" }, { id: "b", name: "old" }]).map((c) => c.ids),
+      TC.typeChoicesOf([{ id: "x", name: "" }, { id: "y", name: " " }]).map((c) => c.ids),
+    ], [true, [["a"], ["b"]], [["x"], ["y"]]]);
+    check("(l) … any id of it → its row and its ids; an id no choice has → itself, no row; none → the All row", [
+      [US, FR, DE].map((id) => [TC.typeChoiceOf(ch, id)?.name, TC.typeKeyOf(ch, id)]), TC.typeChoiceOf(ch, "crm:US:zz"), TC.typeKeyOf(ch, "crm:US:zz"), TC.typeIdsOf(ch, "crm:US:zz"), TC.typeKeyOf(ch, null), TC.typeIdsOf(ch, null),
+    ], [[["Big ass", US], ["Big ass", US], ["Big ass", US]], null, "crm:US:zz", ["crm:US:zz"], "", []]);
+    const cards = mp.map((p) => profileCardOf(p, index, NOW));
+    const pass = (id: string, country: string | null = null) => cards.filter((c) => profilePasses(c, { network: null, country, character: null, accountType: id }, TC.typeIdsOf(ch, id))).map((c) => c.handle);
+    check("(l) … the filter keeps every market's profiles, Region then narrows; an unknown id keeps none", [pass(US), pass(DE), pass(DE, "FR"), pass(GYM), pass("crm:US:zz")], [["de.one", "us.one", "fr.one"], ["de.one", "us.one", "fr.one"], ["fr.one"], ["us.one"], []]);
+    const drop = (value: string | null) => strip(renderToStaticMarkup(h(TFilter.TypeDrop, { types: ch, value, onPick: () => {} })));
+    check("(l) … the button names the type from any market's id; an unknown id: 'Account type'", [/Big ass/.test(drop(DE)), /Big ass/.test(drop("crm:US:zz")), /Account type/.test(drop("crm:US:zz")), /All account types/.test(drop(null))], [true, false, true, true]);
+    const chips = (id: string) => {
+      const html = renderToStaticMarkup(h(ContentSheet, { f: { network: null, country: null, kind: "reels", status: "all", character: null, accountType: id }, regions: [], chars: [], types: ch, total: null, onChange: () => {} }));
+      const from = html.slice(html.indexOf('data-chips="account_type"'));
+      return [(html.match(/>Big ass</g) ?? []).length, [...from.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</g)][0]?.[1]];
+    };
+    check("(l) … the phone's chips (All content): one chip, pressed from any market's id; an unknown id keeps its own chip", [chips(FR), chips("crm:US:zz")], [[1, "Big ass"], [1, "Account type"]]);
+    // the Account types view (2026-12-21, Adam): one block per name — All = every market's accounts, a country = its own
+    const ty = (id: string, name: string, country: string, over: Record<string, unknown> = {}) => ({ ...types[0], id, name, country, position: 0, models: [] as string[], profiles: [] as (typeof types)[number]["profiles"], ...over });
+    const tl = [
+      ty(FR, "big ass", "FR", { models: ["Elsa"], profiles: [acc("fr.one", "ready"), acc("Both.One", "ready", { reel_count: 5 })] }),
+      ty(US, "Big ass", "US", { models: ["Katzu"], profiles: [acc("us.one", "ready"), acc("both.one", "ready", { reel_count: 5, pending: true, in_notion: false })] }),
+      ty(DE, "Big ass", "DE", { models: ["Katzu"], profiles: [acc("us.one", "ready", { network: "tiktok" })] }),
+      ty(GYM, "Gym", "US", { profiles: [acc("us.one", "ready")] }),
+    ];
+    const blocks = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeBlocksOf(tl, { ...all, ...f }, index, []);
+    const seen = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => blocks(f).map((b) => [b.name, b.country, b.cards.map((c) => `${c.network === "tiktok" ? "tt:" : ""}${c.handle}`)]);
+    check("(l) Account types, All: each name once, the accounts of every market (US, FR, then the others); one account in two markets = one card, the same handle on two networks = two", seen({}), [["Big ass", "", ["us.one", "both.one", "fr.one", "tt:us.one"]], ["Gym", "", ["us.one"]]]);
+    check("(l) … a country: its own accounts alone; a country without the type: no block", [seen({ country: "US" }), seen({ country: "FR" }), seen({ country: "DE" }), seen({ country: "IT" })], [[["Big ass", "US", ["us.one", "both.one"]], ["Gym", "US", ["us.one"]]], [["big ass", "FR", ["fr.one", "Both.One"]]], [["Big ass", "DE", ["tt:us.one"]]], []]);
+    const big = blocks({})[0];
+    check("(l) … the merged block: the choice's id, the counts of its cards, every market's models, an account filed for good in one market = no AI chip and not removed", [big.id, big.stats, big.chips.map((c) => c.label).sort(), big.cards.filter((c) => c.ai || c.removed).length, blocks({ country: "US" })[0].cards.filter((c) => c.ai && c.removed).length], [US, "4 accounts · 35 reels", ["Elena/Valentine", "Katzu"], 0, 1]);
+    const flags = (b: ReturnType<typeof blocks>[number]) => [...renderToStaticMarkup(h(TypeBlockView, { b, open: true, onToggle: () => {}, onOpen: () => {} })).matchAll(/<span class="h">([^<]+)<\/span>((?:<span class="rg"[^>]*>[^<]*<\/span>)*)/g)].map((m) => `${m[1]} ${m[2].replace(/<[^>]+>/g, "")}`);
+    check("(l) … each account's flag, no code (listed in two markets = both); with a country, its flag; the hover names it", [flags(big), flags(blocks({ country: "FR" })[0]), /<span class="rg" role="img" aria-label="France" title="France">🇫🇷<\/span>/.test(renderToStaticMarkup(h(TypeBlockView, { b: big, open: true, onToggle: () => {}, onOpen: () => {} })))], [["@us.one 🇺🇸", "@both.one 🇺🇸🇫🇷", "@fr.one 🇫🇷", "@us.one 🇩🇪"], ["@fr.one 🇫🇷", "@Both.One 🇫🇷"], true]);
+    check("(l) … the pick from any market's id; + Country = that market's; an unknown id: none", [{ type: US }, { type: DE }, { type: DE, country: "FR" }, { type: "crm:US:zz" }].map((f) => blocks(f).map((b) => b.id)), [[US], [US], [FR], []]);
+    check("(l) … the search and the model read the whole type; the same whatever the list's order", [blocks({ q: "@fr.one" }).map((b) => b.cards.length), blocks({ model: "Elsa" }).map((b) => b.name), JSON.stringify(M.typeBlocksOf([...tl].reverse(), all, index, [])) === JSON.stringify(blocks({}))], [[4], ["Big ass"], true]);
+    check("(l) … the meta counts the names, not the records", M.typesMetaOf(tl), { types: 2, accounts: 4 });
+    check("(l) a tag's market: the type's own, else its profile's, else none", [M.typeCountryOf(DE, tl, []), M.typeCountryOf(DE, null, mp), M.typeCountryOf("crm:US:zz", tl, mp)], ["DE", "DE", null]);
+  }
+
+  // 2026-12-21: the owners' favorites (the CRM's `favorite` + `position`) first in their order, then the others by name
+  {
+    const TC = await import("@/lib/trending/typeChoices");
+    const { ContentSheet } = await import("@/components/trending/TrendingContent");
+    const { MenuRow } = TFilter;
+    const refs = [
+      { id: "u-yoga", name: "yoga" },
+      { id: "f-gym", name: "Gym", favorite: true as const, position: 1 },
+      { id: "u-asian", name: "Asian" },
+      { id: "u-beach", name: "beach" },
+      { id: "u-viral", name: "Viral reels", favorite: true as const, position: 0 },
+      // one market not yet told: the merged choice is a favorite all the same
+      { id: "u-gym", name: "gym" },
+    ];
+    const ch = TC.typeChoicesOf(refs);
+    const want = ["Viral reels", "Gym", "Asian", "beach", "yoga"];
+    check("(l) favorites: first, by position; the others by name, case aside; a merged choice is one when any record is", [ch.map((c) => c.name), ch.map((c) => [c.favorite, c.position ?? null]), ch[1].ids], [want, [[true, 0], [true, 1], [false, null], [false, null], [false, null]], ["f-gym", "u-gym"]]);
+    check("(l) favorites: the same whatever the list's order; two positions for one name = the first; equal or missing positions = by name; no favorite said = by name", [
+      JSON.stringify(TC.typeChoicesOf([...refs].reverse())) === JSON.stringify(ch),
+      TC.typeChoicesOf([{ id: "b", name: "B", favorite: true, position: 5 }, { id: "a", name: "A", favorite: true, position: 3 }, { id: "b2", name: "b", favorite: true, position: 2 }]).map((c) => [c.name, c.position]),
+      TC.typeChoicesOf([{ id: "3", name: "c", favorite: true }, { id: "2", name: "b", favorite: true, position: 4 }, { id: "1", name: "a", favorite: true, position: 4 }]).map((c) => c.name),
+      TC.typeChoicesOf(refs.map(({ id, name }) => ({ id, name }))).map((c) => c.name),
+    ], [true, [["b", 2], ["A", 3]].map(([n, p]) => [n === "b" ? "B" : n, p]), ["a", "b", "c"], ["Asian", "beach", "Gym", "Viral reels", "yoga"]]);
+
+    // the menu: AnchoredPop draws it on the client only → TypeDrop's children are read off the element
+    const menuOf = (types: typeof ch) => {
+      const drop = TFilter.TypeDrop({ types, value: null, onPick: () => {} }) as unknown as { props: { children: (close: () => void) => Parameters<typeof renderToStaticMarkup>[0] } };
+      return renderToStaticMarkup(drop.props.children(() => {}));
+    };
+    const seq = (html: string) => [...html.matchAll(/class="tr-mhd"[^>]*>([^<]+)<|(role="separator")|<span class="l">([^<]+)<\/span>(<span class="tr-fav")?/g)].map((m) => (m[1] ? `# ${m[1]}` : m[2] ? "—" : m[3] + (m[4] ? " ★" : "")));
+    check("(l) favorites: Account type ▾ = All · « Favorites » · the ★ ones · a line · the others", seq(menuOf(ch)), ["All account types", "# Favorites", "Viral reels ★", "Gym ★", "—", "Asian", "beach", "yoga"]);
+    check("(l) favorites: none → no heading, no line; all of them → no line", [seq(menuOf(ch.filter((c) => !c.favorite))), seq(menuOf(ch.filter((c) => c.favorite)))], [["All account types", "Asian", "beach", "yoga"], ["All account types", "# Favorites", "Viral reels ★", "Gym ★"]]);
+    const starRow = renderToStaticMarkup(h(MenuRow, { on: false, star: true, label: "Gym", title: TR_COPY.favoriteRow("Gym"), onPick: () => {} }));
+    check("(l) favorites: the row explains itself on hover; the ★ is out of its name", [/title="Gym · favorite account type, chosen in the agency&#x27;s CRM"/.test(starRow), /<span class="tr-fav" aria-hidden="true">/.test(starRow)], [true, true]);
+
+    const sheet = renderToStaticMarkup(h(ContentSheet, { f: { network: null, country: null, kind: "reels", status: "all", character: null, accountType: null }, regions: [], chars: [], types: ch, total: null, onChange: () => {} }));
+    const acc1 = sheet.slice(sheet.indexOf('data-chips="account_type"'));
+    check("(l) favorites: the phone's chips — the same order, the ★ on them", [...acc1.slice(0, acc1.indexOf("</div>")).replace(/<svg[\s\S]*?<\/svg>/g, "").matchAll(/<button[^>]*>(<span class="tr-fav"[^>]*><\/span>)?([^<]+)</g)].map((m) => m[2] + (m[1] ? " ★" : "")), ["All", "Viral reels ★", "Gym ★", "Asian", "beach", "yoga"]);
+
+    // the Account types view
+    const ty = (id: string, name: string, country: string, position: number, favorite = false) => ({ ...types[0], id, name, country, position, favorite, profiles: [] });
+    const tl = [ty("1", "yoga", "US", 2), ty("2", "Gym", "US", 1, true), ty("3", "Asian", "US", 3), ty("4", "Viral reels", "US", 0, true), ty("5", "gym", "FR", 1, true), ty("6", "Asian", "FR", 3)];
+    const fs = M.typeBlocksOf(tl, all, index, []);
+    check("(l) favorites: the Account types view — first, then by name, each once; the same with a country", [fs, M.typeBlocksOf(tl, { ...all, country: "FR" }, index, [])].map((x) => x.map((b) => b.name + (b.favorite ? " ★" : ""))), [["Viral reels ★", "Gym ★", "Asian", "yoga"], ["gym ★", "Asian"]]);
+    const block = (b: (typeof fs)[number]) => renderToStaticMarkup(h(TypeBlockView, { b, open: false, onToggle: () => {}, onOpen: () => {} }));
+    check("(l) favorites: a block's ★ after its name, with its hover words; none on another", [/<span class="nm">Viral reels<\/span><span class="tr-fav" aria-hidden="true" title="Favorite account type[^"]*">/.test(block(fs[0])), /tr-fav/.test(block(fs[2]))], [true, false]);
+
+    // the tags on a profile card and in a library's crumb
+    const tags = renderToStaticMarkup(h(TypeTags, { types: refs.slice(0, 5) })).replace(/<svg[\s\S]*?<\/svg>/g, "");
+    check("(l) favorites: a profile's tags — the same order; a favorite's tag says so", [[...tags.matchAll(/aria-label="([^"]+)"[^>]*>(<span class="tr-fav"[^>]*><\/span>)?/g)].map((m) => m[1] + (m[2] ? " ★" : ""))], [["Account type Viral reels (favorite) ★", "Account type Gym (favorite) ★", "Account type Asian", "Account type beach", "Account type yoga"]]);
+  }
   check("(l) readProfile passes account_types through (only when sent)", [readProfile({ handle: "a", account_types: [{ id: T1, name: "x" }] })?.account_types, "account_types" in (readProfile({ handle: "a" }) ?? {})], [[{ id: T1, name: "x" }], false]);
 }
 
@@ -1175,10 +1298,11 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     null,
   ]);
   const lb = lbItemOf(full);
-  check("EN1 the lightbox's Info: every number in its own row, then Status", lb.info.map((r) => `${r.label}=${r.value}`), [
-    "Platform=Instagram", `Region=${lb.info[1].value}`, "Views=121K", "Likes=10K", "Comments=310", "Shares=42", "Saves=1K", "Engagement=9.4%", "Followers=48K", "Views ÷ followers=2.5×", "Posted=1 Dec 2026", `Status=${lb.info[lb.info.length - 1].value}`,
+  // DONE-GONE (2026-12-20): no Status row (it read the Done marks)
+  check("EN1 the lightbox's Info: every number in its own row (no Status — DONE-GONE)", lb.info.map((r) => `${r.label}=${r.value}`), [
+    "Platform=Instagram", `Region=${lb.info[1].value}`, "Views=121K", "Likes=10K", "Comments=310", "Shares=42", "Saves=1K", "Engagement=9.4%", "Followers=48K", "Views ÷ followers=2.5×", "Posted=1 Dec 2026",
   ]);
-  check("EN1 a null number is left out (no followers → no ratio; no date → no Posted)", lbItemOf(part).info.map((r) => r.label), ["Platform", "Region", "Views", "Likes", "Comments", "Shares", "Saves", "Engagement", "Status"]);
+  check("EN1 a null number is left out (no followers → no ratio; no date → no Posted)", lbItemOf(part).info.map((r) => r.label), ["Platform", "Region", "Views", "Likes", "Comments", "Shares", "Saves", "Engagement"]);
   check("EN1 the caption's views (the phone)", [lb.caption?.views, lbItemOf(none).caption?.views], ["121K", null]);
   const four = [full, part, legacy, none];
   const order = (sort: TrFilters["sort"]) => filterRows(four, { ...TR_DEFAULTS, status: "all", sort }, null).map((r) => r.item.id);
@@ -1252,11 +1376,13 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   ], [["o1", "o2"], ["o1", "o2", "o3"], ["o1", "o2", "o3"], 4]);
   // repinned 2026-12-05 (TB4): sort=trending read, never written (the default)
   // repinned 2026-12-12 (RA1): the tab's default is Recently added — sort=trending written again
-  check("OFM the URL: sort=trending and window=week read and written (All never written), tile=ofm read and kept by withOfmTile", [
+  // repinned 2026-12-20 (DONE-GONE: the "Posted" filter is gone): the URL's `window` is no longer read (null); the writers
+  // still write a `win` they are given (none of the pages sets one)
+  check("OFM the URL: sort=trending read and written, window no longer read (All never written), tile=ofm read and kept by withOfmTile", [
     rd("sort=trending&window=week").tr.sort, rd("sort=trending&window=week").tr.win, rd("window=year").tr.win ?? "all", rd("profile=lena.moves&window=month").lib.win,
     trSearch({ ...TR_DEFAULTS, sort: "trending", win: "day" }), trSearch({ ...TR_DEFAULTS, win: "all" }), libSearch({ handle: "lena.moves" }, { kind: "reels", status: "all", character: null, win: "week" }),
     rd("tile=ofm").ofm, "ofm" in rd(""), TM.withOfmTile("character=all", true), TM.withOfmTile("character=all", false),
-  ], ["trending", "week", "all", "month", "character=all&sort=trending&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
+  ], ["trending", null, "all", null, "character=all&sort=trending&window=day", "character=all", "profile=lena.moves&character=all&window=week", true, false, "character=all&tile=ofm", "character=all"]);
   check("OFM the phone's badge counts a window", filterBadge("reels", { tr: { ...TR_DEFAULTS, win: "week" }, lib: { kind: "reels", status: "all", character: null }, prof: { network: null, country: null, character: null } }), 1);
   const tile = (o: Record<string, unknown> = {}) =>
     renderToStaticMarkup(h(ReelTileView, { t: tileOf(hot, elena, chars), id: hot.item.id, media: { kind: "video", url: hot.item.media[0].url, poster_url: hot.item.media[0].poster_url }, square: false, phone: false, open: false, library: false, onHold: () => {}, onDownload: () => {}, ...o }));
@@ -1284,9 +1410,10 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   // repinned 2026-12-05 (MX1): the pages read the flag as `tileFlag` (ofm or mix) and keep whichever is on
   // repinned 2026-12-07 (OP3): the grid's clock object is memoized once (`tileClock`) and shared by ofm / mix; the
   // og-wrap draws the host's wrap through its stable aliases (embedWrap, wrapSelect); avatars are 64 px thumbnails
-  check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; the window beside the Sort", [
+  // repinned 2026-12-20 (DONE-GONE): no window control beside the Sort any more
+  check("OFM the pages: the flag rides every URL rewrite (Trending, Saved), the grid gets it only when on; no window control", [
     /withOfmTile\(q, tileFlag\)/.test(pg), /ofm=\{url\.ofm \? tileClock : null\}/.test(pg) && /const tileClock = useMemo\(\(\) => \(\{ sort: tileSort, now \}\), \[tileSort, now\]\)/.test(pg), /withOfmTile\(q, tileFlag\)/.test(sv), /ofm=\{tileFlag === "ofm" \? \{ now \} : null\}/.test(sv), (pg.match(/<WindowDrop /g) ?? []).length, (pg.match(/<WindowChips /g) ?? []).length,
-  ], [true, true, true, true, 2, 2]);
+  ], [true, true, true, true, 0, 0]);
 
   // ── MX1 (2026-12-05, Adam: EN1's tile with OF1's numbers on the media): `?tile=mix` ──
   check("MX1 the URL: tile=mix read (not ofm), kept by withOfmTile; an unknown value is no flag", [
@@ -1394,7 +1521,7 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     rd("sort=engagement").tr.sort, rd("profile=lena.moves&sort=engagement").lib.sort, rd("sort=bogus").tr.sort ?? TM.DEFAULT_SORT,
     TM.sortParam("underperforming"), TM.sortParam("engagement"), TM.sortParam("views"), TM.sortParam(null),
     trSearch(rd("sort=underperforming&window=day").tr), sorted({ sort: rd("sort=underperforming").tr.sort }),
-  ], ["trending", "day", "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&sort=trending&window=day", ["u3", "u1", "u2", "u4"]]);
+  ], ["trending", null, "trending", "trending", "trending", "trending", "trending", "trending", "views", null, "character=all&sort=trending", ["u3", "u1", "u2", "u4"]]);
   // repinned 2026-12-07 (TS1): the CRM's Trend Hub order; Trending's hint says « of all time » (Trending now beside it)
   check("TB3 the Sort's words and Trending's short hint", [TM.SORT_ORDER, TR_COPY.sortTrendingTip, "sortUnderperformingTip" in TR_COPY, "sortEngagement" in TR_COPY], [
     ["trending_now", "trending", "latest", "newest", "views", "likes"], "Hottest reels of all time", false, false,
