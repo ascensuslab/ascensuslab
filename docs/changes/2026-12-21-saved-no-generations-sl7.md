@@ -46,3 +46,6 @@ on fake data: `saved-cards-walk.mts` 44/44 (REPIN: Elena › Biker girl + Gym, g
 `WALK_CLIP=<webm>` serves a clip for the video tiles), `studio-saved-walk.mts` 33/33 (the folder renamed Outdoor
 lifestyle), `saved-lightbox` 25/25, `saved-drag` 30/30, `unsave` 38/38. `saved-filters-walk` 72/73 and `saved-upload-walk`
 check 4 fail the same on main. Screens: `/mnt/project-files/saved-no-generations-1221/`.
+
+## Tile fix (his comment on screenshot 6, 12-21 12:24Z: "the timer displaces the who generated")
+On a narrow video tile (under 140 px, the default size) FT1 lifted the who/day tag above the length, so it sat higher than on picture tiles. Now the tag keeps the foot line on every tile and the length moves up on the right (`feed.css`, FT1 block). A Clean outfit try (Kept tag) keeps the old way; under 84 px the length is back on the foot. Walks 44/44 and 33/33, feed:ui-golden 360/360, build clean.
