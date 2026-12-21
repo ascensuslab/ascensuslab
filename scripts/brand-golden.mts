@@ -231,6 +231,8 @@ const ALLOW: { file: string; re: RegExp; why: string }[] = [
   { file: "src/lib/media.ts", re: /^export const GEN_DRAG_TYPE = "application\/x-realstagram-gen";$/, why: "GEN_DRAG_TYPE" },
   // OG1's originals check: the old storage host still serves old links (LEGACY host, docs/BRAND.md) — MU1 allowlisted it
   { file: "src/lib/originalsServer.ts", re: /^const HOSTS = \["https:\/\/storage\.ascensuslab\.com\/", "https:\/\/storage\.realstagram\.ai\/"\];$/, why: "originals HOSTS" },
+  // CV1's one-time import of the old voice lines: the host the CRM copies them from (same bucket as storage.ascensuslab.com)
+  { file: "src/lib/crmVoices/importPlan.ts", re: /^export const IMPORT_AUDIO_BASE = "https:\/\/storage\.realstagram\.ai";$/, why: "voices import host" },
 ];
 {
   const files: string[] = [];
