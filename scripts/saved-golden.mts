@@ -232,7 +232,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(h) folder patch: rename | move (null = top) | both → refused | neither → refused", [
     M.readFolderPatch({ id: F, name: "B" }), M.readFolderPatch({ id: F, parent_id: null }), M.readFolderPatch({ id: F, parent_id: G }), M.readFolderPatch({ id: F, name: "B", parent_id: null }), M.readFolderPatch({ id: F }), M.readFolderPatch({ id: "x", name: "B" }),
   ], [{ ok: { id: F, name: "B" } }, { ok: { id: F, parent_id: null } }, { ok: { id: F, parent_id: G } }, { error: shape }, { error: shape }, { error: shape }]);
-  check("(h) folder delete: ?id (&force=1)", [M.readFolderDelete(new URLSearchParams(`id=${F}&force=1`)), M.readFolderDelete(new URLSearchParams(`id=${F}`)), M.readFolderDelete(new URLSearchParams("id=x"))], [{ ok: { id: F, force: true } }, { ok: { id: F, force: false } }, { error: "Send ?id=<folder id>[&force=1]." }]);
+  check("(h) folder delete: ?id (&force=1 · EF1 &empty=1)", [M.readFolderDelete(new URLSearchParams(`id=${F}&force=1`)), M.readFolderDelete(new URLSearchParams(`id=${F}`)), M.readFolderDelete(new URLSearchParams(`id=${F}&empty=1`)), M.readFolderDelete(new URLSearchParams("id=x"))], [{ ok: { id: F, force: true, empty: false } }, { ok: { id: F, force: false, empty: false } }, { ok: { id: F, force: false, empty: true } }, { error: "Send ?id=<folder id>[&force=1 | &empty=1]." }]);
   // SO1 repin: the body answers generation_ids too (absent = []); the shape's words name both lists
   check("(h) save: ids deduped, the agency's id shapes; the note trimmed (empty → null); refusals", [
     M.readSaveBody({ folder_id: F, ids: ["-1004285810078:3095", "profile:instagram:DAbc", "-1004285810078:3095"], character_id: ELENA, note: "  rain  " }),
@@ -509,7 +509,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], []);
   const noop = async () => null;
   const pane = (trashOn: boolean, count: number) =>
-    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop }, trash: { count }, trashOn, onTrash: () => {} }));
+    renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 0, selected: trashOn ? "trash" : null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop, onEmpty: noop }, trash: { count }, trashOn, onTrash: () => {} }));
   const p1 = pane(false, 3);
   const rows = [...p1.matchAll(/data-folder="([^"]*)"/g)].map((m) => m[1]);
   check("(k) the pane: All saved, the folders, then Trash LAST", rows, ["", "a", "trash"]);
@@ -2137,7 +2137,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     const SavedTree = (typeof TreeMod.default === "function" ? TreeMod.default : (TreeMod.default as unknown as { default: typeof TreeMod.default }).default);
     const nodes = M.buildTree([{ id: "a", parent_id: null, name: "Anna", sort: 0, created_at: "" }], [{ folder_id: "a", item_id: null, generation_id: "g-swap4", media_index: -1 }]);
     const noop = async () => null;
-    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop } }));
+    const html = renderToStaticMarkup(h(SavedTree, { tree: nodes, reels: 1, selected: null, open: new Set<string>(), onToggle: () => {}, onSelect: () => {}, edit: { onCreate: noop, onRename: noop, onMoveFolder: () => {}, onDelete: noop, onEmpty: noop } }));
     const tip = M.SAVED_COPY.countTip(1);
     check("(w) B7 the tree: a swap ×4 saved once counts 1 (a save) in its folder and in All saved, each badge's tooltip says so", [
       nodes[0].total, (html.match(new RegExp(`<span class="k" title="${tip}">1</span>`, "g")) ?? []).length,
@@ -2943,6 +2943,77 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(sl6) every output's foot tag carries its mark (made / upload), named or not", /return \{ name, date, tip, mark: up \? "upload" : "made" \};/.test(page), true);
   check("(sl6) All generations: the pane's row = All saved with From Generated; leaving it puts From back to All", [/generated=\{tree\.folders \? \{ count: Math\.max\(0, tree\.outputs - tree\.uploads\), on: allGenOn, onPick: goAllGenerated \} : null\}/.test(page), /more: \{ \.\.\.MORE_NONE, kind: flt\.kind, from: "ours" \}/.test(page), (page.match(/\.\.\.\(allGenOn \? \{ more: \{ \.\.\.MORE_NONE, kind: flt\.kind \} \} : \{\}\)/g) ?? []).length, /data-all-generated/.test(tree)], [true, true, 2, true]);
   check("(sl6) the Save's start: the route passes the person; the Feed's quick Save asks the server after its own guess", [/findOutputs\(dbSaved\(createAdminClient\(\), \{ columns: user\.actorColumns \}\), user\.id, b\.ok\.urls, actorOf\(user\)\)/.test(route), /findSavedOutputs\(\[it\.url\]\)/.test(feed)], [true, true]);
+}
+
+// ── (ef1) EF1 (2026-12-21 — docs/changes/2026-12-21-saved-empty-folder-ef1.md): Empty folder… — every save in a folder and
+//    its subfolders leaves Saved in ONE Trash row, both kinds (an output in Trash's pointer too); the folders stay, her
+//    folder too (Delete is refused there); other folders, the Trash's own pointers, the store and the rows untouched ──
+{
+  const TS = await import("@/lib/saved/trash");
+  const { MemTrash } = await import("./saved-memdb");
+  const mem = new MemSaved();
+  const tr = new MemTrash(mem);
+  mem.characters.set(ELENA, U);
+  mem.charNames.set(ELENA, "Elena");
+  const O = (n: number) => `0e000000-0000-4000-8000-00000000000${n}`;
+  for (const n of [1, 2, 3]) tr.add(U, O(n));
+  const R1 = "profile:instagram:EF1A";
+  const R2 = "profile:instagram:EF1B";
+  mem.store.set(R1, memItem(R1));
+  mem.store.set(R2, memItem(R2));
+  const her = await S.createFolder(mem, U, "Elena", null);
+  await mem.updateFolder(U, her.id, { character_id: ELENA });
+  const sub = await S.createFolder(mem, U, "im.elena", her.id);
+  const deep = await S.createFolder(mem, U, "picks", sub.id);
+  const keep = await S.createFolder(mem, U, "Keep", null);
+  await S.saveItems(mem, U, her.id, [R1]);
+  await S.saveItems(mem, U, sub.id, [R1, R2]);
+  await S.saveOutputs(mem, U, deep.id, [O(1), O(2)]);
+  await S.saveItems(mem, U, keep.id, [R1]);
+  await S.saveOutputs(mem, U, keep.id, [O(1)]);
+  await TS.trashRows(tr, U, [O(2)], "2026-12-21T10:00:00.000Z");
+  check("(ef1) her folder: Delete is refused, so Empty folder… is the way to start fresh", await refused(S.deleteFolder(mem, U, her.id, true)), [409, M.SAVED_ERR.herFolderDelete("Elena")]);
+
+  const calls: [number, unknown][] = [];
+  const del = mem.deleteSaves.bind(mem);
+  mem.deleteSaves = async (u: string, ids: readonly string[], trash?: { label: string }) => (calls.push([ids.length, trash]), del(u, ids));
+  const storeBefore = mem.store.size;
+  const gensBefore = JSON.stringify([...tr.gens.values()].map((g) => [g.id, g.trashed_at]));
+  const e = await S.emptyFolder(mem, U, her.id);
+  check("(ef1) emptied: its 5 saves and its subfolders' (both kinds, O2's hidden one too); the outputs that left named", [e.unsaved, [...e.outputs].sort()], [5, [O(1), O(2)]]);
+  check("(ef1) …ONE delete, ONE Trash row named by the count and the path", calls, [[5, { label: "5 saves from Elena" }]]);
+  check("(ef1) …the folders stay, her folder still hers", [mem.folderRows.filter((f) => !f.system).map((f) => f.name), mem.folderRows.find((f) => f.id === her.id)?.character_id], [["Elena", "im.elena", "picks", "Keep"], ELENA]);
+  check("(ef1) …another folder's saves, the Trash's own pointer, the store and every row untouched", [
+    mem.saveRows.filter((x) => x.folder_id === keep.id).map((x) => x.item_id ?? x.generation_id), mem.saveRows.filter((x) => x.folder_id === tr.trashFolderOf(U)?.id).map((x) => x.generation_id), mem.store.size === storeBefore, JSON.stringify([...tr.gens.values()].map((g) => [g.id, g.trashed_at])) === gensBefore,
+  ], [[R1, O(1)], [O(2)], true, true]);
+  const t = await S.tree(mem, U);
+  check("(ef1) …the tree: Elena 0 (her subfolders 0), Keep 2", M.flatTree(t.folders).map((n) => `${n.name}=${n.total}`), ["Elena=0", "im.elena=0", "picks=0", "Keep=2"]);
+  check("(ef1) an empty folder: nothing to take out, no delete sent", [await S.emptyFolder(mem, U, her.id), calls.length], [{ unsaved: 0, outputs: [] }, 1]);
+  await S.saveItems(mem, U, her.id, [R1]);
+  await S.saveItems(mem, U, deep.id, [R2]);
+  check("(ef1) a subfolder: its own and its subfolders' only — the parent's save stays", [await S.emptyFolder(mem, U, sub.id), mem.saveRows.filter((x) => x.folder_id === her.id).map((x) => x.item_id), calls.at(-1)], [{ unsaved: 1, outputs: [] }, [R1], [1, { label: "1 save from Elena / im.elena" }]]);
+  check("(ef1) another user's folder, the system Trash folder, an unknown id → No such folder", [
+    await refused(S.emptyFolder(mem, OTHER, keep.id)), await refused(S.emptyFolder(mem, U, tr.trashFolderOf(U)!.id)), await refused(S.emptyFolder(mem, U, "0e000000-0000-4000-8000-0000000000ff")),
+  ], [[404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder], [404, M.SAVED_ERR.noFolder]]);
+
+  // the words
+  check("(ef1) the question names the count, says the folders stay and what is kept", [M.SAVED_COPY.emptyConfirm("Katzu", 159, 159), M.SAVED_COPY.emptyConfirm("anna-branding", 343, 19), M.SAVED_COPY.emptyConfirm("walking reels", 1)], [
+    "Empty “Katzu”? All 159 saves in it leave Saved, subfolders included — the folders stay. Nothing is deleted: the outputs stay in All generations. Trash keeps it 30 days.",
+    "Empty “anna-branding”? All 343 saves in it leave Saved, subfolders included — the folders stay. Nothing is deleted: reels stay on Trending Hub, outputs in All generations. Trash keeps it 30 days.",
+    "Empty “walking reels”? Its 1 save leaves Saved, subfolders included — the folders stay. Nothing is deleted: the reel stays on Trending Hub. Trash keeps it 30 days.",
+  ]);
+
+  // the wiring
+  const { readFileSync } = await import("node:fs");
+  const route = readFileSync("src/app/api/saved/folders/route.ts", "utf8");
+  const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
+  const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
+  const use = readFileSync("src/components/saved/useSaved.ts", "utf8");
+  check("(ef1) the route: ?empty=1 → emptyFolder inside the Trash receipt (Undo)", /\(b\.ok\.empty \? emptyFolder\(db, user\.id, b\.ok\.id\) : deleteFolder\(db, user\.id, b\.ok\.id, b\.ok\.force\)\);\s*const \{ value, trash \} = await withTrashReceipt\(run\);/.test(route), true);
+  check("(ef1) the menu: Empty folder… right before Delete, off while the folder holds nothing; its own question and button", [
+    tree.indexOf('data-row="empty"') > 0 && tree.indexOf('data-row="empty"') < tree.indexOf('data-row="delete"'), /aria-disabled=\{r\.count === 0 \|\| undefined\}/.test(tree), /onClick=\{\(\) => r\.count > 0 && setConfirm\("empty"\)\}/.test(tree), /SAVED_COPY\.emptyConfirm\(r\.name, r\.count, r\.outputs\)/.test(tree), /"data-empty-go": true/.test(tree),
+  ], [true, true, true, true, true]);
+  check("(ef1) the page passes onEmpty; the client offers Undo and tells the saved marks", [/onDelete, onEmpty \}\}/.test(page), /&empty=1`, \{ method: "DELETE" \}\)\s*\.then\(undoable\)\s*\.then\(\(a\) => \(tell\(a\.outputs \?\? \[\]\), a\)\)\s*\.finally\(rereadTree\)/.test(use)], [true, true]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);

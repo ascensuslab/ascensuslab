@@ -113,6 +113,7 @@ import type { SetMore } from "@/components/trending/TrendingSelect";
 import {
   createSavedFolder,
   deleteSavedFolder,
+  emptySavedFolder,
   moveSavedGroups,
   onOutputsChanged,
   readSavedFirst,
@@ -879,6 +880,17 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       return e instanceof Error ? e.message : String(e);
     }
   };
+  /** EF1: the folder and its subfolders stay (open as they are), their saves leave — the open list reads again */
+  const onEmpty = async (id: string): Promise<string | null> => {
+    try {
+      await emptySavedFolder(id);
+      reload();
+      return null;
+    } catch (e) {
+      reload();
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
   // ── the drag onto a folder of the pane (SD1) ──
   /** the set a drag may carry — the set bar's own: the picked reels' entries and output rows */
   const dragSet: DragItems = { ids: bar.rows.map((r) => r.item.id), outputs: outSet.rows };
@@ -1641,7 +1653,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       open={openSet}
       onToggle={toggleOpen}
       onSelect={goFolder}
-      edit={{ onCreate, onRename, onMoveFolder: (id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor }), onDelete }}
+      edit={{ onCreate, onRename, onMoveFolder: (id, anchor) => setPicker({ mode: { kind: "folder", id }, anchor }), onDelete, onEmpty }}
       onDrop={onDrop}
       files={!embed}
       trash={tree.folders ? tree.trash : null}

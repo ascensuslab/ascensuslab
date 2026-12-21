@@ -25,6 +25,7 @@ import type { ClipFx, ClipFxPatch, FxBodyKey, FxFaceKey } from "@/lib/videoEdito
 import type { ExportResult } from "@/lib/videoEditor/v2/export";
 import { releaseEditorFxEngine, retouchFxHost } from "@/components/videoEditor/fx-host";
 import { RetouchStage, StageClock } from "@/components/videoEditor/stage";
+import { BodyPartIcon } from "@/components/lightbox/retouch/BodyPartIcon";
 
 type V2VideoTab = "body" | "face" | "skin" | "steps";
 
@@ -39,20 +40,19 @@ type BodySliderSpec = {
   right: string;
   /** Sign multiplier converting UI value -> video engine v2 value */
   sign: 1 | -1;
-  extra?: boolean;
 };
 
 const VIDEO_BODY_SLIDERS: BodySliderSpec[] = [
   { key: "head", label: "Head", left: "Smaller", right: "Bigger", sign: -1 },
+  { key: "neck", label: "Neck", left: "Shorter", right: "Longer", sign: 1 },
   { key: "shoulders", label: "Shoulders", left: "Narrower", right: "Broader", sign: -1 },
   { key: "breasts", label: "Breasts", left: "Smaller", right: "Bigger", sign: 1 },
   { key: "waist", label: "Waist", left: "Slimmer", right: "Wider", sign: -1 },
+  { key: "belly", label: "Belly", left: "Flatter", right: "Rounder", sign: -1 },
   { key: "hips", label: "Butt / Hips", left: "Smaller", right: "Fuller", sign: 1 },
   { key: "arms", label: "Arms", left: "Slimmer", right: "Fuller", sign: -1 },
   { key: "thighs", label: "Thighs", left: "Slimmer", right: "Fuller", sign: -1 },
   { key: "legs", label: "Legs", left: "Shorter", right: "Longer", sign: 1 },
-  { key: "neck", label: "Neck", left: "Shorter", right: "Longer", sign: 1, extra: true },
-  { key: "belly", label: "Belly", left: "Flatter", right: "Rounder", sign: -1, extra: true },
 ];
 
 type FaceSliderSpec = {
@@ -204,7 +204,6 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   // Clean v2 UI state
   const [tab, setTab] = useState<V2VideoTab>("body");
-  const [showMoreParts, setShowMoreParts] = useState(false);
   const [skinTone, setSkinTone] = useState<VideoSkinTone>({ tone: 0, warmth: 0 });
   const skinToneRef = useRef(skinTone);
 
@@ -737,6 +736,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       <div key={spec.key} className={`v2-slider${activeSlider ? " active" : ""}${tooLong ? " dim" : ""}`}>
         <div className="v2-slider-head">
           <span className="v2-slider-name">
+            <BodyPartIcon part={spec.key} />
             {spec.label}
             {activeSlider && <span className="v2-dot" />}
           </span>
@@ -891,13 +891,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         <>
           {statusCard}
           <div className="v2-scroll">
-            {VIDEO_BODY_SLIDERS.filter((s) => !s.extra).map(renderBodySlider)}
-
-            <button type="button" className="v2-disclosure" onClick={() => setShowMoreParts((v) => !v)}>
-              <span>More parts (Neck, Belly)</span>
-              <span>{showMoreParts ? "▾" : "▸"}</span>
-            </button>
-            {showMoreParts && VIDEO_BODY_SLIDERS.filter((s) => s.extra).map(renderBodySlider)}
+            {VIDEO_BODY_SLIDERS.map(renderBodySlider)}
 
             <div className="v2-action-row">
               <button

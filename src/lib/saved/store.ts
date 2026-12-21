@@ -5,6 +5,7 @@
 //   tree            the folders nested, with their counts (own / subtree's distinct targets) + the header's meta
 //   createFolder · renameFolder · moveFolder · deleteFolder (a folder holding saves: refused unless `force`; force
 //                   deletes the POINTERS only — never a trending_items row, never a file)
+//   emptyFolder     EF1: every save in a folder and its subfolders leaves Saved (one Trash row); the folders stay
 //   saveItems       upsert one pointer per (folder, item) — a second save of the same reel in the same folder is a no-op;
 //                   then askCopies for the reels (a library reel lands on our storage on demand) — after the answer
 //   unsave · moveItems (a reel already in the target loses only its old pointer)
@@ -714,6 +715,19 @@ export async function deleteFolder(db: SavedDb, userId: string, id: string, forc
   }
   await db.deleteFolders(userId, ids, { top: id, label: pathOf(rows, id) });
   return { folders: ids.length, unsaved: saves.length };
+}
+
+/** EF1 (2026-12-21): empty a folder — every save in it and in its subfolders leaves Saved, both kinds (the pointer of an
+ *  output in Trash too: the folder starts fresh). The folders stay — her folder too (Delete is refused there). ONE Trash
+ *  row named "<n> saves from <path>": Restore / Undo put them all back. Pointers only: no reel, output or file is touched.
+ *  `outputs` = the generation rows that left (the browser's saved marks read them again) */
+export async function emptyFolder(db: SavedDb, userId: string, id: string): Promise<{ unsaved: number; outputs: string[] }> {
+  const { rows } = await folderOf(db, userId, id);
+  const saves = await db.saves(userId, { folderIds: subtreeIds(rows, id) });
+  if (!saves.length) return { unsaved: 0, outputs: [] };
+  const label = `${saves.length === 1 ? "1 save" : `${saves.length} saves`} from ${pathOf(rows, id)}`;
+  const unsaved = await db.deleteSaves(userId, saves.map((s) => s.id), { label });
+  return { unsaved, outputs: [...new Set(saves.flatMap((s) => (s.generation_id ? [s.generation_id] : [])))] };
 }
 
 /** a folder by id, or by its path ("Anna/walking reels", case aside) — `create` makes the missing folders of a path */

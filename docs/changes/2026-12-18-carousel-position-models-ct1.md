@@ -34,3 +34,13 @@ picks, a run read back, the bar's source, the dry-run source; + section I, 10 ch
 22 known failures, same set · character-swap, carousel bulk / grid, studio:play green · build clean. Walk (dev server,
 carousel templates mocked: Pro on Nano Banana 3 2K, an own "Mirror selfie" on GPT Image 2.6 Sunburst): 1440 light + dark,
 390, 0 console errors; only the free dry run was allowed out.
+
+## On ship (held back while parked)
+Parked 12-18 (his word). The CHANGELOG line and the CODE_MAP clause are kept out of the branch so the busy shared lines don't conflict with main. When it ships:
+- `docs/CODE_MAP.md`, Studio row, right after `` `workflow_presets` slug "studio:carousel" `` (inside its parenthesis), add:
+
+  ```text
+  ; CT1 2026-12-18 each position its own model — `docs/changes/2026-12-18-carousel-position-models-ct1.md`: a template's `model` (values.model, `templateModelOf`), the bar row's picker + Quality (`CarouselBar` `RowModel`; `CarouselPicks.pos`, the page's `posModels`; `play/useMakerPicks`), the run's `slideModels` (`lib/carousel/makers.ts` `slideModelsOf` / `slideCallOf`, the estimate's `edit_<key>` steps), the foot keeps Prompts only
+  ```
+- `docs/CHANGELOG.md`: one CT1 line at the top (each position its own model; Reset; the template form's Model; old Slides pick read into every position; one price line per model).
+

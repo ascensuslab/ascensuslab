@@ -2,9 +2,10 @@
 
 // The Saved tab's folder pane (library.css .lib-tree look): `All saved` at the top, a row per folder (chevron, glyph, name,
 // count of its subtree's saves (SV3b: its tooltip says so — SAVED_COPY.countTip), the ⋯ menu: Rename · New subfolder ·
-// Move to… · Delete), `+ New folder` at the bottom.
+// Move to… · Empty folder… · Delete), `+ New folder` at the bottom.
 // Rename and a new folder are an inline field (Enter keeps, Esc drops). Delete asks first and names what leaves Saved
-// (the reels stay on Trending). A row takes what the grid drags (desktop: reels, pictures and outputs, SD1 — the row under
+// (the reels stay on Trending). EF1 (2026-12-21): Empty folder… asks the same way — its saves and its subfolders' leave
+// Saved, the folders stay (her folder too, where Delete is refused); off while the folder holds nothing. A row takes what the grid drags (desktop: reels, pictures and outputs, SD1 — the row under
 // the drag is lit; a closed folder held over for SPRING_MS opens, so its subfolders can be reached); All saved and Trash
 // take nothing. `Trash` last: no chevron, no menu, no drop —
 // never renamed, moved, nested or deleted; a click opens Saved › Trash.
@@ -37,6 +38,8 @@ export type TreeEdits = {
   onRename: (id: string, name: string) => Promise<string | null>;
   onMoveFolder: (id: string, anchor: DOMRect | null) => void;
   onDelete: (id: string, count: number) => Promise<string | null>;
+  /** EF1: every save in the folder and its subfolders leaves Saved, the folders stay → null, or a refusal's words */
+  onEmpty: (id: string) => Promise<string | null>;
 };
 
 export default function SavedTree({ tree, reels, selected, open, onToggle, onSelect, edit: edits, onDrop, files = false, trash, trashOn = false, onTrash, generated, className, navRef }: {
@@ -173,6 +176,7 @@ export default function SavedTree({ tree, reels, selected, open, onToggle, onSel
                           onNew={() => (setEdit({ kind: "new", parent: r.id }), setError(null), !open.has(r.id) && onToggle(r.id))}
                           onMove={(a) => edits.onMoveFolder(r.id, a)}
                           onDelete={() => edits.onDelete(r.id, r.count)}
+                          onEmpty={() => edits.onEmpty(r.id)}
                         />
                       )
                     : undefined
@@ -256,22 +260,25 @@ function Row({ r, on, over, onToggle, onSelect, onDragOver, onDragLeave, onDrop,
   );
 }
 
-function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
+function FolderMenu({ r, close, onRename, onNew, onMove, onDelete, onEmpty }: {
   r: PaneRow;
   close: () => void;
   onRename: () => void;
   onNew: () => void;
   onMove: (anchor: DOMRect | null) => void;
   onDelete: () => Promise<string | null>;
+  onEmpty: () => Promise<string | null>;
 }) {
-  const [confirm, setConfirm] = useState(false);
+  // the question asked in the menu's place: Delete's or EF1's Empty folder's (one at a time)
+  const [confirm, setConfirm] = useState<"delete" | "empty" | null>(null);
   const [why, setWhy] = useState<string | null>(null);
   // SV1 audit: one delete at a time (a double click sends nothing twice)
   const [busy, setBusy] = useState(false);
-  if (confirm)
+  if (confirm) {
+    const empty = confirm === "empty";
     return (
-      <div className="svd-confirm" data-delete-confirm>
-        <p>{SAVED_COPY.deleteConfirm(r.name, r.count, r.outputs)}</p>
+      <div className="svd-confirm" {...(empty ? { "data-empty-confirm": true } : { "data-delete-confirm": true })}>
+        <p>{empty ? SAVED_COPY.emptyConfirm(r.name, r.count, r.outputs) : SAVED_COPY.deleteConfirm(r.name, r.count, r.outputs)}</p>
         {why && <p className="er">{why}</p>}
         <div className="bt">
           <button type="button" className="svd-ol" onClick={close}>
@@ -285,20 +292,21 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
               if (busy) return;
               setBusy(true);
               try {
-                const w = await onDelete();
+                const w = await (empty ? onEmpty() : onDelete());
                 if (w) setWhy(w);
                 else close();
               } finally {
                 setBusy(false);
               }
             }}
-            data-delete-go
+            {...(empty ? { "data-empty-go": true } : { "data-delete-go": true })}
           >
-            {SAVED_COPY.delete}
+            {empty ? SAVED_COPY.emptyGo : SAVED_COPY.delete}
           </button>
         </div>
       </div>
     );
+  }
   const nest = r.level < MAX_DEPTH;
   return (
     <>
@@ -320,7 +328,17 @@ function FolderMenu({ r, close, onRename, onNew, onMove, onDelete }: {
       >
         <span className="l">{SAVED_COPY.moveTo}</span>
       </button>
-      <button type="button" role="menuitem" className="danger" onClick={() => setConfirm(true)} data-row="delete">
+      <button
+        type="button"
+        role="menuitem"
+        aria-disabled={r.count === 0 || undefined}
+        title={r.count === 0 ? SAVED_COPY.emptyNothing : undefined}
+        onClick={() => r.count > 0 && setConfirm("empty")}
+        data-row="empty"
+      >
+        <span className="l">{SAVED_COPY.empty}</span>
+      </button>
+      <button type="button" role="menuitem" className="danger" onClick={() => setConfirm("delete")} data-row="delete">
         <span className="l">{SAVED_COPY.delete}</span>
       </button>
     </>
