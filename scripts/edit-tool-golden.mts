@@ -154,6 +154,27 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   const sc = one([PART.lowerArm, PART.torso, PART.upperArm, PART.background, PART.torso, PART.lowerLeg, PART.background, PART.background, PART.background]);
   check("merge: bare arm = SCHP's upper / lower split; a sleeve = SCHP's arm; a dress SCHP missed = torso; FASHN's background wins; legs split by SCHP; hair = head; hands = forearm; pants SCHP missed = thigh", [...mergePartMaps(sc, f)!.data], [PART.lowerArm, PART.upperArm, PART.upperArm, PART.torso, PART.background, PART.lowerLeg, PART.head, PART.lowerArm, PART.upperLeg]);
   check("merge: one model alone still gives a map; none → null", [mergePartMaps(sc, null) === sc, mergePartMaps(null, f)?.data[0], mergePartMaps(null, null)], [true, PART.upperArm, null]);
+  // hips: her torso + thighs at the hip line, a hand resting on her hip left out
+  const { hipsFromMap, chestFromMap } = await import("@/components/lightbox/retouch/v2/partZones");
+  const hm = blank();
+  paint(hm, PART.torso, 0.35, 0.65, 0.5, 0.7);
+  paint(hm, PART.lowerArm, 0.65, 0.75, 0.55, 0.65);
+  const hips0 = { cx: 0.55, cy: 0.6, rx: 0.26, ry: 0.1, backBias: 0 };
+  const hf = hipsFromMap(hips0, hm, null, "front");
+  check("Hips: her torso's middle and half width × 1.18 at the hip line (the hand on her hip is not hip); height kept", [r3(hf.cx), r3(hf.rx), hf.cy, hf.backBias], [0.5, 0.177, 0.6, 0]);
+  check("Hips: a turned view takes its lean from the butt box; a hidden hip keeps the pose zone", [r3(hipsFromMap(hips0, hm, { x0: 0.55, x1: 0.65 }, "side").backBias), hipsFromMap(hips0, blank(), null, "front")], [0.667, hips0]);
+  // breasts: the detector's box cut to her body; BP1's circle size kept
+  const cm = blank();
+  paint(cm, PART.torso, 0.3, 0.6, 0.3, 0.5);
+  const bx = (x0: number, x1: number) => ({ kind: "breast" as const, score: 0.8, x0, y0: 0.35, x1, y1: 0.45 });
+  const an = {
+    width: 200, height: 400, maskW: 10, maskH: 10, alpha: new Float32Array(100).fill(1), view: "front",
+    shoulders: { y: 0.28, leftX: 0.3, rightX: 0.6, width: 0.3 }, legsBand: { hipY: 0.7, footY: 0.98 },
+    chest: { cx: 0.5, cy: 0.4, rx: 0.2, ry: 0.1, leftCx: 0.4, rightCx: 0.6, facingSide: 0 },
+    parts: [bx(0.32, 0.44), bx(0.5, 0.7)],
+  } as unknown as Parameters<typeof chestFromMap>[0];
+  const ch = chestFromMap(an, cm);
+  check("Breasts: a box reaching past her outline is cut to her body (the right circle moves in); BP1's size kept", [r3(ch!.leftCx), r3(ch!.rightCx), ch!.rx, ch!.ry], [0.38, 0.55, 0.2, 0.1]);
   // trimmed to her cut-out: a 2 × 1 matte, her on the left half only
   const tr = trimToCutout({ w: 4, h: 1, data: new Uint8Array([PART.torso, PART.torso, PART.torso, PART.torso]) }, new Float32Array([1, 0]), 2, 1);
   check("the map counts only inside her cut-out (alpha ≥ 0.5)", [...tr.data], [PART.torso, PART.torso, PART.background, PART.background]);

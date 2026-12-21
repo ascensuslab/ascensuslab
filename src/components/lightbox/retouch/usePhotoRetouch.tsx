@@ -7,7 +7,7 @@ import { analyzePhotoSubject } from "./v2/detectSubject";
 import { buildTwoLayers, type TwoLayerTextures } from "./v2/cleanPlate";
 import { buildAiCleanPlate, type AiPlateStage } from "./v2/aiInpaint";
 import { segmentBodyParts } from "./v2/partMap";
-import { zonesFromPartMap } from "./v2/partZones";
+import { zonesFromPartMap, type PartFit } from "./v2/partZones";
 import { BodyPartIcon } from "./BodyPartIcon";
 import { V2GLCompositor } from "./v2/glCompositor";
 import { buildDisplacementField } from "./v2/warpEngine";
@@ -383,7 +383,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [bgVersion, setBgVersion] = useState(0);
   const aiBgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const aiBgStartedRef = useRef(false);
-  // BP2: her body-part map (SCHP, in its own worker), made the first time Arms, Waist or Thighs moves
+  // BP2: her body-part map (FASHN + SCHP, in their own workers), made the first time Breasts, Arms, Waist, Butt / Hips or Thighs moves
   const [partsStatus, setPartsStatus] = useState<"idle" | "running" | "done">("idle");
   const partsStartedRef = useRef(false);
   const partsGenRef = useRef(0);
@@ -405,9 +405,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const recipeRef = useRef(recipe);
   const useAiBgRef = useRef(useAiBg);
-  // BP2: Arms, Waist and Thighs fitted to her body-part map (null until it ran); kept apart from `analysis` so the AI
+  // BP2: Breasts, Arms, Waist, Thighs and Hips fitted to her body-part map (null until it ran); kept apart from `analysis` so the AI
   // fill that may be running at the same time is not restarted
-  const [partFit, setPartFit] = useState<Pick<BodyAnalysis, "arms" | "waist" | "thighs"> | null>(null);
+  const [partFit, setPartFit] = useState<PartFit | null>(null);
   const effectiveAnalysis = useMemo<BodyAnalysis | null>(
     () => (analysis ? { ...analysis, ...partFit, ...editedZones } : null),
     [analysis, partFit, editedZones],
@@ -715,9 +715,12 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     };
   }, [needAiBg, analysis]);
 
-  // BP2: the first move of Arms, Waist or Thighs reads her body-part map once and fits those zones to her outline (hand-dragged
+  // BP2: the first move of Breasts, Arms, Waist, Butt / Hips or Thighs reads her body-part map once and fits those zones to her outline (hand-dragged
   // masks still win: editedZones sits on top of partFit in effectiveAnalysis)
-  const needParts = Boolean(analysis?.hasPose && (recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0));
+  const needParts = Boolean(
+    analysis?.hasPose &&
+      (recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
+  );
   useEffect(() => {
     if (!needParts || partsStartedRef.current) return;
     const img = imgRef.current;
@@ -1399,7 +1402,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const loadRows: LoadRow[] = [
     { key: "open", label: "Opening the picture", state: ready ? "done" : "active" },
     { key: "body", label: "Finding the body and the background", state: !ready ? "wait" : analyzing ? "active" : "done" },
-    ...(partsStatus !== "idle" ? [{ key: "parts", label: partsStatus === "running" ? "Finding her arms, waist and thighs" : "Arms, waist and thighs found", state: partsStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
+    ...(partsStatus !== "idle" ? [{ key: "parts", label: partsStatus === "running" ? "Finding her outline, part by part" : "Her outline found, part by part", state: partsStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
     ...(aiBgStatus !== "idle" ? [{ key: "fill", label: fillLabel, state: aiBgStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
     ...(busy ? [{ key: "busy", label: busy, state: "active" } satisfies LoadRow] : []),
   ];

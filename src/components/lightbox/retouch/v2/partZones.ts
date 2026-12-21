@@ -1,5 +1,5 @@
 /**
- * BP2 (2026-12-21): the Arms, Waist and Thighs zones from her body-part map (partMap.ts: FASHN + SCHP), pure. Each takes the pose
+ * BP2 (2026-12-21): the Arms, Waist, Thighs, Hips and Breasts zones from her body-part map (partMap.ts: FASHN + SCHP), pure. Each takes the pose
  * zone (placed from the pose points) and fits it to her real outline; a part the map did not find keeps the pose zone.
  * A map pixel counts only inside the editor's own cut-out of her (alpha ≥ 0.5), so the model's softer edge never spills
  * onto the background.
@@ -11,13 +11,19 @@
  *   pose zone used on her outline; her arms are their own parts, so a hanging arm no longer widens or shifts it.
  * - Thighs: each thigh's own middle and half width (median over the pose thigh's rows, × 1.15); its height stays the
  *   pose's hip → knee.
+ * - Hips (Butt / Hips): the outline of her torso + thighs at the pose's hip line, arms and hands left out, × 1.18; on a
+ *   turned or back view the butt box says which side sticks out.
+ * - Breasts: BP1's breast boxes cut to her body on the map, then BP1's circles.
  */
 import type { BodyAnalysis } from "./types";
+import type { PartBox } from "./bodyParts";
+import { chestFromParts } from "./detectSubject";
 import { PART, type PartMap } from "./partMap";
 
 type Arm = NonNullable<BodyAnalysis["arms"]["left"]>;
 type Thigh = NonNullable<BodyAnalysis["thighs"]["left"]>;
 type Waist = NonNullable<BodyAnalysis["waist"]>;
+type Hips = NonNullable<BodyAnalysis["hips"]>;
 
 /** the q-quantile (0..1) of a list, sorted copy */
 function quantile(xs: number[], q: number): number {
@@ -171,8 +177,88 @@ export function thighsFromMap(thighs: BodyAnalysis["thighs"], map: PartMap): Bod
   return { left: L ? fit(L, R) : null, right: R ? fit(R, L) : null };
 }
 
-/** Arms, Waist and Thighs fitted to the part map (trimmed to her cut-out); the rest of the analysis as it was. */
-export function zonesFromPartMap(a: BodyAnalysis, map: PartMap): Pick<BodyAnalysis, "arms" | "waist" | "thighs"> {
+/**
+ * her hips: the outline of her torso and thighs (her arms and hands left out: a hand on her hip is not her hip) on the
+ * rows round the pose's hip line; its middle and half width × 1.18, the multiplier the pose zone used on her outline.
+ * On a turned or back view the detector's butt box (BP1's parts) says which side sticks out.
+ */
+export function hipsFromMap(hips: Hips, map: PartMap, butt: { x0: number; x1: number } | null, view: BodyAnalysis["view"]): Hips {
+  const { w, h, data } = map;
+  const y0 = Math.max(0, Math.round((hips.cy - hips.ry * 0.25) * h));
+  const y1 = Math.min(h - 1, Math.round((hips.cy + hips.ry * 0.25) * h));
+  const centres: number[] = [];
+  const halves: number[] = [];
+  for (let y = y0; y <= y1; y++) {
+    let l = -1;
+    let r = -1;
+    for (let x = 0; x < w; x++) {
+      const id = data[y * w + x];
+      if (id === PART.torso || id === PART.upperLeg) {
+        if (l < 0) l = x;
+        r = x;
+      }
+    }
+    if (l >= 0 && r - l >= 3) {
+      centres.push((l + r + 1) / 2 / w);
+      halves.push((r - l + 1) / 2 / w);
+    }
+  }
+  if (centres.length < Math.max(2, (y1 - y0 + 1) * 0.6)) return hips;
+  const cx = quantile(centres, 0.5);
+  const half = quantile(halves, 0.5);
+  // read under half the pose zone's width = hidden behind something, not her hips
+  if (half * 1.18 < hips.rx * 0.5) return hips;
+  let backBias = hips.backBias;
+  if (butt && (view === "back" || view === "side")) {
+    backBias = Math.max(-1, Math.min(1, ((butt.x0 + butt.x1) / 2 - cx) / Math.max(0.04, half)));
+  }
+  return { ...hips, cx, rx: Math.max(0.08, half * 1.18), backBias };
+}
+
+/**
+ * her breasts: the detector's breast boxes (BP1) cut to her body on the map (a box reaches past her outline into the
+ * background), the circles on the cut boxes' middles (chestFromParts), BP1's size kept. No box → the chest as it was.
+ */
+export function chestFromMap(a: BodyAnalysis, map: PartMap): BodyAnalysis["chest"] {
+  if (!a.chest || !a.shoulders || !a.parts?.length) return a.chest;
+  const { w, h, data } = map;
+  const cut: PartBox[] = [];
+  for (const b of a.parts) {
+    if (b.kind !== "breast") {
+      cut.push(b);
+      continue;
+    }
+    const ya = Math.max(0, Math.floor(b.y0 * h));
+    const yb = Math.min(h - 1, Math.ceil(b.y1 * h) - 1);
+    const xa = Math.max(0, Math.floor(b.x0 * w));
+    const xb = Math.min(w - 1, Math.ceil(b.x1 * w) - 1);
+    let l = w;
+    let r = -1;
+    let n = 0;
+    for (let y = ya; y <= yb; y++) {
+      for (let x = xa; x <= xb; x++) {
+        if (data[y * w + x] !== PART.torso) continue;
+        n++;
+        if (x < l) l = x;
+        if (x > r) r = x;
+      }
+    }
+    // too little of her inside the box: the map can't say, keep the box
+    if (n < (xb - xa + 1) * (yb - ya + 1) * 0.3 || r <= l) cut.push(b);
+    else cut.push({ ...b, x0: Math.max(b.x0, l / w), x1: Math.min(b.x1, (r + 1) / w) });
+  }
+  const shCx = (a.shoulders.leftX + a.shoulders.rightX) / 2;
+  const c = chestFromParts(cut, a.alpha, a.maskW, a.maskH, shCx, a.shoulders.y, a.legsBand?.hipY ?? null, a.chest.facingSide);
+  // the circles move onto her body; their size stays BP1's (calibrated on the boxes as the detector draws them), so the
+  // slider moves as much as before
+  return c ? { ...c, rx: a.chest.rx, ry: a.chest.ry } : a.chest;
+}
+
+/** the zones the part map fits */
+export type PartFit = Pick<BodyAnalysis, "arms" | "waist" | "thighs" | "hips" | "chest">;
+
+/** Arms, Waist, Thighs, Hips and the breasts fitted to the part map (trimmed to her cut-out); the rest as it was. */
+export function zonesFromPartMap(a: BodyAnalysis, map: PartMap): PartFit {
   const m = trimToCutout(map, a.alpha, a.maskW, a.maskH);
   const aspect = a.width / Math.max(1, a.height);
   // the waist lies between the bust's lower edge and the hip line
@@ -186,5 +272,14 @@ export function zonesFromPartMap(a: BodyAnalysis, map: PartMap): Pick<BodyAnalys
     },
     waist: a.waist ? waistFromMap(a.waist, m, top, bottom) : null,
     thighs: thighsFromMap(a.thighs, m),
+    hips: a.hips ? hipsFromMap(a.hips, m, bestButt(a), a.view) : null,
+    chest: chestFromMap(a, m),
   };
+}
+
+/** the detector's best butt box inside the picture (BP1's parts), or null */
+function bestButt(a: BodyAnalysis): { x0: number; x1: number } | null {
+  let best: { x0: number; x1: number; score: number } | null = null;
+  for (const p of a.parts ?? []) if (p.kind === "butt" && p.score >= 0.3 && (!best || p.score > best.score)) best = p;
+  return best;
 }
