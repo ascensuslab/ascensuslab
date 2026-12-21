@@ -657,19 +657,22 @@ Read-only toward the agency.
   section. If the table is empty, `/profiles`' own list is used.
 - **UI** (`TrendingAccountTypes.tsx`, `trendingModel.ts` "Account types"):
   - A third scope: Trending ∣ Profiles ∣ Account types (`?view=types`). The phone's second bar has the same three.
-  - Meta: `{n} account types · {m} accounts` (the distinct accounts across the types).
+  - Meta: `{n} account types · {m} accounts` (the types counted once per name, the distinct accounts
+    across them).
   - Filter row: Country `All ∣ US ∣ FR` (`country`), Model ▾ (`model` = the agency's spelling; one row per character when
     D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened
-    — its block in every market (merged by name, below) — with an Account type ▾ to change or clear it.
-  - Blocks start closed. Within a country the favorites come first, then the others by name (below), and the countries are
-    sections when Country = All.
+    — any market's id does (merged by name, below) — with an Account type ▾ to change or clear it.
+  - **One block per name (2026-12-21, `typeBlocksOf` / `mergeTypes`)**: Country = All shows each type once, with the
+    accounts of every market (one listed in two markets = one card); a country shows that market's accounts alone. Its All
+    content follows: every market, or that one. A block opened stays open when the Country changes. No country headings.
+  - Blocks start closed. The favorites come first, then the others by name (below).
     Header: chevron · name · `{n} accounts · {reels} reels` · model chips (our character's when mapped) · `Notion ↗`.
   - Cards look like the Profiles cards and add a status chip: ready = none; `downloading` and `not followed` are muted.
     `in_notion: false` adds a muted `removed`.
   - An account in `/profiles` takes its counts, avatar, name and status from there (the spec). A `not_followed` card is
     not clickable. Any other card opens the library, whose crumb goes back to Account types.
   - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&country=<its market>&type=<id>`
-    (that block alone; Country = All shows the type everywhere). An Account type ▾ filter (`account_type=<id>`) is on the
+    (that type alone, that market's accounts; Country = All adds the other markets'). An Account type ▾ filter (`account_type=<id>`) is on the
     row and in the phone sheet.
   - **One entry per name (2026-12-21, `lib/trending/typeChoices.ts`)**: the CRM keeps one record per market, each with its
     own id. Every Account type list merges them by name (trimmed, case aside); picking one filters across every market,
@@ -678,7 +681,7 @@ Read-only toward the agency.
   - **Favorites first (2026-12-21, `compareTypes` in `typeChoices.ts` — the one order)**: the owners star and order their
     favorite types in the CRM; the Lab mirrors them, read-only (no star button here). Every list of account types shows the
     favorites first by `position`, with a small ★ (`FavStar.tsx`), then the others by name, case aside: Account type ▾
-    (« Favorites » heading, a line under them), the phone's chips, the Account types view (within each country), the tags on
+    (« Favorites » heading, a line under them), the phone's chips, the Account types view, the tags on
     a profile card and in a library's crumb. A merged name is a favorite when any market's record is.
     - `favorite: boolean` on the CRM's account type has **no column**: the row is stored whole in `raw`, and
       `ACCOUNT_TYPE_COLS` reads it back as `favorite:raw->favorite`. Absent or anything but `true` = not a favorite. A
@@ -1061,7 +1064,7 @@ second copy of a rule), so the browser no longer has to read the whole kind (pag
 The Lab's Trending stays a read-only mirror of the CRM's Trend Hub. What moved with it:
 
 - **All content per account type.** An opened account type (Account types tab) has a View switch: **Accounts · N** (as
-  before) and **🎞 All content** → `/trending?view=content&country=<the type's market>&account_type=<id>`: the CRM feed's
+  before) and **🎞 All content** → `/trending?view=content&country=<the Country chosen, if any>&account_type=<id>`: the CRM feed's
   `GET /api/v1/profiles/feed?type=<id>` (`feed.ts` `FeedQuery.type`, `crmFeedSearch`; the mock filters the profiles'
   `account_types`). The page shows a crumb « ← Account types / <name> · All content »; the phone pushes the same strip.
   The global All content has an **Account type ▾** filter (`TypeDrop`, moved to `TrendingFilter.tsx`; the phone sheet's

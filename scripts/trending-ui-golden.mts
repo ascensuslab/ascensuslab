@@ -557,14 +557,14 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(l) not followed: a plain div (not clickable), its chip's tooltip", [card3.startsWith('<div class="tr-pcard tr-acard off"'), /<button/.test(card3), /title="Not followed yet — no reel or post history to open">not followed</.test(card3)], [true, false, true]);
   check("(l) ready: no chip at all (free of noise)", /tr-badge/.test(renderToStaticMarkup(h(AccountCardView, { c: c1, onOpen: () => {} }))), false);
 
-  // the sections and the blocks
-  const secs = M.typeSectionsOf(types, all, index, followed);
-  check("(l) Country = All: the countries as sections (US, FR), by name within (no favorite: the position does not order them)", secs.map((x) => [x.country, x.label, x.blocks.map((b) => b.name)]), [["US", "United States", ["Biker girl", "viral seedance reels"]], ["FR", "France", ["fille d'à côté"]]]);
-  const b0 = secs[0].blocks[1];
+  // the blocks
+  const list0 = M.typeBlocksOf(types, all, index, followed);
+  check("(l) Country = All: one list, by name whatever the country (no favorite: the position does not order them)", list0.map((b) => [b.name, b.country]), [["Biker girl", ""], ["fille d'à côté", ""], ["viral seedance reels", ""]]);
+  const b0 = list0[2];
   check("(l) a block's header: '{n} accounts · {reels} reels' (the followed account's own count), the chips, Notion", [b0.stats, b0.chips.map((c) => c.label), b0.notion], ["3 accounts · 65 reels", ["Elena/Valentine", "Elena"], "https://www.notion.so/x"]);
   check("(l) one of each: 'account', 'reel'", TR_COPY.typeStats(1, 1), "1 account · 1 reel");
-  const pick = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeSectionsOf(types, { ...all, ...f }, index, followed).flatMap((x) => x.blocks.map((b) => b.id));
-  check("(l) filters: country · model (Elena: only the types whose models include Elena — the spec's acceptance) · the character's spellings · search by name / @handle · the type", [pick({ country: "FR" }), pick({ model: "Elena" }), pick({ model: "Valentine" }), pick({ q: "BIKER" }), pick({ q: "@june" }), pick({ q: "nobody" }), pick({ type: T2 })], [[T3], [T1], [T1, T3], [T2], [T1], [], [T2]]);
+  const pick = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeBlocksOf(types, { ...all, ...f }, index, followed).map((b) => b.id);
+  check("(l) filters: country · model (Elena: only the types whose models include Elena — the spec's acceptance) · the character's spellings · search by name / @handle · the type", [pick({ country: "FR" }), pick({ model: "Elena" }), pick({ model: "Valentine" }), pick({ q: "BIKER" }), pick({ q: "@june" }), pick({ q: "nobody" }), pick({ type: T2 })], [[T3], [T1], [T3, T1], [T2], [T1], [], [T2]]);
   check("(l) the meta: '21 account types · 96 accounts' — the distinct accounts across the types", [TR_COPY.typesMeta(21, 96), M.typesMetaOf(types), TR_COPY.typesMeta(1, 1)], ["21 account types · 96 accounts", { types: 3, accounts: 4 }, "1 account type · 1 account"]);
   check("(l) the Country control: All · US · FR always (the spec's two), any other code after", [M.typeCountriesOf([]), M.typeCountriesOf([{ country: "DE" }])], [["US", "FR"], ["US", "FR", "DE"]]);
   check("(l) the empty words", [TR_COPY.noTypes, TR_COPY.nothingMatches], ["No account types yet", "Nothing matches"]);
@@ -573,9 +573,8 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
   check("(l) a block CLOSED (the default): the disclosure (aria-expanded false), name · stats · chips, Notion ↗ — no cards", [/aria-expanded="false" aria-label="Open viral seedance reels"/.test(closed), /<span class="nm">viral seedance reels<\/span><span class="ct">3 accounts · 65 reels<\/span><span class="chips"><span class="tr-mchip ch" data-model="Valentine"><img class="av" src="https:\/\/storage.realstagram.ai\/cdn-cgi\/image\/width=64,quality=78,format=auto\/e.jpg" alt="" loading="lazy"\/><span class="l">Elena\/Valentine<\/span><\/span><span class="tr-mchip" data-model="Elena"><span class="l">Elena<\/span><\/span><\/span>/.test(closed), /<a class="nt" href="https:\/\/www.notion.so\/x" target="_blank" rel="noopener noreferrer">Notion ↗<\/a>/.test(closed), /tr-acard/.test(closed)], [true, true, true, false]);
   const opened = renderToStaticMarkup(h(TypeBlockView, { b: b0, open: true, onToggle: () => {}, onOpen: () => {} }));
   check("(l) a block OPEN: aria-expanded true, 'Close …', its three cards", [/class="tr-type open"/.test(opened), /aria-expanded="true" aria-label="Close viral seedance reels"/.test(opened), (opened.match(/class="tr-pcard tr-acard/g) ?? []).length], [true, true, 3]);
-  const list = renderToStaticMarkup(h(AccountTypeList, { sections: secs, sectioned: true, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
-  check("(l) the list: the country headings with their counts, only the opened block's cards", [[...list.matchAll(/<h2 class="tr-tysh">([^<]+)<span class="fl" aria-hidden="true">([^<]+)<\/span><span class="n">(\d+)<\/span><\/h2>/g)].map((m) => `${m[1]} ${m[2]}=${m[3]}`), (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [["United States 🇺🇸=2", "France 🇫🇷=1"], 1, true]);
-  check("(l) one country chosen: no headings", /tr-tysh/.test(renderToStaticMarkup(h(AccountTypeList, { sections: M.typeSectionsOf(types, { ...all, country: "US" }, index, followed), sectioned: false, open: new Set<string>(), onToggle: () => {}, onOpen: () => {} }))), false);
+  const list = renderToStaticMarkup(h(AccountTypeList, { blocks: list0, open: new Set([T2]), onToggle: () => {}, onOpen: () => {} }));
+  check("(l) the list: no country heading, each type once, only the opened block's cards", [/<h2/.test(list), [...list.matchAll(/<span class="nm">([^<]+)</g)].length, (list.match(/class="tr-pcard tr-acard/g) ?? []).length, /data-type="0f6a0f1e-0000-4000-8000-000000000002"><div class="tr-tyh"><button type="button" class="tg" aria-expanded="true"/.test(list)], [false, 3, 1, true]);
   check("(l) the search box: 'Name or @handle', 16 px on the phone (the class)", [strip(renderToStaticMarkup(h(TypeSearch, { value: "mo", onChange: () => {} }))), /class="tr-search ph"/.test(renderToStaticMarkup(h(TypeSearch, { value: "", onChange: () => {}, phone: true })))], ['<label class="tr-search" data-control="search"><input type="search" placeholder="Name or @handle" aria-label="Search" spellCheck="false" autoComplete="off" value="mo"/></label>', true]);
 
   // the Profiles: each card's account types as tags; the Account type ▾ filter
@@ -619,11 +618,23 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
       return [(html.match(/>Big ass</g) ?? []).length, [...from.matchAll(/<button[^>]*aria-pressed="true"[^>]*>([^<]*)</g)][0]?.[1]];
     };
     check("(l) … the phone's chips (All content): one chip, pressed from any market's id; an unknown id keeps its own chip", [chips(FR), chips("crm:US:zz")], [[1, "Big ass"], [1, "Account type"]]);
-    // the Account types view: a block per market stays; the pick shows the type's block in each, a tag its own market's
-    const ty = (id: string, name: string, country: string) => ({ ...types[0], id, name, country, position: 0, profiles: [] });
-    const tl = [ty(US, "Big ass", "US"), ty(FR, "big ass", "FR"), ty(DE, "Big ass", "DE"), ty(GYM, "Gym", "US")];
-    const blocks = (type: string | null, country: string | null = null) => M.typeSectionsOf(tl, { ...all, type, country }, index, []).flatMap((s) => s.blocks.map((b) => b.id)).sort();
-    check("(l) Account types: every market's block with no pick; a pick = that type in every market; + Country = one", [blocks(null).length, blocks(US), blocks(DE), blocks(DE, "DE"), blocks("crm:US:zz")], [4, [US, DE, FR], [US, DE, FR], [DE], []]);
+    // the Account types view (2026-12-21, Adam): one block per name — All = every market's accounts, a country = its own
+    const ty = (id: string, name: string, country: string, over: Record<string, unknown> = {}) => ({ ...types[0], id, name, country, position: 0, models: [] as string[], profiles: [] as (typeof types)[number]["profiles"], ...over });
+    const tl = [
+      ty(FR, "big ass", "FR", { models: ["Elsa"], profiles: [acc("fr.one", "ready"), acc("Both.One", "ready", { reel_count: 5 })] }),
+      ty(US, "Big ass", "US", { models: ["Katzu"], profiles: [acc("us.one", "ready"), acc("both.one", "ready", { reel_count: 5, pending: true, in_notion: false })] }),
+      ty(DE, "Big ass", "DE", { models: ["Katzu"], profiles: [acc("us.one", "ready", { network: "tiktok" })] }),
+      ty(GYM, "Gym", "US", { profiles: [acc("us.one", "ready")] }),
+    ];
+    const blocks = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => M.typeBlocksOf(tl, { ...all, ...f }, index, []);
+    const seen = (f: Partial<import("@/components/trending/trendingModel").TypeFilters>) => blocks(f).map((b) => [b.name, b.country, b.cards.map((c) => `${c.network === "tiktok" ? "tt:" : ""}${c.handle}`)]);
+    check("(l) Account types, All: each name once, the accounts of every market (US, FR, then the others); one account in two markets = one card, the same handle on two networks = two", seen({}), [["Big ass", "", ["us.one", "both.one", "fr.one", "tt:us.one"]], ["Gym", "", ["us.one"]]]);
+    check("(l) … a country: its own accounts alone; a country without the type: no block", [seen({ country: "US" }), seen({ country: "FR" }), seen({ country: "DE" }), seen({ country: "IT" })], [[["Big ass", "US", ["us.one", "both.one"]], ["Gym", "US", ["us.one"]]], [["big ass", "FR", ["fr.one", "Both.One"]]], [["Big ass", "DE", ["tt:us.one"]]], []]);
+    const big = blocks({})[0];
+    check("(l) … the merged block: the choice's id, the counts of its cards, every market's models, an account filed for good in one market = no AI chip and not removed", [big.id, big.stats, big.chips.map((c) => c.label).sort(), big.cards.filter((c) => c.ai || c.removed).length, blocks({ country: "US" })[0].cards.filter((c) => c.ai && c.removed).length], [US, "4 accounts · 35 reels", ["Elena/Valentine", "Katzu"], 0, 1]);
+    check("(l) … the pick from any market's id; + Country = that market's; an unknown id: none", [{ type: US }, { type: DE }, { type: DE, country: "FR" }, { type: "crm:US:zz" }].map((f) => blocks(f).map((b) => b.id)), [[US], [US], [FR], []]);
+    check("(l) … the search and the model read the whole type; the same whatever the list's order", [blocks({ q: "@fr.one" }).map((b) => b.cards.length), blocks({ model: "Elsa" }).map((b) => b.name), JSON.stringify(M.typeBlocksOf([...tl].reverse(), all, index, [])) === JSON.stringify(blocks({}))], [[4], ["Big ass"], true]);
+    check("(l) … the meta counts the names, not the records", M.typesMetaOf(tl), { types: 2, accounts: 4 });
     check("(l) a tag's market: the type's own, else its profile's, else none", [M.typeCountryOf(DE, tl, []), M.typeCountryOf(DE, null, mp), M.typeCountryOf("crm:US:zz", tl, mp)], ["DE", "DE", null]);
   }
 
@@ -666,13 +677,13 @@ check("(g) readProfile without models: no field", "models" in (readProfile({ han
     const acc1 = sheet.slice(sheet.indexOf('data-chips="account_type"'));
     check("(l) favorites: the phone's chips — the same order, the ★ on them", [...acc1.slice(0, acc1.indexOf("</div>")).replace(/<svg[\s\S]*?<\/svg>/g, "").matchAll(/<button[^>]*>(<span class="tr-fav"[^>]*><\/span>)?([^<]+)</g)].map((m) => m[2] + (m[1] ? " ★" : "")), ["All", "Viral reels ★", "Gym ★", "Asian", "beach", "yoga"]);
 
-    // the Account types view: within each country
+    // the Account types view
     const ty = (id: string, name: string, country: string, position: number, favorite = false) => ({ ...types[0], id, name, country, position, favorite, profiles: [] });
     const tl = [ty("1", "yoga", "US", 2), ty("2", "Gym", "US", 1, true), ty("3", "Asian", "US", 3), ty("4", "Viral reels", "US", 0, true), ty("5", "gym", "FR", 1, true), ty("6", "Asian", "FR", 3)];
-    const fs = M.typeSectionsOf(tl, all, index, []);
-    check("(l) favorites: the Account types view — first within each country, then by name", fs.map((x) => [x.country, x.blocks.map((b) => b.name + (b.favorite ? " ★" : ""))]), [["US", ["Viral reels ★", "Gym ★", "Asian", "yoga"]], ["FR", ["gym ★", "Asian"]]]);
-    const block = (b: (typeof fs)[number]["blocks"][number]) => renderToStaticMarkup(h(TypeBlockView, { b, open: false, onToggle: () => {}, onOpen: () => {} }));
-    check("(l) favorites: a block's ★ after its name, with its hover words; none on another", [/<span class="nm">Viral reels<\/span><span class="tr-fav" aria-hidden="true" title="Favorite account type[^"]*">/.test(block(fs[0].blocks[0])), /tr-fav/.test(block(fs[0].blocks[2]))], [true, false]);
+    const fs = M.typeBlocksOf(tl, all, index, []);
+    check("(l) favorites: the Account types view — first, then by name, each once; the same with a country", [fs, M.typeBlocksOf(tl, { ...all, country: "FR" }, index, [])].map((x) => x.map((b) => b.name + (b.favorite ? " ★" : ""))), [["Viral reels ★", "Gym ★", "Asian", "yoga"], ["gym ★", "Asian"]]);
+    const block = (b: (typeof fs)[number]) => renderToStaticMarkup(h(TypeBlockView, { b, open: false, onToggle: () => {}, onOpen: () => {} }));
+    check("(l) favorites: a block's ★ after its name, with its hover words; none on another", [/<span class="nm">Viral reels<\/span><span class="tr-fav" aria-hidden="true" title="Favorite account type[^"]*">/.test(block(fs[0])), /tr-fav/.test(block(fs[2]))], [true, false]);
 
     // the tags on a profile card and in a library's crumb
     const tags = renderToStaticMarkup(h(TypeTags, { types: refs.slice(0, 5) })).replace(/<svg[\s\S]*?<\/svg>/g, "");

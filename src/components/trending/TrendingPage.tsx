@@ -128,7 +128,7 @@ import {
   profileTypeChoices,
   typeCountriesOf,
   typeCountryOf,
-  typeSectionsOf,
+  typeBlocksOf,
   typesMetaOf,
   typesSearch,
   readTrUrl,
@@ -689,19 +689,22 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const typeChoices = useMemo(() => modelChoicesOf(at.types ?? [], index), [at.types, index]);
   const typeChoice = modelChoiceOf(typeChoices, url.types.model);
   const typePicks = useMemo(() => typeChoicesOf(at.types ?? []), [at.types]);
-  const typeSections = typeSectionsOf(typeList, typeF, index, prof.profiles);
-  const typeBlocksN = typeSections.reduce((n, sct) => n + sct.blocks.length, 0);
+  const typeBlocks = typeBlocksOf(typeList, typeF, index, prof.profiles);
   const typesMeta = typesMetaOf(typeList);
   const typeCountries = typeCountriesOf(typeList);
-  // the type the URL names is opened, in every market it is shown in
+  // the type the URL names is opened; a type is open or closed under every market's id at once, so a block keeps its state
+  // when the Country changes
   const urlTypeIds = typeIdsOf(typePicks, url.types.type);
   const openSet: ReadonlySet<string> = new Set([...openTypes, ...urlTypeIds.filter((id) => !closedUrlTypes.has(id))]);
   const toggleType = (id: string) => {
     const close = openSet.has(id);
+    const ids = typeIdsOf(typePicks, id);
     const flip = (o: ReadonlySet<string>, add: boolean) => {
       const n = new Set(o);
-      if (add) n.add(id);
-      else n.delete(id);
+      for (const x of ids) {
+        if (add) n.add(x);
+        else n.delete(x);
+      }
       return n;
     };
     setOpenTypes((o) => flip(o, !close));
@@ -817,18 +820,18 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     setLibFrom("types");
     pushQs(libSearch({ handle: p?.handle ?? a.handle, ...(followed.length > 1 || (!p && a.network !== "instagram") ? { network: a.network } : {}) }, { kind: "reels", status: "all", character: c?.id ?? prefs.lastChar }));
   };
-  // an opened account type's « All content » → that type's All content (the CRM feed's `type`, within its market)
+  // an opened account type's « All content » → that type's All content (the CRM feed's `type`: every market, or the chosen one)
   const openTypeContent = (b: TypeBlock) => {
     setContentFrom("types");
     pushQs(contentSearch({ network: null, country: b.country || null, kind: "reels", status: "all", character: url.content.character, accountType: b.id }));
   };
-  // a profile's tag → the Account types scope, that type alone (opened): its market's block — Country = All then shows
-  // the type in every market
+  // a profile's tag → the Account types scope, that type alone (opened), its market's accounts — Country = All then shows
+  // every market's
   const openType = (id: string) => {
     setClosedUrlTypes(new Set());
     pushQs(typesSearch({ country: typeCountryOf(id, at.types, prof.profiles), model: null, q: "", type: id }));
   };
-  // the Account types row's Account type ▾ → that type, its blocks opened
+  // the Account types row's Account type ▾ → that type, opened
   const pickType = (id: string | null) => {
     setClosedUrlTypes(new Set());
     setTypes({ type: id });
@@ -946,7 +949,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
           : ""
       : view === "types"
         ? at.types
-          ? TR_COPY.typesCount(typeBlocksN)
+          ? TR_COPY.typesCount(typeBlocks.length)
           : ""
       : view === "library"
         ? libKind === "highlights"
@@ -1467,10 +1470,10 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         <Empty text={at.error} onReload={at.reload} />
       ) : !at.types ? null : at.types.length === 0 ? (
         <Empty text={TR_COPY.noTypes} />
-      ) : typeBlocksN === 0 ? (
+      ) : typeBlocks.length === 0 ? (
         <Empty text={TR_COPY.nothingMatches} />
       ) : (
-        <AccountTypeList sections={typeSections} sectioned={!url.types.country} open={openSet} onToggle={toggleType} onOpen={openAccount} onContent={openTypeContent} />
+        <AccountTypeList blocks={typeBlocks} open={openSet} onToggle={toggleType} onOpen={openAccount} onContent={openTypeContent} />
       )
     ) : view === "library" && libKind === "highlights" && profile ? (
       <div className="tr-hl">

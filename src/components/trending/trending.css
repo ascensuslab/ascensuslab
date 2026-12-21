@@ -42,7 +42,7 @@
 .tr-sg>button{appearance:none;border:0;padding:0 10px;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center;gap:5px;
   font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
 .tr-sg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
-.tr-sg .fl,.tr-tysh .fl{font-weight:400}
+.tr-sg .fl{font-weight:400}
 .tr-sg .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .tr-drop,.tr-select{appearance:none;height:28px;flex:none;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
@@ -307,11 +307,9 @@
 .tr-pcard .open:hover{background:var(--m-glass-2)}
 .tr-pcard .open:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
-/* ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build"; no designer round): the sections, the
+/* ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build"; no designer round): the
    collapsible blocks, the model chips, the account cards (the Profiles card + a status chip), the profiles' tags ── */
 .tr-types{display:flex;flex-direction:column}
-.tr-tysh{margin:0;padding:14px 16px 6px;display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;color:var(--m-mute);letter-spacing:.01em}
-.tr-tysh .n{font-weight:500;color:var(--m-faint);font-variant-numeric:tabular-nums}
 .tr-type{box-shadow:inset 0 -1px 0 var(--m-edge)}
 .tr-tyh{display:flex;align-items:center;gap:10px;padding:0 16px 0 0;min-width:0}
 .tr-tyh .tg{appearance:none;flex:1;min-width:0;min-height:48px;border:0;padding:0 0 0 16px;background:transparent;display:flex;align-items:center;gap:10px;
@@ -471,7 +469,6 @@
   .tr-pcard .cn,.tr-pcard .no{font-size:13.5px}
   .tr-pcard .open{height:44px;padding:0 14px;font-size:14px}
   /* account types on the phone: the header wraps (the name, then the stats + chips), 1-up cards, the sheet's search */
-  .tr-tysh{padding:14px 12px 6px;font-size:13px}
   .tr-tyh{padding-right:12px}
   .tr-tyh .tg{padding:10px 0 10px 12px;flex-wrap:wrap;row-gap:6px;white-space:normal;min-height:56px}
   .tr-tyh .nm{flex:1 1 calc(100% - 30px)}

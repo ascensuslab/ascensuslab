@@ -17,7 +17,7 @@ import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import FavStar from "@/components/trending/FavStar";
 import { AiChip } from "@/components/trending/TrendingProfiles";
-import { regionFlag, TR_COPY, type AccountCard, type ModelChip, type TypeBlock, type TypeSection } from "@/components/trending/trendingModel";
+import { TR_COPY, type AccountCard, type ModelChip, type TypeBlock } from "@/components/trending/trendingModel";
 
 /** The account types — fetched while `on` (the Account types scope, or a tag's filter), again on a return to the tab (useFocusRefresh). */
 export function useAccountTypes(on: boolean) {
@@ -166,11 +166,9 @@ export function TypeBlockView({ b, open, onToggle, onOpen, onContent }: { b: Typ
   );
 }
 
-/** the list: the sections (a country's heading when Country = All), the blocks */
-export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen, onContent }: {
-  sections: readonly TypeSection[];
-  /** Country = All → the countries' headings */
-  sectioned: boolean;
+/** the list: the blocks, in their order */
+export function AccountTypeList({ blocks, open, onToggle, onOpen, onContent }: {
+  blocks: readonly TypeBlock[];
   open: ReadonlySet<string>;
   onToggle: (id: string) => void;
   onOpen: (c: AccountCard) => void;
@@ -179,19 +177,8 @@ export function AccountTypeList({ sections, sectioned, open, onToggle, onOpen, o
 }) {
   return (
     <div className="tr-types">
-      {sections.map((s) => (
-        <div key={s.country || "-"} className="tr-tysec" data-country={s.country}>
-          {sectioned && s.label && (
-            <h2 className="tr-tysh">
-              {s.label}
-              {regionFlag(s.country) && <span className="fl" aria-hidden="true">{regionFlag(s.country)}</span>}
-              <span className="n">{s.blocks.length.toLocaleString("en-US")}</span>
-            </h2>
-          )}
-          {s.blocks.map((b) => (
-            <TypeBlockView key={b.id} b={b} open={open.has(b.id)} onToggle={onToggle} onOpen={onOpen} onContent={onContent} />
-          ))}
-        </div>
+      {blocks.map((b) => (
+        <TypeBlockView key={b.id} b={b} open={open.has(b.id)} onToggle={onToggle} onOpen={onOpen} onContent={onContent} />
       ))}
     </div>
   );

@@ -1450,8 +1450,8 @@ export const typeCountryOf = (
 
 // ── Account types ──
 // One collapsible block per account type (closed by default): the favorites first (★) by `position` (ONE order shared by
-// every market — the CRM's; a market's numbers may skip), then the others by name (compareTypes); the countries as
-// sections when Country = All. A block's header: the name, "{n} accounts · {reels} reels", the model chips (our character
+// every market — the CRM's; a market's numbers may skip), then the others by name (compareTypes). One block per NAME: with
+// Country = All it holds the accounts of every market, a country leaves that market's. A block's header: the name, "{n} accounts · {reels} reels", the model chips (our character
 // when one carries the agency's name — the agency's name otherwise), Notion ↗. Its body: one card per account, the Profiles
 // card's parts + a status badge. An account the agency follows (in /profiles) takes ITS counts, avatar (our copy), name and
 // status; an account not in /profiles answers as the type lists it (not_followed, most likely).
@@ -1544,6 +1544,7 @@ export function accountCardOf(a: AccountTypeProfile, followed: TrendingProfile |
 export type TypeBlock = {
   id: string;
   name: string;
+  /** the market it is shown in — "" = every market (Country = All) */
   country: string;
   /** an owners' favorite (the ★) */
   favorite: boolean;
@@ -1553,7 +1554,6 @@ export type TypeBlock = {
   notion: string | null;
   cards: AccountCard[];
 };
-export type TypeSection = { country: string; label: string; blocks: TypeBlock[] };
 
 export function typeBlockOf(t: AccountType, index: Map<string, OurCharacter>, followed: ReadonlyMap<string, TrendingProfile>): TypeBlock {
   const cards = t.profiles.map((a) => accountCardOf(a, followed.get(followedKey(a.network, a.handle)) ?? null));
@@ -1576,7 +1576,7 @@ export function typeMatchesSearch(t: Pick<AccountType, "name" | "profiles">, q: 
   const h = s.replace(/^@/, "");
   return t.name.toLowerCase().includes(s) || (!!h && t.profiles.some((p) => p.handle.toLowerCase().includes(h)));
 }
-/** every filter: the type (`typeIds` = the ids `f.type` stands for: its block in every market; not given = that id alone),
+/** every filter: the type (`typeIds` = the ids `f.type` stands for: the same type in every market; not given = that id alone),
  *  the country, the model (any spelling of the chosen character / name), the search */
 export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice | null, typeIds: readonly string[] = f.type ? [f.type] : []): boolean {
   const names = choice ? choice.names : f.model ? [f.model] : null;
@@ -1588,31 +1588,57 @@ export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice |
   );
 }
 
-/** what the section shows: the blocks the filters leave, the countries as sections (one section when a country is
- *  chosen — its label then unused); within: the favorites by `position`, then the others by name (compareTypes) */
-export function typeSectionsOf(types: readonly AccountType[], f: TypeFilters, index: Map<string, OurCharacter>, profiles: readonly TrendingProfile[] | null | undefined): TypeSection[] {
+/** one type per name (typeChoicesOf's merge), its records in the regions' order: every record's accounts (one listed in two
+ *  markets = one card; filed for good, or still on the source page, in one of them = so), every record's models.
+ *  `id` = the choice's; `notion_url` = the records' own when they name one page */
+export function mergeTypes(types: readonly AccountType[]): AccountType[] {
+  const byId = new Map(types.map((t) => [t.id, t]));
+  const order = [...regionsOf(types.map((t) => t.country)), ""];
+  const at = (t: AccountType) => (order.indexOf(t.country) + 1 || order.length + 1);
+  return typeChoicesOf(types).map((c) => {
+    const records = c.ids.flatMap((id) => byId.get(id) ?? []).sort((a, b) => at(a) - at(b));
+    if (records.length === 1) return records[0];
+    const accounts = new Map<string, AccountTypeProfile>();
+    for (const p of records.flatMap((t) => t.profiles)) {
+      const key = followedKey(p.network, p.handle);
+      const had = accounts.get(key);
+      accounts.set(key, had ? { ...had, in_notion: had.in_notion || p.in_notion, pending: had.pending === true && p.pending === true } : p);
+    }
+    const pages = new Set(records.flatMap((t) => t.notion_url ?? []));
+    return {
+      ...records[0],
+      id: c.id,
+      name: c.name,
+      country: "",
+      favorite: c.favorite,
+      position: c.position ?? records[0].position,
+      models: [...new Set(records.flatMap((t) => t.models))],
+      notion_url: pages.size === 1 ? [...pages][0] : null,
+      profiles: [...accounts.values()],
+    };
+  });
+}
+
+/** what the section shows: one block per type NAME — Country = All: its accounts in every market; a country: that
+ *  market's alone (the country is taken first, then the merge, then the other filters) — the favorites by `position`, then
+ *  the others by name (compareTypes) */
+export function typeBlocksOf(types: readonly AccountType[], f: TypeFilters, index: Map<string, OurCharacter>, profiles: readonly TrendingProfile[] | null | undefined): TypeBlock[] {
   const followed = new Map<string, TrendingProfile>();
   for (const p of profiles ?? []) if (!followed.has(followedKey(p.network, p.handle))) followed.set(followedKey(p.network, p.handle), p);
   const choice = modelChoiceOf(modelChoicesOf(types, index), f.model);
-  const order = regionsOf(types.map((t) => t.country));
   const typeIds = f.type ? typeIdsOf(typeChoicesOf(types), f.type) : [];
-  const shown = types.filter((t) => typePasses(t, f, choice, typeIds));
-  const sections: TypeSection[] = [];
-  for (const c of [...order, ...(shown.some((t) => !t.country) ? [""] : [])]) {
-    const blocks = shown
-      .filter((t) => t.country === c)
-      .sort(compareTypes)
-      .map((t) => typeBlockOf(t, index, followed));
-    if (blocks.length) sections.push({ country: c, label: c ? regionName(c) : "", blocks });
-  }
-  return sections;
+  const rest = { ...f, country: null };
+  return mergeTypes(f.country ? types.filter((t) => t.country === f.country) : types)
+    .filter((t) => typePasses(t, rest, choice, typeIds))
+    .sort(compareTypes)
+    .map((t) => ({ ...typeBlockOf(t, index, followed), country: f.country ?? "" }));
 }
 
-/** the meta's counts: the types, and the distinct accounts across them (network + handle) */
-export function typesMetaOf(types: readonly Pick<AccountType, "profiles">[]): { types: number; accounts: number } {
+/** the meta's counts: the types (one per name), and the distinct accounts across them (network + handle) */
+export function typesMetaOf(types: readonly Pick<AccountType, "id" | "name" | "profiles">[]): { types: number; accounts: number } {
   const seen = new Set<string>();
   for (const t of types) for (const p of t.profiles) seen.add(followedKey(p.network, p.handle));
-  return { types: types.length, accounts: seen.size };
+  return { types: typeChoicesOf(types).length, accounts: seen.size };
 }
 
 /** the Country choices: US and FR always, then any other code the list carries */
