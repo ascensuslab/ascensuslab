@@ -217,19 +217,32 @@ button.fd-svd{cursor:pointer}
 .tr-abar .clr.dl-ib{width:48px;padding:0;display:flex;align-items:center;justify-content:center}
 
 /* FT1: the tag by the tile's own width (the size control / the pinch): a video's tag above the length when both do not
-   fit on one line; none when the day does not fit */
+   fit on one line; none when the day does not fit. SL7 (2026-12-21, Bartolic: "the timer displaces the who generated"):
+   the TAG keeps its place on the foot — the same line on every tile, picture or video — and the LENGTH gives way, up
+   on the right above it. (A Clean outfit's try keeps the old way: its Kept tag holds that corner.) */
 @media (min-width:701px){
   @container (max-width:139px){
-    .fd-tile .fd-by.d{bottom:24px;max-width:calc(100% - 16px)}
+    .fd-tile .fd-by.d{max-width:calc(100% - 16px)}
+    .fd-tile:has(.fd-by.d):not(:has(.fd-kept)) .fd-dur{bottom:26px}
+    .fd-tile:has(.fd-kept) .fd-by.d{bottom:24px}
   }
 }
 @media (max-width:700px){
   @container (max-width:129px){
-    .fd-tile .fd-by.d{bottom:19px;max-width:calc(100% - 10px)}
+    .fd-tile .fd-by.d{max-width:calc(100% - 10px)}
+    .fd-tile:has(.fd-by.d):not(:has(.fd-kept)) .fd-dur{bottom:22px}
+    .fd-tile:has(.fd-kept) .fd-by.d{bottom:19px}
   }
 }
 @container (max-width:83px){
   .fd-tile .fd-by{display:none}
   /* SV1: the saved tag keeps its bookmark alone */
   .fd-tile .fd-svd .nm{display:none}
+  /* SL7: no tag left to make room for — the length is back on the foot */
+  .fd-tile:has(.fd-by.d):not(:has(.fd-kept)) .fd-dur{bottom:7px}
+}
+@media (max-width:700px){
+  @container (max-width:83px){
+    .fd-tile:has(.fd-by.d):not(:has(.fd-kept)) .fd-dur{bottom:4px}
+  }
 }
