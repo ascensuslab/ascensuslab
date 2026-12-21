@@ -18,18 +18,18 @@ const ORT_VERSION = "1.31.1";
 const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist`;
 const MODEL_PATH = "vendor/edit-v2/migan_pipeline_v2.onnx";
 
-interface OrtTensor {
+export interface OrtTensor {
   data: Uint8Array | Float32Array;
   dims: readonly number[];
   dispose: () => void;
 }
-interface OrtSession {
+export interface OrtSession {
   inputNames: readonly string[];
   outputNames: readonly string[];
   run: (feeds: Record<string, OrtTensor>) => Promise<Record<string, OrtTensor>>;
   release?: () => Promise<void>;
 }
-interface OrtModule {
+export interface OrtModule {
   env: {
     wasm: {
       wasmPaths?: string;
@@ -37,7 +37,10 @@ interface OrtModule {
       proxy?: boolean;
     };
   };
-  Tensor: new (type: "uint8", data: Uint8Array, dims: readonly number[]) => OrtTensor;
+  Tensor: {
+    new (type: "uint8", data: Uint8Array, dims: readonly number[]): OrtTensor;
+    new (type: "float32", data: Float32Array, dims: readonly number[]): OrtTensor;
+  };
   InferenceSession: {
     create: (
       model: string | ArrayBuffer | Uint8Array,
@@ -73,6 +76,25 @@ async function importOrt(): Promise<OrtModule> {
   } catch {
     return (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${ORT_CDN}/ort.min.mjs`)) as OrtModule;
   }
+}
+
+let ortPromise: Promise<OrtModule> | null = null;
+/** The one onnxruntime-web for the editor's models (MI-GAN here, the body-part detector in bodyParts.ts), set up once. */
+export function getOrt(): Promise<OrtModule> {
+  if (!ortPromise) {
+    ortPromise = importOrt()
+      .then((ort) => {
+        ort.env.wasm.wasmPaths = `${ORT_CDN}/`;
+        ort.env.wasm.numThreads = 1;
+        ort.env.wasm.proxy = false;
+        return ort;
+      })
+      .catch((e) => {
+        ortPromise = null;
+        throw e;
+      });
+  }
+  return ortPromise;
 }
 
 /** Where the AI clean plate is (ED3, 2026-12-21: the editor shows every loading step): the model's download with its
@@ -118,11 +140,8 @@ async function fetchModelBytes(onStage?: (s: AiPlateStage) => void): Promise<Uin
 async function getMiganSession(onStage?: (s: AiPlateStage) => void): Promise<OrtSessionState> {
   if (!sessionPromise) {
     sessionPromise = (async () => {
-      const [ort, bytes] = await Promise.all([importOrt(), fetchModelBytes(onStage)]);
+      const [ort, bytes] = await Promise.all([getOrt(), fetchModelBytes(onStage)]);
       onStage?.({ step: "prepare" });
-      ort.env.wasm.wasmPaths = `${ORT_CDN}/`;
-      ort.env.wasm.numThreads = 1;
-      ort.env.wasm.proxy = false;
 
       const tryBackend = async (ep: "webgpu" | "wasm"): Promise<OrtSessionState> => {
         const session = await ort.InferenceSession.create(bytes, {

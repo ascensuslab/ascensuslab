@@ -1,3 +1,4 @@
+import type { PartBox } from "./bodyParts";
 export type V2Tab = "body" | "mesh" | "skin" | "steps";
 export type MeshMode = "grid" | "pins" | "push";
 export type PushTool = "push" | "bloat" | "shrink" | "restore";
@@ -130,6 +131,8 @@ export type BodyAnalysis = {
   hair: Float32Array;
   /** Detected pose view */
   view: "front" | "back" | "side" | "closeup";
+  /** BP1: the body-part detector's boxes (NudeNet 320n; bodyParts.ts); absent when it could not run */
+  parts?: readonly PartBox[];
   /** True when pose landmarks were detected */
   hasPose: boolean;
   /** Normalized key body regions (works for full-body, seated, 3/4 back, AND close-ups!) */

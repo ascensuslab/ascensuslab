@@ -81,5 +81,26 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("isEditEngine: the tool's id alone", [isEditEngine("tool:edit"), isEditEngine("tool:draw"), isEditEngine("custom:edit"), isEditEngine(null)], [true, false, false, false]);
 }
 
+// ── BP1 (2026-12-21): the breast circles sit on the body-part detector's boxes (the owner: "did we improve the breasts
+// detection? even when shes like on the side"; "we need detctors like this on everything") ──
+{
+  const { chestFromParts } = await import("@/components/lightbox/retouch/v2/detectSubject");
+  const alpha = new Float32Array(100).fill(1); // a 10 × 10 matte, all her
+  const box = (x0: number, y0: number, x1: number, y1: number, score = 0.8) => ({ kind: "breast" as const, score, x0, y0, x1, y1 });
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const two = chestFromParts([box(0.3, 0.4, 0.4, 0.5), box(0.42, 0.41, 0.54, 0.51, 0.7)], alpha, 10, 10, 0.5, 0.3, 0.7, 0);
+  check("two boxes: a circle on each breast (left to right), the boxes' middle height, 1.5 × their half size (warp radius = rx·0.72, ry·0.92)", [two?.leftCx, two?.rightCx, r3(two?.cy ?? 0), r3((two?.rx ?? 0) * 0.72), r3((two?.ry ?? 0) * 0.92)], [0.35, 0.48, 0.455, 0.083, 0.075]);
+  const one = chestFromParts([box(0.3, 0.4, 0.4, 0.5)], alpha, 10, 10, 0.5, 0.3, 0.7, 1);
+  check("one box (turned): the other circle one box-width toward the shoulders' middle; facing kept", [one?.leftCx, r3(one?.rightCx ?? 0), one?.facingSide], [0.35, 0.45, 1]);
+  const out = new Float32Array(100); // no her anywhere
+  check("no box, a box outside her, above her shoulders, below her hips or a weak one → the pose guess (null)", [
+    chestFromParts(null, alpha, 10, 10, 0.5, 0.3, 0.7, 0), chestFromParts([], alpha, 10, 10, 0.5, 0.3, 0.7, 0),
+    chestFromParts([box(0.3, 0.4, 0.4, 0.5)], out, 10, 10, 0.5, 0.3, 0.7, 0), chestFromParts([box(0.3, 0.1, 0.4, 0.2)], alpha, 10, 10, 0.5, 0.3, 0.7, 0),
+    chestFromParts([box(0.3, 0.75, 0.4, 0.85)], alpha, 10, 10, 0.5, 0.3, 0.7, 0), chestFromParts([box(0.3, 0.4, 0.4, 0.5, 0.2)], alpha, 10, 10, 0.5, 0.3, 0.7, 0),
+  ], [null, null, null, null, null, null]);
+  const far = chestFromParts([box(0.3, 0.4, 0.4, 0.5), box(0.42, 0.62, 0.54, 0.72)], alpha, 10, 10, 0.5, 0.3, 0.9, 0);
+  check("a second box far lower is not her other breast (one box's rule)", [far?.leftCx, r3(far?.rightCx ?? 0)], [0.35, 0.45]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
