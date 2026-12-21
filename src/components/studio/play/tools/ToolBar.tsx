@@ -9,6 +9,8 @@
 //   Prompt   the pictures grid ("Drop pictures or a reel here, or add"); the Template menu over the template's
 //                   text (her look a chip, "+ your note"); Writes with and the model; Write ≈ $0.05.
 //   Draw (DT1)      the picture's place; with a picture, the Edit page's drawing surface (../draw/DrawBlock.tsx). Save · Free.
+//   Edit (ED1)      the file's place (a picture or a video); with one, its card over the Lightbox editor's panel
+//                   (../edit/EditBlock.tsx; its stage is on the Output side). Save as new · Free.
 // CSW2 × CSW3: the tool's place is a bar place (useTools `place`): a drag it takes lights it ("Drop it here"); a click on
 // it empty shows the right side's last source. DZ1: what is on its way into it is shown on it ("Bringing it over…").
 
@@ -24,13 +26,15 @@ import { DropHere, useBringing } from "../source/useBar";
 import { KeyframePlayer } from "./KeyframePlayer";
 // DT1: Draw's bar (the Edit page's drawing surface)
 import { DrawBlock } from "../draw/DrawBlock";
+// ED1: Edit's bar (the Lightbox editor's panel)
+import { EditBlock } from "../edit/EditBlock";
 import LlmMenu from "./LlmMenu";
 import TemplateText, { type NumberedPic } from "./TemplateText";
 import TemplatesDialog from "./TemplatesDialog";
 import type { ToolsApi } from "./useTools";
 
 export const toolIcon = (k: keyof typeof TOOL_NAME, s = 14) =>
-  k === "keyframe" ? ToolIcon.keyframe(s) : k === "cutout" ? ToolIcon.cutout(s) : k === "depth" ? ToolIcon.depth(s) : k === "draw" ? ToolIcon.draw(s) : Icon.spark(s - 1);
+  k === "keyframe" ? ToolIcon.keyframe(s) : k === "cutout" ? ToolIcon.cutout(s) : k === "depth" ? ToolIcon.depth(s) : k === "draw" ? ToolIcon.draw(s) : k === "edit" ? ToolIcon.edit(s) : Icon.spark(s - 1);
 
 /** an empty place: dashed, takes a drop, a click shows the right side's last source */
 function EmptyPlace({ title, line, icon, onAdd, over }: { title: string; line: string; icon: React.ReactNode; onAdd: () => void; over: boolean }) {
@@ -124,6 +128,8 @@ export function ToolBlock({ t, onAdd, onOpen, seconds }: { t: ToolsApi; onAdd: (
   if (t.key === "neon") return <NeonBlock t={t} onAdd={onAdd} onOpen={onOpen} seconds={seconds} />;
   if (t.key === "draw")
     return <DrawBlock draw={t.draw} ready={t.ready} empty={<EmptyPlace title="Drop the picture to draw on" line="from Trending, Saved or your tries" icon={Icon.image(22)} onAdd={onAdd} over={t.ready} />} />;
+  if (t.key === "edit")
+    return <EditBlock e={t.edit} ready={t.ready} empty={<EmptyPlace title="Drop a picture or a video to edit" line="from Trending, Saved or your tries" icon={Icon.image(22)} onAdd={onAdd} over={t.ready} />} />;
   return null;
 }
 
@@ -227,9 +233,9 @@ export function ToolFoot({ t, onAdd }: { t: ToolsApi; onAdd: () => void }) {
         </label>
       ) : null}
       {k === "neon" ? <NeonFoot t={t} onAdd={onAdd} /> : null}
-      <button type="button" className="bp-gen tl-go" onClick={t.press} disabled={!!t.blocked} title={t.blocked ?? (k === "keyframe" ? "The frame at full size, on our server (free)" : k === "draw" ? "The picture with its marks, at full size, on our storage (free)" : k === "neon" ? "On your OpenRouter key" : "On your Atlas key")}>
-        {(k === "keyframe" && t.busy) || (k === "draw" && t.draw.saving) ? <span className="tl-spin" aria-hidden /> : toolIcon(k, 14)}
-        {k === "keyframe" && t.busy ? "Taking…" : k === "draw" && t.draw.saving ? "Saving…" : TOOL_VERB[k]}
+      <button type="button" className="bp-gen tl-go" onClick={t.press} disabled={!!t.blocked} title={t.blocked ?? (k === "keyframe" ? "The frame at full size, on our server (free)" : k === "draw" ? "The picture with its marks, at full size, on our storage (free)" : k === "edit" ? "A new output in All generations; the original stays as it is (free)" : k === "neon" ? "On your OpenRouter key" : "On your Atlas key")}>
+        {(k === "keyframe" && t.busy) || (k === "draw" && t.draw.saving) || (k === "edit" && t.edit.saving) ? <span className="tl-spin" aria-hidden /> : toolIcon(k, 14)}
+        {k === "keyframe" && t.busy ? "Taking…" : (k === "draw" && t.draw.saving) || (k === "edit" && t.edit.saving) ? "Saving…" : TOOL_VERB[k]}
         <span className="pr">{t.price}</span>
         {k === "neon" ? <span className="k">⌘↵</span> : null}
       </button>

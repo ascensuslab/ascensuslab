@@ -51,6 +51,14 @@ export const ToolIcon = {
       <path d="M9 4l3 3" />
     </svg>
   ),
+  /** two sliders: Edit (ED1) */
+  edit: (s = 14) => (
+    <svg width={s} height={s} viewBox="0 0 16 16" {...P} aria-hidden>
+      <path d="M2.5 5h5M12 5h1.5M2.5 11h1.5M8.5 11h5" />
+      <circle cx="9.75" cy="5" r="1.75" />
+      <circle cx="6.25" cy="11" r="1.75" />
+    </svg>
+  ),
   /** two pages: copy */
   copy: (s = 14) => (
     <svg width={s} height={s} viewBox="0 0 16 16" {...P} aria-hidden>

@@ -9,6 +9,8 @@
 //   Depth map  Use as a picture (first, as img1)
 //   Neon       Use as the prompt
 //   Draw       Use in Character swap · Use as a picture · Cut-out · Depth map · Make a video · Draw on it again (DT1)
+//   Edit       a picture: Use in Character swap · Use as a picture · Cut-out · Depth map · Make a video · Edit it again;
+//              a video: Edit it again (ED1)
 // Running: no spinner — the picture given at half opacity with its 2 px bar; Neon's words come in when written.
 // Also the tile of Your tries for a tool try (a frame, a cut-out on the checkerboard, a depth map, a tile of small text).
 
@@ -20,6 +22,7 @@ import { cancelRun } from "@/lib/workflows/client";
 import { toast } from "@/components/ui/feedback";
 import { IMAGE_TOOL_SPEC, TOOL_NAME, TOOL_PRICE, framePic, hundredthClock, isBrowserTool, lengthClock, wordCount, type FrameTry, type ToolKey } from "@/lib/studio/tools";
 import { drawPic, marksWord, type DrawTry } from "@/lib/studio/draw";
+import { editPic, editSourcePic, type EditTry } from "@/lib/studio/edit";
 import type { StudioPic } from "@/lib/studio/play";
 import { Media, useSentZoom, zoomProps } from "../shared";
 import { ToolIcon } from "../toolIcons";
@@ -43,12 +46,12 @@ export type ToolTryProps = {
 };
 
 /** a picture on the stage at its own shape (the checkerboard under a cut-out); running, at half opacity with a 2 px bar */
-function StagePic({ url, checker, wait, onZoom }: { url: string; checker?: boolean; wait?: boolean; onZoom?: (url: string) => void }) {
-  const size = useMediaSize([{ url, kind: "image" }]).get(url);
+function StagePic({ url, kind = "image", checker, wait, onZoom }: { url: string; kind?: "image" | "video"; checker?: boolean; wait?: boolean; onZoom?: (url: string) => void }) {
+  const size = useMediaSize([{ url, kind }]).get(url);
   return (
     <div className="st-fit">
-      <span className={`bp-media st-true cs-pic${checker ? " tl-checker" : ""}${wait ? " wait" : ""}`} style={{ "--ar": String(size ? size.w / size.h : 9 / 16) } as CSSProperties} {...(onZoom ? zoomProps(() => onZoom(url), "The result") : {})}>
-        <Media url={url} kind="image" big />
+      <span className={`bp-media st-true cs-pic${kind === "video" ? " vid" : ""}${checker ? " tl-checker" : ""}${wait ? " wait" : ""}`} style={{ "--ar": String(size ? size.w / size.h : 9 / 16) } as CSSProperties} {...(onZoom ? zoomProps(() => onZoom(url), "The result") : {})}>
+        <Media url={url} kind={kind} big controls={kind === "video" ? false : undefined} />
         {wait ? (
           <span className="cs-bar" role="progressbar" aria-label="Running" aria-valuenow={0} aria-valuemin={0} aria-valuemax={100}>
             <span style={{ width: "0%" }} />
@@ -105,11 +108,13 @@ export default function ToolTry(p: ToolTryProps) {
   const frame: FrameTry | undefined = tool === "keyframe" ? t.frameById.get(p.id) : undefined;
   // DT1: a drawn picture, kept in the browser like a frame
   const drawn: DrawTry | undefined = tool === "draw" ? t.draw.byId.get(p.id) : undefined;
+  // ED1: a saved edit (a new output of the account), kept in the browser like a drawing
+  const edited: EditTry | undefined = tool === "edit" ? t.edit.byId.get(p.id) : undefined;
   const view: ToolView | undefined = isBrowserTool(tool) ? undefined : t.viewOf(p.id);
-  const done = tool === "keyframe" ? !!frame : tool === "draw" ? !!drawn : view?.status === "done";
+  const done = tool === "keyframe" ? !!frame : tool === "draw" ? !!drawn : tool === "edit" ? !!edited : view?.status === "done";
   const failed = view?.status === "failed";
   const running = !isBrowserTool(tool) && !done && !failed;
-  const result = frame?.url ?? drawn?.url ?? (tool !== "neon" ? (view?.url ?? null) : null);
+  const result = frame?.url ?? drawn?.url ?? edited?.url ?? (tool !== "neon" ? (view?.url ?? null) : null);
   const words = tool === "neon" ? (view?.text ?? null) : null;
   const helperStamp = view?.helper ?? null;
   const name = TOOL_NAME[tool];
@@ -134,6 +139,10 @@ export default function ToolTry(p: ToolTryProps) {
       // its marks are not kept: the picture it was drawn on, to draw again
       t.openTool("draw", { url: drawn.from.url, kind: "image", label: drawn.from.label, from: drawn.from.from });
       return toast({ kind: "ok", title: `Try ${no}'s picture is back in Draw`, detail: "The picture it was drawn on, without the marks." });
+    } else if (edited) {
+      // its changes are not kept: the file it was edited from, to edit again
+      t.openTool("edit", editSourcePic(edited));
+      return toast({ kind: "ok", title: `Try ${no}'s file is back in Edit`, detail: "The file it was edited from, without the changes." });
     } else if (!t.againOf({ input: (tool === "cutout" || tool === "depth") && view?.input ? view.input : null, helper: tool === "neon" ? helperStamp : null }, `Try ${no}`))
       return toast({ kind: "err", title: "Its inputs were not read", detail: "That try does not hold what was sent." });
     toast({ kind: "ok", title: `Try ${no} is back in the bar`, detail: `${name}, as it was. Nothing is spent until you press the button.` });
@@ -177,7 +186,7 @@ export default function ToolTry(p: ToolTryProps) {
       </div>
     );
   } else if (result) {
-    stage = <StagePic url={result} checker={tool === "cutout"} onZoom={p.onZoom} />;
+    stage = <StagePic url={result} kind={edited?.kind ?? "image"} checker={tool === "cutout"} onZoom={p.onZoom} />;
   } else if (view?.input) {
     stage = <StagePic url={view.input.input.url} wait />;
   } else {
@@ -211,6 +220,11 @@ export default function ToolTry(p: ToolTryProps) {
       {drawn ? (
         <Sec k="From">
           <FromPic url={drawn.from.url} title={fromWords(drawn.from, "picture")} line={`${marksWord(drawn.marks)} drawn on it`} />
+        </Sec>
+      ) : null}
+      {edited ? (
+        <Sec k="From">
+          <FromPic url={edited.from.url} kind={edited.from.kind} title={fromWords(edited.from, edited.from.kind === "video" ? "reel" : "picture")} line={edited.folder ? `A new output, in ${edited.folder.path}` : "A new output, in All generations"} />
         </Sec>
       ) : null}
       {view?.input ? (
@@ -264,6 +278,21 @@ export default function ToolTry(p: ToolTryProps) {
         <NextBtn icon={ToolIcon.draw(13)} label="Draw on it again" onClick={() => t.openTool("draw", dp)} />
       </>
     );
+  } else if (done && tool === "edit" && edited) {
+    const ep = editPic(edited, no);
+    next =
+      edited.kind === "image" ? (
+        <>
+          <NextBtn icon={<span className="tl-own">{ToolIcon.swap(11)}</span>} label="Use in Character swap" onClick={() => t.useInSwap(ep)} />
+          <NextBtn icon={p.inPictures(ep.url) ? Icon.check(12) : Icon.plus(12)} label={p.inPictures(ep.url) ? "In the pictures" : "Use as a picture"} onClick={() => t.useAsPicture(ep, false)} />
+          <NextBtn icon={ToolIcon.cutout(13)} label="Cut-out" onClick={() => t.openTool("cutout", ep)} />
+          <NextBtn icon={ToolIcon.depth(13)} label="Depth map" onClick={() => t.openTool("depth", ep)} />
+          <NextBtn icon={Icon.film(13)} label="Make a video" onClick={() => p.onMakeVideo(ep.url)} />
+          <NextBtn icon={ToolIcon.edit(13)} label="Edit it again" onClick={() => t.openTool("edit", ep)} />
+        </>
+      ) : (
+        <NextBtn icon={ToolIcon.edit(13)} label="Edit it again" onClick={() => t.openTool("edit", ep)} />
+      );
   } else if (done && result && tool === "cutout") {
     next = (
       <>
@@ -293,7 +322,7 @@ export default function ToolTry(p: ToolTryProps) {
           </button>
         ) : result ? (
           <>
-            {isBrowserTool(tool) ? null : <SaveButton urls={[result]} />}
+            {isBrowserTool(tool) && tool !== "edit" ? null : <SaveButton urls={[result]} />}
             <DownloadButton url={result} />
             <a className="bp-hbtn" href={result} target="_blank" rel="noreferrer">
               {Icon.open(12)} Original
@@ -324,6 +353,10 @@ export function ToolTile({ id, tool, t }: { id: string; tool: ToolKey; t: ToolsA
   if (tool === "draw") {
     const d = t.draw.byId.get(id);
     return d ? <Media url={d.url} kind="image" /> : <span className="x">Gone</span>;
+  }
+  if (tool === "edit") {
+    const ed = t.edit.byId.get(id);
+    return ed ? <Media url={ed.url} kind={ed.kind} /> : <span className="x">Gone</span>;
   }
   const v = t.viewOf(id);
   if (v?.status === "failed") return <span className="x">Didn’t work</span>;

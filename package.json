@@ -181,6 +181,7 @@
     "price:golden": "tsx scripts/picker-price-golden.mts",
     "setting-help:golden": "tsx scripts/setting-help-golden.mts",
     "draw:golden": "tsx scripts/draw-golden.mts",
+    "edit-tool:golden": "tsx scripts/edit-tool-golden.mts",
     "tutorials:golden": "tsx scripts/tutorials-golden.mts",
     "progress:golden": "tsx scripts/progress-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",

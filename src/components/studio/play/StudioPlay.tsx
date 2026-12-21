@@ -178,6 +178,7 @@ import { engineLabel } from "@/lib/studio/engineLabel";
 import { useTools } from "./tools/useTools";
 import { ToolBlock, ToolFoot } from "./tools/ToolBar";
 import ToolTry, { ToolTile } from "./tools/ToolTry";
+import { EditStage } from "./edit/EditStage";
 // CSW2: the right side's sources, the bar's places (source/)
 import { SWAP_PLACE, SWAP_VIDEO_REFUSAL, mediaAccepts, modelAccepts, pictureAccepts, reelAccepts, refuse, type BarItem, type BarPlace } from "@/lib/studio/source";
 import { SEEDANCE_REF_MAX_S } from "@/lib/seedance/creativeEngine/manifest";
@@ -691,7 +692,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   const carouselOn = isCarouselEngine(draft?.model);
   // CSW3: a tool in the bar (tools/useTools.ts)
   const toolOn = isToolEngine(draft?.model);
-  const tools = useTools({ studio: VIEW_KEY, draft, setDraft, characters, tries: runs.tries, add: runs.add, select: setSel });
+  const tools = useTools({ studio: VIEW_KEY, draft, setDraft, characters, tries: runs.tries, add: runs.add, sel, select: setSel });
   const videoSwapOn = isCharacterSwapVideo(draft?.model);
   const describeOn = isDescribeEngine(draft?.model);
   const krea2On = isKrea2Engine(draft?.model);
@@ -1465,7 +1466,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     tapped.current = t.key;
   };
   // US1: unified tries strip — image, video, custom, and tool tries of the open session together
-  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise
+  // CSW3: + Keyframe's tries (free, no run: kept in the browser), numbered with the rest; DT1: + Draw's, likewise; ED1: + Edit's
   // SS1: the browser's tries of the open session (the runs are read by session)
   // SR2: a try taken out of the session by hand is not in it (a whole try by its id; one take of a swap run by its key)
   const sf = sessions.filter;
@@ -1482,11 +1483,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       return askedN[t.id] ?? askedNOf(usedViewOf(t)?.inputs);
     };
     return tilesOf(
-      [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
+      [...runs.tries, ...[...tools.frameTries, ...tools.draw.tries, ...tools.edit.tries].filter((t) => !sf || shownInSession(t, sf)).map((t) => ({ ...t, by: team.actor.id }))]
         .sort((a, b) => b.at - a.at),
       partsOf,
     ).filter((t) => !outOfStrip(sf, t));
-  }, [runs.tries, tools.frameTries, tools.draw.tries, sf, team.actor.id, tries.byId, carouselRuns.byId, errs, askedN]);
+  }, [runs.tries, tools.frameTries, tools.draw.tries, tools.edit.tries, sf, team.actor.id, tries.byId, carouselRuns.byId, errs, askedN]);
   // SS1e: the maker's name on a tile — team mode only (with one person every try is theirs)
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const makerOf = (t: Tile): string | null => saverName(team.mode, t.by, people);
@@ -1816,6 +1817,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
           const reel = tools.frameById.get(shown.id)?.reel;
           if (reel) return [{ ...reel, kind: "video" as const }];
+          // ED1: a saved edit — the file it was edited from
+          const edited = tools.edit.byId.get(shown.id);
+          if (edited) return [{ url: edited.from.url, kind: edited.from.kind, label: edited.from.label, from: edited.from.from }];
           const inp = tv?.input?.input;
           return inp ? [{ url: inp.url, kind: inp.kind, label: "The picture", from: TOOL_NAMES[shown.tool] ?? "", ...(inp.origin ? { origin: inp.origin } : {}) }] : null;
         })()
@@ -1868,21 +1872,25 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       const name = TOOL_NAMES[shown.tool] ?? shown.tool;
       const frame = shown.tool === "keyframe" ? tools.frameById.get(shown.id) : undefined;
       const drawn = shown.tool === "draw" ? tools.draw.byId.get(shown.id) : undefined;
+      const edited = shown.tool === "edit" ? tools.edit.byId.get(shown.id) : undefined;
       const tv = isBrowserTool(shown.tool) ? undefined : tools.viewOf(shown.id);
       const k = shown.tool === "cutout" || shown.tool === "depth" ? shown.tool : null;
       outItems = toolItems({
         no,
         tool: name,
-        made: !isBrowserTool(shown.tool),
-        url: frame?.url ?? drawn?.url ?? (tv?.status === "done" && shown.tool !== "neon" ? tv.url : null),
+        // ED1: a saved edit is a new output of the account (Edit again, in the Lightbox too)
+        made: !isBrowserTool(shown.tool) || shown.tool === "edit",
+        url: frame?.url ?? drawn?.url ?? edited?.url ?? (tv?.status === "done" && shown.tool !== "neon" ? tv.url : null),
         madeWith: k ? `${name} · ${IMAGE_TOOL_SPEC[k].models.find((m) => m.id === tv?.input?.model)?.name ?? IMAGE_TOOL_SPEC[k].models[0].name}` : name,
         from: frame
           ? { url: frame.reel.url, video: true, label: "The reel", meta: `At ${hundredthClock(frame.time)}` }
           : drawn
             ? { url: drawn.from.url, video: false, label: "The picture", meta: drawn.from.from || drawn.from.label }
-            : tv?.input
-              ? { url: tv.input.input.url, video: false, label: "The picture", meta: name }
-              : null,
+            : edited
+              ? { url: edited.from.url, video: edited.from.kind === "video", label: edited.from.kind === "video" ? "The video" : "The picture", meta: edited.from.from || edited.from.label }
+              : tv?.input
+                ? { url: tv.input.input.url, video: false, label: "The picture", meta: name }
+                : null,
       });
     } else if (isCharacterSwapVideo(shown.model)) {
       const view = vswap.views.byId[shown.id];
@@ -2302,7 +2310,10 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           <MediaDrags pics={shownPics}>
           <SavedFilesContext.Provider value={savedFiles}>
           <div className="bp-out">
-            {shown && shown.tool ? (
+            {tools.edit.stageUp && !sessFull ? (
+              // ED1: the Edit tool's stage, while a file is in its bar and no try is picked over it
+              <EditStage e={tools.edit} />
+            ) : shown && shown.tool ? (
               <ToolTry
                 key={shown.key}
                 no={shownNo}

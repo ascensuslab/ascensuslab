@@ -23,6 +23,8 @@ import "@/components/studio/play/swapVideo/swapVideo.css";
 import "@/components/studio/play/carousel/carousel.css";
 // DT1: the Draw tool's surface
 import "@/components/studio/play/draw/draw.css";
+// ED1: the Edit tool (the Lightbox editor's panel in the bar, its stage on the Output side)
+import "@/components/studio/play/edit/edit.css";
 import "@/components/voice/voice.css"; // RV1c: Her voice (the switch, the text box, the Place menu)
 import "@/components/studio/play/herVoice/herVoice.css";
 import "@/components/ui/hoverTip.css"; // RV1c: Her voice's hover explanations (ui/HoverTips, mounted by StudioPlay)

@@ -25,15 +25,14 @@ import Link from "next/link";
 import { isOwnStorageUrl } from "@/lib/media";
 import { displayStillOf } from "@/lib/poster";
 import type { EditFrom, SavedEdit } from "@/lib/editedMedia";
-import { EDIT_COPY, type EditKind } from "@/lib/editedMediaModel";
+import { EDIT_COPY, editFileNameOf, generationRowOfUrl, type EditKind } from "@/lib/editedMediaModel";
 import { confirm } from "@/components/ui/Dialog";
 import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import type { RetouchOpts, RetouchSession } from "@/components/lightbox/retouch/types";
 import { RT_COPY } from "@/components/lightbox/retouch/retouchModel";
-import dynamic from "next/dynamic";
-
-// OP2 (VE-1): the engines (both kinds' session hooks) load on Edit, not with the page — RetouchSessionHost.tsx
-const RetouchSessionHost = dynamic(() => import("@/components/lightbox/RetouchSessionHost"), { ssr: false });
+// OP2 (VE-1): the engines (both kinds' session hooks) load on Edit, not with the page — useRetouchHost.tsx (ED1: shared
+// with the Studio's Edit tool)
+import { useRetouchHost } from "@/components/lightbox/retouch/useRetouchHost";
 
 /** what the lightbox hands the retouch: the item on show, the file as shown (raw / no-background / original), where it
  *  came from (for the new output), the Saved folder the original sits in */
@@ -62,8 +61,7 @@ function rowUuidOf(item: LbItem, url: string, resolvedRow?: string | null): stri
   for (const cand of [item.key.split("#")[0], item.dbId, resolvedRow]) {
     if (typeof cand === "string" && UUID_RE.test(cand)) return cand.toLowerCase();
   }
-  const m = /\/generations\/[^/]+\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i.exec(url);
-  return m ? m[1].toLowerCase() : null;
+  return generationRowOfUrl(url);
 }
 
 /** the target for an item (Lightbox.tsx): `url` = the file on show, `folder` = the Saved folder the original sits in */
@@ -89,9 +87,6 @@ export function editTargetOf(
     },
   };
 }
-
-/** the file's name from its URL (the photo engine picks PNG / JPEG by it) */
-const fileNameOf = (url: string, kind: EditKind) => decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || "") || (kind === "image" ? "picture.jpg" : "video.mp4");
 
 /** the line after a save (or a failure): "Saved as a new picture · Open" — Open goes to the folder, else All generations */
 export type EditNote = { text: string; href?: string; error?: boolean };
@@ -135,19 +130,11 @@ export function useLightboxRetouch({ open, itemKey, phone, onNote, focusRoot }: 
   if (rt && (!open || rt.key !== itemKey)) setRt(null);
 
   const opts = useMemo<RetouchOpts | null>(
-    () => (rt?.src ? { src: rt.src, name: fileNameOf(rt.src, rt.target.kind) || rt.target.note, poster: rt.target.poster, from: rt.target.from, phone } : null),
+    () => (rt?.src ? { src: rt.src, name: editFileNameOf(rt.src, rt.target.kind) || rt.target.note, poster: rt.target.poster, from: rt.target.from, phone } : null),
     [rt, phone],
   );
-  // the session the host hands up, tagged with its retouch's key: only this retouch's session is drawn (a new one
-  // starts from null, "Preparing"); a late hand-off from a host that went away never clears a newer one
-  const [hosted, setHosted] = useState<{ key: string; session: RetouchSession | null } | null>(null);
-  const onSession = useCallback(
-    (key: string, s: RetouchSession | null) => setHosted((cur) => (s || cur?.key === key ? { key, session: s } : cur)),
-    [],
-  );
-  const rtKey = rt ? `${rt.key}|${rt.src}` : null;
-  const session = rtKey && hosted?.key === rtKey ? hosted.session : null;
-  const host = rt && rtKey && opts ? <RetouchSessionHost key={rtKey} sessionKey={rtKey} kind={rt.target.kind} opts={opts} onSession={onSession} /> : null;
+  // the engines' host and the session it hands up, tagged with its retouch's key (useRetouchHost)
+  const { host, session } = useRetouchHost(rt && opts ? { key: `${rt.key}|${rt.src}`, kind: rt.target.kind, opts } : null);
 
   const cbs = useRef({ onNote, focusRoot });
   useEffect(() => {
@@ -263,7 +250,7 @@ const I_DOWN = "M12 4v11 M7 10l5 5 5-5 M5 20h14";
 const I_BEFORE = "M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M12 4v16";
 
 /** Before: hold to see the original (the pointer, or Space / Enter on the focused button); `\` does the same on the stage */
-function BeforeButton({ c, className, children }: { c: RetouchSession["compare"]; className: string; children: ReactNode }) {
+export function BeforeButton({ c, className, children }: { c: RetouchSession["compare"]; className: string; children: ReactNode }) {
   const on = !!c?.on;
   const set = (v: boolean) => c?.set(v);
   return (
