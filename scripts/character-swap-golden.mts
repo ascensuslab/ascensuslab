@@ -860,11 +860,13 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price, !!r.testing])) === JSON.stringify([[CHARACTER_SWAP, "Pose control", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`, false], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`, false],
     // Q21 REPIN (2026-12-14): Qwen 2.1 (its name, tag and price: the writer + one 80-step try)
     [QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS.tag, `≈ ${usd(qwen21PressUsd(1))}`, false],
-    // ED2 (2026-12-21, the owner: "i want custom engine editor instead"): Edit (the Lightbox's editor) is a Custom row, id tool:edit, Free
-    ["tool:edit", "Edit", EDIT_WORDS.tag, "Free", false],
     ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide", true],
     // REPIN (12-12): K2 11414bb6 (12-06) Krea 2 (its own name, tag and price)
-    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`, true]]) &&
+    [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`, true],
+    // ED2 (2026-12-21, the owner: "i want custom engine editor instead"): Edit (the Lightbox's editor) is a Custom row, id tool:edit, Free;
+    // ED4 REPIN (2026-12-21, the owner: "show it at the bottom of custom engines always"): always last, after the Testing ones
+    ["tool:edit", "Edit", EDIT_WORDS.tag, "Free", false]]) &&
+    rows[rows.length - 1].tile === "edit" && rows.slice(0, -1).every((r) => !r.tile) &&
     customRows("video").every((r) => r.id !== "custom:carousel"),
     "CB the Engine menu's Custom: Carousel, \"Her positions from one picture\", ≈ $0.028 a slide; the Image Studio's only; TT1: Carousel and Krea 2 Testing, after the finished ones");
   // TT1: the Video Studio's Custom — Motion control first, then Dubbing + Lip-sync and Seedance creative, both Testing (the

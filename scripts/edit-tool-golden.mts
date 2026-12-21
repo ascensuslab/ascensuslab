@@ -75,7 +75,9 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   const { customRows, toolRows } = await import("@/components/studio/play/engineCustom");
   const row = customRows("image").find((r) => r.id === toolId("edit"));
   check("Edit is a Custom row of the Image Studio (the app's mark, ready, free) and no longer a Tools row", [row?.name, row?.tag, row?.price, row?.custom, row?.ready, toolRows().some((r) => r.id === "tool:edit"), toolRows("video").some((r) => r.id === "tool:edit")], ["Edit", EDIT_WORDS.tag, "Free", true, true, false, false]);
-  check("not in the Video Studio's Custom; after the finished engines, before the Testing ones", [customRows("video").some((r) => r.id === "tool:edit"), customRows("image").map((r) => r.id)], [false, ["custom:character-swap", "custom:describe", "custom:qwen21", "tool:edit", "custom:carousel", "custom:krea2"]]);
+  // ED4 REPIN (2026-12-21, the owner: "show it at the bottom of custom engines always" + "a different icon … and different color"):
+  // always the last row, after the Testing ones, on its own tile (sliders on the app's blue)
+  check("not in the Video Studio's Custom; always the last row, after the Testing ones, on its own tile", [customRows("video").some((r) => r.id === "tool:edit"), customRows("image").map((r) => r.id), row?.tile], [false, ["custom:character-swap", "custom:describe", "custom:qwen21", "custom:carousel", "custom:krea2", "tool:edit"], "edit"]);
   check("isEditEngine: the tool's id alone", [isEditEngine("tool:edit"), isEditEngine("tool:draw"), isEditEngine("custom:edit"), isEditEngine(null)], [true, false, false, false]);
 }
 
