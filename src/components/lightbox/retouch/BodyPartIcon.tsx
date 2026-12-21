@@ -1,111 +1,172 @@
 "use client";
 
-// ED3 (2026-12-21, Bartolic: "must show an icon too of that body part"; then "it should just show one body part … make it
-// sexy, find nice looking icons, best case vector stuff … a github repo with all the svg stuff"): each Body slider (the
-// photo's and the video's) wears ONE body part, a line icon from open-source vector sets (picked through Iconify's index of
-// them), not a drawn figure. Where each comes from, its author and licence: ./BODY_ICONS_NOTICE.md. Colour = currentColor
-// (lightbox.css .v2-bp: muted, the accent once the slider is moved). No state.
+// ED3 (2026-12-21, Bartolic: "must show an icon too of that body part"; "it should just show one body part … make it sexy";
+// then "i want it to be actually good looking attractive … something like these images, obviously more uniform", with three
+// body-contour glyphs as the style): each Body slider (the photo's and the video's) wears ONE part of a woman's body, all ten
+// drawn here for this app in one style: bold round-capped contour lines plus one filled piece (bikini, top, choker, chain,
+// bangle, pump, hair) on a 48 grid. Colour = currentColor (lightbox.css .v2-bp: muted, the accent once the slider is moved).
+// No state.
 
-import type { ReactNode } from "react";
 import type { BodyValues } from "./v2/types";
 
 /** the photo's keys, and the video's two that differ: its `hips` is the photo's `buttHips`; `belly` is the video's alone */
 export type BodyPart = keyof BodyValues | "hips" | "belly";
 
-/** each part's icon: its square box (the set's grid) and its shapes, as the set drew them */
-const ICONS: Readonly<Record<Exclude<BodyPart, "hips">, { box: number; el: ReactNode }>> = {
-  // uix:hair-long
+type Glyph = {
+  /** filled shapes: the garment or the jewellery, the hair */
+  fill: readonly string[];
+  /** the body's contour lines (stroked, round caps) */
+  line: readonly string[];
+  /** a beaded line (a chain), drawn as round dots */
+  beads?: readonly string[];
+};
+
+const ICONS: Readonly<Record<Exclude<BodyPart, "hips">, Glyph>> = {
+  // long hair with a centre parting, lips, the neck
   head: {
-    box: 24,
-    el: (
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-        <path d="M15.5 21.5V18h1.75c1 0 1.75-.75 1.75-1.75v-2h.5c.5 0 1-.5.75-1l-1.25-3C19 6.5 16 3 11.5 3c-5 0-8 3.5-8 8.5v10" />
-        <path d="M10 21.5V17c-1.5-1.5-2-3.5-2-5.5c0-2.5 2-4.5 5-5" />
-      </g>
-    ),
+    fill: [
+      "M24 3.5C14 3.5 8.5 10.5 8.5 20C8.5 27 7.5 33 5 38C10 39.5 14 38.5 16.5 36.5V31C13.2 28 12.2 23.5 12.6 19C17 18 21 15.2 23.2 11.5C26 15.2 31 17.6 35.4 18.6C35.8 23.5 34.8 28 31.5 31V36.5C34 38.5 38 39.5 43 38C40.5 33 39.5 27 39.5 20C39.5 10.5 34 3.5 24 3.5Z",
+      "M21.3 28.6C22.4 27.8 23.3 28.1 24 28.6C24.7 28.1 25.6 27.8 26.7 28.6C25.6 30.6 22.4 30.6 21.3 28.6Z",
+    ],
+    line: [
+      "M16.5 31C19 34.6 21.5 36 24 36C26.5 36 29 34.6 31.5 31",
+      "M20.6 35.6V45",
+      "M27.4 35.6V45",
+    ],
   },
-  // uix:neck
+  // jaw and lips, a long neck with a choker and a drop
   neck: {
-    box: 24,
-    el: (
-      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M2.5 21.5V16c0-2 1.25-3.25 3.25-3.75l1.75-.5c1.5-.5 2-1.5 2-3V4m5 0v4.75c0 1.5.5 2.5 2 3l1.75.5c2 .5 3.25 1.75 3.25 3.75v5.5M9.5 4a2.5 1.25 0 1 0 5 0a2.5 1.25 0 1 0-5 0M7 15l3.5 1m6.5-1l-3.5 1" />
-    ),
+    fill: [
+      "M19.2 18.2C22 19.3 26 19.3 28.8 18.2V22.8C26 23.9 22 23.9 19.2 22.8Z",
+      "M24 24.6C25.8 26.8 26.2 28.4 24 30.4C21.8 28.4 22.2 26.8 24 24.6Z",
+      "M20.6 5.6C22 4.6 23.2 4.9 24 5.5C24.8 4.9 26 4.6 27.4 5.6C26 8.2 22 8.2 20.6 5.6Z",
+    ],
+    line: [
+      "M14 3C14.6 9.2 18.6 13.6 24 14C29.4 13.6 33.4 9.2 34 3",
+      "M19.2 12.4V31.6C19.2 35.6 16.6 38.4 12.2 40.2C9.4 41.4 7 42.8 5.4 45",
+      "M28.8 12.4V31.6C28.8 35.6 31.4 38.4 35.8 40.2C38.6 41.4 41 42.8 42.6 45",
+    ],
   },
-  // hugeicons:back-muscle-body
+  // bare sloping shoulders over a strapless sweetheart top
   shoulders: {
-    box: 24,
-    el: (
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-        <path d="M15.5 10A1.5 1.5 0 0 1 14 8.5M8.5 10A1.5 1.5 0 0 0 10 8.5M14 2v.643c0 .587 0 .88.065 1.13a2 2 0 0 0 1.16 1.336c.237.1.527.141 1.108.224c1.162.166 1.743.25 2.218.45a4 4 0 0 1 2.318 2.672C21 8.954 21 9.54 21 10.714V22M10 2v.643c0 .587 0 .88-.065 1.13a2 2 0 0 1-1.16 1.336c-.237.1-.527.141-1.108.224c-1.162.166-1.743.25-2.218.45A4 4 0 0 0 3.13 8.454C3 8.954 3 9.54 3 10.714V22m9-9v9" />
-        <path d="M18 11.5s-.545 2.864-.497 5.727C17.535 19.127 18 22 18 22M6 11.5s.545 2.864.497 5.727C6.465 19.127 6 22 6 22" />
-      </g>
-    ),
+    fill: [
+      "M12.6 35.4C15.4 33.4 19.6 33.2 24 36.2C28.4 33.2 32.6 33.4 35.4 35.4L35 46H13Z",
+    ],
+    line: [
+      "M20.6 3V7.4C20.6 10.4 18.4 12 15 13.2C11.6 14.4 8.8 15.8 8 19.4C7.4 22.4 7.4 27 7.8 31.4C7.9 35.8 8.6 40.6 9.4 46",
+      "M27.4 3V7.4C27.4 10.4 29.6 12 33 13.2C36.4 14.4 39.2 15.8 40 19.4C40.6 22.4 40.6 27 40.2 31.4C40.1 35.8 39.4 40.6 38.6 46",
+      "M12.6 25C12.4 28.4 12.4 31.6 12.6 34.6",
+      "M35.4 25C35.6 28.4 35.6 31.6 35.4 34.6",
+    ],
   },
-  // uix:breast
+  // a triangle bikini top on its strings
   breasts: {
-    box: 24,
-    el: (
-      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M3.5 10c0 5 2 8 4.5 8c2.25 0 3.5-2.25 3.5-4.5m9-3.5c0 5-2 8-4.5 8c-2.25 0-3.5-2.25-3.5-4.5m-8-8h15" />
-    ),
+    fill: [
+      "M13.6 15C10.2 19 6.4 24 5.6 29.2C11 31 18 31.4 23 30C20.4 25 17.4 20 13.6 15Z",
+      "M34.4 15C37.8 19 41.6 24 42.4 29.2C37 31 30 31.4 25 30C27.6 25 30.6 20 34.4 15Z",
+    ],
+    line: [
+      "M13.6 15.5L18.5 3",
+      "M34.4 15.5L29.5 3",
+      "M5.6 29.4L2 31.4",
+      "M42.4 29.4L46 31.4",
+      "M23 30.2H25",
+      "M5 36C6 40 7.2 43 7.6 46",
+      "M43 36C42 40 40.8 43 40.4 46",
+    ],
   },
-  // iconoir:waist
+  // an hourglass waist, the navel, a bikini bottom
   waist: {
-    box: 24,
-    el: (
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-        <path d="M18.4 4s-1.6 3.75-1.6 6.857c0 .995.34 1.827.8 2.656c.528.954 1.214 1.903 1.717 3.09A8.5 8.5 0 0 1 20 20M5.6 4s1.6 3.75 1.6 6.857c0 .995-.34 1.827-.8 2.656c-.528.954-1.214 1.903-1.717 3.09A8.5 8.5 0 0 0 4 20m2.4-6.487h11.2" />
-        <path d="M4.683 16.604S10.4 17.714 12 20c1.6-2.286 7.317-3.396 7.317-3.396" />
-      </g>
-    ),
+    fill: [
+      "M8.6 34C15 36.2 33 36.2 39.4 34L40.2 38.3C33.5 39.5 28 42.5 25.6 46H22.4C20 42.5 14.5 39.5 7.8 38.3Z",
+      "M24 22.6C24.8 22.6 25.2 23.6 25.2 24.6C25.2 25.6 24.8 26.6 24 26.6C23.2 26.6 22.8 25.6 22.8 24.6C22.8 23.6 23.2 22.6 24 22.6Z",
+    ],
+    line: [
+      "M11 3C12 9 15 14 15 20C15 25 11 29 9 33C7.6 36 7 40 7.5 46",
+      "M37 3C36 9 33 14 33 20C33 25 37 29 39 33C40.4 36 41 40 40.5 46",
+    ],
   },
-  // uix:abdomen
+  // the navel, a beaded belly chain with a drop, a bikini bottom
   belly: {
-    box: 24,
-    el: (
-      <path fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5" d="M6.5 2.5c0 4-1.5 6.5-1.5 10s1 6.25 2.5 9m10-19c0 4 1.5 6.5 1.5 10s-1 6.25-2.5 9m-4.5-11h.01M8.5 16l2.75 5m4.25-5l-2.75 5" />
-    ),
+    fill: [
+      "M8.4 38.6C15 41 33 41 39.6 38.6L40 42.6C34 43.8 28.4 45.2 26 46.4H22C19.6 45.2 14 43.8 8 42.6Z",
+      "M24 31.8C25.6 33.8 26 35.2 24 37C22 35.2 22.4 33.8 24 31.8Z",
+      "M24 15.6C25 15.6 25.6 16.9 25.6 18.3C25.6 19.7 25 21 24 21C23 21 22.4 19.7 22.4 18.3C22.4 16.9 23 15.6 24 15.6Z",
+    ],
+    line: [
+      "M10.6 3C11.4 9 11.4 15 10.2 20.4C9 25.6 8 30 7.6 34.6C7.4 36 7.5 37.4 7.7 38.6",
+      "M37.4 3C36.6 9 36.6 15 37.8 20.4C39 25.6 40 30 40.4 34.6C40.6 36 40.5 37.4 40.3 38.6",
+    ],
+    beads: [
+      "M9.6 23.6C14.4 27.8 19.6 30 24 30C28.4 30 33.6 27.8 38.4 23.6",
+    ],
   },
-  // icon-park-outline:panties
+  // from behind: the hips and the bum in a thong
   buttHips: {
-    box: 48,
-    el: (
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="4">
-        <path strokeLinejoin="round" d="M44 15c-3-3-5-9-5-9s-5 3.5-15 3.5S9 6 9 6s-1 5-5 9c0 12 17 27 17 27h6s17-15 17-27" />
-        <path d="M44 15s-9 1-13 8s-4 19-4 19M4 15s9 1 13 8s4 19 4 19" />
-      </g>
-    ),
+    fill: [
+      "M9.4 18.4C16 21 32 21 38.6 18.4L39.8 22.4C33 24.4 27.4 29.4 24.6 34.2H23.4C20.6 29.4 15 24.4 8.2 22.4Z",
+    ],
+    line: [
+      "M15 3C15 9 12.6 13 9.6 17C6 22 4.5 27 5 32C5.5 37 7.6 41 9 46",
+      "M33 3C33 9 35.4 13 38.4 17C42 22 43.5 27 43 32C42.5 37 40.4 41 39 46",
+      "M10.8 38.6C15 41.4 20.4 41.4 23.4 37.6",
+      "M37.2 38.6C33 41.4 27.6 41.4 24.6 37.6",
+      "M24 34.6V37.4",
+      "M24 6.5V12",
+    ],
   },
-  // healthicons:arm-outline-24px
+  // a slim bent arm with a bangle
   arms: {
-    box: 24,
-    el: (
-      <path fill="currentColor" d="M19.995 3.339a2.006 2.006 0 0 0-2.815.601l-.553.878a3.3 3.3 0 0 0-.345-.407a1.575 1.575 0 0 0-2.454.28L11.8 7.948a2 2 0 0 0-.273.709l-.355 1.96c-.623.185-1.34.437-2.016.722c-.843.356-1.782.829-2.332 1.375l-2.079 1.983H3v2.017h1.744a2 2 0 0 0 1.386-.555l2.095-2l.01-.01c.243-.243.853-.594 1.7-.95a18 18 0 0 1 2.3-.786c.424-.11.736-.456.812-.877l.457-2.519l1.667-2.676c.081.243.09.509.018.763l-.474.752a1.01 1.01 0 0 0 .313 1.391c.47.298 1.09.157 1.387-.314l2.465-3.916l.11.073l-.827 4.977l-3.492 2.335a5 5 0 0 0-1.394 1.399l-1.013 1.524l-.066.095a15 15 0 0 1-.869 1.042c-.436.474-.907.913-1.304 1.15c-.483.288-1.331.554-2.215.762c-.851.2-1.616.32-1.857.356l-.114.013a279 279 0 0 1-2.396.211l-.411.028l-.032.001V21c.207 0 .889-.057 1.494-.11a276 276 0 0 0 1.53-.139q.108-.01.223-.026c.268-.04 1.094-.17 2.022-.387c.894-.21 2.011-.531 2.784-.992c.656-.392 1.287-1.009 1.755-1.518a17 17 0 0 0 .994-1.192q.075-.101.135-.192l1.013-1.524a3 3 0 0 1 .836-.84l3.492-2.335a2.02 2.02 0 0 0 .868-1.346l.827-4.977a2.02 2.02 0 0 0-.868-2.01z" />
-    ),
+    fill: [
+      "M29 13.2C32 14.2 35 14.2 38 13.2L38.2 17C35.2 18 32 18 29.1 17Z",
+    ],
+    line: [
+      "M3 24C9.6 22.2 15.6 21.6 20.8 22.6C24.2 23.2 26.6 22 27.8 19C28.6 16.8 29 15.2 29.1 13.4",
+      "M3 34.6C11 36.2 20.4 36.8 28.4 36.2C34.4 35.8 38.2 32 38.6 26.2C38.8 22.8 38.6 19.8 38.2 17.2",
+      "M29.2 10.4C28.6 7.4 29.4 4.6 31.8 3.6C34 2.8 36.8 3.4 37.8 5.6C38.4 7 38.4 8.8 38.2 10.4",
+    ],
   },
-  // hugeicons:body-part-leg
+  // a bikini bottom over the thighs
   thighs: {
-    box: 24,
-    el: (
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.5">
-        <path d="M5.002 2c2.691.314 8.897 1.896 11.64 5.746c.337.47.69.804 1.27.95c.724.18 1.324.666 1.542 1.4c.232.798.66 1.64.524 2.494c-.052.327-.212.628-.532 1.23L15.099 22" />
-        <path d="M4.002 12c1 1.726 4.164 2.596 8 1.726a10.1 10.1 0 0 0-2.685 2.225c-.559.646-.797 1.544-.836 2.452c-.052 1.212-.232 2.53-.854 3.597M5.002 7s1.959.29 3.5 1.5c1 .786 2.916 1.31 3.5 1.5" />
-      </g>
-    ),
+    fill: [
+      "M5.6 3C14 5.6 34 5.6 42.4 3L43.2 8C34 10 27.4 14 24.8 19.6H23.2C20.6 14 14 10 4.8 8Z",
+    ],
+    line: [
+      "M4.8 8.4C3.9 15 4.4 21 5.8 26C7.4 32 9.6 38.4 11 46",
+      "M43.2 8.4C44.1 15 43.6 21 42.2 26C40.6 32 38.4 38.4 37 46",
+      "M19.6 46C20 37 21.4 28 23.4 21",
+      "M28.4 46C28 37 26.6 28 24.6 21",
+    ],
   },
-  // healthicons:leg-outline-24px
+  // one long leg in profile in a stiletto pump
   legs: {
-    box: 24,
-    el: (
-      <path fill="currentColor" fillRule="evenodd" d="m12.473 2.243l-2.003 8.013c-.11.415-.138.65-.136.824c.002.15.028.303.101.549l2.46 4.924a1 1 0 0 1-.333 1.274L9.808 19.7H7.733q.05.16.105.293l.003.007h2.153s.026-.002.088-.012q.106-.015.276-.053c.144-.03.296-.066.465-.105l.343-.078c.545-.124 1.329-.294 1.91-.249c.43.033.903.19 1.223.296a19 19 0 0 0 .52.163c.105.028.159.035.176.037H15a.4.4 0 0 0 .11-.042l-.005-.01a4.3 4.3 0 0 0-.65-.945l-.153-.173a7 7 0 0 1-.632-.774a1 1 0 0 1-.168-.555c0-.862.11-1.582.195-2.147q.045-.285.074-.516c.073-.611.075-1.168-.215-2.012c-.114-.33-.33-.77-.54-1.159a17 17 0 0 0-.341-.601l-.021-.035l-.005-.008v-.001a1 1 0 0 1 .043-1.108l.899-1.232c2.244-3.072 3.41-4.668 3.934-6.909l1.948.456c-.623 2.661-2.055 4.615-4.243 7.6l-.537.736l.082.15c.22.406.502.966.673 1.461c.408 1.187.41 2.057.309 2.9c-.03.251-.065.48-.1.702c-.066.44-.13.861-.15 1.397c.058.067.122.138.198.223q.109.12.258.29c.295.338.63.763.93 1.366c.202.403.29.835.218 1.268c-.072.43-.286.767-.53 1.011c-.45.45-1.085.668-1.582.668c-.256 0-.505-.055-.693-.105c-.196-.052-.401-.12-.575-.177h-.002c-.403-.134-.647-.209-.807-.22c-.22-.018-.687.062-1.316.204l-.306.07c-.184.043-.367.086-.525.12c-.225.047-.528.108-.776.108H7.5c-.521 0-.88-.293-1.076-.516A2.6 2.6 0 0 1 6 20.777c-.19-.446-.313-.962-.385-1.322c-.191-.957.566-1.755 1.454-1.755h2.124l1.523-1.035l-2.143-4.29l-.024-.078c-.116-.374-.207-.748-.214-1.187c-.006-.429.068-.86.2-1.359l1.999-7.993z" clipRule="evenodd" />
-    ),
+    fill: [
+      "M17.8 39.2C20.4 40.4 23.2 41 25.8 41.4C29 42.4 32.6 43.6 35 44.6C36.2 45.2 35.8 46.4 34.6 46.4C30.4 46.6 26.4 45.8 23.4 44.2C22.2 43.6 21.4 43.4 20.8 43.6L20.4 46.6H18.6L17.6 42.6C17.3 41.4 17.4 40.2 17.8 39.2Z",
+    ],
+    line: [
+      "M27 3C29 9 29 15.6 27.4 21.4C26.6 24.6 25.6 28 24.8 31.6C24.2 34.4 23.8 37 23.8 39C24 40 24.8 40.8 25.8 41.4",
+      "M11.6 3C11.4 10 13.4 16.4 15.6 21.4C16.3 23 14.2 26.2 14.4 30C14.6 33.6 17 36.8 17.8 39.4",
+    ],
   },
 };
 
 export function BodyPartIcon({ part }: { part: BodyPart }) {
-  const icon = ICONS[part === "hips" ? "buttHips" : part];
+  const g = ICONS[part === "hips" ? "buttHips" : part];
   return (
-    <svg className="v2-bp" viewBox={`0 0 ${icon.box} ${icon.box}`} aria-hidden>
-      {icon.el}
+    <svg className="v2-bp" viewBox="0 0 48 48" aria-hidden>
+      <g fill="currentColor">
+        {g.fill.map((d) => (
+          <path key={d} d={d} />
+        ))}
+      </g>
+      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={3.2}>
+        {g.line.map((d) => (
+          <path key={d} d={d} />
+        ))}
+        {g.beads?.map((d) => (
+          <path key={d} d={d} strokeWidth={3.6} strokeDasharray="0.01 4.6" />
+        ))}
+      </g>
     </svg>
   );
 }

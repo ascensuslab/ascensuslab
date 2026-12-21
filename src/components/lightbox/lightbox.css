@@ -620,12 +620,12 @@ img.lb-light.gone{visibility:hidden}
   }
 }
 
-/* ED3 · a body part's icon beside its slider's name (one part, a line icon from an open-source set: retouch/BodyPartIcon.tsx):
+/* ED3 · a body part's icon beside its slider's name (one part of a woman's body, drawn for the app: retouch/BodyPartIcon.tsx):
    muted, the accent once its slider is moved */
 .v2-bp {
   flex: none;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   margin-right: 2px;
   color: var(--m-mute);
 }
