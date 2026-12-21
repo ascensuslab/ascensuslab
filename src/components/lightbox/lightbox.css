@@ -620,19 +620,17 @@ img.lb-light.gone{visibility:hidden}
   }
 }
 
-/* ED3 · a body part's icon beside its slider's name: a solid figure, the part tinted in the accent */
+/* ED3 · a body part's icon beside its slider's name (one part, a line icon from an open-source set: retouch/BodyPartIcon.tsx):
+   muted, the accent once its slider is moved */
 .v2-bp {
   flex: none;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   margin-right: 2px;
+  color: var(--m-mute);
 }
-.v2-bp .sil {
-  fill: currentColor;
-  opacity: 0.3;
-}
-.v2-bp .lit {
-  fill: #409cff;
+.v2-slider.active .v2-bp {
+  color: #409cff;
 }
 
 /* Right panel — slightly wider & breathable for v2 */
