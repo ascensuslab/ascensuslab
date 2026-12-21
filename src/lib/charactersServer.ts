@@ -52,6 +52,7 @@ import { BODY_SLOT, FACE_SLOT, SLOT_COUNT, isSlot, nextSlotLabel, slotDef, slotI
 import { checkBodyLook, readBodyLook, type BodyLook } from "@/lib/bodyLook";
 import { checkLook, readStoredLook } from "@/lib/characterSwap/look";
 import { checkKrea2Config, readKrea2Config } from "@/lib/krea2/loras";
+import { MARKETS, isMarket, marketOf } from "@/lib/markets";
 import { isOwnStorageUrl } from "@/lib/media";
 import { probePicture, sniffPicture, type PictureFacts } from "@/lib/picturePreflight";
 import { OWN_STORAGE_ROOTS, isOwnStorageFile, isUnderStoragePrefix, storageKeySegments } from "@/lib/storagePath";
@@ -158,7 +159,7 @@ let addedByWarned = false;
 export const characterPrefix = (userId: string, id: string): string => `characters/${userId}/${id}`;
 
 /** the settings keys the routes read and write (readSettings); any other stored key is kept by a write (SH1) */
-const SETTINGS_KEYS: ReadonlySet<string> = new Set(["resolution", "ratio", "describe", "body", "look", "ct_model", "krea2", "card_cover"]);
+const SETTINGS_KEYS: ReadonlySet<string> = new Set(["resolution", "ratio", "describe", "body", "look", "ct_model", "krea2", "card_cover", "market"]);
 
 /** A stored settings object → only the known keys (the routes validate before writing). */
 function readSettings(v: unknown): CharacterSettings {
@@ -176,6 +177,8 @@ function readSettings(v: unknown): CharacterSettings {
   const krea2 = readKrea2Config(o.krea2); // K2: her Krea 2 trigger + dynamic HF LoRA chain
   if (krea2) out.krea2 = krea2;
   if (isOwnStorageUrl(o.card_cover)) out.card_cover = o.card_cover; // her card's picture on the grid (display only)
+  const market = marketOf(o); // MK1: her market (her flag)
+  if (market) out.market = market;
   return out;
 }
 
@@ -520,6 +523,12 @@ export function readCharacterFields(body: Obj, creating: boolean): CharacterFiel
       settings.krea2 = k.config;
     }
     if (s.krea2 === null) settings.krea2 = null;
+    // MK1: her market — given = one of the markets; null = cleared; absent = kept
+    if (s.market !== undefined && s.market !== null) {
+      if (!isMarket(s.market)) return { error: `The market must be one of ${MARKETS.map((m) => m.key).join(", ")}.` };
+      settings.market = s.market;
+    }
+    if (s.market === null) settings.market = null;
     out.settings = settings;
   }
   return out;
@@ -579,7 +588,8 @@ export async function updateCharacter(
   // CT1: `ct_model` too (written only by POST /api/ct-export/model — a settings writer here never wipes it)
   // K2: `krea2` too (written by the character page's Krea 2 LoRAs section)
   // `card_cover` too (her grid card's picture — written only by scripts/character-covers.mts; no route takes it)
-  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined || fields.settings.ct_model === undefined || fields.settings.krea2 === undefined || fields.settings.card_cover === undefined)) {
+  // MK1: `market` too (written by her page's Market row)
+  if (fields.settings && (fields.settings.body === undefined || fields.settings.look === undefined || fields.settings.ct_model === undefined || fields.settings.krea2 === undefined || fields.settings.card_cover === undefined || fields.settings.market === undefined)) {
     const { data: cur, error: curErr } = await admin.from("characters").select("settings").eq("id", id).eq("user_id", userId).maybeSingle();
     if (curErr) throw charactersDbError(curErr);
     const stored = readSettings((cur as { settings?: unknown } | null)?.settings);
@@ -589,6 +599,7 @@ export async function updateCharacter(
       ...(fields.settings.ct_model === undefined && stored.ct_model ? { ct_model: stored.ct_model } : {}),
       ...(fields.settings.krea2 === undefined && stored.krea2 ? { krea2: stored.krea2 } : {}),
       ...(fields.settings.card_cover === undefined && stored.card_cover ? { card_cover: stored.card_cover } : {}),
+      ...(fields.settings.market === undefined && stored.market ? { market: stored.market } : {}),
     };
     // SH1: every stored key this route does not write — sheet_builds (lib/sheetBuilds.ts), retired, native_export … —
     // stays as stored (readSettings leaves them out, so the browser's settings never carry them)
