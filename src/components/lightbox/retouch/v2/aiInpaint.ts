@@ -75,13 +75,38 @@ async function importOrt(): Promise<OrtModule> {
   }
 }
 
-async function fetchModelBytes(): Promise<Uint8Array> {
+/** Where the AI clean plate is (ED3, 2026-12-21: the editor shows every loading step): the model's download with its
+ *  percent, the session being prepared, then the fill itself. */
+export type AiPlateStage = { step: "download"; pct: number | null } | { step: "prepare" } | { step: "fill" };
+/** the model's size (28,079,181 B, immutable): the percent's base when the server sends no length */
+const MODEL_BYTES = 28_079_181;
+
+async function fetchModelBytes(onStage?: (s: AiPlateStage) => void): Promise<Uint8Array> {
   if (!modelBytesPromise) {
     modelBytesPromise = (async () => {
       const url = `${storageBase()}/${MODEL_PATH}`;
       const res = await fetch(url, { mode: "cors", credentials: "omit" });
       if (!res.ok) throw new Error(`Could not fetch MI-GAN clean-plate model (HTTP ${res.status}).`);
-      return new Uint8Array(await res.arrayBuffer());
+      if (!res.body) return new Uint8Array(await res.arrayBuffer());
+      const total = Number(res.headers.get("content-length")) || MODEL_BYTES;
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let got = 0;
+      onStage?.({ step: "download", pct: 0 });
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        got += value.length;
+        onStage?.({ step: "download", pct: Math.min(99, Math.round((got / total) * 100)) });
+      }
+      const bytes = new Uint8Array(got);
+      let at = 0;
+      for (const c of chunks) {
+        bytes.set(c, at);
+        at += c.length;
+      }
+      return bytes;
     })().catch((e) => {
       modelBytesPromise = null;
       throw e;
@@ -90,10 +115,11 @@ async function fetchModelBytes(): Promise<Uint8Array> {
   return modelBytesPromise;
 }
 
-async function getMiganSession(): Promise<OrtSessionState> {
+async function getMiganSession(onStage?: (s: AiPlateStage) => void): Promise<OrtSessionState> {
   if (!sessionPromise) {
     sessionPromise = (async () => {
-      const [ort, bytes] = await Promise.all([importOrt(), fetchModelBytes()]);
+      const [ort, bytes] = await Promise.all([importOrt(), fetchModelBytes(onStage)]);
+      onStage?.({ step: "prepare" });
       ort.env.wasm.wasmPaths = `${ORT_CDN}/`;
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
@@ -132,8 +158,9 @@ export async function buildAiCleanPlate(
   alpha: Float32Array,
   maskW: number,
   maskH: number,
+  onStage?: (s: AiPlateStage) => void,
 ): Promise<{ canvas: HTMLCanvasElement; backend: "webgpu" | "wasm"; ms: number }> {
-  return runExclusive(() => buildAiCleanPlateInner(img, alpha, maskW, maskH));
+  return runExclusive(() => buildAiCleanPlateInner(img, alpha, maskW, maskH, onStage));
 }
 
 async function buildAiCleanPlateInner(
@@ -141,9 +168,11 @@ async function buildAiCleanPlateInner(
   alpha: Float32Array,
   maskW: number,
   maskH: number,
+  onStage?: (s: AiPlateStage) => void,
 ): Promise<{ canvas: HTMLCanvasElement; backend: "webgpu" | "wasm"; ms: number }> {
   const t0 = performance.now();
-  const { ort, session, backend } = await getMiganSession();
+  const { ort, session, backend } = await getMiganSession(onStage);
+  onStage?.({ step: "fill" });
 
   const fullW = "naturalWidth" in img ? img.naturalWidth : img.width;
   const fullH = "naturalHeight" in img ? img.naturalHeight : img.height;

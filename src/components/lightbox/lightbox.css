@@ -564,6 +564,75 @@ img.lb-light.gone{visibility:hidden}
   animation: lbRtPulse 0.9s ease-in-out infinite alternate;
 }
 
+/* ED3 · every loading step on the stage (opening, finding the body, the AI background fill with its download %, a save) */
+.v2-load {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.68);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 500;
+  pointer-events: none;
+  max-width: calc(100% - 24px);
+}
+.v2-load-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  opacity: 0.55;
+}
+.v2-load-row.active,
+.v2-load-row.done {
+  opacity: 1;
+}
+.v2-load-row.done {
+  opacity: 0.75;
+}
+.v2-load-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--m-green);
+}
+.v2-load-mark i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  border-top-color: #fff;
+  animation: v2LoadSpin 0.8s linear infinite;
+}
+@keyframes v2LoadSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ED3 · a body part's icon beside its slider's name (one part of a woman's body, from his Nano Banana 3 sheet, traced:
+   retouch/BodyPartIcon.tsx): muted, the accent once its slider is moved */
+.v2-bp {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: 2px;
+  color: var(--m-mute);
+}
+.v2-slider.active .v2-bp {
+  color: #409cff;
+}
+
 /* Right panel — slightly wider & breathable for v2 */
 .lb-root.retouch.panel .lb-stage {
   right: 300px;
