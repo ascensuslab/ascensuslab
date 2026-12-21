@@ -40,7 +40,7 @@ import AnchoredPop from "@/components/ui/AnchoredPop";
 import { Icon } from "@/components/blueprints/bits";
 import { CAROUSEL_NAME, SWAP_NAME, isCarouselEngine, isCharacterSwap } from "@/lib/studio/characterSwap";
 import { SWAP_VIDEO_NAME, isCharacterSwapVideo } from "@/lib/characterSwap/video";
-import { CarouselDetail, CustomMark, DescribeDetail, ExtraMark, ExtraRowView, EditDetail, HwDetail, Krea2Detail, Qwen21Detail, ScDetail, SwapDetail, VoiceDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
+import { CarouselDetail, CustomMark, DescribeDetail, EditMark, ExtraMark, ExtraRowView, EditDetail, HwDetail, Krea2Detail, Qwen21Detail, ScDetail, SwapDetail, VoiceDetail, customRows, extraMatches, toolRows, type ExtraRow } from "./engineCustom";
 import { VOICE_NAME, isVoiceEngine } from "@/lib/studio/voiceEngine";
 import { SC_NAME, isScEngine } from "@/lib/studio/seedanceCreative";
 import { HW_NAME, isHwEngine } from "@/lib/studio/happywanEngine";
@@ -577,7 +577,7 @@ export default function EnginePicker({ kind, value, onPick, allowSwitch = false,
         onPointerEnter={() => setWantMenu(true)}
         onFocus={() => setWantMenu(true)}
       >
-        {custom ? <CustomMark size={compact ? 20 : 30} /> : toolInUse ? <ExtraMark row={toolInUse} size={compact ? 20 : 30} /> : <Mark family={cur?.family ?? null} size={compact ? 20 : 30} icon={activeKit.icon} />}
+        {custom ? isEditEngine(value) ? <EditMark size={compact ? 20 : 30} /> : <CustomMark size={compact ? 20 : 30} /> : toolInUse ? <ExtraMark row={toolInUse} size={compact ? 20 : 30} /> : <Mark family={cur?.family ?? null} size={compact ? 20 : 30} icon={activeKit.icon} />}
         <span className="tx">
           {compact ? null : <span className="k">{canSwitch ? (kind === "video" ? "Video engine" : "Image engine") : label}</span>}
           <span className="n">
