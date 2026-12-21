@@ -102,7 +102,7 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("a second box far lower is not her other breast (one box's rule)", [far?.leftCx, r3(far?.rightCx ?? 0)], [0.35, 0.45]);
 }
 
-// ── BP2 (2026-12-21): Arms, Waist and Thighs fitted to her body-part map (SCHP), trimmed to her cut-out (the owner:
+// ── BP2 (2026-12-21): Arms, Waist and Thighs fitted to her body-part map (FASHN + SCHP), trimmed to her cut-out (the owner:
 // "everything needs to be super precise"; "dont we have like segmentation models on hugging face that are like super
 // accurate??") ──
 {
@@ -141,6 +141,19 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   paint(tm, PART.upperLeg, 0.3, 0.7, 0.55, 0.85);
   const th = thighsFromMap({ left: { cx: 0.62, cy: 0.7, rx: 0.09, ry: 0.12 }, right: { cx: 0.42, cy: 0.7, rx: 0.09, ry: 0.12 } }, tm);
   check("Thighs touching: the run is split halfway between the pose thighs (0.52); each its own middle and half width × 1.15; height kept", [r3(th.left!.cx), r3(th.left!.rx), r3(th.right!.cx), r3(th.right!.rx), th.left!.cy, th.left!.ry], [0.61, 0.104, 0.413, 0.129, 0.7, 0.12]);
+  // a parser's "lower leg" patch inside the pose thigh's rows is still her thigh
+  const blob = blank();
+  paint(blob, PART.upperLeg, 0.3, 0.7, 0.55, 0.85);
+  paint(blob, PART.lowerLeg, 0.55, 0.65, 0.6, 0.8);
+  const tb = thighsFromMap({ left: { cx: 0.62, cy: 0.7, rx: 0.09, ry: 0.12 }, right: { cx: 0.42, cy: 0.7, rx: 0.09, ry: 0.12 } }, blob);
+  check("Thighs: a patch read as lower leg inside the hip → knee rows does not cut the thigh", [r3(tb.left!.cx), r3(tb.left!.rx)], [0.61, 0.104]);
+  // FASHN + SCHP merged (SCHP's ids): FASHN says where she is and, on skin, which part; SCHP under clothes
+  const { mergePartMaps, FASHN } = await import("@/components/lightbox/retouch/v2/partMap");
+  const one = (ids: number[]) => ({ w: ids.length, h: 1, data: new Uint8Array(ids) });
+  const f = one([FASHN.arms, FASHN.arms, FASHN.top, FASHN.dress, FASHN.background, FASHN.legs, FASHN.hair, FASHN.hands, FASHN.pants]);
+  const sc = one([PART.lowerArm, PART.torso, PART.upperArm, PART.background, PART.torso, PART.lowerLeg, PART.background, PART.background, PART.background]);
+  check("merge: bare arm = SCHP's upper / lower split; a sleeve = SCHP's arm; a dress SCHP missed = torso; FASHN's background wins; legs split by SCHP; hair = head; hands = forearm; pants SCHP missed = thigh", [...mergePartMaps(sc, f)!.data], [PART.lowerArm, PART.upperArm, PART.upperArm, PART.torso, PART.background, PART.lowerLeg, PART.head, PART.lowerArm, PART.upperLeg]);
+  check("merge: one model alone still gives a map; none → null", [mergePartMaps(sc, null) === sc, mergePartMaps(null, f)?.data[0], mergePartMaps(null, null)], [true, PART.upperArm, null]);
   // trimmed to her cut-out: a 2 × 1 matte, her on the left half only
   const tr = trimToCutout({ w: 4, h: 1, data: new Uint8Array([PART.torso, PART.torso, PART.torso, PART.torso]) }, new Float32Array([1, 0]), 2, 1);
   check("the map counts only inside her cut-out (alpha ≥ 0.5)", [...tr.data], [PART.torso, PART.torso, PART.background, PART.background]);

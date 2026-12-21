@@ -1,5 +1,5 @@
 /**
- * BP2 (2026-12-21): the Arms, Waist and Thighs zones from her body-part map (partMap.ts, SCHP), pure. Each takes the pose
+ * BP2 (2026-12-21): the Arms, Waist and Thighs zones from her body-part map (partMap.ts: FASHN + SCHP), pure. Each takes the pose
  * zone (placed from the pose points) and fits it to her real outline; a part the map did not find keeps the pose zone.
  * A map pixel counts only inside the editor's own cut-out of her (alpha ≥ 0.5), so the model's softer edge never spills
  * onto the background.
@@ -113,7 +113,11 @@ export function waistFromMap(waist: Waist, map: PartMap, top: number, bottom: nu
   return { ...waist, cx: quantile(centres, 0.5), rx: Math.max(0.03, rx) };
 }
 
-/** both thighs: per pose thigh, her thigh's middle and half width over its rows (the runs of thigh pixels round it) */
+/** a leg pixel, thigh or lower leg: the pose's hip → knee rows decide it is her thigh (a parser can call a patch of
+ * thigh "lower leg") */
+const isLeg = (id: number) => id === PART.upperLeg || id === PART.lowerLeg;
+
+/** both thighs: per pose thigh, her thigh's middle and half width over its rows (the runs of leg pixels round it) */
 export function thighsFromMap(thighs: BodyAnalysis["thighs"], map: PartMap): BodyAnalysis["thighs"] {
   const { w, h, data } = map;
   const L = thighs.left;
@@ -133,12 +137,12 @@ export function thighsFromMap(thighs: BodyAnalysis["thighs"], map: PartMap): Bod
       let bestD = Infinity;
       let x = 0;
       while (x < w) {
-        if (data[y * w + x] !== PART.upperLeg) {
+        if (!isLeg(data[y * w + x])) {
           x++;
           continue;
         }
         let e = x;
-        while (e + 1 < w && data[y * w + e + 1] === PART.upperLeg) e++;
+        while (e + 1 < w && isLeg(data[y * w + e + 1])) e++;
         let l = x;
         let r = e;
         if (mid !== null && l < mid && r > mid) {
