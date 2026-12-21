@@ -50,7 +50,7 @@ export type EngineKindOf = "image" | "video";
 export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string; testing?: boolean; tile?: "edit" };
 
 /** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon; ED4: Edit's own
- *  tile (`tile: "edit"`) = its sliders on a pink-to-violet tile */
+ *  tile (`tile: "edit"`) = its sliders on a blue tile (the app's accent) */
 export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon" | "tile">; size?: number }) {
   if (row.tile === "edit")
     return (

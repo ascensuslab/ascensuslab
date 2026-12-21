@@ -111,8 +111,8 @@ span.vp-fav{cursor:default}
    detail in the right pane: the example (Yours → Her) under the pane's header, then its steps as the pane's rows. */
 .vp-mark.cs-own{background:var(--m-btn);box-shadow:none;color:var(--m-on-btn)}
 .vp-mark.cs-tool{color:var(--m-ink)}
-/* ED4 (2026-12-21): Edit's own tile in Custom (the row, its detail pane, the picker's button): its sliders, white, on pink to violet */
-.vp-mark.cs-own.cs-edit{background:linear-gradient(135deg,#ff5fa2 0%,#a64dff 100%);color:#fff}
+/* ED4 (2026-12-21): Edit's own tile in Custom (the row, its detail pane, the picker's button): its sliders, white, on the app's blue */
+.vp-mark.cs-own.cs-edit{background:linear-gradient(135deg,#5aaeff 0%,#2f6bff 100%);color:#fff}
 .vp-mark.cs-edit svg{stroke-width:1.9}
 .bp-menu .vp-ver.cs-soon{cursor:default}
 .bp-menu .vp-ver.cs-soon:hover{background:none}
