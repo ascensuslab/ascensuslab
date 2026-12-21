@@ -24,7 +24,7 @@
 // - SV1 (2026-12-03): the saved marks (useSavedMarks — saved_items of the finished rows here, read once each; named
 //   through the Saved tree): a saved output wears the saved tag (its folders in the tooltip); the desktop's quick Save
 //   on a tile (its hover button, or the saved tag) opens the folder picker there, starting on the output's
-//   "<her folder>/Generations" (quickSaveHomeOf). Every save from this page (the quick Save, the set bar's, the
+//   her own folder (quickSaveHomeOf; SL7: no Generations folder). Every save from this page (the quick Save, the set bar's, the
 //   lightbox's) marks its rows at once and reads them again.
 // - A QUEUED card per open run about a character with no row here yet (useFeedJobs → useQueuedRuns; queuedRuns.ts
 //   shownQueued) — at the top in time order, its foot line `Queued` → "{step} · {model}"; the run's row lands → the real
@@ -534,7 +534,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     const row = rowIdOf(it);
     setQuick({ row, at, home: quickSaveHomeOf(it.job, homeCtx.current.characters, homeCtx.current.tops) });
     // SL6 (2026-12-17): then the server's start — the folder of hers holding the reel it was made from, else the one last
-    // saved into (the Studio's Save rule, store.homeInside); her Generations stays when it can't say
+    // saved into (the Studio's Save rule, store.homeInside); her own folder stays when it can't say
     if (it.url)
       findSavedOutputs([it.url])
         .then((f) => f.home && setQuick((q) => (q && q.row === row ? { ...q, home: f.home } : q)))

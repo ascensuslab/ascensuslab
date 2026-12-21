@@ -310,7 +310,7 @@ export function savedOutputsChanged(rows: readonly string[]) {
   rereadTree();
 }
 /** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
- *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet).
+ *  of the account's, and the folder the picker starts on ("<her folder>[/<content folder>]", a path; "" = no character).
  *  SV1 audit: the server makes her folder when she has none — a home under a top folder the tree doesn't know re-reads
  *  the tree before answering (the picker then lists it) */
 export type OutputsFound = { rows: string[]; missing: number; home: string };

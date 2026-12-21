@@ -1570,7 +1570,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       window.removeEventListener("keydown", onKey);
     };
   }, [picking]);
-  // SS3: Save takes the same files into Saved (each into its character's Generations folder)
+  // SS3: Save takes the same files into Saved (starting on its character's content folder, else her own)
   const saving = useSaveTries();
   /** one file as itself, several as one zip named `base` */
   const downloadFiles = async (files: { url: string; name: string }[], base: string) => {

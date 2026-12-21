@@ -2182,9 +2182,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     { name: "Aria / Generations", date: "+1", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
   ]);
   const chars = [{ id: "c1", name: "Anna Lush" }];
-  check("(sv) quickSaveHomeOf: her LINKED folder's Generations (CF1), not made yet → her name's, no character → Generations", [
+  check("(sv) quickSaveHomeOf (SL7 REPIN 2026-12-21: no Generations folder): her LINKED folder (CF1), not made yet → her name's, no character → nothing (\"\")", [
     quickSaveHomeOf({ characterId: "c1", params: null }, chars, [{ name: "Anna", character_id: "c1" }]), quickSaveHomeOf({ characterId: null, params: { characterIds: ["c1"] } }, chars, [{ name: "Anna", character_id: null }]), quickSaveHomeOf({ characterId: null, params: null }, chars, [{ name: "Anna", character_id: "c1" }]),
-  ], ["Anna/Generations", "Anna Lush/Generations", "Generations"]);
+  ], ["Anna", "Anna Lush", ""]);
   const done = ITEMS.filter(FI.selectableItem);
   const one = done[0];
   const sec = sectionsOf(done, "all", NOW);

@@ -1,10 +1,12 @@
 // SL1 (2026-12-16) — Saved's folders open like Finder, in a real browser on fake data: scripts/saved-drag-walk.mts' way
 // (the app's own SavedPage bundled by esbuild; every request answered here, anything else refused — no database, no
-// network). Elena's folder holds three subfolders (her Generations among them) and two reels of its own: the cards come
-// first, then "In Elena itself"; a card opens its folder; Kind / From / a search look through everything inside, one
-// flat grid, each tile tagged with its folder; a tile dragged onto a card moves there.
+// network). Elena's folder holds two content folders (Biker girl, Gym) and, loose in her own folder, four generations and
+// two reels (SL7 2026-12-21: no Generations folder): the cards come first, then "In Elena itself" — Generated on top,
+// Originals under it; a card opens its folder; Kind / From (All · Generated · Originals) / a search look through
+// everything inside, one flat grid, each tile tagged with its folder; a tile dragged onto a card moves there.
 //   PLAYWRIGHT_CORE=<…>/node_modules/playwright-core npx tsx scripts/saved-cards-walk.mts [a folder for the screenshots]
 
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -65,29 +67,29 @@ const JS = out.outputFiles.find((f) => f.path.endsWith(".js"))!.text;
 const CSS = out.outputFiles.find((f) => f.path.endsWith(".css"))!.text;
 const HTML = (theme: string) => `<!doctype html><html class="${theme}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/a.css"><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column;background:var(--bg)}</style></head><body><div id="root"></div><script src="/a.js"></script></body></html>`;
 
-// ── the fake data: Elena › Biker girl (5 reels) · Generations (4 picture outputs, 2 video outputs) · Gym (3 reels),
-//    and 2 reels saved in Elena herself; Valentine › Generations (1 output) ──
+// ── the fake data: Elena › Biker girl (5 reels, 2 generations made from them, 1 uploaded picture) · Gym (3 reels), and
+//    loose in Elena herself: 2 reels, 2 picture generations, 2 video generations; Valentine: 1 generation, loose ──
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const ELENA = uid(9001), BIKER = uid(9002), GENS = uid(9003), GYM = uid(9004), VAL = uid(9005), VGENS = uid(9006);
+const ELENA = uid(9001), BIKER = uid(9002), GYM = uid(9004), VAL = uid(9005);
 const E = uid(8001), V = uid(8002);
 const DAN = uid(7001), ADAM = uid(7002);
 const FOLDERS = [
   { id: ELENA, name: "Elena", parent: null as string | null, character_id: E as string | null },
   { id: BIKER, name: "Biker girl", parent: ELENA as string | null, character_id: null },
-  { id: GENS, name: "Generations", parent: ELENA as string | null, character_id: null },
   { id: GYM, name: "Gym", parent: ELENA as string | null, character_id: null },
   { id: VAL, name: "Valentine", parent: null as string | null, character_id: V as string | null },
-  { id: VGENS, name: "Generations", parent: VAL as string | null, character_id: null },
 ];
 type Save = { folder: string; kind: "item" | "gen"; n: number; video?: boolean; upload?: boolean };
 const START: Save[] = [
   ...[1, 2, 3, 4, 5].map((n): Save => ({ folder: BIKER, kind: "item", n })),
-  ...[1, 2, 3, 4].map((n): Save => ({ folder: GENS, kind: "gen", n })),
-  ...[5, 6].map((n): Save => ({ folder: GENS, kind: "gen", n, video: true })),
+  // generations: 1–2 filed in Biker girl (made from its reels), 3–6 loose in Elena's own folder (SL7)
+  ...[1, 2].map((n): Save => ({ folder: BIKER, kind: "gen", n })),
+  ...[3, 4].map((n): Save => ({ folder: ELENA, kind: "gen", n })),
+  ...[5, 6].map((n): Save => ({ folder: ELENA, kind: "gen", n, video: true })),
   ...[6, 7, 8].map((n): Save => ({ folder: GYM, kind: "item", n })),
   ...[9, 10].map((n): Save => ({ folder: ELENA, kind: "item", n })),
-  { folder: VGENS, kind: "gen", n: 7 },
-  // SL6: a picture uploaded into Biker girl (To copy, not Generated)
+  { folder: VAL, kind: "gen", n: 7 },
+  // SL6: a picture uploaded into Biker girl (an original, not Generated)
   { folder: BIKER, kind: "gen", n: 11, upload: true },
 ];
 let saves: Save[] = [];
@@ -97,7 +99,7 @@ const pathOf = (id: string): string => {
   return f.parent ? `${pathOf(f.parent)} / ${f.name}` : f.name;
 };
 const under = (id: string): string[] => [id, ...FOLDERS.filter((f) => f.parent === id).flatMap((f) => under(f.id))];
-// SL3: the tree as the server draws it (the app's own buildTree — its order: Generations first among subfolders)
+// the tree as the server draws it (the app's own buildTree — subfolders by sort, then name)
 const tree = () => {
   const rows = FOLDERS.map((f) => ({ id: f.id, parent_id: f.parent, name: f.name, sort: 0, created_at: "", character_id: f.character_id }));
   const targets = saves.map((s) => (s.kind === "item" ? { folder_id: s.folder, item_id: `-100:${s.n}` } : { folder_id: s.folder, generation_id: uid(s.n) }));
@@ -105,7 +107,7 @@ const tree = () => {
   return { folders: buildTree(rows, targets, undefined, ups), reels: saves.filter((s) => s.kind === "item").length, outputs: saves.filter((s) => s.kind === "gen").length, uploads: ups.size, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
 };
 const at0 = (n: number) => new Date(Date.UTC(2026, 11, 15, 12, 0) - n * 60_000).toISOString();
-// SL5: Adam saved Gym's reels, Daniel the rest; Adam made outputs 1–4, Daniel 5–6; output 1 is in Valentine's Generations too
+// SL5: Adam saved Gym's reels, Daniel the rest; Adam made outputs 1–4, Daniel 5–6; output 1 is in Valentine's folder too
 const saverOf = (s: Save) => (s.folder === GYM ? ADAM : DAN);
 const refs = (s: Save) => [{ folder_id: s.folder, folder: pathOf(s.folder), saved_at: at0(s.n), character_id: null, note: null, saved_by: saverOf(s) }];
 const asked: string[] = [];
@@ -134,6 +136,8 @@ async function answer(route: any) {
   const req = route.request();
   const u = new URL(req.url());
   const json = (b: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" }, body: JSON.stringify(b) });
+  // (a video is not served — WALK_CLIP=<a small webm> serves that one for every .mp4, for the screenshots)
+  if (u.host === "lab.test" && /\.mp4$/.test(u.pathname) && process.env.WALK_CLIP) return route.fulfill({ contentType: "video/webm", body: readFileSync(process.env.WALK_CLIP) });
   if (u.host !== "lab.test" || /\.mp4$/.test(u.pathname)) return route.abort();
   if (req.method() === "OPTIONS") return json({});
   if (u.pathname === "/a.js") return route.fulfill({ contentType: "text/javascript", body: JS });
@@ -143,13 +147,13 @@ async function answer(route: any) {
   asked.push(`${req.method()} ${u.pathname}${u.pathname === "/api/saved/items" || u.pathname === "/rest/v1/saved_items" ? `?${u.searchParams}` : ""}`);
   if (u.pathname === "/rest/v1/generations") return json((u.searchParams.get("id")?.match(/[0-9a-f-]{36}/g) ?? []).map((id) => ({ id, character_id: E, cids: null, rc: null })));
   if (u.pathname === "/rest/v1/characters") return json([{ id: E, name: "Elena" }, { id: V, name: "Valentine" }]);
-  // SL5: where an item is saved (readWhere) — every pointer to it, whatever the view; output 1 also in Valentine's Generations
+  // SL5: where an item is saved (readWhere) — every pointer to it, whatever the view; output 1 also in Valentine's folder
   if (u.pathname === "/rest/v1/saved_items") {
     const gen = /^eq\.(.+)$/.exec(u.searchParams.get("generation_id") ?? "")?.[1];
     const item = /^eq\.(.+)$/.exec(u.searchParams.get("item_id") ?? "")?.[1];
     const mine = saves.filter((x) => (gen ? x.kind === "gen" && uid(x.n) === gen : x.kind === "item" && `-100:${x.n}` === item));
     const rows = mine.map((x) => ({ folder_id: x.folder, saved_by: saverOf(x), created_at: at0(x.n), ...(item ? { media_index: -1 } : {}) }));
-    if (gen === uid(1)) rows.push({ folder_id: VGENS, saved_by: ADAM, created_at: at0(30) });
+    if (gen === uid(1)) rows.push({ folder_id: VAL, saved_by: ADAM, created_at: at0(30) });
     return json(rows);
   }
   if (u.pathname === "/api/characters") return json({ characters: [{ id: E, name: "Elena", agency_names: ["Elena"] }, { id: V, name: "Valentine", agency_names: ["Valentine"] }] });
@@ -212,22 +216,25 @@ const nums = async (sel: string, dir: string, p = page) =>
 const shown = async (p = page) => [await nums(".tr-tile", "m", p), await nums(".fd-tile", "o", p)];
 const tags = (p = page) => p.locator(".tr-tile .tr-sv, .fd-tile .fd-svd").allTextContents();
 const folderQ = () => new URL(page.url()).searchParams.get("folder");
+const heads = async (p = page) => (await p.locator("[data-shelf] .t, .svd-copyh .t").allTextContents()).map((t: string) => t.trim());
+const headN = async (shelf: string, p = page) => (await p.locator(`[data-shelf="${shelf}"] .f`).first().innerText()).trim();
 
 // 1 · Elena opens on her folders, then what is saved in her folder itself
 await open(`folder=${ELENA}`);
-check("1 the cards: her three subfolders, in the tree's order — her Generations first (SL3)", await cards(), ["Generations", "Biker girl", "Gym"]);
-// SL6 REPIN: generated, then to copy (Biker girl: five reels + one uploaded picture)
-check("1 each card says what is inside it (From's words)", await words(), ["6 generated", "6 to copy", "3 to copy"]);
-check("1 her Generations card says Save falls back there (SL6)", await page.locator('[data-saved-folders] .svd-card .lands').allTextContents(), ["Save falls back here"]);
-check("1 each card: four pictures (Gym: three and an empty place)", await page.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.map((c) => c.querySelectorAll("img").length)), [4, 4, 3]);
-check("1 then 'In Elena itself': only her own two reels", [await page.locator(".svd-hereh .t").allTextContents(), await shown()], [["In Elena itself"], ["9 10", ""]]);
-check("1 the list read her folder only (no subfolders); each card read its own four", asked.filter((a) => a.startsWith("GET /api/saved/items")).map((a) => /recursive=1/.test(a) ? "sub" : "own").sort(), ["own", "sub", "sub", "sub"]);
+check("1 the cards: her two content folders — no Generations folder (SL7)", await cards(), ["Biker girl", "Gym"]);
+// SL7 REPIN: generated, then originals (Biker girl: two generations; five reels + one uploaded picture)
+check("1 each card says what is inside it (From's words)", await words(), ["2 generated · 6 originals", "3 originals"]);
+check("1 no card carries a tag any more (SL6's 'Save falls back here' is gone)", await page.locator("[data-saved-folders] .svd-card .lands").count(), 0);
+check("1 each card: four pictures (Gym: three and an empty place)", await page.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.map((c) => c.querySelectorAll("img").length)), [4, 3]);
+check("1 then 'In Elena itself': her own two reels and the four generations saved loose in her folder", [await page.locator(".svd-hereh .t").allTextContents(), await shown()], [["In Elena itself"], ["9 10", "3 4 5 6"]]);
+check("1 …Generated on top, Originals under it", [await heads(), await headN("generated"), await headN("copy")], [["Generated", "Originals"], "· 4", "· 2"]);
+check("1 the list read her folder only (no subfolders); each card read its own four", asked.filter((a) => a.startsWith("GET /api/saved/items")).map((a) => /recursive=1/.test(a) ? "sub" : "own").sort(), ["own", "sub", "sub"]);
 await shot("1-elena-dark-1440");
 
 // 2 · a card opens its folder; a folder without subfolders has no cards
-await page.locator("[data-saved-folders] .svd-card", { hasText: "Generations" }).click();
+await page.locator("[data-saved-folders] .svd-card", { hasText: "Biker girl" }).click();
 await wait(700);
-check("2 the Generations card opens Elena / Generations: its six outputs, no cards", [folderQ(), await shown(), await page.locator("[data-saved-folders]").count()], [GENS, ["", "1 2 3 4 5 6"], 0]);
+check("2 the Biker girl card opens Elena / Biker girl: its five reels, its two generations and the upload, no cards", [folderQ(), await shown(), await page.locator("[data-saved-folders]").count()], [BIKER, ["1 2 3 4 5", "1 2 11"], 0]);
 
 // 3 · Kind looks through everything inside the open folder, one flat grid, each tile tagged with its folder
 await open(`folder=${ELENA}`);
@@ -242,10 +249,10 @@ check("3 every tile's tag says who saved it, no folder names (SL5)", [t3.length,
 await shot("3-elena-videos-dark-1440");
 await page.locator('.tr-h2 [data-seg="From"] [data-key="ours"]').click();
 await wait(500);
-check("3 … and from Our generations: the two video outputs only", await shown(), ["", "5 6"]);
+check("3 … and from Generated: the two video outputs only", await shown(), ["", "5 6"]);
 await page.locator("[data-saved-inside] button").click();
 await wait(700);
-check("3 Clear: the cards are back, Kind and From off", [await cards(), new URL(page.url()).searchParams.get("kind"), new URL(page.url()).searchParams.get("from")], [["Generations", "Biker girl", "Gym"], null, null]);
+check("3 Clear: the cards are back, Kind and From off", [await cards(), new URL(page.url()).searchParams.get("kind"), new URL(page.url()).searchParams.get("from")], [["Biker girl", "Gym"], null, null]);
 
 // 4 · a search looks inside too
 await page.locator('.tr-h2 input[type="search"], .tr-h2 .tr-search input').first().fill("@a");
@@ -281,30 +288,31 @@ check("6 Gym: no subfolder, no cards, its three reels", [await page.locator("[da
 
 // 7 · light, and the phone
 await open(`folder=${ELENA}`, "light");
-check("7 light: the same cards", await cards(), ["Generations", "Biker girl", "Gym"]);
+check("7 light: the same cards", await cards(), ["Biker girl", "Gym"]);
 await shot("7-elena-light-1440");
 const ph = await pageAt(390, 844, true);
 await open(`folder=${ELENA}`, "dark", ph);
-check("7 the phone: the same cards, each inside the screen", [await cards(ph), await ph.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Generations", "Biker girl", "Gym"], true]);
+check("7 the phone: the same cards, each inside the screen", [await cards(ph), await ph.locator("[data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Biker girl", "Gym"], true]);
 await shot("7-elena-phone-dark", ph);
 
 // 8 · SL5: who made it, who saved it; the saved tag opens where it is saved
-await open(`folder=${GENS}`);
+await open(`folder=${ELENA}`);
 const outTag = (n: number) => page.locator(".fd-tile", { has: page.locator(`img[src*="/o/${n}."], video[src*="/o/${n}."], video[poster*="/o/${n}."]`) }).first();
-check("8 each output: who saved it top right (Daniel), who made it bottom left (Adam made 1–4, Daniel 5–6)", [await page.locator(".fd-tile .fd-svd .nm").allTextContents(), (await page.locator(".fd-tile .fd-by .nm").allTextContents()).sort()], [["Daniel", "Daniel", "Daniel", "Daniel", "Daniel", "Daniel"], ["Adam", "Adam", "Adam", "Adam", "Daniel", "Daniel"]]);
+check("8 each output loose in Elena: who saved it top right (Daniel), who made it bottom left (Adam made 3–4, Daniel 5–6)", [await page.locator(".fd-tile .fd-svd .nm").allTextContents(), (await page.locator(".fd-tile .fd-by .nm").allTextContents()).sort()], [["Daniel", "Daniel", "Daniel", "Daniel"], ["Adam", "Adam", "Daniel", "Daniel"]]);
 check("8 the saved tag says when, and its tip says a click shows where", [await page.locator(".fd-tile .fd-svd .dt").first().innerText(), await page.locator(".fd-tile .fd-svd").first().getAttribute("title")], ["· 15 Dec", "Saved by Daniel · 15 Dec\nClick to see where it is saved"]);
 await shot("8-outputs-who-dark-1440");
+await open(`folder=${BIKER}`);
 await outTag(1).locator(".fd-svd").click();
 await page.waitForSelector(".svd-where [data-saved-where]");
 await wait(400);
 const where1 = async () => page.locator(".svd-where [data-saved-where]").evaluateAll((rs: Element[]) => rs.map((r) => [r.getAttribute("data-saved-where"), r.querySelector(".p")?.textContent, r.querySelector(".w")?.textContent]));
-check("8 output 1's tag opens where it is saved: Elena's Generations (Daniel) and Valentine's (Adam), read for every folder", [await page.locator(".svd-where [data-saved-where-head]").innerText(), await where1()], ["Saved in", [[GENS, "Elena / Generations", "Daniel · 15 Dec"], [VGENS, "Valentine / Generations", "Adam · 15 Dec"]]]);
+check("8 output 1's tag opens where it is saved: Elena's Biker girl (Daniel) and Valentine's own folder (Adam), read for every folder", [await page.locator(".svd-where [data-saved-where-head]").innerText(), await where1()], ["Saved in", [[BIKER, "Elena / Biker girl", "Daniel · 15 Dec"], [VAL, "Valentine", "Adam · 15 Dec"]]]);
 check("8 the read asked saved_items by the generation", asked.filter((a) => a.includes("/rest/v1/saved_items")).map((a) => a.includes(`generation_id=eq.${uid(1)}`)), [true]);
 check("8 the click did not open the Lightbox or pick the tile", [await page.locator(".lb, [data-lightbox]").count(), await page.locator(".fd-tile.on, .fd-tile[aria-pressed=true]").count()], [0, 0]);
 await shot("8-where-dark-1440");
-await page.locator(`.svd-where [data-saved-where="${VGENS}"]`).click();
+await page.locator(`.svd-where [data-saved-where="${VAL}"]`).click();
 await wait(800);
-check("8 a row opens that folder; the popup closes", [folderQ(), await page.locator(".svd-where").count()], [VGENS, 0]);
+check("8 a row opens that folder; the popup closes", [folderQ(), await page.locator(".svd-where").count()], [VAL, 0]);
 await open(`folder=${BIKER}`);
 await page.locator(".tr-tile .tr-sv").first().click();
 await page.waitForSelector(".svd-where [data-saved-where]");
@@ -313,42 +321,45 @@ check("8 a reel's tag (inside its tile button: a span role=button) opens where i
 await page.keyboard.press("Escape");
 await wait(300);
 check("8 Escape closes it", await page.locator(".svd-where").count(), 0);
-await open(`folder=${GENS}`, "light", page, false);
+await open(`folder=${ELENA}`, "light", page, false);
 // SL6 REPIN: one person — the foot tag says Generated (with its spark), no name
-check("8 one person (no team): the saved tag says Saved, the foot tag Generated", [[...new Set(await page.locator(".fd-tile .fd-svd .nm").allTextContents())], [...new Set(await page.locator(".fd-tile .fd-by .nm").allTextContents())], await page.locator(".fd-tile .fd-by [data-mark=made]").count()], [["Saved"], ["Generated"], 6]);
+check("8 one person (no team): the saved tag says Saved, the foot tag Generated", [[...new Set(await page.locator(".fd-tile .fd-svd .nm").allTextContents())], [...new Set(await page.locator(".fd-tile .fd-by .nm").allTextContents())], await page.locator(".fd-tile .fd-by [data-mark=made]").count()], [["Saved"], ["Generated"], 4]);
 await shot("8-outputs-solo-light-1440");
-await open(`folder=${GENS}`, "dark", ph, true);
-check("8 the phone: who saved (top right) and who made it (bottom left) on each output", [(await ph.locator(".fd-tile .fd-svd .nm").allTextContents()).length, (await ph.locator(".fd-tile .fd-by .nm").allTextContents()).length], [6, 6]);
+await open(`folder=${ELENA}`, "dark", ph, true);
+check("8 the phone: who saved (top right) and who made it (bottom left) on each output", [(await ph.locator(".fd-tile .fd-svd .nm").allTextContents()).length, (await ph.locator(".fd-tile .fd-by .nm").allTextContents()).length], [4, 4]);
+await open(`folder=${BIKER}`, "dark", ph, true);
 await ph.locator(".fd-tile .fd-svd").first().tap();
 await ph.waitForSelector(".svd-where [data-saved-where]");
 await wait(400, ph);
-check("8 the phone: a tap on it shows where (inside the screen), no Lightbox", [await ph.locator(".svd-where [data-saved-where] .p").allTextContents(), await ph.locator(".svd-where").evaluate((m: Element) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }), await ph.locator(".lb, [data-lightbox]").count()], [["Elena / Generations", "Valentine / Generations"], true, 0]);
+check("8 the phone: a tap on it shows where (inside the screen), no Lightbox", [await ph.locator(".svd-where [data-saved-where] .p").allTextContents(), await ph.locator(".svd-where").evaluate((m: Element) => { const r = m.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }), await ph.locator(".lb, [data-lightbox]").count()], [["Elena / Biker girl", "Valentine"], true, 0]);
 await shot("8-where-phone-dark", ph);
 
-// 9 · SL6: two shelves — Generated on top, To copy (uploads, then Trending) under; the marks; All generations
-const heads = async (p = page) => (await p.locator("[data-shelf] .t, .svd-copyh .t").allTextContents()).map((t: string) => t.trim());
-const headN = async (shelf: string, p = page) => (await p.locator(`[data-shelf="${shelf}"] .f`).first().innerText()).trim();
-await open(`folder=${GENS}`);
-check("9 her Generations: one shelf, Generated · 6, every foot tag with its spark", [await heads(), await headN("generated"), await page.locator("[data-shelf=generated] .fd-by [data-mark=made]").count(), await page.locator(".svd-copyh").count()], [["Generated"], "· 6", 6, 0]);
+// 9 · SL6/SL7: two shelves — Generated on top, Originals (uploads, then Trending) under; the marks; All generations
+await open(`folder=${ELENA}`);
+check("9 Elena itself: Generated · 4 loose in her folder, every foot tag with its spark, Originals under", [await heads(), await headN("generated"), await page.locator("[data-shelf=generated] .fd-by [data-mark=made]").count(), await page.locator(".svd-copyh").count()], [["Generated", "Originals"], "· 4", 4, 1]);
+await shot("9-elena-shelves-dark-1440");
 await open(`folder=${BIKER}`);
-check("9 Biker girl: no Generated shelf; To copy · 6 = the uploaded picture, then the five reels", [await heads(), await headN("copy"), await page.locator("[data-saved-uploads] .fd-tile").count(), await shown()], [["To copy"], "· 6", 1, ["1 2 3 4 5", "11"]]);
+check("9 Biker girl: Generated · 2 on top; Originals · 6 = the uploaded picture, then the five reels", [await heads(), await headN("generated"), await headN("copy"), await page.locator("[data-saved-uploads] .fd-tile").count(), await shown()], [["Generated", "Originals"], "· 2", "· 6", 1, ["1 2 3 4 5", "1 2 11"]]);
 check("9 the upload's foot tag: who uploaded it, with the arrow; its tip says uploaded", [await page.locator("[data-saved-uploads] .fd-by .nm").allTextContents(), await page.locator("[data-saved-uploads] .fd-by [data-mark=upload]").count(), await page.locator("[data-saved-uploads] .fd-by").getAttribute("title")], [["Daniel"], 1, "Uploaded by Daniel · 15 Dec"]);
-check("9 the order on screen: the To copy heading, the uploads, then the reels", await page.evaluate(() => { const y = (q: string) => document.querySelector(q)!.getBoundingClientRect().top; return y(".svd-copyh") < y("[data-saved-uploads]") && y("[data-saved-uploads]") < y(".tr-tile"); }), true);
+check("9 the order on screen: the Originals heading, the uploads, then the reels", await page.evaluate(() => { const y = (q: string) => document.querySelector(q)!.getBoundingClientRect().top; return y(".svd-copyh") < y("[data-saved-uploads]") && y("[data-saved-uploads]") < y(".tr-tile"); }), true);
 await shot("9-biker-shelves-dark-1440");
-// a folder with both: drag the upload aside — put a generation in Biker girl too (the next read)
-saves.push({ folder: BIKER, kind: "gen", n: 3 });
+// a folder with originals only (Gym), then a generation saved into it (the next read): it sits ON TOP
+await open(`folder=${GYM}`);
+check("9 Gym: no Generated shelf; Originals · 3", [await heads(), await headN("copy")], [["Originals"], "· 3"]);
+saves.push({ folder: GYM, kind: "gen", n: 3 });
 await page.reload();
 await page.waitForSelector(".fd-tile");
 await wait(900);
-check("9 a generation saved in Biker girl sits ON TOP (Generated · 1), the reels to copy under", [await heads(), await headN("generated"), await page.evaluate(() => document.querySelector('[data-shelf="generated"]')!.getBoundingClientRect().top < document.querySelector(".tr-tile")!.getBoundingClientRect().top)], [["Generated", "To copy"], "· 1", true]);
-await shot("9-biker-both-dark-1440");
+check("9 a generation saved in Gym sits ON TOP (Generated · 1), the originals under", [await heads(), await headN("generated"), await page.evaluate(() => document.querySelector('[data-shelf="generated"]')!.getBoundingClientRect().top < document.querySelector(".tr-tile")!.getBoundingClientRect().top)], [["Generated", "Originals"], "· 1", true]);
+await shot("9-gym-both-dark-1440");
 await open(`folder=${ELENA}`);
 await page.locator('.tr-h2 [data-seg="From"] [data-key="ours"]').click();
 await wait(1500);
-check("9 From Generated inside Elena: her six outputs, not the upload; From's words", [await shown(), await page.locator('.tr-h2 [data-seg="From"] button').allTextContents()], [["", "1 2 3 4 5 6"], ["All", "Generated", "To copy"]]);
+check("9 From Generated inside Elena: every generation of hers wherever it is filed (2 in Biker girl, 4 loose), not the upload; From's words", [await shown(), await page.locator('.tr-h2 [data-seg="From"] button').allTextContents()], [["", "1 2 3 4 5 6"], ["All", "Generated", "Originals"]]);
+await shot("9-elena-generated-dark-1440");
 await page.locator('.tr-h2 [data-seg="From"] [data-key="trending"]').click();
 await wait(1500);
-check("9 From To copy inside Elena: every reel + the uploaded picture", await shown(), ["1 2 3 4 5 6 7 8 9 10", "11"]);
+check("9 From Originals inside Elena: every reel + the uploaded picture", await shown(), ["1 2 3 4 5 6 7 8 9 10", "11"]);
 await open("");
 const allGen = page.locator("[data-all-generated]");
 check("9 the pane: All generations under All saved, counting every generation (uploads left out)", [(await allGen.locator(".n").innerText()).trim(), (await allGen.locator(".k").innerText()).trim()], ["All generations", "7"]);

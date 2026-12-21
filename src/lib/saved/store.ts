@@ -69,8 +69,6 @@ import {
   renameRule,
   rowCharacterOf,
   characterFolderPlan,
-  generationsPathOf,
-  GENERATIONS_FOLDER,
   renamedFolderOf,
   savedOrder,
   savedOutputOrder,
@@ -823,10 +821,12 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
 }
 
 /** SS3 (2026-12-03): the Studio's Save — its outputs named by their files → the user's generation rows, in the files'
- *  order (what the Save picker saves), and the folder the picker starts on: "<her folder>/Generations" for the character
- *  most of them are of (a tie: the first file's) — CF1: her folder is the one linked to her (`characterFolder`, made and
- *  linked here when she has none); "Generations" is made by the picker on Save when it is not there yet. `missing` = the
- *  files that are no output of the user's (a browser-only frame or drawing, an archived row, another account's). */
+ *  order (what the Save picker saves), and the folder the picker starts on: her content folder when it can tell
+ *  (`homeInside`), else her own folder, for the character most of them are of (a tie: the first file's) — CF1: her folder
+ *  is the one linked to her (`characterFolder`, made and linked here when she has none). SL7 (2026-12-21): no Generations
+ *  folder any more — an output that fits no content folder sits loose in her own folder; no character = no start ("").
+ *  `missing` = the files that are no output of the user's (a browser-only frame or drawing, an archived row, another
+ *  account's). */
 export type OutputsFound = { rows: string[]; missing: number; home: string };
 /** SL6: params.originals ("<item id>#<n>", OG1) → the item ids, once each, in order */
 export function originalItemsOf(v: unknown): string[] {
@@ -842,7 +842,7 @@ export function originalItemsOf(v: unknown): string[] {
  *  girl…): where in her folders (`scope` = her folder and every one under it) a Save of these rows starts —
  *    1. the folder that holds the reels they were made from (most of them; a tie: the newest save there)
  *    2. else the folder this person (`actor`; null = anyone) last saved an output into, inside her folders
- *  null = neither (the caller keeps her Generations). Reads only. */
+ *  null = neither (the caller keeps her own folder). Reads only. */
 export async function homeInside(db: SavedDb, userId: string, scope: readonly string[], rowIds: readonly string[], actor: string | null): Promise<string | null> {
   if (!scope.length) return null;
   const sources = rowIds.length && db.sourcesOfRows ? await db.sourcesOfRows(userId, rowIds) : new Map<string, string[]>();
@@ -886,9 +886,9 @@ export async function findOutputs(db: SavedDb, userId: string, urls: readonly st
   }
   const her = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const folder = her ? await characterFolder(db, userId, { id: her, name: names.get(her) ?? null }) : null;
-  const home = generationsPathOf(folder?.name ?? null);
+  const home = folder?.name ?? "";
   if (!folder) return { rows: order, missing, home };
-  // SL6: the content folder of hers it belongs in (its reels' folder, else the last one used) — a failed read keeps her Generations
+  // SL6: the content folder of hers it belongs in (its reels' folder, else the last one used) — a failed read keeps her own folder
   try {
     const rows = await db.folders(userId);
     const at = await homeInside(db, userId, subtreeIds(rows, folder.id), order, actor);
@@ -911,30 +911,14 @@ export async function characterFolder(db: SavedDb, userId: string, her: { id: st
     try {
       if ("link" in plan) {
         await db.updateFolder(userId, plan.link, { character_id: her.id });
-        await ensureGenerations(db, userId, plan.link);
         return { id: plan.link, name: rows.find((r) => r.id === plan.link)!.name };
       }
       const row = await db.insertFolder(userId, { parent_id: null, name: plan.make, character_id: her.id });
-      await ensureGenerations(db, userId, row.id);
       return { id: row.id, name: row.name };
     } catch (e) {
       // a clash (her link or the name taken in between): read again, once
       if (attempt > 0 || !(e instanceof SavedRefusal)) throw e;
     }
-  }
-}
-/** SL1 (2026-12-16 — the owner: "when u save something for elena it goes in generations right"): her folder holds a
- *  "Generations" folder, where the Studio's Save and the Feed's quick Save start (model.generationsPathOf). Made with
- *  her folder; one already there (case aside) is kept. Never fails her folder: a refusal (made at the same time) or an
- *  error is logged and left — the Save then starts in her folder, as before. */
-export async function ensureGenerations(db: SavedDb, userId: string, herFolderId: string): Promise<void> {
-  try {
-    const rows = await db.folders(userId);
-    const want = GENERATIONS_FOLDER.toLowerCase();
-    if (rows.some((r) => r.parent_id === herFolderId && r.name.trim().toLowerCase() === want)) return;
-    await db.insertFolder(userId, { parent_id: herFolderId, name: GENERATIONS_FOLDER });
-  } catch (e) {
-    if (!(e instanceof SavedRefusal)) console.warn(`saved: her Generations folder was not made: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 /** CF1: a character renamed → her folder takes her new name (kept as it is when another top-level folder holds that
