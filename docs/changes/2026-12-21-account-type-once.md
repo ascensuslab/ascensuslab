@@ -7,6 +7,7 @@
 - One block per name (`typeChoicesOf`'s merge, the one the Account type ▾ lists use); no country sections any more.
 - Country = All: the block holds every market's accounts (US, FR, then the others). An account listed in two markets is one
   card: an AI suggestion confirmed in one market shows as confirmed; still on the source page in one = not « removed ».
+- Each account's card shows its market's flag after the @handle (the flag alone; both when it is listed in two markets).
 - A country: that market's accounts, counts and models alone.
 - The search and the model filter read the whole merged type. The header counts types by name.
 - A block's « All content » opens every market's reels, or the chosen country's.

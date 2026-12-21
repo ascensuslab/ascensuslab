@@ -1508,6 +1508,8 @@ export type AccountCard = {
   status: string;
   /** the muted chip — none for ready */
   badge: string | null;
+  /** the markets it is filed in: a flag each (two only when it is listed in two) */
+  countries: string[];
   /** in_notion false → the muted "removed" tag */
   removed: boolean;
   /** a click opens its library — never when not_followed */
@@ -1517,7 +1519,7 @@ export type AccountCard = {
 };
 /** the followed profiles by `network:handle` (lower case) */
 const followedKey = (network: string, handle: string) => `${network}:${handle.toLowerCase()}`;
-export function accountCardOf(a: AccountTypeProfile, followed: TrendingProfile | null): AccountCard {
+export function accountCardOf(a: AccountTypeProfile, followed: TrendingProfile | null, countries: readonly string[] = []): AccountCard {
   const status = (followed?.status || a.status || "ready").toLowerCase();
   const reels = followed ? followed.reel_count : a.reel_count;
   const posts = followed ? followed.post_count : a.post_count;
@@ -1535,6 +1537,7 @@ export function accountCardOf(a: AccountTypeProfile, followed: TrendingProfile |
     reels,
     status,
     badge: status === "ready" ? null : status === "not_followed" ? TR_COPY.notFollowed : status === "downloading" ? TR_COPY.downloading : status.replace(/_/g, " "),
+    countries: countries.filter(Boolean),
     removed: !a.in_notion,
     open: status !== "not_followed",
     ai: a.pending === true,
@@ -1555,8 +1558,11 @@ export type TypeBlock = {
   cards: AccountCard[];
 };
 
-export function typeBlockOf(t: AccountType, index: Map<string, OurCharacter>, followed: ReadonlyMap<string, TrendingProfile>): TypeBlock {
-  const cards = t.profiles.map((a) => accountCardOf(a, followed.get(followedKey(a.network, a.handle)) ?? null));
+/** a type as the view reads it: once merged, each account says the markets it is filed in */
+export type MergedType = Omit<AccountType, "profiles"> & { profiles: (AccountTypeProfile & { countries?: string[] })[] };
+
+export function typeBlockOf(t: MergedType, index: Map<string, OurCharacter>, followed: ReadonlyMap<string, TrendingProfile>): TypeBlock {
+  const cards = t.profiles.map((a) => accountCardOf(a, followed.get(followedKey(a.network, a.handle)) ?? null, a.countries ?? [t.country]));
   return {
     id: t.id,
     name: t.name,
@@ -1589,20 +1595,20 @@ export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice |
 }
 
 /** one type per name (typeChoicesOf's merge), its records in the regions' order: every record's accounts (one listed in two
- *  markets = one card; filed for good, or still on the source page, in one of them = so), every record's models.
+ *  markets = one card, both flags; filed for good, or still on the source page, in one of them = so), every record's models.
  *  `id` = the choice's; `notion_url` = the records' own when they name one page */
-export function mergeTypes(types: readonly AccountType[]): AccountType[] {
+export function mergeTypes(types: readonly AccountType[]): MergedType[] {
   const byId = new Map(types.map((t) => [t.id, t]));
   const order = [...regionsOf(types.map((t) => t.country)), ""];
   const at = (t: AccountType) => (order.indexOf(t.country) + 1 || order.length + 1);
   return typeChoicesOf(types).map((c) => {
     const records = c.ids.flatMap((id) => byId.get(id) ?? []).sort((a, b) => at(a) - at(b));
     if (records.length === 1) return records[0];
-    const accounts = new Map<string, AccountTypeProfile>();
-    for (const p of records.flatMap((t) => t.profiles)) {
+    const accounts = new Map<string, MergedType["profiles"][number]>();
+    for (const p of records.flatMap((t) => t.profiles.map((a) => ({ ...a, countries: [t.country] })))) {
       const key = followedKey(p.network, p.handle);
       const had = accounts.get(key);
-      accounts.set(key, had ? { ...had, in_notion: had.in_notion || p.in_notion, pending: had.pending === true && p.pending === true } : p);
+      accounts.set(key, had ? { ...had, in_notion: had.in_notion || p.in_notion, pending: had.pending === true && p.pending === true, countries: [...new Set([...(had.countries ?? []), ...p.countries])] } : p);
     }
     const pages = new Set(records.flatMap((t) => t.notion_url ?? []));
     return {

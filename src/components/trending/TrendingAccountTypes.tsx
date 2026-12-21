@@ -17,7 +17,7 @@ import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
 import FavStar from "@/components/trending/FavStar";
 import { AiChip } from "@/components/trending/TrendingProfiles";
-import { TR_COPY, type AccountCard, type ModelChip, type TypeBlock } from "@/components/trending/trendingModel";
+import { regionFlag, regionName, TR_COPY, type AccountCard, type ModelChip, type TypeBlock } from "@/components/trending/trendingModel";
 
 /** The account types — fetched while `on` (the Account types scope, or a tag's filter), again on a return to the tab (useFocusRefresh). */
 export function useAccountTypes(on: boolean) {
@@ -76,6 +76,11 @@ export function AccountCardView({ c, onOpen }: { c: AccountCard; onOpen: (c: Acc
               </span>
             )}
             <span className="h">{c.at}</span>
+            {c.countries.map((k) => (
+              <span key={k} className="rg" role="img" aria-label={regionName(k)} title={regionName(k)}>
+                {regionFlag(k) || k}
+              </span>
+            ))}
           </div>
           {c.name && <span className="n">{c.name}</span>}
         </div>

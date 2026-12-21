@@ -663,7 +663,8 @@ Read-only toward the agency.
     D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened
     — any market's id does (merged by name, below) — with an Account type ▾ to change or clear it.
   - **One block per name (2026-12-21, `typeBlocksOf` / `mergeTypes`)**: Country = All shows each type once, with the
-    accounts of every market (one listed in two markets = one card); a country shows that market's accounts alone. Its All
+    accounts of every market (one listed in two markets = one card), each card
+    with its market's flag after the @handle (the flag alone, no code); a country shows that market's accounts alone. Its All
     content follows: every market, or that one. A block opened stays open when the Country changes. No country headings.
   - Blocks start closed. The favorites come first, then the others by name (below).
     Header: chevron · name · `{n} accounts · {reels} reels` · model chips (our character's when mapped) · `Notion ↗`.
