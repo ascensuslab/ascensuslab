@@ -20,6 +20,7 @@ import {
   Seg,
   SheetGroup,
   TypeDrop,
+  typeChipOpts,
   networkOpts,
   regionOpts,
   type SegOpt,
@@ -149,7 +150,7 @@ export function ContentSheet({ f, regions, chars, types, total, onChange }: Omit
           <Chips
             filled
             data="account_type"
-            opts={[{ key: "", label: TR_COPY.all }, ...types.map((t) => ({ key: t.id, label: t.name })), ...(f.accountType && !typeChoiceOf(types, f.accountType) ? [{ key: f.accountType, label: TR_COPY.accountType }] : [])]}
+            opts={[{ key: "", label: TR_COPY.all }, ...typeChipOpts(types), ...(f.accountType && !typeChoiceOf(types, f.accountType) ? [{ key: f.accountType, label: TR_COPY.accountType }] : [])]}
             on={(k) => typeKeyOf(types, f.accountType) === k}
             onPick={(k) => onChange({ accountType: k || null })}
           />

@@ -22,7 +22,7 @@ import { trendingMediaId } from "@/lib/mediaIds";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
 import { trendingNowScore, trendingScore } from "@/lib/trending/libraryViral";
 import { isMadeFor, type MadeById } from "@/lib/trending/made";
-import { typeChoicesOf, typeIdsOf, type TypeChoice } from "@/lib/trending/typeChoices";
+import { compareTypes, typeChoicesOf, typeIdsOf, type TypeChoice } from "@/lib/trending/typeChoices";
 
 // ── copy ──
 export const TR_COPY = {
@@ -208,6 +208,11 @@ export const TR_COPY = {
   closeType: (name: string) => `Close ${name}`,
   openAccount: (handle: string) => `Open @${handle.replace(/^@/, "")}'s library`,
   typeTag: (name: string) => `Account type ${name}`,
+  /** the owners' favorite account types (starred in the agency's CRM, first in every list) */
+  favorites: "Favorites",
+  favoriteTip: "Favorite account type · chosen in the agency's CRM, listed first",
+  favoriteRow: (name: string) => `${name} · favorite account type, chosen in the agency's CRM`,
+  typeTagFav: (tip: string) => `${tip} (favorite)`,
   /** an AI suggestion not confirmed yet (contract §8 `pending` — the CRM's violet ✨ AI chip, its words) */
   aiChip: "AI",
   aiChipTip: "Sorted by AI, not confirmed yet",
@@ -1432,7 +1437,7 @@ export const profilePasses = (card: ProfileCard, f: ProfFilters, typeIds: readon
   profileMatchesSearch(card, f.q);
 
 /** the Profiles row's "Account type ▾" choices: every account type a loaded profile carries, ONE per name (the CRM keeps
- *  one record per market — lib/trending/typeChoices.ts), by name */
+ *  one record per market — lib/trending/typeChoices.ts), the favorites first, then by name */
 export const profileTypeChoices = (profiles: readonly Pick<TrendingProfile, "account_types">[] | null | undefined): TypeChoice[] =>
   typeChoicesOf((profiles ?? []).flatMap((p) => p.account_types ?? []));
 /** the market of one account type: its own when the types are loaded, else that of a followed profile filed in it —
@@ -1444,8 +1449,8 @@ export const typeCountryOf = (
 ): string | null => (types?.find((t) => t.id === id)?.country || profiles?.find((p) => p.account_types?.some((t) => t.id === id))?.country || "").toUpperCase() || null;
 
 // ── Account types ──
-// One collapsible block per account type (closed by default), ordered by `position` (ONE order shared by every market
-// since 2026-12-20 — the CRM's withGlobalOrder; a market's numbers may skip), the countries as
+// One collapsible block per account type (closed by default): the favorites first (★) by `position` (ONE order shared by
+// every market — the CRM's; a market's numbers may skip), then the others by name (compareTypes); the countries as
 // sections when Country = All. A block's header: the name, "{n} accounts · {reels} reels", the model chips (our character
 // when one carries the agency's name — the agency's name otherwise), Notion ↗. Its body: one card per account, the Profiles
 // card's parts + a status badge. An account the agency follows (in /profiles) takes ITS counts, avatar (our copy), name and
@@ -1540,6 +1545,8 @@ export type TypeBlock = {
   id: string;
   name: string;
   country: string;
+  /** an owners' favorite (the ★) */
+  favorite: boolean;
   /** "{n} accounts · {reels} reels" */
   stats: string;
   chips: ModelChip[];
@@ -1554,6 +1561,7 @@ export function typeBlockOf(t: AccountType, index: Map<string, OurCharacter>, fo
     id: t.id,
     name: t.name,
     country: t.country,
+    favorite: t.favorite === true,
     stats: TR_COPY.typeStats(cards.length, cards.reduce((n, c) => n + c.reels, 0)),
     chips: modelChipsOf(t.models, index),
     notion: t.notion_url,
@@ -1581,7 +1589,7 @@ export function typePasses(t: AccountType, f: TypeFilters, choice: ModelChoice |
 }
 
 /** what the section shows: the blocks the filters leave, the countries as sections (one section when a country is
- *  chosen — its label then unused), `position` ascending within (the global order — gaps within a market are fine) */
+ *  chosen — its label then unused); within: the favorites by `position`, then the others by name (compareTypes) */
 export function typeSectionsOf(types: readonly AccountType[], f: TypeFilters, index: Map<string, OurCharacter>, profiles: readonly TrendingProfile[] | null | undefined): TypeSection[] {
   const followed = new Map<string, TrendingProfile>();
   for (const p of profiles ?? []) if (!followed.has(followedKey(p.network, p.handle))) followed.set(followedKey(p.network, p.handle), p);
@@ -1593,7 +1601,7 @@ export function typeSectionsOf(types: readonly AccountType[], f: TypeFilters, in
   for (const c of [...order, ...(shown.some((t) => !t.country) ? [""] : [])]) {
     const blocks = shown
       .filter((t) => t.country === c)
-      .sort((a, b) => a.position - b.position || a.name.localeCompare(b.name))
+      .sort(compareTypes)
       .map((t) => typeBlockOf(t, index, followed));
     if (blocks.length) sections.push({ country: c, label: c ? regionName(c) : "", blocks });
   }

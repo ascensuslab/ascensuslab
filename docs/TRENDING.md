@@ -661,7 +661,8 @@ Read-only toward the agency.
   - Filter row: Country `All ∣ US ∣ FR` (`country`), Model ▾ (`model` = the agency's spelling; one row per character when
     D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened
     — its block in every market (merged by name, below) — with an Account type ▾ to change or clear it.
-  - Blocks start closed. Within a country they follow `position`, and the countries are sections when Country = All.
+  - Blocks start closed. Within a country the favorites come first, then the others by name (below), and the countries are
+    sections when Country = All.
     Header: chevron · name · `{n} accounts · {reels} reels` · model chips (our character's when mapped) · `Notion ↗`.
   - Cards look like the Profiles cards and add a status chip: ready = none; `downloading` and `not followed` are muted.
     `in_notion: false` adds a muted `removed`.
@@ -674,6 +675,17 @@ Read-only toward the agency.
     own id. Every Account type list merges them by name (trimmed, case aside); picking one filters across every market,
     Region / Country then narrows. The URL keeps one id (the choice's smallest); any market's id resolves to the choice.
     The CRM's feed `type=` merges the same way (same group or name). An id no loaded choice has filters alone, as before.
+  - **Favorites first (2026-12-21, `compareTypes` in `typeChoices.ts` — the one order)**: the owners star and order their
+    favorite types in the CRM; the Lab mirrors them, read-only (no star button here). Every list of account types shows the
+    favorites first by `position`, with a small ★ (`FavStar.tsx`), then the others by name, case aside: Account type ▾
+    (« Favorites » heading, a line under them), the phone's chips, the Account types view (within each country), the tags on
+    a profile card and in a library's crumb. A merged name is a favorite when any market's record is.
+    - `favorite: boolean` on the CRM's account type has **no column**: the row is stored whole in `raw`, and
+      `ACCOUNT_TYPE_COLS` reads it back as `favorite:raw->favorite`. Absent or anything but `true` = not a favorite. A
+      change of it counts as a change in `planAccountTypes`; the webhook writes it with the row.
+    - A profile's `account_types` ref carries `favorite: true` + `position` only when its type is one (`favoriteOf`): the
+      stored source joins them in `profileTypesOf` (no extra read). The live agency source reads `/api/v1/account-types`
+      beside `/profiles`, holds it 10 minutes, and waits at most 1 s for it (late or failed → by name, no ★).
   - US1 (2026-12-17): Profiles has the same search box (`q=`, a profile's @handle or name, client-side — the strip's
     Search palette's rule) on the row and in the phone sheet; Enter opens the first card it leaves. The Studio's
     Trending (the Hub embedded) has it too, so a username is found there without leaving the Studio.
@@ -1065,7 +1077,7 @@ The Lab's Trending stays a read-only mirror of the CRM's Trend Hub. What moved w
 - **The "Posted" window is gone** (Trending, a library, All content): no WindowDrop / WindowChips; `window=` is no longer
   read. `trSearch` / `libSearch` still write a `win` they are given (none of the pages sets one).
 - **detectModels** left the hub-call allow-list. **The account-type order is ONE order shared by every market**
-  (`setOrder`; `position` comments fixed).
+  (`setOrder`; `position` comments fixed). Since 2026-12-21 only the favorites follow it, the others go by name.
 - **AI suggestions in account types.** A member (and a profile's `account_types` entry) may carry `via: "ai" | "human"`
   and `pending: boolean` (`TypeFiling`, `readFiling` in shape.ts, read by `readAccountTypeProfile` / `readTypeRefs` /
   `profileTypesOf`). `pending: true` shows the CRM's violet **✨ AI** chip (« Sorted by AI, not confirmed yet ») on the

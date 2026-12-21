@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { useFocusRefresh } from "@/components/trending/useFocusRefresh";
 import type { AccountType, AccountTypesAnswer, TrendingSourceKind } from "@/lib/trending/types";
 import { PlatformGlyph } from "@/components/trending/TrendingReels";
+import FavStar from "@/components/trending/FavStar";
 import { AiChip } from "@/components/trending/TrendingProfiles";
 import { regionFlag, TR_COPY, type AccountCard, type ModelChip, type TypeBlock, type TypeSection } from "@/components/trending/trendingModel";
 
@@ -122,6 +123,7 @@ export function TypeBlockView({ b, open, onToggle, onOpen, onContent }: { b: Typ
             </svg>
           </span>
           <span className="nm">{b.name}</span>
+          {b.favorite && <FavStar tip={TR_COPY.favoriteTip} size={13} />}
           <span className="ct">{b.stats}</span>
           {b.chips.length > 0 && (
             <span className="chips">

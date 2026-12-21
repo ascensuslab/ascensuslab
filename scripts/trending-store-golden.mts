@@ -669,7 +669,7 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
   const crm = AT.readAccountTypes({ account_types: [{ id: "crm:DE:ce794d1a-cad", name: "viral reels", country: "DE", position: 0 }, { id: ID1.toUpperCase(), name: "x" }] });
   check("i/SY1: a CRM id read as sent (case kept); a uuid lower-cased", crm.entries.map((e) => e.type.id), ["crm:DE:ce794d1a-cad", ID1]);
   check("i: the spec's example read field by field", read.entries[0].type, {
-    id: ID1, name: "viral seedance reels", country: "US", position: 0, models: ["Aria", "Elena", "Katzu"], notion_url: "https://www.notion.so/...",
+    id: ID1, name: "viral seedance reels", country: "US", position: 0, favorite: false, models: ["Aria", "Elena", "Katzu"], notion_url: "https://www.notion.so/...",
     profiles: [{ handle: "aiko.afterparty", network: "instagram", status: "ready", in_notion: true, added_at: "2026-10-16T01:00:01.263Z", name: "aikoto min kimmy", avatar_url: "https://x.example/_avatar.jpg", reel_count: 120, post_count: 30 }],
     links: [], created_at: "2026-10-16T01:00:01.263Z", updated_at: "2026-10-16T02:00:01.384Z",
   });
@@ -677,7 +677,7 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
   check("i: repaired: the id lower-cased, the country upper-cased, a model repeat once, an account once (the @ off, the network lower-cased), a bad handle dropped, in_notion false kept, the defaults", [t2.id, t2.country, t2.models, t2.profiles.map((p) => [p.handle, p.network, p.status, p.in_notion, p.reel_count]), t2.links, t2.notion_url], [ID2, "US", ["Valentine"], [["moto.mia", "tiktok", "not_followed", false, 0]], ["https://www.instagram.com/reel/AB/"], null]);
   check("i: synced_at kept per country (a bad key dropped)", read.synced_at, { US: "2026-10-16T04:20:00.000Z", FR: "2026-10-16T04:20:00.000Z" });
   check("i: an answer without the list is NOT a full answer", AT.readAccountTypes({ error: "x" }).full, false);
-  check("i: the section's order: US, FR, then by position", AT.sortAccountTypes([{ country: "FR", position: 0, name: "f" }, { country: "US", position: 2, name: "b" }, { country: "DE", position: 0, name: "d" }, { country: "US", position: 0, name: "a" }]).map((t) => t.name), ["a", "b", "f", "d"]);
+  check("i: the section's order: US, FR, then the others; within: the favorites by position, then by name", AT.sortAccountTypes([{ country: "FR", position: 0, name: "f" }, { country: "US", position: 2, name: "b" }, { country: "DE", position: 0, name: "d" }, { country: "US", position: 3, name: "A" }, { country: "US", position: 1, name: "y", favorite: true }, { country: "US", position: 0, name: "z", favorite: true }]).map((t) => t.name), ["z", "y", "A", "b", "f", "d"]);
 
   // the plan: a rename keeps the row, an absent id is deleted, unchanged counted
   const rowOf = (e: (typeof read.entries)[number], over: Partial<import("@/lib/trending/accountTypes").AccountTypeRow> = {}) => ({ ...AT.accountTypeColumns(e.type, e.raw), seen_at: "2026-10-16T07:00:00.000Z", ...over });
@@ -711,10 +711,13 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
       let op = "select";
       let payload: R | R[] | null = null;
       let single = false;
+      let cols = "";
+      // PostgREST's `favorite:raw->favorite` (null when the key is not there)
+      const out = (r: R): R => ({ ...r, ...(/(^|,\s*)favorite:raw->favorite(,|$)/.test(cols) ? { favorite: (r.raw as R | undefined)?.favorite ?? null } : {}) });
       const b = {
-        select: () => b,
+        select: (c?: string) => ((cols = c ?? ""), b),
         insert: (p: R) => ((op = "insert"), (payload = p), b),
-        upsert: (p: R[]) => ((op = "upsert"), (payload = p), b),
+        upsert: (p: R | R[]) => ((op = "upsert"), (payload = Array.isArray(p) ? p : [p]), b),
         update: (p: R) => ((op = "update"), (payload = p), b),
         delete: () => ((op = "delete"), b),
         eq: (c: string, v: unknown) => (fs.push((r) => r[c] === v), b),
@@ -727,7 +730,7 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
         single: () => ((single = true), b),
         then(res: (v: { data: unknown; error: null }) => void) {
           const m = rows().filter((r) => fs.every((f) => f(r)));
-          if (op === "select") return res({ data: m.map((r) => ({ ...r })), error: null });
+          if (op === "select") return res({ data: m.map(out), error: null });
           if (op === "insert") {
             const r = { id: `sync-${rows().length + 1}`, started_at: NOW, finished_at: null, ...(payload as R) };
             rows().push(r);
@@ -776,7 +779,7 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
   let syncs = 0;
   const fake = async () => (syncs++, { syncId: "x", seen: 0, new: 0, changed: 0, removed: 0, skipped: 0, ms: 0, error: null });
   const fresh = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 9 * 60_000, sync: fake, canSync: () => true });
-  check("i: refresh — 9 min old → the table, no sync, in the section's order", [syncs, fresh.synced, fresh.types.map((t) => t.name), fresh.as_of], [0, false, ["viral seedance reels", "Biker girl", "fille d'à côté"], NOW]);
+  check("i: refresh — 9 min old → the table, no sync, in the section's order", [syncs, fresh.synced, fresh.types.map((t) => t.name), fresh.as_of], [0, false, ["Biker girl", "viral seedance reels", "fille d'à côté"], NOW]);
   const stale = await AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: fake, canSync: () => true });
   check("i: refresh — 11 min old → one sync first", [syncs, stale.synced], [1, true]);
   const two = await Promise.all([1, 2].map(() => AT.accountTypesFresh(admin, { now: () => Date.parse(NOW) + 11 * 60_000, sync: async () => (await new Promise((r) => setTimeout(r, 20)), fake()), canSync: () => true })));
@@ -799,6 +802,63 @@ section("(i) account types (AT1): the reader, the full-answer rule, the sync row
   check("i: tags — the table's name (a rename shows), a membership the profile did not name added, a deleted type dropped", AT.profileTypesOf({ handle: "moto.mia", network: "tiktok", account_types: [{ id: ID2, name: "Biker girls (old name)" }, { id: GONE, name: "deleted" }] }, listed), [{ id: ID2, name: "Biker girl" }]);
   check("i: tags — by membership alone (handle case aside, the network must match)", [AT.profileTypesOf({ handle: "AIKO.afterparty", network: "instagram" }, listed), AT.profileTypesOf({ handle: "aiko.afterparty", network: "tiktok" }, listed)], [[{ id: ID1, name: "viral seedance reels" }], undefined]);
   check("i: tags — an empty table → /profiles' own", AT.profileTypesOf({ handle: "x", network: "instagram", account_types: [{ id: GONE, name: "kept" }] }, []), [{ id: GONE, name: "kept" }]);
+
+  // 2026-12-21: the owners' favorites — `favorite` on each type, no column: read back from `raw`
+  {
+    const favOf = (v: unknown) => AT.readAccountType({ id: ID1, name: "x", ...(v === undefined ? {} : { favorite: v }) })?.favorite;
+    check("i/fav: only true is a favorite; absent (the CRM before it), null, a string → false", [favOf(true), favOf(false), favOf(undefined), favOf(null), favOf("true")], [true, false, false, false, false]);
+    const fav = AT.readAccountTypes({ account_types: [{ ...answer.account_types[0], favorite: true }] });
+    const cols = AT.accountTypeColumns(fav.entries[0].type, fav.entries[0].raw);
+    check("i/fav: no column is written for it — the row as received holds it", ["favorite" in cols, cols.raw.favorite], [false, true]);
+    const stored = (v?: unknown) => [{ ...prev[0], ...(v === undefined ? {} : { favorite: v }) }];
+    const n = (p: ReturnType<typeof stored>, e: typeof fav) => [AT.planAccountTypes(p, { entries: e.entries, full: false }, NOW)].map((x) => [x.changed, x.unchanged])[0];
+    const plainOne = { ...fav, entries: [read.entries[0]] };
+    check("i/fav: plan — starred, unstarred = a change; the same, or absent on both sides = none", [n(stored(null), fav), n(stored(true), plainOne), n(stored(true), fav), n(stored(null), plainOne), n(stored(), plainOne)], [[1, 0], [1, 0], [0, 1], [0, 1], [0, 1]]);
+
+    // the webhook: account_type.updated writes it; the table then answers it, first in its country
+    await AT.upsertAccountType(admin, { ...answer.account_types[0], position: 4, favorite: true, etag: "fav-1" }, NOW);
+    const now1 = (await AT.storedAccountTypes(admin)).types;
+    check("i/fav: account_type.updated → stored in raw, answered, first in its country", now1.map((t) => [t.name, t.favorite]), [["viral seedance reels", true], ["Biker girl", false], ["fille d'à côté", false]]);
+    check("i/fav: a profile's tag carries it with its position; another type's tag is as before", [AT.profileTypesOf({ handle: "aiko.afterparty", network: "instagram" }, now1), AT.profileTypesOf({ handle: "moto.mia", network: "tiktok" }, now1)], [[{ id: ID1, name: "viral seedance reels", favorite: true, position: 4 }], [{ id: ID2, name: "Biker girl" }]]);
+    const again = AT.readAccountTypes({ account_types: [{ ...answer.account_types[0], position: 4, favorite: true, etag: "fav-1" }] });
+    check("i/fav: the same answer after it → unchanged (what the table answers = what was stored)", [AT.planAccountTypes(await AT.readAccountTypeRows(admin), { entries: again.entries, full: false }, NOW)].map((x) => [x.changed, x.unchanged])[0], [0, 1]);
+    await AT.upsertAccountType(admin, { ...answer.account_types[0], favorite: false, etag: "fav-2" }, NOW);
+    check("i/fav: unstarred by the webhook → no more a favorite", (await AT.storedAccountTypes(admin)).types.map((t) => t.favorite), [false, false, false]);
+
+    // the live agency source: /profiles' refs say nothing of it → joined from /account-types, asked beside it and held
+    const { agencySource } = await import("@/lib/trending/agency");
+    const envs = ["TRENDING_API_URL", "TRENDING_API_KEY"] as const;
+    const had = { fetch: globalThis.fetch, warn: console.warn, env: envs.map((k) => process.env[k]) };
+    const G = globalThis as { __rsTrendingTypes?: { held: unknown; flight: unknown } };
+    const calls: string[] = [];
+    let types: { status: number; body: unknown; ms?: number } = { status: 500, body: {} };
+    try {
+      process.env.TRENDING_API_URL = "https://agency.test";
+      process.env.TRENDING_API_KEY = "test-key";
+      console.warn = () => {};
+      globalThis.fetch = (async (u: string | URL) => {
+        const path = new URL(String(u)).pathname;
+        calls.push(path);
+        const a = path === "/api/v1/account-types" ? types : { status: 200, body: { profiles: [{ handle: "aiko", network: "instagram", account_types: [{ id: ID2, name: "Biker girl" }, { id: ID1, name: "viral", via: "ai" }] }] } };
+        if ("ms" in a && a.ms) await new Promise((r) => setTimeout(r, a.ms));
+        return new Response(JSON.stringify(a.body), { status: a.status, headers: { "content-type": "application/json" } });
+      }) as typeof fetch;
+      const refsNow = async () => (await agencySource().profiles())[0].account_types;
+      const plainRefs = [{ id: ID2, name: "Biker girl" }, { id: ID1, name: "viral", via: "ai" }];
+      check("i/fav: agency source — the types' read fails → the profiles all the same, their refs as sent", await refsNow(), plainRefs);
+      types = { status: 200, body: { account_types: [{ id: ID1, name: "viral", position: 0, favorite: true }, { id: ID2, name: "Biker girl", position: 1 }] }, ms: 1_500 };
+      const t0 = Date.now();
+      check("i/fav: agency source — a slow types' read is waited for one second at most", [await refsNow(), Date.now() - t0 < 1_400], [plainRefs, true]);
+      await new Promise((r) => setTimeout(r, 700));
+      calls.length = 0;
+      check("i/fav: agency source — once read it is held: no second call, the favorite marked", [await refsNow(), calls], [[plainRefs[0], { ...plainRefs[1], favorite: true, position: 0 }], ["/api/v1/profiles"]]);
+    } finally {
+      globalThis.fetch = had.fetch;
+      console.warn = had.warn;
+      envs.forEach((k, i) => (had.env[i] === undefined ? delete process.env[k] : (process.env[k] = had.env[i])));
+      if (G.__rsTrendingTypes) Object.assign(G.__rsTrendingTypes, { held: null, flight: null });
+    }
+  }
 }
 
 section("(j) copies on demand (CP1)");

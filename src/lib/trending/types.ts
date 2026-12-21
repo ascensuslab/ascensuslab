@@ -29,8 +29,11 @@ export type TrendingRef = { id: string; name: string };
  *  violet ✨ AI chip). Absent = human / confirmed. Stored as received (jsonb: trending_profiles.account_types,
  *  trending_account_types.profiles) — no column. */
 export type TypeFiling = { via?: "ai" | "human"; pending?: boolean };
-/** a profile's account type (/profiles `account_types[]`) */
-export type AccountTypeRef = TrendingRef & TypeFiling;
+/** the owners' FAVORITE account types (2026-12-21 — starred and ordered in the agency's CRM, mirrored here read-only): on
+ *  a profile's ref only when it is one, with its `position` (the favorites' order, the same in every market) */
+export type TypeFavorite = { favorite?: true; position?: number };
+/** a profile's account type (/profiles `account_types[]`; the favorite joined from the types — accountTypes.ts) */
+export type AccountTypeRef = TrendingRef & TypeFiling & TypeFavorite;
 
 /** An item's engagement as the agency's CRM measured it (`stats` on every exported item — the API, /sync and the
  *  item.* webhooks; refreshed hourly for an item's first 10 days). Each number is ≥ 0 or null = not measured;
@@ -317,7 +320,10 @@ export type AccountType = {
   name: string;
   /** "US" | "FR" | … (upper case; "" when unsaid) */
   country: string;
+  /** one order for every market: the favorites first in the owners' order, then the rest */
   position: number;
+  /** an owners' favorite (false when the agency does not say). No column: read back from the stored `raw` */
+  favorite: boolean;
   models: string[];
   notion_url: string | null;
   profiles: AccountTypeProfile[];

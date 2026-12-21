@@ -71,6 +71,10 @@
 .tr-menu.ph>button{min-height:44px;font-size:15px}
 .tr-menu .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-menu .ok{width:14px;flex:none;display:flex}
+/* the favorite account types (2026-12-21): the ★, the menu's « Favorites » heading and the line under them */
+.tr-fav{display:inline-flex;flex:none;color:var(--m-amber)}
+.tr-mhd{flex:none;padding:7px 9px 3px;font-size:11px;font-weight:600;color:var(--m-mute);cursor:default}
+.tr-msep{flex:none;height:1px;margin:4px 9px;background:var(--m-edge-2)}
 
 /* ── the scroller: the grid alone scrolls (top 145 → the bottom, padding 2, the hairline scrollbar) ── */
 .tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow-y:auto;overflow-x:hidden;padding:2px 2px 68px;box-sizing:border-box;font-size:13px;line-height:normal;color:var(--m-ink)}
@@ -343,6 +347,8 @@
 .tr-ttags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
 .tr-root .tr-ttag{appearance:none;height:20px;box-sizing:border-box;max-width:220px;padding:0 7px;border:0;border-radius:4px;background:var(--m-sel);font-size:11px;
   font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-ttag .tr-fav{vertical-align:-1px;margin-right:4px}
+.tr-root .tr-ttag.ai .tr-fav{margin-right:0}
 .tr-ttag:hover{color:var(--m-ink)}
 .tr-ttag:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 .tr-crumb .tr-ttags{flex-wrap:nowrap;overflow:hidden}

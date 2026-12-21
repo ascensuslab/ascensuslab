@@ -622,6 +622,13 @@ section("(d) a second run with nothing changed does nothing");
   });
   check("d: the items as they were (deleted_at, etag, data)", sameItems, true);
   check("d: T6 still live — failing every hour never deletes it", run1.tables.trending_items.find((x) => x.id === "T6")?.deleted_at, null);
+  // 2026-12-21: a type starred in the agency's CRM (no column of ours: it lives in the row as received)
+  check("d: account types — `favorite` not sent yet (the CRM before it): no change", r.account_types?.changed, 0);
+  const starred = agencyNow();
+  starred.accountTypes = starred.accountTypes.map((t) => (t.id === UUID1 ? { ...t, favorite: true } : t));
+  const db = fakeDb(clone(run1.tables));
+  const r2 = await mirror(db.admin, {}, depsOf(fakeAgency(starred).get, clock, sinkOf()));
+  check("d: account types — one starred on their side (the etag as before) = one change, written", [r2.account_types?.changed, (db.tables.trending_account_types.find((t) => t.id === UUID1)?.raw as Row)?.favorite], [1, true]);
 }
 
 section("(e) the 50 % guard, per collection");

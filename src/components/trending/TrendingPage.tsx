@@ -81,6 +81,7 @@ import {
   Seg,
   SheetGroup,
   TypeDrop,
+  typeChipOpts,
   SortChips,
   SortDrop,
   networkOpts,
@@ -1343,7 +1344,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             <Chips
               filled
               data="account_type"
-              opts={[{ key: "", label: TR_COPY.all }, ...profTypes.map((t) => ({ key: t.id, label: t.name }))]}
+              opts={[{ key: "", label: TR_COPY.all }, ...typeChipOpts(profTypes)]}
               on={(k) => typeKeyOf(profTypes, url.prof.accountType) === k}
               onPick={(k) => setProf({ accountType: k || null })}
             />
@@ -1374,7 +1375,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
             <Chips
               filled
               data="type"
-              opts={[{ key: "", label: TR_COPY.all }, ...typePicks.filter((t) => t.ids.includes(url.types.type ?? "")).map((t) => ({ key: t.id, label: t.name }))]}
+              opts={[{ key: "", label: TR_COPY.all }, ...typeChipOpts(typePicks.filter((t) => t.ids.includes(url.types.type ?? "")))]}
               on={(k) => typeKeyOf(typePicks, url.types.type) === k}
               onPick={(k) => pickType(k || null)}
             />

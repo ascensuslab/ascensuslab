@@ -15,6 +15,7 @@ import type { TrendingFeed } from "@/lib/trending/source";
 import { TrendingSourceError } from "@/lib/trending/errors";
 import { inTrendingTab } from "@/lib/trending/shape";
 import { composeFeed } from "@/lib/trending/feed";
+import { favoriteOf } from "@/lib/trending/typeChoices";
 import {
   TRENDING_PAGE_SIZE,
   type AccountType,
@@ -253,6 +254,7 @@ const ACCOUNT_TYPES: AccountType[] = [
     name: "viral seedance reels",
     country: "US",
     position: 0,
+    favorite: true,
     models: ["Aria", "Elena", "Katzu"],
     notion_url: "https://www.notion.so/",
     profiles: [
@@ -269,6 +271,7 @@ const ACCOUNT_TYPES: AccountType[] = [
     name: "real uni girl / girl next door",
     country: "US",
     position: 1,
+    favorite: false,
     models: ["Valentine"],
     notion_url: null,
     profiles: [{ handle: "lina.moves", network: "instagram", status: "ready", in_notion: false, added_at: null, name: "Lina ✨", avatar_url: null, reel_count: 0, post_count: 0 }],
@@ -281,6 +284,7 @@ const ACCOUNT_TYPES: AccountType[] = [
     name: "Biker girl",
     country: "FR",
     position: 0,
+    favorite: false,
     models: ["Elsa"],
     notion_url: null,
     profiles: [{ handle: "mara.fit", network: "instagram", status: "downloading", in_notion: true, added_at: null, name: "Mara 🏋️", avatar_url: null, reel_count: 0, post_count: 0 }],
@@ -355,7 +359,7 @@ export function mockSource(userId: string): TrendingFeed {
           last_check_at: p.status === "ready" ? new Date(now - 45 * 60_000).toISOString() : null,
           status: p.status,
           expected_count: p.status === "downloading" ? reels * 3 : null,
-          account_types: ACCOUNT_TYPES.filter((t) => t.profiles.some((x) => x.handle === p.handle)).map((t) => ({ id: t.id, name: t.name })),
+          account_types: ACCOUNT_TYPES.filter((t) => t.profiles.some((x) => x.handle === p.handle)).map((t) => ({ id: t.id, name: t.name, ...favoriteOf(t) })),
         };
       });
     },
