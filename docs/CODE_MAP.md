@@ -76,6 +76,10 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   the editor = `studio/play/cut/CutPick.tsx` + `cut.css`, the Studio's side = `cut/useCutInputs.tsx` (StudioPlay
   `cutInputs`: `draft.pictures` in every engine + Seedance creative's reference videos `replaceItem`); pure rules
   `lib/studio/cut.ts` (`npm run video-cut:golden`); the cut itself = `/api/video/trim` (`lib/trimServer.ts`).
+- **Empty a Saved folder** (EF1 2026-12-21, `docs/changes/2026-12-21-saved-empty-folder-ef1.md`): the pane's ⋯ menu
+  `components/saved/SavedTree.tsx FolderMenu` (Empty folder… → its question) → `useSaved.ts emptySavedFolder` →
+  `DELETE /api/saved/folders?id=&empty=1` → `lib/saved/store.ts emptyFolder` (the folder's and its subfolders' saves, ONE
+  Trash row; the folders stay).
 - **One-click Unsave** (UN1 2026-12-17, `docs/changes/2026-12-17-unsave-un1.md`): `components/saved/unsave.tsx` —
   `unsaveNow` (out of every folder, Undo in the toast), `UnsaveMark` (the hover square on Feed / Studio / Trending tiles),
   `savedCountOf`; the Lightbox's Unsave = `SaveRows.tsx SaveToRow`; the right-click row = `contentModel.ts` `unsave`.

@@ -79,6 +79,10 @@ export const SAVED_COPY = {
   rename: "Rename",
   moveTo: "Move to…",
   delete: "Delete",
+  /** EF1: the folder menu's Empty folder… — every save in it and its subfolders leaves Saved, the folders stay */
+  empty: "Empty folder…",
+  emptyGo: "Empty folder",
+  emptyNothing: "Nothing in this folder to take out",
   folderMenu: (name: string) => `${name} · folder actions`,
   topLevel: "Top level",
   includeSub: "Include subfolders",
@@ -202,6 +206,11 @@ export const SAVED_COPY = {
       : n > 0
         ? `Delete “${name}”? Its ${n.toLocaleString("en-US")} saved ${n === 1 ? "reel leaves" : "reels leave"} Saved — ${n === 1 ? "the reel stays" : "the reels stay"} on Trending Hub.`
         : `Delete “${name}”?`,
+  /** EF1: `n` = the folder's saves with its subfolders' (the pane's count); `outputs` = how many of them are outputs */
+  emptyConfirm: (name: string, n: number, outputs = 0) =>
+    `Empty “${name}”? ${n === 1 ? "Its 1 save leaves" : `All ${n.toLocaleString("en-US")} saves in it leave`} Saved, subfolders included — the folders stay. Nothing is deleted: ${
+      outputs > 0 ? (outputs < n ? "reels stay on Trending Hub, outputs in All generations" : `${outputs === 1 ? "the output stays" : "the outputs stay"} in All generations`) : n === 1 ? "the reel stays on Trending Hub" : "the reels stay on Trending Hub"
+    }. Trash keeps it 30 days.`,
   dragHint: "Drag a reel onto a folder to move it",
   // the picker's switch on a post's slide (the Type filter's seg look) and a picture entry's Info row
   pictureSwitch: "What to save",
@@ -1040,12 +1049,12 @@ export function readFolderPatch(b: unknown): Read<{ id: string; name: string } |
   if (b.parent_id !== null && !isUuid(b.parent_id)) return { error: SAVED_ERR.noFolder };
   return { ok: { id, parent_id: b.parent_id ? String(b.parent_id).toLowerCase() : null } };
 }
-/** DELETE /api/saved/folders?id=&force=1 */
-export function readFolderDelete(sp: URLSearchParams): Read<{ id: string; force: boolean }> {
+/** DELETE /api/saved/folders?id=&force=1 · EF1 ?id=&empty=1 (the saves go, the folders stay) */
+export function readFolderDelete(sp: URLSearchParams): Read<{ id: string; force: boolean; empty: boolean }> {
   const id = sp.get("id");
-  if (!isUuid(id)) return { error: SAVED_ERR.badBody("?id=<folder id>[&force=1]") };
-  const f = sp.get("force");
-  return { ok: { id: id.toLowerCase(), force: f === "1" || f === "true" } };
+  if (!isUuid(id)) return { error: SAVED_ERR.badBody("?id=<folder id>[&force=1 | &empty=1]") };
+  const on = (k: string) => sp.get(k) === "1" || sp.get(k) === "true";
+  return { ok: { id: id.toLowerCase(), force: on("force"), empty: on("empty") } };
 }
 /** generation ids (the user's own outputs): 1–MAX_IDS uuids, lower case, deduped in order */
 export function readGenIds(v: unknown, max = MAX_IDS): string[] | null {
