@@ -47,10 +47,17 @@ import { ToolIcon } from "./toolIcons";
 export type EngineKindOf = "image" | "video";
 /** `chip`: what a row that is not ready says ("Soon" when none); `tip`: the hover of a ready row (its name when none);
  *  `testing`: a custom engine still being tried (TESTING_ENGINES) */
-export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string; testing?: boolean };
+export type ExtraRow = { id: string; name: string; tag: string; price: string; icon: ReactNode; custom: boolean; ready: boolean; why?: string; chip?: string; tip?: string; testing?: boolean; tile?: "edit" };
 
-/** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon */
-export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon">; size?: number }) {
+/** the icon slot of a menu row (the provider marks' tile): the app's mark on black, or a tool's line icon; ED4: Edit's own
+ *  tile (`tile: "edit"`) = its sliders on a pink-to-violet tile */
+export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "icon" | "tile">; size?: number }) {
+  if (row.tile === "edit")
+    return (
+      <span className="vp-mark cs-own cs-edit" style={{ width: size, height: size }} aria-hidden>
+        {ToolIcon.edit(Math.round(size * 0.62))}
+      </span>
+    );
   return (
     <span className={`vp-mark ${row.custom ? "cs-own" : "cs-tool"}`} style={{ width: size, height: size }} aria-hidden>
       {row.custom ? <BrandMark size={Math.round(size * 0.62)} /> : row.icon}
@@ -58,6 +65,8 @@ export function ExtraMark({ row, size = 24 }: { row: Pick<ExtraRow, "custom" | "
   );
 }
 export const CustomMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null }} size={size} />;
+/** ED4 (2026-12-21, the owner: "make the edit custom engine a different icon in custom engines and different color") */
+export const EditMark = ({ size = 24 }: { size?: number }) => <ExtraMark row={{ custom: true, icon: null, tile: "edit" }} size={size} />;
 
 const TOOLS_WHERE = "In the Image Studio";
 /** TT1 (2026-12-14, the owner: "add testing tag on carousel and krea2, and on video add it to dubbing and seedance
@@ -72,8 +81,13 @@ const testingLast = (rows: ExtraRow[]): ExtraRow[] => {
 /** Custom: Character swap — the picture engine in the Image Studio, the reel engine in the Video Studio (CSW4); CB2: the
  *  Carousel (the Nano Banana carousel) after it in the Image Studio; TT1: the testing ones last */
 export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): ExtraRow[] =>
-  testingLast(kind === "image"
-    ? [
+  kind === "image" ? [...imageCustom(), EDIT_ROW] : videoCustom(o);
+/** ED2: the Lightbox's editor (body, mesh, skin; a picture or a video) — a custom engine whose id is the tool's; ED4
+ *  (2026-12-21, the owner: "show it at the bottom of custom engines always"): always the Image Studio's last row, after
+ *  the testing ones, on its own tile */
+const EDIT_ROW: ExtraRow = { id: toolId("edit"), name: TOOL_NAME.edit, tag: EDIT_WORDS.tag, price: "Free", icon: null, custom: true, ready: true, tile: "edit" };
+const imageCustom = (): ExtraRow[] =>
+  testingLast([
         { id: CHARACTER_SWAP, name: SWAP_NAME, tag: "Her, in your picture", price: `≈ ${usd(swapPressUsd(1))}`, icon: null, custom: true, ready: true },
         { id: CAROUSEL_ENGINE, name: CAROUSEL_NAME, tag: CAROUSEL_WORDS.tag, price: CAROUSEL_WORDS.price, icon: null, custom: true, ready: true },
         // DG1: Describe & generate, after the Carousel
@@ -82,10 +96,9 @@ export const customRows = (kind: EngineKindOf, o: { voice?: boolean } = {}): Ext
         { id: KREA2_ENGINE, name: KREA2_NAME, tag: KREA2_WORDS.tag, price: `≈ ${usd(krea2PressUsd(1))}`, icon: null, custom: true, ready: true },
         // Q21: the Qwen 2.1 BFS head swap on the account's RunPod, after Krea 2
         { id: QWEN21_ENGINE, name: QWEN21_NAME, tag: QWEN21_WORDS.tag, price: `≈ ${usd(qwen21PressUsd(1))}`, icon: null, custom: true, ready: true },
-        // ED2: the Lightbox's editor (body, mesh, skin; a picture or a video) — a custom engine whose id is the tool's
-        { id: toolId("edit"), name: TOOL_NAME.edit, tag: EDIT_WORDS.tag, price: "Free", icon: null, custom: true, ready: true },
-      ]
-    : [
+      ]);
+const videoCustom = (o: { voice?: boolean }): ExtraRow[] =>
+  testingLast([
         // HFD7 (the owner 12-13 06:48Z: "remove character swap please"): the video Character swap (off since PR1, NEON_VIDEO_OFF)
         // is no longer listed in the Video Studio; its old tries still open (StudioPlay: a page never stays on it)
         // VE1: the Dubbing + Lip-sync engine (VE5 name; dub + lip-sync, or her line + lip-sync) — on the RealVoice gate only.
@@ -487,7 +500,7 @@ export function EditDetail() {
   return (
     <>
       <div className="vp-sidehd">
-        <CustomMark />
+        <EditMark />
         <span className="tx">
           <span className="n">{TOOL_NAME.edit}</span>
           <span className="s">Free</span>
