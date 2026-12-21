@@ -2,7 +2,7 @@
 // tool is one of the Studio's tools; the file in its bar and its saved edits read back; a stored file's generations row and
 // name come out of its address. No network, no React.
 //   npm run edit-tool:golden        exit 0 = all passed
-import { EDIT_TRIES_MAX, editOn, editPic, editSourcePic, isEditTry, readEditDraft, readEditTries } from "@/lib/studio/edit";
+import { EDIT_TRIES_MAX, EDIT_WORDS, editOn, editPic, editSourcePic, isEditEngine, isEditTry, readEditDraft, readEditTries } from "@/lib/studio/edit";
 import { TOOL_KEYS, TOOL_NAME, TOOL_VERB, isBrowserTool, isToolEngine, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { editFileNameOf, generationRowOfUrl } from "@/lib/editedMediaModel";
 
@@ -69,6 +69,15 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   editFileNameOf(`${S}/`, "image"),
   editFileNameOf(`${S}/`, "video"),
 ], ["b c.png", "picture.jpg", "video.mp4"]);
+
+// ── ED2: Edit is listed under Custom (the owner, 12-21: "i want custom engine editor instead"), its id stays tool:edit ──
+{
+  const { customRows, toolRows } = await import("@/components/studio/play/engineCustom");
+  const row = customRows("image").find((r) => r.id === toolId("edit"));
+  check("Edit is a Custom row of the Image Studio (the app's mark, ready, free) and no longer a Tools row", [row?.name, row?.tag, row?.price, row?.custom, row?.ready, toolRows().some((r) => r.id === "tool:edit"), toolRows("video").some((r) => r.id === "tool:edit")], ["Edit", EDIT_WORDS.tag, "Free", true, true, false, false]);
+  check("not in the Video Studio's Custom; after the finished engines, before the Testing ones", [customRows("video").some((r) => r.id === "tool:edit"), customRows("image").map((r) => r.id)], [false, ["custom:character-swap", "custom:describe", "custom:qwen21", "tool:edit", "custom:carousel", "custom:krea2"]]);
+  check("isEditEngine: the tool's id alone", [isEditEngine("tool:edit"), isEditEngine("tool:draw"), isEditEngine("custom:edit"), isEditEngine(null)], [true, false, false, false]);
+}
 
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

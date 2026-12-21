@@ -44,3 +44,12 @@ throw-away dev harness (the real `useEdit` / `EditBlock` / `EditStage` in the St
 reel, headless Chromium, 1440 and 390): the photo and the video editor come up, a body slider drags, Undo / Redo / ⌘Z /
 Before work, 0 console errors (MediaPipe's own INFO line aside). **Not done:** a logged-in walk of the real Studio and a real
 Save (no account or storage keys in this container) — the Save path is the Lightbox's, untouched.
+
+## ED2 — listed under Custom, not Tools (Bartolic, 12-21 12:31Z: "i want custom engine editor instead")
+Edit is a row of the Engine menu's **Custom** group (the app's mark, "Retouch a picture or a video", Free, Image Studio),
+with its own right-pane detail (`EditDetail`: the Lightbox's editor, what it edits, Save as new). Only where it is listed
+changed: its id stays `tool:edit`, so the bar, the Output stage, the kept tries and Save as new are the ED1 code
+untouched. `isEditEngine` (lib/studio/edit.ts) lets the picker treat it as a custom engine (trigger mark/name, detail
+pane). It is no longer in `toolRows`. Goldens: edit-tool 19/19; character-swap repinned (Draw is still the fifth tool and
+Edit the sixth; Draw's tries line now ends with Edit's; Custom lists Edit after Qwen 2.1, before the Testing engines).
+

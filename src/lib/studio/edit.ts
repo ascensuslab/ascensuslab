@@ -9,7 +9,16 @@
 
 import type { StudioPic } from "@/lib/studio/play";
 import { isSessionId } from "@/lib/studio/session";
-import { originOf } from "@/lib/studio/tools";
+import { originOf, toolKeyOf } from "@/lib/studio/tools";
+
+// ── the engine in the Engine menu (ED2) ──
+/** ED2 (Bartolic, 2026-12-21 12:31Z: "i want custom engine editor instead"): Edit is listed under Custom with the engines,
+ *  not under Tools. Its id stays the tool's "tool:edit" (the browser-kept tool machinery is what runs it) */
+export const isEditEngine = (id: string | null | undefined): boolean => toolKeyOf(id) === "edit";
+export const EDIT_WORDS = {
+  tag: "Retouch a picture or a video",
+  pane: "The Lightbox's editor, here. Drop a picture or a video in the bar and shape it on the Output side; Save as new adds the edit as a new output and your original stays as it is.",
+} as const;
 
 // ── what is being edited ──
 export type EditDraft = { v: 1; input: StudioPic | null };
