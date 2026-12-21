@@ -15,6 +15,8 @@
 // reel (./frameSource.ts): its tag's "Pick another frame" opens the bar's frame picker on that reel, at that time (CSW8).
 // DT1: Draw (../draw/useDraw.ts): a picture in, marks drawn on it; Save = the marked copy uploaded (free, no run), a try
 // kept in the browser like Keyframe's.
+// ED1: Edit (../edit/useEdit.tsx): a picture or a video in, the Lightbox's retouch on it; Save as new = a new output (free,
+// no run), a try kept in the browser like Draw's.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/feedback";
@@ -48,6 +50,8 @@ import { useHelper } from "./useHelper";
 import { useToolViews, type ToolView } from "./useToolViews";
 import { useDraw } from "../draw/useDraw";
 import { drawPic } from "@/lib/studio/draw";
+import { useEdit } from "../edit/useEdit";
+import { editPic } from "@/lib/studio/edit";
 
 type ImageKey = "cutout" | "depth";
 type ToolsDraft = {
@@ -105,7 +109,9 @@ export function useTools(o: {
   /** the page's tries (the tool runs among them are read here) */
   tries: readonly StudioTry[];
   add: (t: StudioTry) => void;
-  select: (id: string) => void;
+  /** the try on show (null = none picked) and the way to pick one (null puts none: Edit's stage shows) */
+  sel: string | null;
+  select: (id: string | null) => void;
 }) {
   const { studio, draft, setDraft, add, select } = o;
   const who = useKeeper();
@@ -155,6 +161,9 @@ export function useTools(o: {
 
   // ── Draw (DT1) ──
   const draw = useDraw({ studio, who, select });
+
+  // ── Edit (ED1) ──
+  const edit = useEdit({ studio, who, on: key === "edit", sel: o.sel, select });
 
   // ── Prompt: this morning's helper ──
   const helper = useHelper(studio, { characters: o.characters, characterId: draft?.characterId ?? null, show: () => {} });
@@ -215,7 +224,9 @@ export function useTools(o: {
         ? { id: "tool-neon", order: 0, accepts: modelAccepts({ name: TOOL_NAME.neon, any: true, video: true }), put: (p) => helper.addPics([p]) }
         : key === "draw"
           ? draw.place
-          : { id: `tool-${key}`, order: 0, accepts: pictureAccepts(), put: (p) => setInput(key, p) };
+          : key === "edit"
+            ? edit.place
+            : { id: `tool-${key}`, order: 0, accepts: pictureAccepts(), put: (p) => setInput(key, p) };
   /** a drag the tool's place takes is on (it draws "Drop it here") */
   const ready = useBarPlace(place);
 
@@ -299,16 +310,18 @@ export function useTools(o: {
     if (key === "cutout" || key === "depth") return void runImage(key);
     if (key === "neon") return void write();
     if (key === "draw") return void draw.save();
+    if (key === "edit") return void edit.save();
   };
   /** why the button is off (null = on) */
   const blocked: string | null =
     key === "keyframe" ? (!td.keyframe.reel ? "Add a reel first." : busy ? "Taking the frame…" : null)
     : imageKey ? (!imageInput ? "Add a picture first." : sam ? null : !model ? (info?.err ?? "The model is still loading.") : built && !built.ok ? built.error : null)
     : key === "draw" ? draw.blocked
+    : key === "edit" ? edit.blocked
     : key === "neon" ? (!helper.entry ? (helper.llms ? "Pick a model that sees pictures." : "The models are still loading.") : helper.refusal ?? (!helper.filled.trim() ? "The template is empty: pick one or write it." : helper.missing))
     : null;
   /** the button's price ("Free", "$0.02", "≈ $0.05") */
-  const price = key === "keyframe" || key === "draw" ? "Free" : imageKey ? usdShort(sam ? SAM_CUTOUT_USD : (estimate ?? TOOL_PRICE[imageKey])) : key === "neon" ? `≈ ${usdShort(helper.estimate || TOOL_PRICE.neon)}` : "";
+  const price = key === "keyframe" || key === "draw" || key === "edit" ? "Free" : imageKey ? usdShort(sam ? SAM_CUTOUT_USD : (estimate ?? TOOL_PRICE[imageKey])) : key === "neon" ? `≈ ${usdShort(helper.estimate || TOOL_PRICE.neon)}` : "";
 
   // ── where a result goes next ──
   const [undo, setUndo] = useState<{ before: string; words: string } | null>(null);
@@ -346,6 +359,8 @@ export function useTools(o: {
     if (f) return framePic(f, no);
     const d = draw.byId.get(id);
     if (d) return drawPic(d, no);
+    const ed = edit.byId.get(id);
+    if (ed) return editPic(ed, no);
     const v = viewOf(id);
     if (v?.status !== "done" || !v.url || !v.input) return null;
     return { url: v.url, kind: "image", label: v.input.tool === "depth" ? "Depth map" : "Cut-out", from: no ? `Try ${no}` : TOOL_NAME[v.input.tool === "depth" ? "depth" : "cutout"] };
@@ -361,6 +376,7 @@ export function useTools(o: {
     if (k === "keyframe") setReel(pic);
     else if (k === "neon") helper.addPics([pic]);
     else if (k === "draw") draw.setInput(pic);
+    else if (k === "edit") void edit.setInput(pic);
     else setInput(k, pic);
     setDraft((d) => ({ ...d, model: toolId(k) }));
   };
@@ -386,7 +402,7 @@ export function useTools(o: {
     key, td, setReel, setInput, setModel, setSamPrompt, sam, samPrompt, samDefault, place, ready, helper,
     at, setAt, len, setLen, busy,
     model, estimate, press, blocked, price,
-    views, viewOf, frameTries, frameById, errs, draw,
+    views, viewOf, frameTries, frameById, errs, draw, edit,
     marked: undo?.words ?? null, undoPrompt, clearMark: () => setUndo(null),
     useInSwap, useAsPicture, useAsPrompt, openTool, againOf, picOf, frameReel,
   };

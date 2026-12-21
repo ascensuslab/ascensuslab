@@ -78,6 +78,7 @@ import { rawWordOf } from "@/components/lightbox/lightboxModel";
 import { BFS_FULLBODY_TEMPLATE } from "@/lib/swap/bfsFullbodyTemplate";
 import { composeSystem } from "@/lib/swapPrompt";
 import { fillTemplate, listedTemplates, migrateHelperDraft, newHelperDraft, readHelperTemplate, templateInputs } from "@/lib/studio/helper";
+import { EDIT_WORDS } from "@/lib/studio/edit";
 import { FRAME_TRIES_MAX, TOOL_KEYS, TOOL_NAME, TOOL_PRICE, TOOL_VERB, isBrowserTool, readFrameTries, toolId, toolKeyOf } from "@/lib/studio/tools";
 import { DRAW_TRIES_MAX, NEW_DRAW, drawOn, drawPic, isDrawTry, marksWord, readDrawDraft, readDrawTries } from "@/lib/studio/draw";
 
@@ -758,7 +759,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
 
 // DT1 · the Draw tool
 {
-  ok(TOOL_KEYS.length === 5 && TOOL_KEYS[4] === "draw" && toolKeyOf("tool:draw") === "draw" && toolId("draw") === "tool:draw" && toolKeyOf("tool:drawing") === null, "DT Draw is the fifth tool, engine id tool:draw");
+  ok(TOOL_KEYS.length === 6 && TOOL_KEYS[4] === "draw" && toolKeyOf("tool:draw") === "draw" && toolId("draw") === "tool:draw" && toolKeyOf("tool:drawing") === null, "DT Draw is the fifth tool (Edit, ED1, the sixth), engine id tool:draw");
   ok(TOOL_NAME.draw === "Draw" && TOOL_VERB.draw === "Save" && TOOL_PRICE.draw === 0, "DT its name, its button Save, free");
   ok(isBrowserTool("draw") && isBrowserTool("keyframe") && !isBrowserTool("cutout") && !isBrowserTool("depth") && !isBrowserTool("neon") && !isBrowserTool(null), "DT Draw and Keyframe make no run: their tries are kept in the browser");
   const custom = readFileSync("src/components/studio/play/engineCustom.tsx", "utf8");
@@ -784,7 +785,7 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(/import MarkCanvas, \{ type Placed \} from "\.\/MarkCanvas";/.test(block) && /<MarkCanvas\b/.test(block) && /<DrawBlock draw=\{t\.draw\}/.test(readFileSync("src/components/studio/play/tools/ToolBar.tsx", "utf8")), "DT the bar is the drawing surface (moved from the removed Edit page, draw/MarkCanvas.tsx)");
   const tryView = readFileSync("src/components/studio/play/tools/ToolTry.tsx", "utf8");
   ok(["Use in Character swap", "Use as a picture", "Cut-out", "Depth map", "Make a video", "Draw on it again"].every((w) => tryView.includes(`"${w}"`)) && /t\.openTool\("draw", dp\)/.test(tryView), "DT a Draw try's Next row");
-  ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries\]/.test(page), "DT Draw's tries are numbered with the rest");
+  ok(/\.\.\.tools\.frameTries, \.\.\.tools\.draw\.tries, \.\.\.tools\.edit\.tries\]/.test(page), "DT Draw's tries are numbered with the rest (ED1: and Edit's)");
 }
 
 
@@ -859,6 +860,8 @@ ok(/onBack: swapped\[k\] !== undefined/.test(pics) && /onRemove: \(\) => onHerSe
   ok(JSON.stringify(rows.map((r) => [r.id, r.name, r.tag, r.price, !!r.testing])) === JSON.stringify([[CHARACTER_SWAP, "Pose control", "Her, in your picture", `≈ ${usd(swapPressUsd(1))}`, false], ["custom:describe", "Describe & generate", "A new picture of her from yours", `≈ ${usd(0.009 + 0.054)}`, false],
     // Q21 REPIN (2026-12-14): Qwen 2.1 (its name, tag and price: the writer + one 80-step try)
     [QWEN21_ENGINE, QWEN21_NAME, QWEN21_WORDS.tag, `≈ ${usd(qwen21PressUsd(1))}`, false],
+    // ED2 (2026-12-21, the owner: "i want custom engine editor instead"): Edit (the Lightbox's editor) is a Custom row, id tool:edit, Free
+    ["tool:edit", "Edit", EDIT_WORDS.tag, "Free", false],
     ["custom:carousel", "Carousel", "Her positions from one picture", "≈ $0.028 a slide", true],
     // REPIN (12-12): K2 11414bb6 (12-06) Krea 2 (its own name, tag and price)
     [KREA2_ENGINE, KREA2_NAME, KREA2_WORDS.tag, `≈ ${usd(krea2PressUsd(1))}`, true]]) &&

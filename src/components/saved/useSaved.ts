@@ -282,6 +282,13 @@ export const deleteSavedFolder = (id: string, force: boolean) =>
   call<{ folders: number; unsaved: number; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}${force ? "&force=1" : ""}`, { method: "DELETE" })
     .then(undoable)
     .finally(rereadTree);
+/** EF1: empty a folder — its saves and its subfolders' leave Saved (one Trash row, Undo in the toast), the folders stay;
+ *  the outputs that left tell every saved-marks reader, the tree re-read whatever the answer */
+export const emptySavedFolder = (id: string) =>
+  call<{ unsaved: number; outputs: string[]; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}&empty=1`, { method: "DELETE" })
+    .then(undoable)
+    .then((a) => (tell(a.outputs ?? []), a))
+    .finally(rereadTree);
 
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>

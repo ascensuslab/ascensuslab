@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireActiveUser } from "@/lib/apiRoute";
 import { createAdminClient } from "@/lib/supabase/server";
 import { TARGET_ID_RE, isUuid, readFolderCreate, readFolderDelete, readFolderPatch } from "@/lib/saved/model";
-import { createFolder, dbSaved, deleteFolder, holding, moveFolder, renameFolder, tree } from "@/lib/saved/store";
+import { createFolder, dbSaved, deleteFolder, emptyFolder, holding, moveFolder, renameFolder, tree } from "@/lib/saved/store";
 import { dbTrash, trashInfo } from "@/lib/saved/trash";
 import { bad, savedFail } from "@/lib/saved/route";
 import { actorOf } from "@/lib/team";
@@ -20,6 +20,8 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 //   PATCH  { id, name } | { id, parent_id }  → { id, path }       (rename | move; parent_id null = the top level)
 //   DELETE ?id=&force=1                      → { folders, unsaved } (holding saves without force → 409; force deletes
 //                                                                   the POINTERS only — the reels stay on Trending)
+//   DELETE ?id=&empty=1                      → { unsaved, outputs }  (EF1: every save in it and its subfolders leaves —
+//                                                                   one Trash row; the folders stay, her folder too)
 // The tables missing → 503 { error, setup: true }. A new folder carries created_by = the person.
 
 export async function GET(req: NextRequest) {
@@ -77,7 +79,9 @@ export async function DELETE(req: NextRequest) {
   const b = readFolderDelete(req.nextUrl.searchParams);
   if ("error" in b) return bad(b.error);
   try {
-    const { value, trash } = await withTrashReceipt(() => deleteFolder(dbSaved(createAdminClient()), user.id, b.ok.id, b.ok.force));
+    const db = dbSaved(createAdminClient());
+    const run = (): Promise<{ unsaved: number }> => (b.ok.empty ? emptyFolder(db, user.id, b.ok.id) : deleteFolder(db, user.id, b.ok.id, b.ok.force));
+    const { value, trash } = await withTrashReceipt(run);
     return NextResponse.json({ ...value, trash });
   } catch (err) {
     return savedFail(err);
