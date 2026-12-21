@@ -179,7 +179,17 @@ this page itself.**
   (All ∣ Reels ∣ Carousels) · Character · Sort · search · Include subfolders (a folder open; remembered per browser)~~ —
   **SL1 (2026-12-16): Kind · From · Sort · search · Filters, folder cards first; see "Folders open like Finder" below** · the
   count (VT2, 2026-10-25: Sound and Select left the row — the app's one volume in the floating control; the hover box). Left the 260 px pane (the Library window's tree look): All saved, the folders (chevrons,
-  counts, the ⋯ menu Rename · New subfolder · Move to… · Delete — Delete asks first, in words), `+ New folder` at the foot.
+  counts, the ⋯ menu Rename · New subfolder · Move to… · Empty folder… · Delete — Delete asks first, in words), `+ New folder` at the foot.
+  **EF1 (2026-12-21 — Andrei's ask via Bartolic: "remove everything start fresh in some of the folders"): Empty folder…**
+  asks in the menu's place (« Empty “Katzu”? All 159 saves in it leave Saved, subfolders included — the folders stay.
+  Nothing is deleted: … Trash keeps it 30 days. » · Cancel · Empty folder) and takes every save in the folder AND its
+  subfolders out of Saved — both kinds, an output in Trash's pointer too — as ONE Trash row « N saves from <path> » (the
+  shell's « Moved to Trash · Undo »; Restore puts every pointer back). The folders stay, her folder too (Delete is refused
+  there — `herFolderDelete`), so the folder starts fresh. Off (.4, « Nothing in this folder to take out ») while the
+  row's count is 0. Pointers only: no reel, output or file is touched. `store.emptyFolder` (`db.saves` of `subtreeIds` →
+  `db.deleteSaves` with the label), `DELETE /api/saved/folders?id=&empty=1` → `{ unsaved, outputs, trash }`,
+  `useSaved.emptySavedFolder` (Undo + the saved marks told), `SavedTree` `FolderMenu` (`onEmpty`), `SavedPage` `onEmpty`;
+  golden `saved:golden` (ef1). `docs/changes/2026-12-21-saved-empty-folder-ef1.md`.
   Right Trending's reels grid (hover sound, Done per character, the bookmark left off here). Drag a tile onto a folder row =
   move it there (desktop, mouse; from All saved it saves it there).
 - The lightbox is Trending's (Copy this reel…, Do manually in the Studio, Save to…, Download original, Open original, Copy
