@@ -620,27 +620,19 @@ img.lb-light.gone{visibility:hidden}
   }
 }
 
-/* ED3 · a body part's icon beside its slider's name: the figure faint, the part in the accent */
+/* ED3 · a body part's icon beside its slider's name: a solid figure, the part tinted in the accent */
 .v2-bp {
   flex: none;
   width: 24px;
   height: 24px;
   margin-right: 2px;
-  fill: none;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
-.v2-bp .fg {
-  stroke: currentColor;
-  stroke-width: 1.4;
-  opacity: 0.38;
+.v2-bp .sil {
+  fill: currentColor;
+  opacity: 0.3;
 }
-.v2-bp .hl {
-  stroke: #409cff;
-  stroke-width: 2.3;
-}
-.v2-bp .hl.f {
-  fill: rgba(64, 156, 255, 0.3);
+.v2-bp .lit {
+  fill: #409cff;
 }
 
 /* Right panel — slightly wider & breathable for v2 */
