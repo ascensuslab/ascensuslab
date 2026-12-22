@@ -4,6 +4,8 @@ import "./rs.css";
 import "./stone.css";
 // the --m-* tokens, the system font, the ground, the strip — AFTER stone.css so the font names it redefines win
 import "./hairline.css";
+// MO1: the small movements — last, so its entries win over the pieces' own rules
+import "./motion.css";
 import { ConfirmHost } from "@/components/ui/Dialog";
 import { BRAND } from "@/lib/brand";
 import { LIBRARY_EARLY_BOOT } from "@/lib/early/libraryEarly";

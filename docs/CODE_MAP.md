@@ -101,6 +101,8 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   (`lib/editedMediaModel.ts`: a new completed `generations` row, endpoint "edit").
 - **Dropping pictures on an area** (DD1): `components/ui/useMediaDrop.tsx` (`useMediaDrop`, `DropHint`, `uploadPics`) +
   `lib/mediaDrop.ts` (`readDrop`, `PIC_DRAG_TYPE`, `dragPicProps`). Use it for any new area that takes pictures.
+- **The small movements** (MO1): `app/motion.css` (enters) + `components/ui/MotionLayer.tsx` (leaves, the sliding tab, the
+  press; mounted once in AppShell) + `lib/ui/motion.ts` (`SEGS`, `LEAVES`, the times). Never add one in a component.
 - **The 480p warning** (LR1): `lib/models/lowRes.ts` (the rule) + `components/ui/lowResConfirm.ts` (`lowResOk`). Call it
   before any new place sends a video with a resolution.
 
