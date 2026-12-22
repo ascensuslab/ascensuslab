@@ -26,12 +26,18 @@ uniform sampler2D uBgClean;
 uniform sampler2D uFgMatte;
 uniform sampler2D uSkin;
 uniform sampler2D uField;
+uniform sampler2D uParts;   // DV1: her parts in colours (partView.ts), colours already multiplied by their cover
+
+uniform sampler2D uRows;    // HT1: which row of the picture each row on the screen shows (heightMap.ts)
+uniform float uTall;        // 1.0 = uRows is in use
 
 uniform vec2 uImgSize;
 uniform vec2 uFieldSize;
 uniform float uBgLock;      // 0.0 = single-layer warp, 1.0 = full two-layer foreground-only warp
+uniform float uPlateWhole;  // 1.0 = uBgClean is good right up to the picture's own pixels, so it is the background wherever she moved
 uniform float uCompare;     // 1.0 = show untouched original
-uniform float uInspect;     // 0 = normal, 1 = mask overlay, 2 = clean plate preview
+uniform float uInspect;     // 0 = normal, 1 = mask overlay, 2 = clean plate preview, 3 = her parts in colours
+uniform float uReveal;      // 0..1: how far down the picture the colours have come
 uniform float uFastPreview; // 1.0 = 1-tap hardware bilinear during live drag, 0.0 = full 16-tap Catmull-Rom
 uniform float uSkinTone;    // -1..1 (-1 = paler, +1 = tanner)
 uniform float uSkinWarmth;  // -1..1 (-1 = cooler/rosy, +1 = golden/warm)
@@ -53,6 +59,13 @@ vec2 sampleField(vec2 uv) {
   vec2 d01 = texelFetch(uField, ivec2(p0.x, p1.y), 0).rg;
   vec2 d11 = texelFetch(uField, p1, 0).rg;
   return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+}
+
+float rowFrom(float v) {
+  float n = float(textureSize(uRows, 0).x - 1);
+  float c = clamp(v, 0.0, 1.0) * n;
+  int i = int(min(floor(c), n - 1.0));
+  return mix(texelFetch(uRows, ivec2(i, 0), 0).r, texelFetch(uRows, ivec2(i + 1, 0), 0).r, c - float(i));
 }
 
 // True 16-tap Catmull-Rom bicubic interpolation (keeps warped skin, hair, eyes, and clothing razor sharp!)
@@ -95,7 +108,7 @@ vec3 sampleBase(vec2 uv) {
 
   // Untouched pixels stay 100% pixel-identical to the sharp original photo (zero halo!)
   if (dLen < 0.00015) {
-    return texture(uOrig, uv).rgb;
+    return (uTall > 0.5 && uFastPreview < 0.5 ? sampleSharp(uOrig, uv) : texture(uOrig, uv)).rgb;
   }
 
   if (uBgLock <= 0.001) {
@@ -113,6 +126,8 @@ vec3 sampleBase(vec2 uv) {
   vec4 fg;
   if (uFastPreview > 0.5) {
     fg = texture(uFgMatte, fgUv);
+  } else if (uPlateWhole > 0.5) {
+    fg = sampleSharp(uFgMatte, fgUv);
   } else {
     // Check a resolution-scaled 2-ring neighborhood (~0.68% of long side, ~14px at 2K) of the original
     // matte so wispy flyaway hair strands sticking out past the crown are cleanly erased to uBgClean!
@@ -144,7 +159,9 @@ vec3 sampleBase(vec2 uv) {
 
   // Only reveal uBgClean inside the original silhouette (+ tight 2.5px hair fringe) with a smooth transition
   float moveWeight = smoothstep(0.0001, 0.0022, dLen);
-  float useClean = smoothstep(0.01, 0.32, origANear) * moveWeight;
+  // BP5: LaMa's plate is the picture itself outside its hole and carries on from there, so it is used as it is: stopping
+  // short of the hole's edge left a thin line of her old outline, and half a fence post
+  float useClean = uPlateWhole > 0.5 ? moveWeight : smoothstep(0.01, 0.32, origANear) * moveWeight;
   vec3 bg = mix(origCol, cleanBg, useClean);
 
   // Smoothly blend warped foreground over the locked background, keeping untouched zones crisp
@@ -154,18 +171,20 @@ vec3 sampleBase(vec2 uv) {
 }
 
 void main() {
+  // HT1: Height is the last thing done to the picture: everything below works on its untouched rows
+  vec2 uv = vec2(vUv.x, uTall > 0.5 ? rowFrom(vUv.y) : vUv.y);
   if (uCompare > 0.5) {
-    fragColor = vec4(texture(uOrig, vUv).rgb, 1.0);
+    fragColor = vec4(texture(uOrig, uv).rgb, 1.0);
     return;
   }
 
-  if (uInspect > 1.5) {
+  if (uInspect > 1.5 && uInspect < 2.5) {
     // Clean plate inspection
-    fragColor = vec4(texture(uBgClean, vUv).rgb, 1.0);
+    fragColor = vec4(texture(uBgClean, uv).rgb, 1.0);
     return;
   }
 
-  vec3 col = sampleBase(vUv);
+  vec3 col = sampleBase(uv);
 
   // Spot heal patches (evaluated in post-warp UV space)
   if (uHealCount > 0) {
@@ -174,7 +193,7 @@ void main() {
       if (i >= uHealCount) break;
       vec2 center = uHealDest[i].xy;
       float r = uHealDest[i].z;
-      vec2 diff = vUv - center;
+      vec2 diff = uv - center;
       float dist = length(vec2(diff.x * aspect, diff.y));
       if (dist < r) {
         float t = dist / r;
@@ -189,8 +208,8 @@ void main() {
 
   // Skin edits: Pale/Tan pigment, Undertone, Smoothing, Glow (strictly skin-masked!)
   if (abs(uSkinTone) > 0.001 || abs(uSkinWarmth) > 0.001 || uSkinSmooth > 0.001 || uSkinGlow > 0.001) {
-    vec2 d = sampleField(vUv);
-    float skinW = texture(uSkin, clamp(vUv + d, 0.0, 1.0)).r;
+    vec2 d = sampleField(uv);
+    float skinW = texture(uSkin, clamp(uv + d, 0.0, 1.0)).r;
     if (skinW > 0.02) {
       // Gentle chroma/luminance guard to keep eyes (sclera/pupils), teeth, eyelashes & dark straps untouched
       float luma0 = dot(col, vec3(0.299, 0.587, 0.114));
@@ -204,7 +223,7 @@ void main() {
 
       if (uSkinSmooth > 0.001) {
         vec2 stepPx = (1.0 / uImgSize) * mix(1.4, 3.8, uSkinSmooth);
-        vec2 warpedUv = clamp(vUv + d, 0.0, 1.0);
+        vec2 warpedUv = clamp(uv + d, 0.0, 1.0);
         vec3 sum = col;
         float wSum = 1.0;
         const vec2 OFF[8] = vec2[8](
@@ -270,9 +289,23 @@ void main() {
 
   // Optional matte inspection tint (cyan = foreground mask)
   if (uInspect > 0.5 && uInspect < 1.5) {
-    vec2 d = sampleField(vUv);
-    float a = texture(uFgMatte, clamp(vUv + d, 0.0, 1.0)).a;
+    vec2 d = sampleField(uv);
+    float a = texture(uFgMatte, clamp(uv + d, 0.0, 1.0)).a;
     col = mix(col * 0.55, mix(col, vec3(0.15, 0.85, 0.78), 0.36), a);
+  }
+
+  // DV1 "Show detected": her parts in colours over the edited picture, the rest of it stepped back; the colours come down
+  // the picture behind a thin line of light
+  if (uInspect > 2.5) {
+    vec2 at = clamp(uv + sampleField(uv), 0.0, 1.0);
+    vec4 part = texture(uParts, at);
+    float her = texture(uFgMatte, at).a;
+    vec3 away = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.4) * 0.5;
+    vec3 seen = mix(away, col, her) * (1.0 - part.a) + part.rgb;
+    float front = uReveal * 1.12;
+    float on = 1.0 - smoothstep(front - 0.1, front, uv.y);
+    float light = smoothstep(front - 0.05, front - 0.004, uv.y) * (1.0 - smoothstep(front - 0.004, front, uv.y));
+    col = mix(col, seen, on) + light * 0.35 * (1.0 - smoothstep(0.9, 1.0, uReveal));
   }
 
   fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
@@ -282,7 +315,7 @@ void main() {
 export type RenderParams = {
   bgLock: number;     // 0..1
   compare: boolean;
-  inspect: 0 | 1 | 2; // 0 normal, 1 mask, 2 clean plate
+  inspect: 0 | 1 | 2 | 3; // 0 normal, 1 mask, 2 clean plate, 3 her parts in colours
   fast?: boolean;     // true during live slider/mask drag
   skin: SkinValues;
   heals: HealSpot[];
@@ -297,11 +330,17 @@ export class V2GLCompositor {
   private texFgMatte: WebGLTexture;
   private texSkin: WebGLTexture;
   private texField: WebGLTexture;
+  private texParts: WebGLTexture;
+  private texRows: WebGLTexture;
+  private tall = false;
+  private reveal = 1;
+  private last: { params: RenderParams; w: number; h: number } | null = null;
   private imgW = 1;
   private imgH = 1;
   private fieldW = 2;
   private fieldH = 2;
   private hasLayers = false;
+  private plateWhole = false;
 
   private uLoc: Record<string, WebGLUniformLocation | null> = {};
 
@@ -334,6 +373,10 @@ export class V2GLCompositor {
     this.texFgMatte = this.makeTex(gl.LINEAR);
     this.texSkin = this.makeTex(gl.LINEAR);
     this.texField = this.makeTex(gl.NEAREST);
+    this.texParts = this.makeTex(gl.LINEAR);
+    this.uploadParts(new Uint8Array(4), 1, 1);
+    this.texRows = this.makeTex(gl.NEAREST);
+    this.uploadRows(null);
 
     // Initialize dummy 2x2 zero field
     this.uploadField({ w: 2, h: 2, data: new Float32Array(8) });
@@ -344,9 +387,14 @@ export class V2GLCompositor {
       "uFgMatte",
       "uSkin",
       "uField",
+      "uParts",
+      "uRows",
+      "uTall",
+      "uReveal",
       "uImgSize",
       "uFieldSize",
       "uBgLock",
+      "uPlateWhole",
       "uCompare",
       "uInspect",
       "uFastPreview",
@@ -415,15 +463,33 @@ export class V2GLCompositor {
     upload(this.texBgClean, layers.bgCleanCanvas);
     upload(this.texFgMatte, layers.fgCanvas);
     upload(this.texSkin, layers.skinCanvas);
+    this.plateWhole = false;
     this.hasLayers = true;
   }
 
-  uploadBgClean(canvas: HTMLCanvasElement): void {
+  /** `whole`: the plate needs no original pixels round her old outline (LaMa's); see uPlateWhole */
+  uploadBgClean(canvas: HTMLCanvasElement, whole = false): void {
     const gl = this.gl;
+    this.plateWhole = whole;
     gl.bindTexture(gl.TEXTURE_2D, this.texBgClean);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+  }
+
+  /** her parts in colours (partView.ts paintView: colours already multiplied by their cover) */
+  uploadParts(rgba: Uint8Array, w: number, h: number): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.texParts);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+  }
+
+  /** draws the last picture again with the parts' colours come down this far (0..1) */
+  revealParts(t: number): void {
+    this.reveal = t;
+    if (this.last) this.render(this.last.params, this.last.w, this.last.h);
   }
 
   uploadField(field: FieldGrid): void {
@@ -433,6 +499,16 @@ export class V2GLCompositor {
     gl.bindTexture(gl.TEXTURE_2D, this.texField);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, field.w, field.h, 0, gl.RG, gl.FLOAT, field.data);
+  }
+
+  /** HT1: the picture's rows with Height on them (heightMap.ts); null = as they are */
+  uploadRows(map: { from: (v: number) => number } | null): void {
+    const gl = this.gl;
+    this.tall = Boolean(map);
+    const rows = Float32Array.from({ length: map ? 1025 : 2 }, (_, i) => (map ? map.from(i / 1024) : i));
+    gl.bindTexture(gl.TEXTURE_2D, this.texRows);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, rows.length, 1, 0, gl.RED, gl.FLOAT, rows);
   }
 
   render(params: RenderParams, targetW?: number, targetH?: number): void {
@@ -458,12 +534,18 @@ export class V2GLCompositor {
     bind(2, this.texFgMatte, "uFgMatte");
     bind(3, this.texSkin, "uSkin");
     bind(4, this.texField, "uField");
+    bind(5, this.texParts, "uParts");
+    bind(6, this.texRows, "uRows");
+    gl.uniform1f(this.uLoc.uTall, this.tall && !params.compare ? 1 : 0);
+    this.last = { params, w, h };
 
     gl.uniform2f(this.uLoc.uImgSize, this.imgW, this.imgH);
     gl.uniform2f(this.uLoc.uFieldSize, this.fieldW, this.fieldH);
     gl.uniform1f(this.uLoc.uBgLock, this.hasLayers ? params.bgLock : 0);
+    gl.uniform1f(this.uLoc.uPlateWhole, this.plateWhole ? 1 : 0);
     gl.uniform1f(this.uLoc.uCompare, params.compare ? 1 : 0);
     gl.uniform1f(this.uLoc.uInspect, this.hasLayers ? params.inspect : 0);
+    gl.uniform1f(this.uLoc.uReveal, this.reveal);
     gl.uniform1f(this.uLoc.uFastPreview, params.fast ? 1 : 0);
     gl.uniform1f(this.uLoc.uSkinTone, params.skin.tone / 100);
     gl.uniform1f(this.uLoc.uSkinWarmth, params.skin.warmth / 100);
@@ -495,13 +577,15 @@ export class V2GLCompositor {
     return Math.min(8192, maxTex);
   }
 
-  async exportFullRes(params: RenderParams, mime: string): Promise<{ blob: Blob; width: number; height: number; scaled: boolean }> {
+  /** `size`: the picture's new height, 1 = as it was (HT1) */
+  async exportFullRes(params: RenderParams, mime: string, size = 1): Promise<{ blob: Blob; width: number; height: number; scaled: boolean }> {
     const prevW = this.canvas.width;
     const prevH = this.canvas.height;
     const cap = this.maxExportSide();
-    const s = Math.min(1, cap / Math.max(this.imgW, this.imgH));
+    const newH = Math.round(this.imgH * size);
+    const s = Math.min(1, cap / Math.max(this.imgW, newH));
     const ew = Math.max(1, Math.round(this.imgW * s));
-    const eh = Math.max(1, Math.round(this.imgH * s));
+    const eh = Math.max(1, Math.round(newH * s));
     this.render({ ...params, compare: false, inspect: 0, fast: false }, ew, eh);
     const outMime = mime === "image/png" ? "image/png" : "image/jpeg";
     const blob = await new Promise<Blob>((resolve, reject) =>
@@ -513,7 +597,7 @@ export class V2GLCompositor {
     );
     // Restore display resolution immediately
     this.render(params, prevW, prevH);
-    return { blob, width: ew, height: eh, scaled: ew < this.imgW || eh < this.imgH };
+    return { blob, width: ew, height: eh, scaled: ew < this.imgW || eh < newH };
   }
 
   destroy(): void {
@@ -523,6 +607,8 @@ export class V2GLCompositor {
     gl.deleteTexture(this.texFgMatte);
     gl.deleteTexture(this.texSkin);
     gl.deleteTexture(this.texField);
+    gl.deleteTexture(this.texParts);
+    gl.deleteTexture(this.texRows);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.prog);
   }

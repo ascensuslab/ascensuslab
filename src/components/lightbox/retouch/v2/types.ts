@@ -1,3 +1,4 @@
+import type { PartBox } from "./bodyParts";
 export type V2Tab = "body" | "mesh" | "skin" | "steps";
 export type MeshMode = "grid" | "pins" | "push";
 export type PushTool = "push" | "bloat" | "shrink" | "restore";
@@ -13,6 +14,7 @@ export type BodyValues = {
   arms: number;      // -100..100
   shoulders: number; // -100..100
   neck: number;      // -100..100
+  height: number;    // -100..100  (negative = shorter, positive = taller; HT1, heightMap.ts)
 };
 
 export type SkinValues = {
@@ -41,6 +43,9 @@ export type MeshCage = {
   y1: number;
   cols: number; // e.g. 4 (5x5 nodes; outer ring pinned, inner 3x3 draggable)
   rows: number;
+  /** MF1: where the points stand on her (meshCage.ts), x per row and column, y per row, rising; absent = the even grid */
+  xs?: number[][];
+  ys?: number[];
   /** Per-node displacement [dx, dy] in normalized image coords, length = (cols+1)*(rows+1) */
   offsets: Array<[number, number]>;
 };
@@ -67,6 +72,8 @@ export type V2Recipe = {
   lockBackground: boolean;
   bgLockStrength: number; // 0..100 (100 = full two-layer foreground-only warp)
   body: BodyValues;
+  /** HT1: the band of the picture Height shortens, [top, bottom] 0..1; absent = her legs (heightMap.ts heightBand) */
+  heightBand?: [number, number];
   skin: SkinValues;
   heals: HealSpot[];
   cages: MeshCage[];
@@ -84,6 +91,7 @@ export const EMPTY_BODY: BodyValues = {
   arms: 0,
   shoulders: 0,
   neck: 0,
+  height: 0,
 };
 
 export const EMPTY_SKIN: SkinValues = {
@@ -130,6 +138,8 @@ export type BodyAnalysis = {
   hair: Float32Array;
   /** Detected pose view */
   view: "front" | "back" | "side" | "closeup";
+  /** BP1: the body-part detector's boxes (NudeNet 320n; bodyParts.ts); absent when it could not run */
+  parts?: readonly PartBox[];
   /** True when pose landmarks were detected */
   hasPose: boolean;
   /** Normalized key body regions (works for full-body, seated, 3/4 back, AND close-ups!) */
@@ -147,12 +157,18 @@ export type BodyAnalysis = {
     hairMaxX: number;
     hairMinY: number;
     hairMaxY: number;
+    /** BP4, from the part map: whether the picture's top edge cuts her head (absent = not known, judged by boxTop) */
+    cutTop?: boolean;
   } | null;
   chest: { cx: number; cy: number; rx: number; ry: number; leftCx: number; rightCx: number; facingSide: number } | null;
   waist: { cx: number; cy: number; rx: number; ry: number } | null;
   hips: { cx: number; cy: number; rx: number; ry: number; backBias: number } | null;
   thighs: { left: { cx: number; cy: number; rx: number; ry: number } | null; right: { cx: number; cy: number; rx: number; ry: number } | null };
-  arms: { left: { x0: number; y0: number; x1: number; y1: number; r: number } | null; right: { x0: number; y0: number; x1: number; y1: number; r: number } | null };
+  /** shoulder → elbow capsules; r = the falloff radius's base, or (fit, BP2) her arm's own half thickness from the part map */
+  arms: {
+    left: { x0: number; y0: number; x1: number; y1: number; r: number; fit?: boolean } | null;
+    right: { x0: number; y0: number; x1: number; y1: number; r: number; fit?: boolean } | null;
+  };
   shoulders: { y: number; leftX: number; rightX: number; width: number } | null;
   legsBand: { hipY: number; footY: number } | null;
   neckBand: { chinY: number; shoulderY: number; cx: number; rx: number } | null;

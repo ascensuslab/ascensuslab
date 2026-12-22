@@ -1,4 +1,5 @@
-import type { BodyAnalysis, MeshCage, PushStroke, V2Recipe, WarpPin } from "./types";
+import { cageMover } from "./meshCage";
+import type { BodyAnalysis, PushStroke, V2Recipe, WarpPin } from "./types";
 
 export type FieldGrid = {
   w: number;
@@ -47,56 +48,12 @@ function sampleField(data: Float32Array, w: number, h: number, u: number, v: num
   ];
 }
 
-/**
- * Evaluate a localized MeshCage's forward offset (dx, dy) at normalized point (u, v)
- * using smooth cubic-weighted Catmull/bilinear interpolation over the cage grid.
- * Outer boundary nodes are pinned to (0, 0), guaranteeing C1 continuity outside the box.
- */
-function evalCageOffset(cage: MeshCage, u: number, v: number): [number, number] {
-  if (u <= cage.x0 || u >= cage.x1 || v <= cage.y0 || v >= cage.y1) return [0, 0];
-  const nx = ((u - cage.x0) / (cage.x1 - cage.x0)) * cage.cols;
-  const ny = ((v - cage.y0) / (cage.y1 - cage.y0)) * cage.rows;
-  const stride = cage.cols + 1;
-
-  // Smooth B-spline-like basis across neighboring nodes (radius 2 cells) for buttery organic warps
-  const ix0 = Math.max(0, Math.floor(nx) - 1);
-  const ix1 = Math.min(cage.cols, Math.ceil(nx) + 1);
-  const iy0 = Math.max(0, Math.floor(ny) - 1);
-  const iy1 = Math.min(cage.rows, Math.ceil(ny) + 1);
-
-  let dx = 0;
-  let dy = 0;
-  let wSum = 0;
-
-  const bspline = (d: number) => {
-    const a = Math.abs(d);
-    if (a >= 2) return 0;
-    if (a < 1) return (4 - 6 * a * a + 3 * a * a * a) / 6;
-    const t = 2 - a;
-    return (t * t * t) / 6;
+/** The untouched picture's place shown at (u, v) once a field is on it. */
+export function shownFrom(f: FieldGrid): (u: number, v: number) => [number, number] {
+  return (u, v) => {
+    const [du, dv] = sampleField(f.data, f.w, f.h, u, v);
+    return [u + du, v + dv];
   };
-
-  for (let r = iy0; r <= iy1; r++) {
-    const wy = bspline(ny - r);
-    if (wy <= 0) continue;
-    for (let c = ix0; c <= ix1; c++) {
-      const wx = bspline(nx - c);
-      if (wx <= 0) continue;
-      const w = wx * wy;
-      const off = cage.offsets[r * stride + c];
-      if (off) {
-        dx += off[0] * w;
-        dy += off[1] * w;
-      }
-      wSum += w;
-    }
-  }
-  if (wSum <= 1e-6) return [0, 0];
-  // Smooth taper to zero right at the outer box border so no seam is ever visible
-  const bx = Math.min((u - cage.x0) / (cage.x1 - cage.x0), (cage.x1 - u) / (cage.x1 - cage.x0));
-  const by = Math.min((v - cage.y0) / (cage.y1 - cage.y0), (cage.y1 - v) / (cage.y1 - cage.y0));
-  const edge = smoothstep(0, 0.16, Math.min(bx, by));
-  return [(dx / wSum) * edge, (dy / wSum) * edge];
 }
 
 /**
@@ -328,6 +285,29 @@ function relaxFoldovers(data: Float32Array, w: number, h: number, iters = 6): vo
   }
 }
 
+/** Does the picture's top edge cut her head? One that only comes near it (cutTop false) scales freely over the locked
+ *  background (BP4). */
+const isCut = (hd: NonNullable<BodyAnalysis["head"]>, lockBackground: boolean) => (lockBackground && hd.cutTop !== undefined ? hd.cutTop : hd.boxTop <= 0.015);
+
+/**
+ * BP6 (2026-12-22, Bartolic: "when her head is like cropped a little on the top and then we try to make it smaller … it kinda
+ * pulls down"): a head the picture cuts has no crown to bring down. Shrinking it towards the chin, pinned to the top edge,
+ * made it narrow and long. It shrinks towards the top edge instead, the same in both directions: the cut stays at the edge,
+ * the chin comes up, and her body follows, evenly longer from the chin to the bottom edge (head −50 on a head a quarter of
+ * the picture high: 4 %). Returns how far above its source a row lands (both 0..1), or null when the head is whole, bigger
+ * or untouched.
+ */
+export function cutHeadLift(amount: number, head: BodyAnalysis["head"], lockBackground: boolean): ((v: number) => number) | null {
+  if (amount >= 0 || !head || !isCut(head, lockBackground)) return null;
+  const s = headScale(amount);
+  const chin = Math.min(0.95, head.chinY);
+  const chinNow = chin * s;
+  return (v) => (v <= chinNow ? v * (1 / s - 1) : ((chin - chinNow) * (1 - v)) / (1 - chinNow));
+}
+
+/** the Head slider's scale: ±27 % at ±100 */
+const headScale = (amount: number) => 1 + (amount / 100) * 0.27;
+
 /**
  * Computes the complete backward displacement field from Body sliders + Mesh Cages + Free Pins + Push Strokes.
  * Runs in ~2-5 ms on CPU at 180px long side for 60 FPS interactive sculpting.
@@ -364,8 +344,12 @@ export function buildDisplacementField(
 
   // ── 1) Automatic Body Proportion Warps (all consistent polarity: - smaller/slimmer, + bigger/fuller) ──
   if (hasBody && analysis?.hasPose) {
+    const lift = cutHeadLift(b.head, analysis.head, recipe.lockBackground);
     for (let y = 0; y < h; y++) {
-      const v = y / (h - 1);
+      const vOut = y / (h - 1);
+      // everything below reads the picture where the lift takes this row from, so each zone stays on its part of her
+      const up = lift ? lift(vOut) : 0;
+      const v = vOut + up;
       for (let x = 0; x < w; x++) {
         const u = x / (w - 1);
         let du = 0;
@@ -403,16 +387,12 @@ export function buildDisplacementField(
 
           const wHead = vWeight * hWeight * topWeight;
           if (wHead > 0.001) {
-            const s = 1 + (b.head / 100) * 0.27;
+            const s = headScale(b.head);
             const k = (1 / s - 1) * wHead;
             const yExtra = v > pivotY ? smoothstep(neckEnd, pivotY, v) : 1.0;
             du += (u - pivotX) * k;
-            let dvHead = (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
-            if (topEdge <= 0.015 && dvHead < 0 && v < pivotY) {
-              const borderPin = smoothstep(0.0, Math.max(0.08, boxH * 0.36), v);
-              dvHead *= borderPin;
-            }
-            dv += dvHead;
+            // BP6: a head the picture cuts gets its height from the lift
+            if (!lift || v > pivotY) dv += (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
           }
         }
 
@@ -496,7 +476,10 @@ export function buildDisplacementField(
             const px = arm.x0 + ax * proj;
             const py = arm.y0 + ay * proj;
             const d = Math.hypot((u - px) * aspect, v - py);
-            const f = falloff((d / (arm.r * 1.65)) ** 2) * (0.35 + 0.65 * endTaper);
+            // a part-map arm (BP2, fit): r is her arm's half thickness → the whole arm moves evenly (0.9 at its edge, as
+            // the wide pose capsule moved it) and nothing past 1.8 r (her chest, her waist) moves
+            const reach = arm.fit ? 1 - smoothstep(arm.r * 0.8, arm.r * 1.8, d) : falloff((d / (arm.r * 1.65)) ** 2);
+            const f = reach * (0.35 + 0.65 * endTaper);
             if (f > 0) {
               du += (u - px) * kBase * f;
               dv += (v - py) * kBase * f;
@@ -547,26 +530,34 @@ export function buildDisplacementField(
 
         const idx = (y * w + x) * 2;
         data[idx] = du;
-        data[idx + 1] = dv;
+        data[idx + 1] = dv + up;
       }
     }
   }
 
   // ── 2) Localized Mesh Cages (Grid Mode) ──
-  if (recipe.cages.length > 0) {
-    for (let y = 0; y < h; y++) {
+  for (const cage of recipe.cages) {
+    if (!cage.offsets.some(([dx, dy]) => dx !== 0 || dy !== 0)) continue;
+    const move = cageMover(cage);
+    for (let y = Math.max(0, Math.floor(cage.y0 * (h - 1))); y <= Math.min(h - 1, Math.ceil(cage.y1 * (h - 1))); y++) {
       const v = y / (h - 1);
-      for (let x = 0; x < w; x++) {
+      for (let x = Math.max(0, Math.floor(cage.x0 * (w - 1))); x <= Math.min(w - 1, Math.ceil(cage.x1 * (w - 1))); x++) {
         const u = x / (w - 1);
-        for (const cage of recipe.cages) {
-          // Backward approximation: subtract forward cage offset (with 1 fixed-point refinement step)
-          const [ox1, oy1] = evalCageOffset(cage, u, v);
-          if (ox1 === 0 && oy1 === 0) continue;
-          const [ox2, oy2] = evalCageOffset(cage, u - ox1, v - oy1);
-          const idx = (y * w + x) * 2;
-          data[idx] -= ox2;
-          data[idx + 1] -= oy2;
+        // backwards: the place p that the box carries here, p + move(p) = (u, v), found by going back step by step
+        let [ox, oy] = move(u, v);
+        for (let k = 0; k < 6; k++) {
+          const [nx, ny] = move(u - ox, v - oy);
+          // half a step: a hard pull must not swing between two answers
+          const ax = ox + (nx - ox) * 0.7;
+          const ay = oy + (ny - oy) * 0.7;
+          const done = Math.abs(ax - ox) + Math.abs(ay - oy) < 1e-4;
+          ox = ax;
+          oy = ay;
+          if (done) break;
         }
+        const idx = (y * w + x) * 2;
+        data[idx] -= ox;
+        data[idx + 1] -= oy;
       }
     }
   }
