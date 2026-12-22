@@ -139,7 +139,7 @@
               "1440p-esr",
               "4k-esr"
             ],
-            "description": "Video resolution. 480p, 720p, and 1080p are native Seedance outputs. Every -sr and -esr option first generates the nearest native source, then upscales or enhances it: 720p-sr and 720p-esr from 480p; 1080p-sr, 1080p-esr, and 1080p-esr & 60fps from 720p; 1440p-sr, 1440p-esr, and 4k-esr from 1080p. Example: 4k-esr enhances a native 1080p source, not 720p. Native 1080p, 1080p-sr, and 1080p-esr are different products and are priced differently. 4k-esr delivers a 2160-pixel short edge (3840x2160 at 16:9), not native 4K generation."
+            "description": "Video resolution. 480p, 720p, 1080p and 4k are native Seedance outputs. Every -sr and -esr option first generates the nearest native source, then upscales or enhances it: 720p-sr and 720p-esr from 480p; 1080p-sr, 1080p-esr, and 1080p-esr & 60fps from 720p; 1440p-sr, 1440p-esr, and 4k-esr from 1080p. Example: 4k-esr enhances a native 1080p source, not 720p. Native 1080p, 1080p-sr, and 1080p-esr are different products and are priced differently. 4k-esr delivers a 2160-pixel short edge (3840x2160 at 16:9), not native 4K generation."
           },
           "ratio": {
             "type": "string",
