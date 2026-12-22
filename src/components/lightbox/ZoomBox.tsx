@@ -1,141 +1,209 @@
 "use client";
-// PZ1 · the Lightbox picture zooms by itself (the owner, 12-04: "if the mouse cursor is inside the image, only the image
-// should be zoomed in … not the operating system default"). A trackpad pinch (the browser's ctrl + wheel; Safari's
-// gesture events) or ctrl + wheel over the picture zooms the picture around the cursor, 1×–8×, and never the page.
-// Zoomed in: drag or a two-finger scroll moves it, a double click goes back to the whole picture. Outside the picture
-// the browser keeps its own zoom. Re-mount per item (key) = each picture opens whole.
-// PZ2 (12-11, the owner: "if there's a side-by-side view … it should zoom on both the same, at the same time"):
-//   - a mouse wheel's plain notch zooms too (`wheel="zoom"`; a trackpad's two-finger scroll still moves) — the Compare
-//     grid keeps the plain wheel for scrolling the grid (`wheel="page"`);
-//   - `zoom` + `onZoom` make it controlled: Side by side and the Compare grid hold ONE zoom for all their pictures, so a
-//     pinch / drag on one zooms and moves every one the same (the offset is a fraction of each box: zoomModel);
-//   - a drag that moved swallows the click that ends it (a Compare tile's click opens it alone).
+// The Lightbox's zoom, on a picture or a video.
+// PZ1 (12-04, the owner: "if the mouse cursor is inside the image, only the image should be zoomed in … not the operating
+// system default"): a trackpad pinch (the browser's ctrl + wheel; Safari's gesture events) or a mouse wheel zooms the
+// picture round the pointer, 1×–8×, never the page.
+// PZ3 (2026-12-22, Bartolic: "the image needs move not zoom inside the image", "zoom should work on videos and when we have
+// compare on it should zoom only one"):
+//   - the picture grows OUT of its frame, over the whole stage, and is moved anywhere on it (a drag, or two fingers); it is
+//     not cropped to the frame any more. A double click, or zooming back out, brings it home.
+//   - the stage is the element marked `data-zoom-room` round it. A pinch anywhere on the stage counts, not only on the
+//     picture. With two on a stage (Side by side) each has its own half: the one on the pointer's side zooms, the other
+//     stays, and neither covers the other.
+//   - `grid` (the Compare grid): the tile under the pointer alone, over its neighbours; a second one sends the first home.
+//     The plain wheel scrolls the grid until the tile is zoomed.
+//   - `link` = one motion given to several boxes: they zoom and move as one (PZ2's way, off since PZ3).
+//   - each frame is written straight to the element (zoomMotion), no React render; the layer is the compositor's while it
+//     moves and drawn sharp again once it rests.
+// Re-mount per item (key) = each opens whole. What lies over the picture (a video's controls, the tags, the arrows) stays
+// where it is: put it beside this box, not in it.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent, type ReactNode } from "react";
-import { isMouseWheel, panBy, transformOf, wheelFactorOf, zoomAt, ZOOM_WHOLE, type Zoom } from "@/components/lightbox/zoomModel";
+import { panBy, transformOf, wheelFactorOf, wheelKindOf, zoomAt, ZOOM_WHOLE, type At, type Room, type Zoom } from "@/components/lightbox/zoomModel";
+import { zoomMotion, type ZoomMotion } from "@/components/lightbox/zoomMotion";
 
-/** the stage's picture (an <img>, or a display variant's Still) inside: it is scaled and moved as one */
+/** the glide of a mouse notch and of the way home (ms) */
+const GLIDE_MS = 55;
+/** still for this long = at rest: drawn sharp at its new size */
+const REST_MS = 140;
+/** a press that moved less than this is a click (a video plays / pauses, a Compare tile opens) */
+const CLICK_PX = 4;
+/** the grid's tiles tell each other which one is zoomed */
+const ALONE = "lb-zoom-alone";
+
+type Pane = { box: DOMRect; left: number; right: number; top: number; bottom: number };
+
+/** the room of this box on the stage: all of it, or its side of the middle of the gap to the other one */
+function paneOf(el: HTMLElement, room: HTMLElement | null, grid: boolean): Pane {
+  const box = el.getBoundingClientRect();
+  const r = room?.getBoundingClientRect() ?? box;
+  let { left, right } = r;
+  if (room && !grid) {
+    for (const other of room.querySelectorAll(".lb-zoom")) {
+      if (other === el) continue;
+      const o = other.getBoundingClientRect();
+      if (o.left >= box.right) right = Math.min(right, (box.right + o.left) / 2);
+      else if (o.right <= box.left) left = Math.max(left, (o.right + box.left) / 2);
+    }
+  }
+  return { box, left, right, top: r.top, bottom: r.bottom };
+}
+/** a place on the screen, in frames */
+const xOf = (p: Pane, x: number) => (x - p.box.left) / Math.max(1, p.box.width);
+const yOf = (p: Pane, y: number) => (y - p.box.top) / Math.max(1, p.box.height);
+const roomOf = (p: Pane): Room => ({ l: xOf(p, p.left), t: yOf(p, p.top), r: xOf(p, p.right), b: yOf(p, p.bottom) });
+const atOf = (p: Pane, e: { clientX: number; clientY: number }): At => ({ x: xOf(p, e.clientX), y: yOf(p, e.clientY) });
+
 export default function ZoomBox({
   children,
-  zoom,
-  onZoom,
-  wheel = "zoom",
+  link,
+  grid = false,
   className,
+  onZoomed,
 }: {
   children: ReactNode;
-  /** controlled: the zoom shared with other boxes (with onZoom) */
-  zoom?: Zoom;
-  onZoom?: (z: Zoom) => void;
-  /** a plain mouse wheel: "zoom" (the stage) or "page" (left to the page — the Compare grid scrolls) */
-  wheel?: "zoom" | "page";
+  link?: ZoomMotion;
+  grid?: boolean;
   className?: string;
+  /** zoomed in / back home */
+  onZoomed?: (on: boolean) => void;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
-  const [own, setOwn] = useState<Zoom>(ZOOM_WHOLE);
-  const z = zoom ?? own;
-  // the latest zoom, read by the listeners: set at once on every change (several wheel events land between renders)
-  const cur = useRef(z);
-  const onZoomRef = useRef(onZoom);
+  const layer = useRef<HTMLDivElement | null>(null);
+  const [own] = useState(zoomMotion);
+  const motion = link ?? own;
+  const onZoomedRef = useRef(onZoomed);
+  // the zoomed picture is cut at its room's edges (the top bar, the strip, the panel, the other half)
+  const cut = useRef(() => {});
   useLayoutEffect(() => {
-    cur.current = z;
-    onZoomRef.current = onZoom;
+    onZoomedRef.current = onZoomed;
+    cut.current();
   });
-  const setRef = useRef((n: Zoom) => {
-    if (n === cur.current) return;
-    cur.current = n;
-    const f = onZoomRef.current;
-    if (f) f(n);
-    else setOwn(n);
-  });
-  const drag = useRef<{ x: number; y: number; moved: boolean } | null>(null);
-  const swallow = useRef(false);
+  const drag = useRef<{ x: number; y: number; far: number; pane: Pane } | null>(null);
 
-  // non-passive listeners: React's onWheel is passive, so it cannot stop the browser's zoom
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
-    const at = (e: { clientX: number; clientY: number }) => {
-      const r = el.getBoundingClientRect();
-      return { x: (e.clientX - r.left) / Math.max(1, r.width), y: (e.clientY - r.top) / Math.max(1, r.height) };
+    const pic = layer.current;
+    if (!el || !pic) return;
+    const room = el.closest<HTMLElement>("[data-zoom-room]");
+    const pane = () => paneOf(el, room, grid);
+
+    cut.current = () => {
+      if (grid) return;
+      if (!el.hasAttribute("data-zoom")) return void (el.style.clipPath = "");
+      const p = pane();
+      el.style.clipPath = `inset(${[p.top - p.box.top, p.box.right - p.right, p.box.bottom - p.bottom, p.left - p.box.left].map((v) => `${v}px`).join(" ")})`;
     };
-    const set = (n: Zoom) => setRef.current(n);
+    let rest = 0;
+    const settle = () => {
+      el.removeAttribute("data-moving");
+      const { s } = motion.goal();
+      if (s > 1) el.setAttribute("data-zoom", s.toFixed(2));
+    };
+    const draw = (z: Zoom) => {
+      const on = z.s > 1;
+      pic.style.transform = transformOf(z);
+      el.toggleAttribute("data-moving", true);
+      window.clearTimeout(rest);
+      rest = window.setTimeout(settle, REST_MS);
+      if (on === el.hasAttribute("data-zoom")) return;
+      el.toggleAttribute("data-zoom", on);
+      cut.current();
+      if (on && grid) room?.dispatchEvent(new CustomEvent(ALONE, { detail: el }));
+      onZoomedRef.current?.(on);
+    };
+    const unwatch = motion.watch(draw);
+    const alone = (e: Event) => {
+      if ((e as CustomEvent).detail !== el) motion.to(ZOOM_WHOLE, GLIDE_MS);
+    };
+    if (grid) room?.addEventListener(ALONE, alone);
+    const sized = new ResizeObserver(() => cut.current());
+    if (room) sized.observe(room);
+
+    // on the stage, or on the tile alone; non-passive: React's onWheel is passive, so it cannot stop the browser's zoom
+    const field = grid || !room ? el : room;
+    const mine = (p: Pane, e: { clientX: number }) => field === el || (e.clientX >= p.left && e.clientX < p.right);
     const onWheel = (e: WheelEvent) => {
-      const mouse = isMouseWheel(e as WheelEvent & { wheelDeltaY?: number });
-      const o = cur.current;
-      if (e.ctrlKey || e.metaKey || (mouse && wheel === "zoom")) {
+      const p = pane();
+      if (!mine(p, e)) return;
+      const z = motion.goal();
+      const w = e as WheelEvent & { wheelDeltaY?: number };
+      const kind = wheelKindOf(w);
+      if (kind === "pinch" || (kind === "notch" && (!grid || z.s > 1))) {
         e.preventDefault();
-        set(zoomAt(o, wheelFactorOf(e.deltaY, e.deltaMode, mouse), at(e)));
-      } else if (o.s > 1 && wheel === "zoom") {
+        motion.to(zoomAt(z, wheelFactorOf(w), atOf(p, e), roomOf(p)), kind === "notch" ? GLIDE_MS : 0);
+      } else if (kind === "scroll" && z.s > 1) {
         e.preventDefault();
-        set(panBy(o, -e.deltaX / Math.max(1, el.clientWidth), -e.deltaY / Math.max(1, el.clientHeight)));
+        motion.to(panBy(z, -e.deltaX / Math.max(1, p.box.width), -e.deltaY / Math.max(1, p.box.height), roomOf(p)));
       }
     };
     // Safari (macOS): a pinch is a gesture, not a ctrl + wheel
     let last = 1;
-    const onGestureStart = (e: Event) => {
-      e.preventDefault();
-      last = 1;
-    };
-    const onGestureChange = (e: Event) => {
-      e.preventDefault();
+    const onGesture = (e: Event) => {
       const g = e as Event & { scale: number; clientX: number; clientY: number };
-      const factor = g.scale / last;
-      last = g.scale;
-      set(zoomAt(cur.current, factor, at(g)));
+      const p = pane();
+      if (!mine(p, g)) return;
+      e.preventDefault();
+      if (e.type === "gesturechange") motion.to(zoomAt(motion.goal(), g.scale / last, atOf(p, g), roomOf(p)));
+      last = e.type === "gesturechange" ? g.scale : 1;
     };
-    const onGestureEnd = (e: Event) => e.preventDefault();
     const opts = { passive: false } as AddEventListenerOptions;
-    el.addEventListener("wheel", onWheel, opts);
-    el.addEventListener("gesturestart", onGestureStart, opts);
-    el.addEventListener("gesturechange", onGestureChange, opts);
-    el.addEventListener("gestureend", onGestureEnd, opts);
+    const gestures = ["gesturestart", "gesturechange", "gestureend"];
+    field.addEventListener("wheel", onWheel, opts);
+    gestures.forEach((g) => field.addEventListener(g, onGesture, opts));
     return () => {
-      el.removeEventListener("wheel", onWheel);
-      el.removeEventListener("gesturestart", onGestureStart);
-      el.removeEventListener("gesturechange", onGestureChange);
-      el.removeEventListener("gestureend", onGestureEnd);
+      unwatch();
+      window.clearTimeout(rest);
+      sized.disconnect();
+      room?.removeEventListener(ALONE, alone);
+      field.removeEventListener("wheel", onWheel);
+      gestures.forEach((g) => field.removeEventListener(g, onGesture));
     };
-  }, [wheel]);
+  }, [motion, grid]);
 
   const down = (e: RPointerEvent<HTMLDivElement>) => {
-    swallow.current = false;
-    if (cur.current.s <= 1 || e.button !== 0) return;
-    drag.current = { x: e.clientX, y: e.clientY, moved: false };
-    e.currentTarget.setPointerCapture(e.pointerId);
+    if (motion.goal().s <= 1 || e.button !== 0) return;
+    const el = e.currentTarget;
+    drag.current = { x: e.clientX, y: e.clientY, far: 0, pane: paneOf(el, el.closest<HTMLElement>("[data-zoom-room]"), grid) };
   };
   const move = (e: RPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
-    const el = box.current;
-    if (!d || !el) return;
+    if (!d) return;
+    // let go outside before it was held
+    if (!(e.buttons & 1)) return void (drag.current = null);
     const dx = e.clientX - d.x;
     const dy = e.clientY - d.y;
-    if (dx === 0 && dy === 0) return;
-    drag.current = { x: e.clientX, y: e.clientY, moved: true };
-    setRef.current(panBy(cur.current, dx / Math.max(1, el.clientWidth), dy / Math.max(1, el.clientHeight)));
+    d.x = e.clientX;
+    d.y = e.clientY;
+    const was = d.far;
+    d.far += Math.abs(dx) + Math.abs(dy);
+    // held from here on: the drag goes on outside the picture. Not on the press: a captured click never reaches the video
+    if (was < CLICK_PX && d.far >= CLICK_PX) e.currentTarget.setPointerCapture(e.pointerId);
+    motion.to(panBy(motion.goal(), dx / Math.max(1, d.pane.box.width), dy / Math.max(1, d.pane.box.height), roomOf(d.pane)));
   };
   const up = () => {
-    if (drag.current?.moved) swallow.current = true;
+    const d = drag.current;
     drag.current = null;
+    if (!d || d.far < CLICK_PX) return;
+    // the click that ends a drag is not one, wherever it lands (beside the picture it would close the Lightbox)
+    const stop = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    window.addEventListener("click", stop, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener("click", stop, true), 0);
   };
 
-  const zoomed = z.s > 1;
   return (
     <div
       ref={box}
-      className={`lb-zoom${zoomed ? " on" : ""}${className ? ` ${className}` : ""}`}
+      className={`lb-zoom${className ? ` ${className}` : ""}`}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
-      onPointerCancel={up}
-      onClickCapture={(e) => {
-        if (!swallow.current) return;
-        swallow.current = false;
-        e.stopPropagation();
-        e.preventDefault();
-      }}
-      onDoubleClick={() => setRef.current(ZOOM_WHOLE)}
-      data-zoom={zoomed ? z.s.toFixed(2) : undefined}
+      onPointerCancel={() => (drag.current = null)}
+      onDoubleClick={() => motion.to(ZOOM_WHOLE, GLIDE_MS)}
     >
-      <div className="lb-zoom-in" style={zoomed ? { transform: transformOf(z), transformOrigin: "0 0" } : undefined}>
+      <div ref={layer} className="lb-zoom-in">
         {children}
       </div>
     </div>

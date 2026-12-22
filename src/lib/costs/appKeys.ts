@@ -29,7 +29,7 @@ export const APP_KEYS: readonly AppKey[] = [
   { name: "WORKFLOWS_TICK_SECRET", service: "Ascensus Lab", purpose: "Lets the database's minute clock move waiting runs", where: [V] },
   { name: "CRON_SECRET", service: "Vercel cron", purpose: "Lets the nightly jobs in (the backup, the reconcile)", where: [V] },
   { name: "RUNPOD_WEBHOOK_TOKEN", service: "RunPod", purpose: "Checks the face swap's finished-job calls", where: [V, T] },
-  { name: "ELEVENLABS_API_KEY", service: "ElevenLabs", purpose: "Dubbing, Her voice and the voice credits", where: [GH] },
+  { name: "ELEVENLABS_API_KEY", service: "ElevenLabs", purpose: "Dubbing, Her voice, Eleven Lipsync and the voice credits", where: [GH] },
   { name: "CLAUDE_GATEWAY_URL", service: "Claude gateway", purpose: "Where the voice lines are rewritten", where: [GH] },
   { name: "CLAUDE_GATEWAY_TOKEN", service: "Claude gateway", purpose: "Signs in to the voice rewrite", where: [GH] },
   { name: "LLM_API_KEY", service: "OpenRouter", purpose: "The voice rewrite when the gateway is off", where: [V] },

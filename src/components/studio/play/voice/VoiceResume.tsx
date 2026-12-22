@@ -41,7 +41,7 @@ export function VoiceResume({ view: r, api, line, noOf, onShow }: {
               <Menu label="Lip-sync model" value={r.lip} options={LIP_OPTIONS} onPick={(x) => isLipModel(x) && api.pick(r.id, x)} />
               {hint ? <span className="l">{hint}</span> : null}
             </div>
-            <button type="button" className="bp-gen" disabled={api.sending} onClick={() => void api.resume([r.id], r.lip)} title={`A new try: the lip-sync alone, on this reel with the ${line ? "line" : "dub"} already made. No ElevenLabs credits.`}>
+            <button type="button" className="bp-gen" disabled={api.sending} onClick={() => void api.resume([r.id], r.lip)} title={`A new try: the lip-sync alone, on this reel with the ${line ? "line" : "dub"} already made. ${r.uses}`}>
               {Icon.spark(14)}
               Resume lip-sync
               {price(r.usd)}
@@ -69,7 +69,7 @@ export function VoiceRelip({ id, api, line }: { id: string; api: VoiceResumeApi;
       {r.again ? (
         <div className="vr-again">
           <Menu label="Model for the new lip-sync" value={r.lip} options={LIP_OPTIONS} onPick={(x) => isLipModel(x) && r.pick(x)} />
-          <button type="button" className="bp-hbtn" disabled={api.sending} onClick={() => void api.resume([r.id], r.lip)} title={`A new try with ${lipInfo(r.lip).name}: the ${line ? "line" : "dub"} is kept, only the lip-sync is paid. This video stays as it is.`}>
+          <button type="button" className="bp-hbtn" disabled={api.sending} onClick={() => void api.resume([r.id], r.lip)} title={`A new try with ${lipInfo(r.lip).name}: the ${line ? "line" : "dub"} is kept, only the lip-sync is paid. ${r.uses} This video stays as it is.`}>
             Lip-sync again
             {price(r.usd)}
           </button>

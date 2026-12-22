@@ -72,7 +72,7 @@ export function projectFailureOf(lang: DubV2Look, project: unknown): DubV2Look {
 }
 
 /** an HTTP answer that is a refusal; `busy` = only "not now" (turn.ts): nothing was started */
-class DubV2Refusal extends Error {
+export class DubV2Refusal extends Error {
   constructor(message: string, readonly http: number, readonly busy: boolean) {
     super(message);
   }
@@ -92,33 +92,35 @@ export function refusalOf(http: number, body: string, statusText = ""): DubV2Ref
   return new DubV2Refusal(`ElevenLabs ${http}${code ? ` [${code}]` : ""}: ${r.message || statusText}`, http, isBusyRefusal({ http, codes, text: r.message }));
 }
 
-const READ_TIMEOUT_MS = 15_000;
-const WRITE_TIMEOUT_MS = 110_000;
+export const READ_TIMEOUT_MS = 15_000;
+export const WRITE_TIMEOUT_MS = 110_000;
+
+/** one call to ElevenLabs on the app's key (the dub's; ELS1: the lip-sync's too, elevenLipsync.ts) → its JSON */
+export async function elevenSend(path: string, init: RequestInit, timeoutMs: number, env: Record<string, string | undefined> = process.env): Promise<unknown> {
+  const key = (env.ELEVENLABS_API_KEY ?? "").trim();
+  const base = (env.ELEVENLABS_BASE_URL ?? "https://api.elevenlabs.io").replace(/\/+$/, "");
+  if (!key) throw new Error("ELEVENLABS_API_KEY is not configured.");
+  const read = (init.method ?? "GET").toUpperCase() === "GET";
+  for (let i = 0; ; i++) {
+    let res: Response;
+    try {
+      res = await fetch(`${base}${path}`, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeoutMs), headers: { "xi-api-key": key, ...((init.headers as Record<string, string>) ?? {}) } });
+    } catch (err) {
+      // a read is tried once more after a cut; a paid POST never is
+      if (read && i === 0) continue;
+      const name = (err as Error)?.name;
+      throw new Error(name === "TimeoutError" || name === "AbortError" ? `ElevenLabs did not answer in ${Math.round(timeoutMs / 1000)}s.` : `ElevenLabs could not be reached (${(err as Error)?.message ?? err}).`);
+    }
+    if (res.ok) return res.json();
+    if (read && i === 0 && (res.status === 429 || res.status >= 500)) continue;
+    throw refusalOf(res.status, await res.text().catch(() => ""), res.statusText);
+  }
+}
 
 class DubV2 {
-  private readonly key: string;
-  private readonly base: string;
-  constructor(env: Record<string, string | undefined> = process.env) {
-    this.key = (env.ELEVENLABS_API_KEY ?? "").trim();
-    this.base = (env.ELEVENLABS_BASE_URL ?? "https://api.elevenlabs.io").replace(/\/+$/, "");
-  }
-  private async send(path: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
-    if (!this.key) throw new Error("ELEVENLABS_API_KEY is not configured.");
-    const read = (init.method ?? "GET").toUpperCase() === "GET";
-    for (let i = 0; ; i++) {
-      let res: Response;
-      try {
-        res = await fetch(`${this.base}${path}`, { ...init, cache: "no-store", signal: AbortSignal.timeout(timeoutMs), headers: { "xi-api-key": this.key, ...((init.headers as Record<string, string>) ?? {}) } });
-      } catch (err) {
-        // a read is tried once more after a cut; a paid POST never is
-        if (read && i === 0) continue;
-        const name = (err as Error)?.name;
-        throw new Error(name === "TimeoutError" || name === "AbortError" ? `ElevenLabs did not answer in ${Math.round(timeoutMs / 1000)}s.` : `ElevenLabs could not be reached (${(err as Error)?.message ?? err}).`);
-      }
-      if (res.ok) return res.json();
-      if (read && i === 0 && (res.status === 429 || res.status >= 500)) continue;
-      throw refusalOf(res.status, await res.text().catch(() => ""), res.statusText);
-    }
+  constructor(private readonly env: Record<string, string | undefined> = process.env) {}
+  private send(path: string, init: RequestInit, timeoutMs: number): Promise<unknown> {
+    return elevenSend(path, init, timeoutMs, this.env);
   }
   /** VE7: a paid POST; a "not now" refusal → BusyError (the run waits its turn), anything else as it came */
   private async ask(path: string, init: RequestInit, projectId: string | null): Promise<unknown> {
