@@ -101,7 +101,7 @@ function resampleBilinear(src: Float32Array, sw: number, sh: number, dw: number,
 }
 
 /** Fast separable box blur for RGB guided filter */
-function boxFilter(src: Float32Array, w: number, h: number, r: number, tmp: Float32Array, dst: Float32Array): void {
+export function boxFilter(src: Float32Array, w: number, h: number, r: number, tmp: Float32Array, dst: Float32Array): void {
   const inv = 1 / (2 * r + 1);
   // horizontal
   for (let y = 0; y < h; y++) {

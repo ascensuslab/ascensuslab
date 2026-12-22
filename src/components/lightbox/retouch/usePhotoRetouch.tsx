@@ -405,7 +405,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const recipeRef = useRef(recipe);
   const useAiBgRef = useRef(useAiBg);
-  // BP2: Breasts, Arms, Waist, Thighs and Hips fitted to her body-part map (null until it ran); kept apart from `analysis` so the AI
+  // BP2: Head, Breasts, Arms, Waist, Thighs and Hips fitted to her body-part map (null until it ran); kept apart from `analysis` so the AI
   // fill that may be running at the same time is not restarted
   const [partFit, setPartFit] = useState<PartFit | null>(null);
   const effectiveAnalysis = useMemo<BodyAnalysis | null>(
@@ -715,11 +715,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     };
   }, [needAiBg, analysis]);
 
-  // BP2: the first move of Breasts, Arms, Waist, Butt / Hips or Thighs reads her body-part map once and fits those zones to her outline (hand-dragged
+  // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs reads her body-part map once and fits those zones to her outline (hand-dragged
   // masks still win: editedZones sits on top of partFit in effectiveAnalysis)
   const needParts = Boolean(
     analysis?.hasPose &&
-      (recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
+      (recipe.body.head !== 0 || recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
   );
   useEffect(() => {
     if (!needParts || partsStartedRef.current) return;

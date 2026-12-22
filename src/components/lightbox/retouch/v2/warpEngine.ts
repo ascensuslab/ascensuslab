@@ -408,7 +408,10 @@ export function buildDisplacementField(
             const yExtra = v > pivotY ? smoothstep(neckEnd, pivotY, v) : 1.0;
             du += (u - pivotX) * k;
             let dvHead = (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
-            if (topEdge <= 0.015 && dvHead < 0 && v < pivotY) {
+            // a head the picture cuts stays joined to its top edge; one that only comes near it (cutTop false) scales freely
+            // over the locked background (BP4)
+            const cut = recipe.lockBackground && hd.cutTop !== undefined ? hd.cutTop : topEdge <= 0.015;
+            if (cut && dvHead < 0 && v < pivotY) {
               const borderPin = smoothstep(0.0, Math.max(0.08, boxH * 0.36), v);
               dvHead *= borderPin;
             }

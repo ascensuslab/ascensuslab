@@ -1,5 +1,5 @@
 /**
- * BP2 (2026-12-21): the Arms, Waist, Thighs, Hips and Breasts zones from her body-part map (partMap.ts: FASHN + SCHP), pure. Each takes the pose
+ * BP2 (2026-12-21): the Arms, Waist, Thighs, Hips, Breasts and Head zones from her body-part map (partMap.ts: FASHN + SCHP), pure. Each takes the pose
  * zone (placed from the pose points) and fits it to her real outline; a part the map did not find keeps the pose zone.
  * A map pixel counts only inside the editor's own cut-out of her (alpha ≥ 0.5), so the model's softer edge never spills
  * onto the background.
@@ -14,6 +14,8 @@
  * - Hips (Butt / Hips): the outline of her torso + thighs at the pose's hip line, arms and hands left out, × 1.18; on a
  *   turned or back view the butt box says which side sticks out.
  * - Breasts: BP1's breast boxes cut to her body on the map, then BP1's circles.
+ * - Head (BP4, 2026-12-22): the box round ALL her hair and face down to the chin. The pose box is measured from her ears
+ *   and stops at 1.45 × that, so on a turned face it ended in the middle of her hair and Head folded it there.
  */
 import type { BodyAnalysis } from "./types";
 import type { PartBox } from "./bodyParts";
@@ -24,6 +26,7 @@ type Arm = NonNullable<BodyAnalysis["arms"]["left"]>;
 type Thigh = NonNullable<BodyAnalysis["thighs"]["left"]>;
 type Waist = NonNullable<BodyAnalysis["waist"]>;
 type Hips = NonNullable<BodyAnalysis["hips"]>;
+type Head = NonNullable<BodyAnalysis["head"]>;
 
 /** the q-quantile (0..1) of a list, sorted copy */
 function quantile(xs: number[], q: number): number {
@@ -254,10 +257,60 @@ export function chestFromMap(a: BodyAnalysis, map: PartMap): BodyAnalysis["chest
   return c ? { ...c, rx: a.chest.rx, ry: a.chest.ry } : a.chest;
 }
 
-/** the zones the part map fits */
-export type PartFit = Pick<BodyAnalysis, "arms" | "waist" | "thighs" | "hips" | "chest">;
+/**
+ * her head: the pose box widened to every head pixel (face, hair, hat) joined to her face, from the crown to halfway down
+ * the neck's fade. The box never shrinks: a hat or earmuffs the map misses stay inside it. The chin and the point the head
+ * scales about stay the pose's.
+ */
+export function headFromMap(head: Head, map: PartMap): Head {
+  const { w, h, data } = map;
+  const bottom = Math.min(h - 1, Math.floor((head.chinY + (head.neckEnd - head.chinY) * 0.5) * h));
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const add = (x: number, y: number) => {
+    if (x < 0 || x >= w || y < 0 || y > bottom) return;
+    const i = y * w + x;
+    if (seen[i] || data[i] !== PART.head) return;
+    seen[i] = 1;
+    stack.push(i);
+  };
+  // from the middle of her face outwards, so someone else's head beside her is not hers
+  for (let y = Math.floor((head.cy - head.ry * 0.4) * h); y <= (head.cy + head.ry * 0.4) * h; y++) {
+    for (let x = Math.floor((head.cx - head.rx * 0.4) * w); x <= (head.cx + head.rx * 0.4) * w; x++) add(x, y);
+  }
+  let l = w;
+  let r = -1;
+  let t = h;
+  let n = 0;
+  while (stack.length) {
+    const i = stack.pop()!;
+    const x = i % w;
+    const y = (i - x) / w;
+    n++;
+    if (x < l) l = x;
+    if (x > r) r = x;
+    if (y < t) t = y;
+    add(x - 1, y);
+    add(x + 1, y);
+    add(x, y - 1);
+    add(x, y + 1);
+  }
+  // under a third of the pose's head found = the map can't say
+  if (n < Math.PI * head.rx * w * head.ry * h * 0.33) return head;
+  const pad = 0.008;
+  return {
+    ...head,
+    boxLeft: Math.max(0, Math.min(head.boxLeft, l / w - pad)),
+    boxRight: Math.min(1, Math.max(head.boxRight, (r + 1) / w + pad)),
+    boxTop: Math.max(0, Math.min(head.boxTop, t / h - pad)),
+    cutTop: t <= 1,
+  };
+}
 
-/** Arms, Waist, Thighs, Hips and the breasts fitted to the part map (trimmed to her cut-out); the rest as it was. */
+/** the zones the part map fits */
+export type PartFit = Pick<BodyAnalysis, "head" | "arms" | "waist" | "thighs" | "hips" | "chest">;
+
+/** Head, Arms, Waist, Thighs, Hips and the breasts fitted to the part map (trimmed to her cut-out); the rest as it was. */
 export function zonesFromPartMap(a: BodyAnalysis, map: PartMap): PartFit {
   const m = trimToCutout(map, a.alpha, a.maskW, a.maskH);
   const aspect = a.width / Math.max(1, a.height);
@@ -266,6 +319,7 @@ export function zonesFromPartMap(a: BodyAnalysis, map: PartMap): PartFit {
   const hipY = a.legsBand?.hipY ?? 1;
   const bottom = hipY - (hipY - top) * 0.15;
   return {
+    head: a.head ? headFromMap(a.head, m) : null,
     arms: {
       left: a.arms.left ? armFromMap(a.arms.left, m, aspect) : null,
       right: a.arms.right ? armFromMap(a.arms.right, m, aspect) : null,

@@ -20,8 +20,8 @@
  *
  * Both models on our own storage: `vendor/edit-v2/schp-pascal-7-int8.onnx` (69,148,800 B, sha256 66b12766…) and
  * `vendor/edit-v2/fashn-human-parser-int8.onnx` (66,817,583 B, sha256 83838094…), = HF's files. Each takes ~4–5 s on one
- * CPU thread, so they run in two workers at once (the sliders stay smooth), once per picture, the first time Arms,
- * Waist or Thighs moves.
+ * CPU thread, so they run in two workers at once (the sliders stay smooth), once per picture, the first time Head, Breasts,
+ * Arms, Waist, Butt / Hips or Thighs moves.
  *
  * Tensor contracts: SCHP pixel_values float32 [1, 3, 512, 512], RGB 0..1 normalised with its BGR-trained constants (mean
  * 0.406 0.456 0.485, std 0.225 0.224 0.229 for R G B), the whole picture fitted in and padded with the mean colour (the

@@ -1,3 +1,5 @@
+import { boxFilter } from "./detectSubject";
+
 /**
  * Builds the two layers that enable Peachy-style background-preserving body & mesh warping:
  *
@@ -257,6 +259,93 @@ function bleedForegroundColor(rgba: Uint8ClampedArray, alpha: Float32Array, w: n
   return out;
 }
 
+/** the matte's long side at most (BP4): the picture's own size up to 2K */
+const MATTE_SIDE = 2048;
+
+/**
+ * BP4 (2026-12-22): her cut-out's edge at (nearly) the picture's own size. The 512 px matte stretched over a 1600 px
+ * picture is a staircase of 3 px steps, which showed on every outline a slider moved. The guided filter's two planes are
+ * smooth, so they are made at the matte's size, stretched, and applied to the full-size brightness (He & Sun's fast
+ * guided filter): the edge follows her real outline.
+ */
+function fineMatte(
+  img: HTMLImageElement | HTMLCanvasElement,
+  rgba: Uint8ClampedArray,
+  alpha: Float32Array,
+  w: number,
+  h: number,
+  fullW: number,
+  fullH: number,
+): { w: number; h: number; data: Float32Array } {
+  const n = w * h;
+  const lum = new Float32Array(n);
+  const ll = new Float32Array(n);
+  const la = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const l = (0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]) / 255;
+    lum[i] = l;
+    ll[i] = l * l;
+    la[i] = l * alpha[i];
+  }
+  const tmp = new Float32Array(n);
+  const box = (src: Float32Array) => {
+    const out = new Float32Array(n);
+    boxFilter(src, w, h, 3, tmp, out);
+    return out;
+  };
+  const mL = box(lum);
+  const mA = box(alpha);
+  const mLL = box(ll);
+  const mLA = box(la);
+  const a = new Float32Array(n);
+  const b = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    a[i] = (mLA[i] - mL[i] * mA[i]) / (Math.max(0, mLL[i] - mL[i] * mL[i]) + 0.0015);
+    b[i] = mA[i] - a[i] * mL[i];
+  }
+  const sa = box(a);
+  const sb = box(b);
+
+  const k = Math.min(1, MATTE_SIDE / Math.max(fullW, fullH));
+  const W = Math.max(1, Math.round(fullW * k));
+  const H = Math.max(1, Math.round(fullH * k));
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const cx = c.getContext("2d", { willReadFrequently: true })!;
+  cx.drawImage(img, 0, 0, W, H);
+  const px = cx.getImageData(0, 0, W, H).data;
+  const data = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) {
+    const fy = Math.max(0, Math.min(h - 1, ((y + 0.5) * h) / H - 0.5));
+    const y0 = Math.floor(fy);
+    const r0 = y0 * w;
+    const r1 = Math.min(h - 1, y0 + 1) * w;
+    const ty = fy - y0;
+    for (let x = 0; x < W; x++) {
+      const fx = Math.max(0, Math.min(w - 1, ((x + 0.5) * w) / W - 0.5));
+      const x0 = Math.floor(fx);
+      const x1 = Math.min(w - 1, x0 + 1);
+      const tx = fx - x0;
+      const k00 = (1 - tx) * (1 - ty);
+      const k10 = tx * (1 - ty);
+      const k01 = (1 - tx) * ty;
+      const k11 = tx * ty;
+      const A = sa[r0 + x0] * k00 + sa[r0 + x1] * k10 + sa[r1 + x0] * k01 + sa[r1 + x1] * k11;
+      const B = sb[r0 + x0] * k00 + sb[r0 + x1] * k10 + sb[r1 + x0] * k01 + sb[r1 + x1] * k11;
+      const i = y * W + x;
+      const l = (0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]) / 255;
+      // half way at 0.65, where the matte used to cut (it was applied twice)
+      const t = Math.max(0, Math.min(1, (A * l + B - 0.35) / 0.6));
+      data[i] = t * t * (3 - 2 * t);
+    }
+  }
+  // one pixel of softness, so the edge stays smooth when a slider stretches it
+  const soft = new Float32Array(W * H);
+  boxFilter(data, W, H, 1, new Float32Array(W * H), soft);
+  return { w: W, h: H, data: soft };
+}
+
 /**
  * Builds both the decontaminated foreground layer and clean-plate background layer.
  * Keeps original resolution for crisp export while running inpaint at working matte resolution
@@ -441,8 +530,9 @@ export function buildTwoLayers(
   bctx.imageSmoothingQuality = "high";
   bctx.drawImage(fillLow, 0, 0, fullW, fullH);
 
-  // 3) Foreground decontaminated canvas (working resolution alpha + decontaminated RGB, upscaled cleanly onto full-res RGB)
+  // 3) Foreground decontaminated canvas (decontaminated RGB, upscaled cleanly under the full-res RGB)
   const fgCleanLow = bleedForegroundColor(wRgba, alpha, maskW, maskH, 3);
+  for (let i = 3; i < fgCleanLow.length; i += 4) fgCleanLow[i] = 255; // colour only: the fine matte below cuts her out
   const fgLowCanvas = document.createElement("canvas");
   fgLowCanvas.width = maskW;
   fgLowCanvas.height = maskH;
@@ -461,14 +551,15 @@ export function buildTwoLayers(
   fgCtx.drawImage(fgLowCanvas, 0, 0, fullW, fullH);
 
   // Build crisp full-res alpha mask canvas
-  const alphaLow = document.createElement("canvas");
-  alphaLow.width = maskW;
-  alphaLow.height = maskH;
-  const actx = alphaLow.getContext("2d")!;
-  const aData = actx.createImageData(maskW, maskH);
-  const innerData = actx.createImageData(maskW, maskH);
-  for (let i = 0; i < maskW * maskH; i++) {
-    const a = alpha[i];
+  const matte = fineMatte(img, wRgba, alpha, maskW, maskH, fullW, fullH);
+  const alphaFine = document.createElement("canvas");
+  alphaFine.width = matte.w;
+  alphaFine.height = matte.h;
+  const actx = alphaFine.getContext("2d")!;
+  const aData = actx.createImageData(matte.w, matte.h);
+  const innerData = actx.createImageData(matte.w, matte.h);
+  for (let i = 0; i < matte.data.length; i++) {
+    const a = matte.data[i];
     const b = clampByte(a * 255);
     aData.data[i * 4 + 3] = b;
     // Interior core mask (only where fully opaque foreground, > 0.88)
@@ -481,11 +572,11 @@ export function buildTwoLayers(
   sharpCore.width = fullW;
   sharpCore.height = fullH;
   const sctx = sharpCore.getContext("2d")!;
-  const coreLow = document.createElement("canvas");
-  coreLow.width = maskW;
-  coreLow.height = maskH;
-  coreLow.getContext("2d")!.putImageData(innerData, 0, 0);
-  sctx.drawImage(coreLow, 0, 0, fullW, fullH);
+  const coreFine = document.createElement("canvas");
+  coreFine.width = matte.w;
+  coreFine.height = matte.h;
+  coreFine.getContext("2d")!.putImageData(innerData, 0, 0);
+  sctx.drawImage(coreFine, 0, 0, fullW, fullH);
   sctx.globalCompositeOperation = "source-in";
   sctx.drawImage(img, 0, 0, fullW, fullH);
 
@@ -493,7 +584,7 @@ export function buildTwoLayers(
   // Apply final refined alpha channel cleanly
   actx.putImageData(aData, 0, 0);
   fgCtx.globalCompositeOperation = "destination-in";
-  fgCtx.drawImage(alphaLow, 0, 0, fullW, fullH);
+  fgCtx.drawImage(alphaFine, 0, 0, fullW, fullH);
   fgCtx.globalCompositeOperation = "source-over";
 
   // 4) Skin mask canvas

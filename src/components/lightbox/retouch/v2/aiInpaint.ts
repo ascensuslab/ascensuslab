@@ -13,6 +13,7 @@
  */
 
 import { storageBase } from "@/lib/brand";
+import { holeAround, layRim, rimMap } from "./rimFill";
 
 const ORT_VERSION = "1.31.1";
 export const ORT_CDN = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist`;
@@ -218,22 +219,8 @@ async function buildAiCleanPlateInner(
     }
   }
 
-  const dil = new Uint8Array(W * H);
-  // +6 px at 768px (~14-17px at full 2K) cleanly erases wispy flyaway hair strands around the crown
-  const rad = 6;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      if (maskBin[y * W + x]) {
-        const y0 = Math.max(0, y - rad);
-        const y1 = Math.min(H - 1, y + rad);
-        const x0 = Math.max(0, x - rad);
-        const x1 = Math.min(W - 1, x + rad);
-        for (let yy = y0; yy <= y1; yy++) {
-          for (let xx = x0; xx <= x1; xx++) dil[yy * W + xx] = 1;
-        }
-      }
-    }
-  }
+  // +7 px at 768px (~14-17px at full 2K) cleanly erases wispy flyaway hair strands around the crown
+  const dil = holeAround(maskBin, W, H, 7);
 
   // Pack NCHW uint8 tensors: image [1,3,H,W] and mask [1,1,H,W] (0 = inpaint, 255 = keep)
   const hw = W * H;
@@ -290,6 +277,30 @@ async function buildAiCleanPlateInner(
   bctx.imageSmoothingEnabled = true;
   bctx.imageSmoothingQuality = "high";
   bctx.drawImage(aiLow, 0, 0, fullW, fullH);
+  // BP4: on a textured background and in a narrow gap the real background goes on beside her outline (rimFill.ts)
+  if (outW === W && outH === H) rimOnto(bctx, img, dil, rgba, outImg.data, W, H, fullW, fullH);
 
   return { canvas: bgCleanCanvas, backend, ms: Math.round(performance.now() - t0) };
+}
+
+/** the mirrored strip of real background (rimFill.ts) laid over a filled plate, at the picture's full size */
+export function rimOnto(
+  plate: CanvasRenderingContext2D,
+  img: HTMLImageElement | HTMLCanvasElement,
+  hole: Uint8Array,
+  rgba: Uint8ClampedArray,
+  fill: Uint8ClampedArray,
+  w: number,
+  h: number,
+  fullW: number,
+  fullH: number,
+): void {
+  const src = document.createElement("canvas");
+  src.width = fullW;
+  src.height = fullH;
+  const sctx = src.getContext("2d", { willReadFrequently: true })!;
+  sctx.drawImage(img, 0, 0, fullW, fullH);
+  const out = plate.getImageData(0, 0, fullW, fullH);
+  layRim(out.data, sctx.getImageData(0, 0, fullW, fullH).data, fullW, fullH, rimMap(hole, rgba, fill, w, h));
+  plate.putImageData(out, 0, 0);
 }

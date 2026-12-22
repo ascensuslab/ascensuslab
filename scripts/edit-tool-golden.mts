@@ -192,5 +192,62 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("warp: a fitted arm moves its edge like the pose capsule did (≈ 0.9 × the full squeeze), nothing 3 r away; the wide pose arm reached it", [r3(fieldAt(fitArm, 0.53) / (0.03 * 0.42)), fieldAt(fitArm, 0.59), Math.abs(fieldAt({ ...fitArm, r: 0.1, fit: false }, 0.59)) > 0.01], [0.896, 0, true]);
 }
 
+// ── BP4 (2026-12-22): the head box round all her hair, and the strip of real background beside her outline ──
+{
+  const { headFromMap } = await import("@/components/lightbox/retouch/v2/partZones");
+  const { PART } = await import("@/components/lightbox/retouch/v2/partMap");
+  const { distanceInside, holeAround, layRim, rimMap } = await import("@/components/lightbox/retouch/v2/rimFill");
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const W = 200;
+  const H = 400;
+  const map = () => ({ w: W, h: H, data: new Uint8Array(W * H) });
+  const paint = (m: { data: Uint8Array }, id: number, x0: number, x1: number, y0: number, y1: number) => {
+    for (let y = Math.round(y0 * H); y < Math.round(y1 * H); y++) for (let x = Math.round(x0 * W); x < Math.round(x1 * W); x++) m.data[y * W + x] = id;
+  };
+  const head = { cx: 0.6, cy: 0.2, rx: 0.1, ry: 0.06, chinY: 0.26, boxLeft: 0.48, boxRight: 0.72, boxTop: 0.12, neckEnd: 0.32, hairMinX: 0.5, hairMaxX: 0.7, hairMinY: 0.13, hairMaxY: 0.28 };
+  // a turned head: her hair reaches back to 0.3; someone else's head stands apart at 0.85
+  const hm = map();
+  paint(hm, PART.head, 0.3, 0.7, 0.1, 0.35);
+  paint(hm, PART.head, 0.85, 0.95, 0.1, 0.3);
+  const hf = headFromMap(head, hm);
+  check("Head: the box takes in all her hair (not another head beside her), never shrinks; chin, middle and neck kept", [r3(hf.boxLeft), hf.boxRight, r3(hf.boxTop), hf.cutTop, hf.chinY, hf.cx, hf.neckEnd], [0.292, 0.72, 0.092, false, 0.26, 0.6, 0.32]);
+  const cut = map();
+  paint(cut, PART.head, 0.5, 0.7, 0, 0.3);
+  check("Head: one the picture's top cuts says so; nothing found on her face keeps the pose box", [headFromMap(head, cut).cutTop, headFromMap(head, map())], [true, head]);
+
+  // a 40 × 20 strip: her in columns 10..29 → the exact distance to the background
+  const w = 40;
+  const h = 20;
+  const her = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 10; x < 30; x++) her[y * w + x] = 1;
+  const d = distanceInside(her, w, h);
+  check("the distance to the background is exact; 0 outside her", [d[5 * w + 9], d[5 * w + 10], d[5 * w + 19], d[5 * w + 29]], [0, 1, 10, 1]);
+  // two parts of her with a 7 px gap (columns 10..16): the ring would swallow it, its middle stays background
+  const two = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) two[y * w + x] = (x >= 3 && x < 10) || (x >= 17 && x < 30) ? 1 : 0;
+  const hole = holeAround(two, w, h, 5);
+  check("a narrow gap keeps its middle; beside open background the whole ring is filled", [hole[5 * w + 10], hole[5 * w + 13], hole[5 * w + 16], hole[5 * w + 30], hole[5 * w + 34], hole[5 * w + 35]], [1, 0, 1, 1, 1, 0]);
+  // a plain grey gap 6 px wide in a 400 px picture, MI-GAN's fill blue: the grey goes on; far from any gap the blue stays
+  const GW = 400;
+  const GH = 60;
+  const g = new Uint8Array(GW * GH);
+  const px = new Uint8ClampedArray(GW * GH * 4);
+  const blue = new Uint8ClampedArray(GW * GH * 4);
+  for (let y = 0; y < GH; y++) {
+    for (let x = 0; x < GW; x++) {
+      const i = y * GW + x;
+      const inGap = x >= 100 && x < 106;
+      g[i] = (x >= 40 && x < 260 && !inGap) ? 1 : 0;
+      px.set([110, 112, 108, 255], i * 4);
+      blue.set([20, 90, 140, 255], i * 4);
+    }
+  }
+  const m = rimMap(g, px, blue, GW, GH);
+  const plate = Uint8ClampedArray.from(blue);
+  layRim(plate, px, GW, GH, m);
+  const at = (x: number) => [...plate.slice((30 * GW + x) * 4, (30 * GW + x) * 4 + 3)];
+  check("a plain gap's own background goes on beside it; at her open side and deep behind her MI-GAN's fill stays", [at(108), at(256), at(180)], [[110, 112, 108], [20, 90, 140], [20, 90, 140]]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

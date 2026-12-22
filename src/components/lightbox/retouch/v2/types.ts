@@ -150,6 +150,8 @@ export type BodyAnalysis = {
     hairMaxX: number;
     hairMinY: number;
     hairMaxY: number;
+    /** BP4, from the part map: whether the picture's top edge cuts her head (absent = not known, judged by boxTop) */
+    cutTop?: boolean;
   } | null;
   chest: { cx: number; cy: number; rx: number; ry: number; leftCx: number; rightCx: number; facingSide: number } | null;
   waist: { cx: number; cy: number; rx: number; ry: number } | null;
