@@ -14,6 +14,7 @@
  * output0 float32 [1, 22, N]: per anchor cx, cy, w, h (input pixels) then 18 class scores.
  */
 
+import { newCanvas } from "./canvas";
 import { storageBase } from "@/lib/brand";
 import { runModel, type ModelInput } from "./modelWorker";
 
@@ -96,7 +97,7 @@ export async function detectBodyParts(img: HTMLCanvasElement | HTMLImageElement)
     const s = SIZE / Math.max(W, H);
     const cw = Math.max(1, Math.round(W * s));
     const ch = Math.max(1, Math.round(H * s));
-    const c = document.createElement("canvas");
+    const c = newCanvas();
     c.width = SIZE;
     c.height = SIZE;
     const ctx = c.getContext("2d", { willReadFrequently: true })!;

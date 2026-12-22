@@ -1,5 +1,7 @@
 import type { BodyAnalysis, Pt } from "./types";
+import { inModuleWorker } from "@/lib/videoEditor/v2/fx/ml/mediapipe";
 import { detectBodyParts, warmBodyParts, type PartBox } from "./bodyParts";
+import { newCanvas } from "./canvas";
 
 const MP_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.0";
 const POSE_MODEL =
@@ -19,12 +21,12 @@ type MpSegRes = {
 };
 
 type MpBundle = {
-  pose: { detect: (img: HTMLCanvasElement) => MpPoseRes };
-  seg: { segment: (img: HTMLCanvasElement) => MpSegRes } | null;
+  pose: { detect: (img: HTMLCanvasElement) => MpPoseRes; close?: () => void };
+  seg: { segment: (img: HTMLCanvasElement) => MpSegRes; close?: () => void } | null;
 };
 
 type MpModule = {
-  FilesetResolver: { forVisionTasks: (basePath: string) => Promise<unknown> };
+  FilesetResolver: { forVisionTasks: (basePath: string, useModule?: boolean) => Promise<unknown> };
   PoseLandmarker: { createFromOptions: (fileset: unknown, opts: Record<string, unknown>) => Promise<MpBundle["pose"]> };
   ImageSegmenter: { createFromOptions: (fileset: unknown, opts: Record<string, unknown>) => Promise<NonNullable<MpBundle["seg"]>> };
 };
@@ -40,7 +42,7 @@ async function loadMediaPipe(): Promise<MpBundle> {
       } catch {
         mod = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${MP_CDN}/+esm`)) as MpModule;
       }
-      const fileset = await mod.FilesetResolver.forVisionTasks(`${MP_CDN}/wasm`);
+      const fileset = await mod.FilesetResolver.forVisionTasks(`${MP_CDN}/wasm`, inModuleWorker());
       const createPose = async (delegate: "GPU" | "CPU") =>
         mod.PoseLandmarker.createFromOptions(fileset, {
           baseOptions: { modelAssetPath: POSE_MODEL, delegate },
@@ -71,6 +73,15 @@ async function loadMediaPipe(): Promise<MpBundle> {
     });
   }
   return mpPromise;
+}
+
+/** Frees the finders (VB1: the video editor's worker, before the background models need the room). */
+export async function closePhotoAnalysis(): Promise<void> {
+  const open = mpPromise;
+  mpPromise = null;
+  const mp = await open?.catch(() => null);
+  mp?.pose.close?.();
+  mp?.seg?.close?.();
 }
 
 /** Gets the finders ready while the picture still loads (SP1): nothing here waits for the other. */
@@ -277,7 +288,11 @@ export function chestFromParts(
   };
 }
 
-export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElement): Promise<BodyAnalysis> {
+/** what a caller can do without (VB1: a video asks for the body-part detector on every third frame, and never for skin) */
+export type AnalysisWish = { parts?: boolean; /** false = `skin` and `hair` stay empty */ skin?: boolean };
+
+export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElement, how: AnalysisWish = {}): Promise<BodyAnalysis> {
+  const { parts: withParts = true, skin: withSkin = true } = how;
   const width = "naturalWidth" in img ? img.naturalWidth : img.width;
   const height = "naturalHeight" in img ? img.naturalHeight : img.height;
 
@@ -287,7 +302,7 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
   const maskW = Math.max(64, Math.round(width * scale));
   const maskH = Math.max(64, Math.round(height * scale));
 
-  const work = document.createElement("canvas");
+  const work = newCanvas();
   work.width = maskW;
   work.height = maskH;
   const ctx = work.getContext("2d", { willReadFrequently: true })!;
@@ -296,13 +311,13 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
 
   // Feed a compact 512px copy to MediaPipe inference (fast), then guided-filter refine at full 960px!
   const mpScale = Math.min(1, 512 / Math.max(maskW, maskH));
-  const mpCanvas = document.createElement("canvas");
+  const mpCanvas = newCanvas();
   mpCanvas.width = Math.max(64, Math.round(maskW * mpScale));
   mpCanvas.height = Math.max(64, Math.round(maskH * mpScale));
   mpCanvas.getContext("2d")!.drawImage(work, 0, 0, mpCanvas.width, mpCanvas.height);
 
   // BP1: the body-part detector runs beside MediaPipe (its own runtime); null when it can't load
-  const partsPromise = detectBodyParts(work);
+  const partsPromise = withParts ? detectBodyParts(work) : Promise.resolve(null);
   const { pose, seg } = await loadMediaPipe();
   const poseRes = pose.detect(mpCanvas);
   const segRes = seg ? seg.segment(mpCanvas) : null;
@@ -318,18 +333,18 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
       const sw = conf[0].width;
       const sh = conf[0].height;
       const bgArr = conf[0].getAsFloat32Array();
-      const hairArr = conf[1].getAsFloat32Array();
-      const bodySkinArr = conf[2].getAsFloat32Array();
-      const faceSkinArr = conf[3].getAsFloat32Array();
       const fgLow = new Float32Array(sw * sh);
-      const skinLow = new Float32Array(sw * sh);
-      for (let i = 0; i < sw * sh; i++) {
-        fgLow[i] = clamp01(1 - bgArr[i]);
-        skinLow[i] = clamp01(bodySkinArr[i] + faceSkinArr[i]);
-      }
+      for (let i = 0; i < sw * sh; i++) fgLow[i] = clamp01(1 - bgArr[i]);
       rawAlpha = resampleBilinear(fgLow, sw, sh, maskW, maskH);
-      skin = resampleBilinear(skinLow, sw, sh, maskW, maskH);
-      hair = resampleBilinear(hairArr, sw, sh, maskW, maskH);
+      if (withSkin) {
+        const hairArr = conf[1].getAsFloat32Array();
+        const bodySkinArr = conf[2].getAsFloat32Array();
+        const faceSkinArr = conf[3].getAsFloat32Array();
+        const skinLow = new Float32Array(sw * sh);
+        for (let i = 0; i < sw * sh; i++) skinLow[i] = clamp01(bodySkinArr[i] + faceSkinArr[i]);
+        skin = resampleBilinear(skinLow, sw, sh, maskW, maskH);
+        hair = resampleBilinear(hairArr, sw, sh, maskW, maskH);
+      }
     }
 
     // Blend pose segmentation mask slightly when available (helps catch limbs/boots multiclass misses)
@@ -357,12 +372,14 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
 
   // Refine person alpha and skin mask to exact image edges using guided filter
   const alpha = guidedRefineMask(rawAlpha, rgba, maskW, maskH, 5, 0.0022);
-  const refinedSkin = guidedRefineMask(skin, rgba, maskW, maskH, 4, 0.0025);
-  // Keep skin strictly inside the refined person foreground matte
-  for (let i = 0; i < refinedSkin.length; i++) {
-    refinedSkin[i] = Math.min(refinedSkin[i], alpha[i]);
+  if (withSkin) {
+    const refinedSkin = guidedRefineMask(skin, rgba, maskW, maskH, 4, 0.0025);
+    // Keep skin strictly inside the refined person foreground matte
+    for (let i = 0; i < refinedSkin.length; i++) {
+      refinedSkin[i] = Math.min(refinedSkin[i], alpha[i]);
+    }
+    skin = refinedSkin;
   }
-  skin = refinedSkin;
 
   const lms = poseRes.landmarks?.[0] ?? null;
   const hasPose = Boolean(lms && lms.length >= 25);

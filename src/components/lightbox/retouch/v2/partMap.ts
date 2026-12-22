@@ -34,6 +34,7 @@
  * the picture resized to it, ImageNet mean / std, logits [1, 18, 144, 96].
  */
 
+import { newCanvas } from "./canvas";
 import { storageBase } from "@/lib/brand";
 import { gpuReady, giveUpGpu, modelsKept, runModel } from "./modelWorker";
 
@@ -105,7 +106,7 @@ const urlOf = (f: { path: string }) => `${storageBase()}/${f.path}`;
 
 async function runParser(spec: ModelSpec, onGpu: boolean, img: HTMLImageElement | HTMLCanvasElement, W: number, H: number, outW: number, outH: number, signal?: AbortSignal): Promise<PartMap> {
   // the model's input, drawn here (the worker has no DOM)
-  const c = document.createElement("canvas");
+  const c = newCanvas();
   c.width = spec.inW;
   c.height = spec.inH;
   const g = c.getContext("2d", { willReadFrequently: true })!;
