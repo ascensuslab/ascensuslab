@@ -6,9 +6,14 @@
 .vr-why{font-size:12px;line-height:1.45;color:var(--m-mute);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
 .vr-lip{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;max-width:100%}
 .vr-lip .l{font-size:12.5px;color:var(--m-mute)}
-.vr .bp-gen,.vr .bp-hbtn{flex:none;max-width:100%;white-space:nowrap}
+/* ELS2: credits and dollars on the button: the price goes under the words when both do not fit on one line */
+.vr .bp-gen,.vr .bp-hbtn{flex:none;max-width:100%}
+.vr .bp-gen,.vr .bp-hbtn,.vr-again .bp-hbtn{height:auto;flex-wrap:wrap;justify-content:center;row-gap:0;white-space:nowrap;line-height:1.4;padding-block:5px}
+.vr .bp-gen{min-height:var(--h-main)}
+.vr .bp-hbtn,.vr-again .bp-hbtn{min-height:var(--h-ctl)}
+.vr .pr,.vr-again .pr{font-variant-numeric:tabular-nums}
 .vr-all .pr,.vr-again .pr{opacity:.7}
 .vr-all:disabled,.vr-again .bp-hbtn:disabled{opacity:.45}
 /* VE9: a finished try's "Lip-sync again", in its details panel */
 .vr-again{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.vr-again .bp-hbtn{flex:1 1 auto;justify-content:center;white-space:nowrap}
+.vr-again .bp-hbtn{flex:1 1 auto;min-width:0;max-width:100%}

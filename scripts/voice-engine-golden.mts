@@ -28,7 +28,7 @@ import { storageBase } from "@/lib/brand";
 import { VOICE_STEP, lipCreditsOf, lipNameOf, voiceDefinitionOf, voiceElevenDefinition, voiceElevenResumeDefinition, voiceResumeDefinition } from "@/lib/voiceEngine/model";
 import { lipFailureOf, lipFormOf, lipLookOf } from "@/lib/voiceEngine/elevenLipsync";
 import { RESUME_WORDS, clashOf, isRefusal, keptAudioOf, resumeBodyOf, resumeOfPress, type ResumeReads, type ResumeRunOf } from "@/lib/voiceEngine/resume";
-import { isSpent, lipWhy, relipOf, resumableOf, resumeLipOf, resumeCreditsWords, resumeUsd, resumedBy, spentHint, voiceResumeBodies, type ResumeRow } from "@/lib/studio/voiceResume";
+import { isSpent, lipWhy, relipOf, resumableOf, resumeLipOf, resumeCredits, resumeCreditsWords, resumePriceText, resumeUsd, resumedBy, spentHint, voiceResumeBodies, type ResumeRow } from "@/lib/studio/voiceResume";
 import { tryOfRun } from "@/lib/studio/stripRead";
 import { voicePress } from "@/app/api/studio/voice/_press";
 import type { WorkflowRunRow, WorkflowStepRow } from "@/lib/workflows/types";
@@ -951,6 +951,12 @@ ok("ELS1 · its request and its answers: done only with a video, a failure in wo
     assert.deepEqual([failed?.lip, failed?.meant, failed?.why], ["eleven", "eleven", "ElevenLabs has no credits left."]);
     assert.equal(resumeCreditsWords("eleven", 10), "≈ 3,025 ElevenLabs credits.");
     assert.equal(resumeCreditsWords("latentsync", 10), "No ElevenLabs credits.");
+    // ELS2: the buttons carry the credits beside the dollars, only for a lip-sync that uses them
+    const said = (lip: "eleven" | "latentsync", s: (number | null)[]) => resumePriceText(resumeUsd(lip, s), resumeCredits(lip, s), money);
+    assert.equal(said("eleven", [34.34]), "≈ 10,388 credits · $1.89");
+    assert.equal(said("eleven", [10, 20]), "≈ 9,075 credits · $1.65");
+    assert.equal(said("latentsync", [34.34]), "≈ $0.343");
+    assert.deepEqual([said("eleven", [10, null]), said("latentsync", [null]), said("eleven", [])], [null, null, null]);
   });
   await okA("VE8 · the route: file addresses sent by the client are never used, for a resume or a plain press", async () => {
     const made: Row[] = [];
