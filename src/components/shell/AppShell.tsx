@@ -28,6 +28,7 @@ import { TeamProvider } from "@/lib/useTeam";
 import { useWarmers } from "@/components/shell/warmers";
 import { seedAccount } from "@/lib/useUser";
 import { UndoHost } from "@/components/trash/UndoHost";
+import MotionLayer from "@/components/ui/MotionLayer";
 import ViewAsNotice from "@/components/shell/ViewAsNotice";
 import type { ViewAsState } from "@/lib/viewAs";
 import RunTray from "@/components/runTray/RunTray";
@@ -100,6 +101,8 @@ function Frame({ account, children }: { account: AccountInfo; children: React.Re
   const pushed = !!pushedProps && !pushedProps.tab;
   return (
     <>
+      {/* MO1: what leaves softly, the sliding pill, the press — first, so its listeners run before every page's */}
+      <MotionLayer />
       <div className="st-app" data-tabbar={slots.tabBarHidden ? "off" : undefined}>
         <Ambient />
         <Strip pathname={pathname} name={account.name} email={account.email} viewAs={account.viewAs} />

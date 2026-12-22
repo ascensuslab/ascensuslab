@@ -1,0 +1,63 @@
+/* MO1 (2026-12-23): the app's small movements, the CSS half — imported LAST (layout.tsx). What leaves, the sliding pill,
+   the press and the first tick: components/ui/MotionLayer.tsx; the decisions: lib/ui/motion.ts.
+   Rules: the state changes at once and the movement accompanies it; nothing over 300 ms; no movement on a page's arrival
+   (Daniel: "everything needs to be instant"); only opacity / scale / translate (never `transform`: some pieces are placed
+   with it); `backwards`, so nothing stays on the element afterwards; nothing at all under prefers-reduced-motion. */
+:root{
+  --mo-expo:cubic-bezier(.16,1,.3,1);
+  --mo-emph:cubic-bezier(.32,.72,0,1);
+  /* the tick's bounce: dips, passes its size, settles (values outside 0–1 on purpose) */
+  --mo-bounce:linear(0,-2.6 22%,1.4 48%,2.3 62%,.5 82%,1);
+}
+
+@media (prefers-reduced-motion:no-preference){
+  /* 1 · a picked picture draws in, its tick bounces. Transitions, not animations: scrolling a picked row in moves nothing */
+  .tr-tile,.fd-tile,.lib-tile>.pic,.bp-try{transition:scale 200ms var(--mo-expo)}
+  .tr-tile.on,.fd-tile:has(>.tr-chk.on),.lib-tile.manage.on>.pic,.bp-try:has(.tr-chk.on){scale:.95}
+  .tr-chk:not(.hov),.lib-tile.manage .box:not(.hov){transition:scale 120ms var(--mo-expo)}
+  .tr-chk.on,.lib-tile.manage.on .box{scale:1.1;transition:scale 280ms var(--mo-bounce)}
+
+  /* the selection's bar: from the bottom on the phone; on the computer it sits in the filters' row and rises into it */
+  [data-setbar]{animation:mo-rise 200ms var(--mo-expo) backwards}
+  .hl-abar.tr-abar{animation:mo-up 240ms var(--mo-emph) backwards}
+
+  /* 3 · menus come out of their button (--mo-ox / --mo-oy / --mo-dy: MotionLayer, before the first paint) */
+  .hl-pop{transform-origin:var(--mo-ox,50%) var(--mo-oy,0);animation:mo-menu 200ms var(--mo-expo) backwards}
+  .hl-gsub.hl-pop{transform-origin:0 0;animation-name:mo-side}
+  .ui-tip,.st-tip,.pg-help-tip,.ml-tip,.pt-pop{animation:none}
+
+  /* windows: the ground fades, the window grows a little */
+  .rs-modal-ov,.ch-dlg-ov,.bp-ov,.hb-dlg-ov,.hl-scrim,.hl-sheet-scrim{animation:mo-fade 200ms ease-out backwards}
+  .rs-modal-ov>*,.ch-dlg-ov>*,.bp-ov>*,.hb-dlg-ov>*{transform-origin:50% 50%;animation:mo-grow 200ms var(--mo-expo) backwards}
+  .hl-pal,.lib-win{transform-origin:50% 50%;animation:mo-window 200ms var(--mo-expo) backwards}
+  .lib-win{transform-origin:0 0} /* centred by its own translate(-50%,-50%): its corner IS the screen's middle */
+  .hl-sheet{animation:mo-up 240ms var(--mo-emph) backwards}
+
+  /* 4 · messages slide in from the bottom */
+  .rs-toast{animation:mo-toast 280ms var(--mo-expo) backwards}
+
+  /* one that takes another's place (the next window, the next words of a message) is simply there */
+  [data-mo-still],[data-mo-still]>*{animation:none}
+}
+@media (prefers-reduced-motion:no-preference) and (max-width:700px){
+  .rs-modal-ov>.rs-dialog{animation:mo-up 240ms var(--mo-emph) backwards} /* a bottom sheet there */
+  .lib-root.phone .lib-win{animation:none} /* a full page there */
+}
+
+/* a leaving copy (MotionLayer): seen, never touched */
+[data-mo-ghost],[data-mo-ghost] *{pointer-events:none!important;animation:none!important}
+
+/* 2 · the sliding pill: it lies under the options, over the row's ground */
+[data-mo-seg]{isolation:isolate}
+[data-mo-seg="rel"]{position:relative}
+[data-mo-seg]>[data-mo-pill]{position:absolute;z-index:-1;margin:0;padding:0;border:0;pointer-events:none;box-sizing:border-box}
+[data-mo-seg] [data-mo-to]{background:transparent!important;box-shadow:none!important}
+
+@keyframes mo-fade{from{opacity:0}}
+@keyframes mo-grow{from{scale:.95}}
+@keyframes mo-window{from{opacity:0;scale:.95}}
+@keyframes mo-menu{from{opacity:0;scale:.96;translate:0 calc(var(--mo-dy,-6)*1px)}}
+@keyframes mo-side{from{opacity:0;scale:.96;translate:-6px 0}}
+@keyframes mo-rise{from{opacity:0;translate:0 8px}}
+@keyframes mo-up{from{translate:0 100%}}
+@keyframes mo-toast{from{opacity:0;translate:0 16px}}
