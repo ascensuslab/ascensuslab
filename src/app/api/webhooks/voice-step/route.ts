@@ -1,5 +1,5 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): a Voice run's step, asked by the worker (signed —
-// lib/voiceEngine/stepCall.ts; nobody else can call it): her line, a dub (ElevenLabs Dubbing v2) started / looked at, LatentSync started /
+// lib/voiceEngine/stepCall.ts; nobody else can call it): her line, a dub (ElevenLabs Dubbing v2) started / looked at, the lip-sync (LatentSync, or ELS1 Eleven Lipsync) started /
 // looked at; HW2: Motion control's depth map (Depth Anything V3 on WaveSpeed) started / looked at. The run is a normal Studio run (started by /api/studio/voice, behind the RealVoice gate).
 //   POST StepOp → the step's answer, or { error } naming the step and the model; VE7: 429 { code: "busy", projectId? } = no
 //   slot free at the provider, nothing started (the worker waits its turn and asks again)
@@ -9,7 +9,7 @@ import { createAdminClient } from "@/lib/supabase/server";
 import { voiceStore } from "@/lib/voice/store";
 import { depthStartStep, depthStatusStep, dubStartStep, dubStatusStep, lipStartStep, lipStatusStep, sayStep } from "@/lib/voiceEngine/server";
 import { verifyStep, type StepOp } from "@/lib/voiceEngine/stepCall";
-import { SIMILARITY_MAX, SIMILARITY_MIN, dubInfo, isDubModel } from "@/lib/voiceEngine/model";
+import { SIMILARITY_MAX, SIMILARITY_MIN, dubInfo, isDubModel, isLipModel } from "@/lib/voiceEngine/model";
 import { voiceEngineFailure } from "./_failure";
 
 export const maxDuration = 300;
@@ -30,9 +30,9 @@ function readOp(raw: unknown): StepOp | null {
     case "dubStatus":
       return isStr(o.projectId, 120) && isStr(o.languageId, 120) && isStr(o.runId, 80) && (o.model === undefined || isDubModel(o.model)) ? (o as StepOp) : null;
     case "lipStart":
-      return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.audio) && isOwnStorageUrl(o.audio) ? (o as StepOp) : null;
+      return isStr(o.video) && isOwnStorageUrl(o.video) && isStr(o.audio) && isOwnStorageUrl(o.audio) && (o.lip === undefined || isLipModel(o.lip)) && (o.runId === undefined || isStr(o.runId, 80)) ? (o as StepOp) : null;
     case "lipStatus":
-      return isStr(o.job, 120) && isStr(o.runId, 80) ? (o as StepOp) : null;
+      return isStr(o.job, 120) && isStr(o.runId, 80) && (o.lip === undefined || isLipModel(o.lip)) ? (o as StepOp) : null;
     case "depthStart":
       return isStr(o.video) && isOwnStorageUrl(o.video) ? (o as StepOp) : null;
     case "depthStatus":
@@ -72,6 +72,6 @@ export async function POST(req: NextRequest) {
         return NextResponse.json(await depthStatusStep(op));
     }
   } catch (err) {
-    return voiceEngineFailure(err, op.op === "say" ? "line" : op.op.startsWith("dub") ? "dub" : op.op.startsWith("depth") ? "depth" : "lip", op.op === "dubStart" || op.op === "dubStatus" ? dubInfo(op.model).name : undefined);
+    return voiceEngineFailure(err, op.op === "say" ? "line" : op.op.startsWith("dub") ? "dub" : op.op.startsWith("depth") ? "depth" : "lip", op.op === "dubStart" || op.op === "dubStatus" ? dubInfo(op.model).name : undefined, op.op === "lipStart" || op.op === "lipStatus" ? op.lip : undefined);
   }
 }

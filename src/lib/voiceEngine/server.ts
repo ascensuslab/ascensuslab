@@ -19,6 +19,7 @@ import { voiceStoreMode } from "@/lib/voice/store";
 import { WaveSpeedError, readLatentSync, readWaveSpeed, startDepth, startLatentSync, startVideoTranslator } from "@/lib/voiceEngine/wavespeed";
 import { hwDepthKey } from "@/lib/happywan/model";
 import { lookDubV2, startDubV2 } from "@/lib/voiceEngine/dubV2";
+import { readElevenLipsync, startElevenLipsync } from "@/lib/voiceEngine/elevenLipsync";
 import { WS_DUB_JOB, dubAudioKey, isWsDub, lipFileKey, wsTargetOf } from "@/lib/voiceEngine/model";
 import type { StepOp } from "@/lib/voiceEngine/stepCall";
 
@@ -72,14 +73,15 @@ export async function dubStatusStep(o: Op<"dubStatus">): Promise<StepState & { a
   return { state: "done", audioUrl: await audioOf(look.audioUrl, dubAudioKey(o.userId, o.runId, o.languageId), "flac") };
 }
 
-/** LatentSync started on WaveSpeed (TEMPORARY) */
+/** the lip-sync started: LatentSync on WaveSpeed (TEMPORARY), or ELS1 Eleven Lipsync (the op's `lip`) */
 export async function lipStartStep(o: Op<"lipStart">): Promise<{ job: string }> {
+  if (o.lip === "eleven") return { job: await startElevenLipsync({ video: o.video, audio: o.audio, reference: `Dubbing + Lip-sync${o.runId ? ` · run ${o.runId}` : ""}` }) };
   return { job: await startLatentSync(o.video, o.audio) };
 }
 
-/** LatentSync looked at; done = its video copied to our storage */
+/** the lip-sync looked at; done = its video copied to our storage */
 export async function lipStatusStep(o: Op<"lipStatus">): Promise<StepState & { url?: string; queued?: true }> {
-  const j = await readLatentSync(o.job);
+  const j = o.lip === "eleven" ? await readElevenLipsync(o.job) : await readLatentSync(o.job);
   if (j.state === "failed") return { state: "failed", error: j.error };
   if (j.state === "working" || !j.url) return { state: "working", ...(j.queued ? { queued: true } : {}) };
   const put = await streamUrlToR2(j.url, lipFileKey(o.userId, o.runId, o.job), "video/mp4");

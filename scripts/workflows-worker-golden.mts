@@ -1160,6 +1160,56 @@ workerEnv(KEY);
           eq(out, DONE) && elevenLabs() === 0 && count("lipStart") === 1, { out, ops: opsLine() });
       }
     }
+    // (s) ELS1 (2026-12-22): a run made for Eleven Lipsync, on this worker and on one from before it
+    {
+      const { voiceElevenDefinition } = await import("@/lib/voiceEngine/model");
+      const { RECIPES } = await import("@/lib/recipes");
+      const elevenWf: Wf = { ...voiceWf, definition: voiceElevenDefinition };
+      const inputs = { video: reel, target: "es", similarity: 10, lip: "eleven" };
+      const go = (db: FakeDb, id: string, task: string) => runTask(id, UID, { ...taskDeps(db, task).deps, runner, wait: async (ms: number) => { clock.t += ms; } });
+      const lips = () => ops.filter((o) => o.op === "lipStart" || o.op === "lipStatus");
+      {
+        const db = new FakeDb();
+        ops.length = 0;
+        const run = await mkRun(db, elevenWf, { inputs });
+        const out = await go(db, run.id, "task_eleven");
+        check("(s) ELS1: Eleven Lipsync picked: one dub, one lip-sync, every lip-sync ask names Eleven Lipsync, its own step done, LatentSync's not in the run",
+          eq(out, DONE) && count("dubStart") === 1 && count("lipStart") === 1 && lips().every((o) => o.lip === "eleven") && stepOf(db, run.id, VOICE_STEP.eleven)?.status === "done" && !stepOf(db, run.id, VOICE_STEP.latentsync) && !!runRow(db, run.id).outputs?.video,
+          { out, ops: opsLine(), lips: lips(), row: runRow(db, run.id) });
+      }
+      {
+        const db = new FakeDb();
+        ops.length = 0;
+        const run = await mkRun(db, voiceWf, { inputs: { video: reel, target: "es", similarity: 10 } });
+        await go(db, run.id, "task_latent");
+        check("(s) ELS1: a LatentSync run asks what it always asked (no `lip`)", lips().length > 0 && lips().every((o) => !("lip" in o)), lips());
+      }
+      {
+        const now = RECIPES[VOICE_SLUG];
+        const all = RECIPES as Record<string, typeof now>;
+        all[VOICE_SLUG] = { ...now, finals: [VOICE_STEP.latentsync], async run({ input, node }) {
+          const video = input("video");
+          const voice = await node(VOICE_STEP.voice, { video, text: null, characterId: null, target: input("target") ?? null, similarity: input("similarity") ?? null, voiceId: null, spoken: null, place: null, preset: null, dubModel: null });
+          const out = await node(VOICE_STEP.latentsync, { video, audio: voice.audio, characterId: null });
+          return { video: out.video ?? null };
+        } };
+        const db = new FakeDb();
+        ops.length = 0;
+        const run = await mkRun(db, elevenWf, { inputs });
+        let old: unknown;
+        try {
+          old = await go(db, run.id, "task_eleven_old").catch((e: unknown) => String(e));
+        } finally {
+          all[VOICE_SLUG] = now;
+        }
+        const mid = runRow(db, run.id).status;
+        const asked = lips().length;
+        const again = await go(db, run.id, "task_eleven_old").catch((e: unknown) => String(e));
+        check("(s) ELS1: a worker from before it never lip-syncs the run with LatentSync; the updated one takes it up with the same dub",
+          asked === 0 && mid !== "done" && eq(again, DONE) && count("dubStart") === 1 && count("lipStart") === 1 && lips().every((o) => o.lip === "eleven"),
+          { old, mid, asked, again, ops: opsLine(), row: runRow(db, run.id) });
+      }
+    }
     // (j) wave 4 A10: her line is said for the PERSON who pressed (the run's started_by), so the voice cap (50 a day) is
     // each person's — Daniel and Adam acting on the team account no longer share one; a run with no person = the account
     for (const [label, by, want] of [["a teammate's run", "22222222-2222-4222-8222-222222222222", "22222222-2222-4222-8222-222222222222"], ["a run with no person (older runs, the account's own)", null, UID]] as const) {

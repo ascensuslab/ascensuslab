@@ -4,7 +4,9 @@
 // model's. VE8 (2026-12-14): a resumed run is given the voice
 // already made (`audio`, its snapshot = voiceResumeDefinition): the voice step hands it on, ElevenLabs is never called.
 // VX2 (2026-12-17): the dub's model (`dubModel`: v2.5, or none = v2) goes to the voice step.
-import { LATENTSYNC_MODEL, VOICE_SLUG, VOICE_STEP } from "@/lib/voiceEngine/model";
+// ELS1 (2026-12-22): a run made for Eleven Lipsync (`lip`) has that step in its outline instead of LatentSync's; the recipe
+// calls the one picked, never the other.
+import { DEFAULT_LIP, LATENTSYNC_MODEL, VOICE_SLUG, VOICE_STEP, isLipModel } from "@/lib/voiceEngine/model";
 import type { Recipe } from "./runtime";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -14,7 +16,7 @@ export const voiceEngine: Recipe = {
   name: "Dubbing + Lip-sync",
   settings: { lipsync: LATENTSYNC_MODEL },
   outline: { slug: VOICE_SLUG, version: 1 },
-  finals: [VOICE_STEP.latentsync],
+  finals: [VOICE_STEP.latentsync, VOICE_STEP.eleven],
   async run({ input, node, code }) {
     const video = input("video");
     const characterId = input("characterId") ?? null;
@@ -33,7 +35,9 @@ export const voiceEngine: Recipe = {
     });
     const audio = str(voice.audio);
     if (!audio) throw new Error("The voice step gave no audio.");
-    const out = await node(VOICE_STEP.latentsync, { video, audio, characterId });
+    const picked = input("lip");
+    const lip = isLipModel(picked) ? picked : DEFAULT_LIP;
+    const out = await node(VOICE_STEP[lip], { video, audio, characterId, ...(lip === DEFAULT_LIP ? {} : { lip }) });
     return { video: out.video ?? null };
   },
 };

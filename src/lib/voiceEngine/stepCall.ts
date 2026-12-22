@@ -6,7 +6,7 @@
 // the providers' webhooks already land on). SERVER ONLY.
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { BUSY_CODE } from "@/lib/voiceEngine/turn";
-import type { DubModel } from "@/lib/voiceEngine/model";
+import type { DubModel, LipModel } from "@/lib/voiceEngine/model";
 
 export const STEP_PATH = "/api/webhooks/voice-step";
 const SKEW_MS = 5 * 60_000;
@@ -16,8 +16,8 @@ export type StepOp =
   | { op: "say"; userId: string; actorId?: string; characterId: string; text: string; voiceId: string | null; spoken: boolean; place: string; preset: string }
   | { op: "dubStart"; userId: string; video: string; target: string; similarity: number; name: string; /** VE7: its project is there already: the language only */ projectId?: string; /** VX2: which Dubbing model (none = v2) */ model?: DubModel }
   | { op: "dubStatus"; userId: string; projectId: string; languageId: string; runId: string; /** VX2: for the words only */ model?: DubModel }
-  | { op: "lipStart"; userId: string; video: string; audio: string }
-  | { op: "lipStatus"; userId: string; job: string; runId: string }
+  | { op: "lipStart"; userId: string; video: string; audio: string; /** ELS1: which lip-sync (none = LatentSync) */ lip?: LipModel; /** ELS1: the run, written on the job at ElevenLabs */ runId?: string }
+  | { op: "lipStatus"; userId: string; job: string; runId: string; /** ELS1: whose job it is (none = LatentSync) */ lip?: LipModel }
   // HW2: Motion control's Depth map (Depth Anything V3 on WaveSpeed, the app's key)
   | { op: "depthStart"; userId: string; video: string }
   | { op: "depthStatus"; userId: string; job: string; runId: string };
