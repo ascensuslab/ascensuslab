@@ -484,20 +484,29 @@ img.lb-light.gone{visibility:hidden}
    module keeps placing them (under, else above; clamped 8 px inside the viewport) */
 :is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip{max-width:min(280px,calc(100vw - 16px));box-sizing:border-box}
 :is(.lb-root,.plb-root) .lb-rt-host .ape .ape-tip span{white-space:normal}
-/* PZ1: the picture's own zoom (ZoomBox) — the box clips it; zoomed in, it is dragged */
-.lb-zoom{position:absolute;inset:0;overflow:hidden;touch-action:none}
-.lb-zoom.on{cursor:grab}
-.lb-zoom.on:active{cursor:grabbing}
-.lb-zoom-in{position:absolute;inset:0}
-.lb-zoom.on .lb-zoom-in{will-change:transform}
-/* PZ2: the pictures inside fill the layer as they filled the box (a display variant's blurred thumb too); Side by side's
-   pictures on black like its players; a Compare tile's cover; "soft" = the page keeps touch scrolling until zoomed in */
+/* PZ3: the zoom (ZoomBox) of a picture or a video. Whole, it fills its frame and the frame clips it; zoomed in ([data-zoom])
+   the frame stops drawing and clipping, and the picture itself — its ground and shadow with it — grows over the stage
+   (ZoomBox cuts it at the stage's edges). What is drawn over it stays put: the arrows, the tags, a video's controls (a
+   plain dark bar then), Side by side's button and bar. "soft" = the page keeps touch scrolling until zoomed in. */
+.lb-zoom{position:absolute;inset:0;touch-action:none}
+.lb-zoom.soft:not([data-zoom]){touch-action:auto}
+.lb-zoom[data-zoom]{cursor:grab;user-select:none;-webkit-user-select:none}
+.lb-zoom[data-zoom]:active{cursor:grabbing}
+.lb-zoom-in{position:absolute;inset:0;transform-origin:0 0}
+.lb-zoom[data-zoom] .lb-zoom-in{box-shadow:var(--m-shadow)}
+.lb-zoom[data-moving] .lb-zoom-in{will-change:transform}
 .lb-zoom-in>img,.lb-zoom-in>video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
 .lb-zoom-in>img.lb-ph{filter:blur(12px);transform:scale(1.08)}
-.lb-one .lb-zoom-in>img{background:#000}
+.lb-one .lb-zoom-in>:is(img,video){background:#000}
 .lb-one.disp .lb-zoom-in>img{background:transparent}
-.lbc-media .lb-zoom-in>img,.lbc-media .lb-zoom-in>video{object-fit:cover}
-.lb-zoom.soft:not(.on){touch-action:auto}
+.lbc-media .lb-zoom-in>:is(img,video){object-fit:cover}
+:is(.lb-media,.lb-one,.lbc-media):has(.lb-zoom[data-zoom]){overflow:visible;background:transparent;box-shadow:none}
+.lb-media.cut .lb-zoom[data-zoom] .lb-zoom-in{background:var(--m-tile);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.lbc-cell:has(.lb-zoom[data-zoom]){position:relative;z-index:1}
+.lbc-grid:has(.lb-zoom[data-zoom]){overflow-x:hidden}
+.lb-arrow,.lb-swap,.lb-shared{position:relative;z-index:1}
+.lb-mid:has(.lb-zoom[data-zoom]) :is(.lb-arrow,.lb-swap,.lb-shared){background:var(--m-solid)}
+:is(.lb-media,.lb-one):has(.lb-zoom[data-zoom]) .lb-ctl{padding-top:10px;border-radius:6px;background:rgba(0,0,0,.6)}
 
 /* ── Edit V2 (Photo + Video clean retouch UI) ── */
 /* Clean v2 Photo Editor styles (zero clutter, Hairline design tokens) */
