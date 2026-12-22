@@ -3,7 +3,8 @@
 // The Edit tool's stage on the Output side (ED1, 2026-12-21): the Lightbox's editing surface for the file in the bar, as
 // big as the Output side is — the header carries what the Lightbox's top strip does (Undo · Redo · Before — hold — ·
 // Download; Save as new is the bar's button). The engines' own stage fills the box (its zoom, pan, handles and compare are
-// theirs); until it is up, the file itself.
+// theirs); until it is up, the file itself. ES1 (2026-12-22): Show / Hide sessions — the strip of tries under it is away to
+// start, so the picture has its room too (StudioPlay `edAlone`).
 
 import { Icon } from "@/components/blueprints/bits";
 import { BeforeButton } from "@/components/lightbox/LightboxEditors";
@@ -18,7 +19,7 @@ const I_BEFORE = (
   </svg>
 );
 
-export function EditStage({ e }: { e: EditApi }) {
+export function EditStage({ e, sessions }: { e: EditApi; sessions: { on: boolean; set: (on: boolean) => void } | null }) {
   const input = e.input;
   const s = e.session;
   if (!input) return null;
@@ -34,6 +35,11 @@ export function EditStage({ e }: { e: EditApi }) {
           {input.kind === "video" ? "Video" : "Picture"} · {busy ?? (s?.dirty ? "changed" : "as it is")}
         </span>
         <span className="sp" />
+        {sessions ? (
+          <button type="button" className="bp-hbtn" onClick={() => sessions.set(!sessions.on)} title={sessions.on ? `More room for the ${input.kind === "video" ? "video" : "picture"}` : "Your tries, under the editor"} data-ed-sessions>
+            {Icon.grid(12)} {sessions.on ? "Hide sessions" : "Show sessions"}
+          </button>
+        ) : null}
         <button type="button" className="bp-hbtn" title={RT_COPY.undo} disabled={!s?.undo} onClick={() => s?.undo?.()} data-rt-undo>
           {Icon.undo(12)} <span className="w">Undo</span>
         </button>
