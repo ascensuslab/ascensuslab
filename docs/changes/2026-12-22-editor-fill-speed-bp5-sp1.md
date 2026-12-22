@@ -1,5 +1,7 @@
 # BP5 + BP6 + SP1: a sharp background behind her that never moves, cropped heads, and a faster editor (2026-12-22)
 
+**Changed the same day by SF1 (`2026-12-22-editor-memory-sf1.md`): the models no longer run on the graphics chip.**
+
 Bartolic on picture 22 (a turned head in a park): "do you see the blur around this? … is this not already acounted for?",
 "we need this to work fast and in real time i cant be having some image generator generate a background that takes 1min". On
 a first try that pulled the real background in with her: "it meshes the background we must be able preserve the background

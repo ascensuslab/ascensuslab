@@ -2,10 +2,17 @@
  * The photo editor's models off the page's own thread (SP1, 2026-12-22 — Bartolic: "try speeding up if u can", "we need
  * this to work fast and in real time"). One place that downloads a model, keeps it, and runs it, in three ways:
  *
- * - on the graphics chip (onnxruntime-web's WebGPU build) when the browser gives pages one with half precision
- *   (`gpuReady`): her part map and the background fill share ONE worker, one run at a time;
- * - on the processor (its small WASM build) otherwise, one worker per model, as before;
+ * - on the processor (its small WASM build), one worker per model;
+ * - on the graphics chip (onnxruntime-web's WebGPU build), OFF since SF1 (`CHIP_ON`), one worker per model too;
  * - the page itself never loads the runtime any more, so nothing freezes while a model is read or runs.
+ *
+ * SF1 (2026-12-22, after the try-out page crashed Bartolic's MacBook Air): the first version kept all three models in one
+ * graphics-chip worker for as long as the page was open, about 1 GB of its heap and more of the chip's memory, which on a
+ * Mac is the same memory, and a picture he had left kept its place in the queue. Now:
+ * - a worker is closed as soon as its model is done (`KEEP_MS`): its heap never shrinks, only closing gives it back;
+ * - the workers alive together stay under `budgetMb()`: a model that does not fit waits until another one is closed;
+ * - a picture that is left (`signal`) stops its models at once, also in the middle of a run;
+ * - the chip stays off until this has been measured on a real small Mac.
  *
  * A downloaded model is kept in the browser's Cache Storage (`CACHE`): the files are 12 to 69 MB each, more than the HTTP
  * cache is sure to keep, so without this a new visit could download them again. Where Cache Storage is not allowed (a
@@ -125,33 +132,81 @@ self.onmessage = async (e) => {
 };
 `;
 
-const lanes = new Map<string, Worker>();
-/** the lane's jobs still waiting: told when it goes */
-const waiting = new Map<string, Set<(why: Error) => void>>();
-let nextId = 1;
+/** The graphics chip for the models: not until it has run on a real 8 GB Mac (SF1). A test build turns it on. */
+const CHIP_ON = process.env.NEXT_PUBLIC_EDIT_CHIP === "1";
 
-function laneFor(lane: string): Worker {
-  let w = lanes.get(lane);
-  if (!w) {
-    const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
-    w = new Worker(url);
-    URL.revokeObjectURL(url);
-    lanes.set(lane, w);
-  }
-  return w;
+/** a worker with nothing left to do is closed after this long: the next square of the same picture still finds it */
+const KEEP_MS = 1500;
+
+/** What the models may hold together, in MB. A phone or a small computer gets room for one model at a time. */
+export function budgetMb(): number {
+  return smallDevice() ? 500 : 850;
 }
 
-function dropLane(lane: string, why: string): void {
-  lanes.get(lane)?.terminate();
-  lanes.delete(lane);
-  const jobs = [...(waiting.get(lane) ?? [])];
-  waiting.delete(lane);
-  for (const fail of jobs) fail(new Error(why));
+/** A phone, or a computer with 4 GB or less. */
+export function smallDevice(): boolean {
+  const memory = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
+  if (memory && memory <= 4) return true;
+  return typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches && !matchMedia("(any-pointer: fine)").matches;
+}
+
+type Lane = { worker: Worker; mb: number; jobs: Set<(why: Error) => void>; closing: ReturnType<typeof setTimeout> | null };
+const lanes = new Map<string, Lane>();
+/** the models waiting for room, first come first served */
+const line: { lane: string; mb: number; go: () => void }[] = [];
+let nextId = 1;
+
+/** May a model of `mb` start beside the ones that are open? Alone it always may. */
+export function fitsBudget(open: readonly number[], mb: number, budget: number): boolean {
+  return open.length === 0 || open.reduce((a, b) => a + b, 0) + mb <= budget;
+}
+
+function closeLane(name: string, why?: string): void {
+  const l = lanes.get(name);
+  if (!l) return;
+  if (l.closing) clearTimeout(l.closing);
+  l.worker.terminate();
+  lanes.delete(name);
+  for (const fail of [...l.jobs]) fail(new Error(why ?? "the model was closed"));
+  nextInLine();
+}
+
+function openLane(name: string, mb: number): Lane {
+  const url = URL.createObjectURL(new Blob([WORKER_SRC], { type: "text/javascript" }));
+  const worker = new Worker(url);
+  URL.revokeObjectURL(url);
+  const l: Lane = { worker, mb, jobs: new Set(), closing: null };
+  lanes.set(name, l);
+  return l;
+}
+
+function nextInLine(): void {
+  while (line.length) {
+    const { lane, mb, go } = line[0];
+    if (!lanes.has(lane)) {
+      const room = () => fitsBudget([...lanes.values()].map((l) => l.mb), mb, budgetMb());
+      // the ones that only wait for another job make room first
+      for (const [name, l] of lanes) {
+        if (room()) break;
+        if (l.jobs.size) continue;
+        if (l.closing) clearTimeout(l.closing);
+        l.worker.terminate();
+        lanes.delete(name);
+      }
+      if (!room()) return;
+    }
+    line.shift();
+    go();
+  }
 }
 
 export type ModelJob = {
-  /** the worker it runs in: jobs of one lane go one after the other. "gpu" = the graphics chip's */
+  /** the worker it runs in, one per model */
   lane: string;
+  /** on the graphics chip instead of the processor */
+  onGpu?: boolean;
+  /** what its worker holds at most, in MB, measured: its share of the budget */
+  mb: number;
   url: string;
   /** its exact size in bytes: a cut download is not kept */
   size?: number;
@@ -161,56 +216,88 @@ export type ModelJob = {
   onStage?: (s: ModelStage) => void;
   /** give up when one run takes longer than this (ms; the download and the preparation are not counted) */
   limitMs?: number;
+  /** the picture was left: stop, also in the middle of a run */
+  signal?: AbortSignal;
+  /** how long its worker stays open for another job */
+  keepMs?: number;
 };
 
-/** Runs a model (or only gets it ready) in its lane's worker. Rejects when it can't: the caller has a way without it. */
+/** Runs a model (or only gets it ready) in its own worker, when there is room for it. Rejects when it can't: the caller
+ *  has a way without it. */
 export function runModel(job: ModelJob): Promise<ModelOutput> {
-  const w = laneFor(job.lane);
   const id = nextId++;
   return new Promise((resolve, reject) => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const fail = (why: Error) => {
-      done();
-      reject(why);
-    };
-    const jobs = waiting.get(job.lane) ?? new Set();
-    waiting.set(job.lane, jobs.add(fail));
-    const done = () => {
-      if (timer) clearTimeout(timer);
-      jobs.delete(fail);
-      w.removeEventListener("message", onMsg);
-      w.removeEventListener("error", onErr);
-    };
-    const onMsg = (e: MessageEvent<{ id: number; stage?: ModelStage; data?: ModelOutput["data"]; dims?: number[]; error?: string }>) => {
-      if (e.data.id !== id) return;
-      if (e.data.stage) {
-        job.onStage?.(e.data.stage);
-        if (e.data.stage.step === "run" && job.limitMs) {
-          timer = setTimeout(() => dropLane(job.lane, "the model took too long"), job.limitMs);
+    const left = () => new Error("the picture was left");
+    if (job.signal?.aborted) return reject(left());
+    const start = () => {
+      job.signal?.removeEventListener("abort", unqueue);
+      const l = lanes.get(job.lane) ?? openLane(job.lane, job.mb);
+      if (l.closing) clearTimeout(l.closing);
+      l.closing = null;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const done = () => {
+        if (timer) clearTimeout(timer);
+        l.jobs.delete(fail);
+        l.worker.removeEventListener("message", onMsg);
+        l.worker.removeEventListener("error", onErr);
+        job.signal?.removeEventListener("abort", stop);
+        if (!l.jobs.size && lanes.get(job.lane) === l) {
+          l.closing = setTimeout(() => closeLane(job.lane), job.keepMs ?? KEEP_MS);
+          nextInLine();
         }
-        return;
-      }
-      done();
-      if (e.data.data) resolve({ data: e.data.data, dims: e.data.dims ?? [] });
-      else reject(new Error(e.data.error ?? "the model failed"));
+      };
+      const fail = (why: Error) => {
+        done();
+        reject(why);
+      };
+      const stop = () => {
+        // a run can't be interrupted, only its worker closed; another picture's job in it goes on
+        if (l.jobs.size > 1) fail(left());
+        else closeLane(job.lane, left().message);
+      };
+      const onMsg = (e: MessageEvent<{ id: number; stage?: ModelStage; data?: ModelOutput["data"]; dims?: number[]; error?: string }>) => {
+        if (e.data.id !== id) return;
+        if (e.data.stage) {
+          job.onStage?.(e.data.stage);
+          if (e.data.stage.step === "run" && job.limitMs) {
+            timer = setTimeout(() => closeLane(job.lane, "the model took too long"), job.limitMs);
+          }
+          return;
+        }
+        done();
+        if (e.data.data) resolve({ data: e.data.data, dims: e.data.dims ?? [] });
+        else reject(new Error(e.data.error ?? "the model failed"));
+      };
+      // a broken worker is not reused
+      const onErr = (e: ErrorEvent) => closeLane(job.lane, e.message || "the model's worker failed");
+      l.jobs.add(fail);
+      l.worker.addEventListener("message", onMsg);
+      l.worker.addEventListener("error", onErr);
+      job.signal?.addEventListener("abort", stop);
+      const own = job.inputs?.map((t) => t.data.buffer) ?? [];
+      l.worker.postMessage({ id, onGpu: Boolean(job.onGpu), url: job.url, size: job.size, inputs: job.inputs, read: job.read }, own as ArrayBuffer[]);
     };
-    // a broken worker is not reused
-    const onErr = (e: ErrorEvent) => dropLane(job.lane, e.message || "the model's worker failed");
-    w.addEventListener("message", onMsg);
-    w.addEventListener("error", onErr);
-    const own = job.inputs?.map((t) => t.data.buffer) ?? [];
-    w.postMessage({ id, onGpu: job.lane === "gpu", url: job.url, size: job.size, inputs: job.inputs, read: job.read }, own as ArrayBuffer[]);
+    const mine = { lane: job.lane, mb: job.mb, go: start };
+    const unqueue = () => {
+      const at = line.indexOf(mine);
+      if (at >= 0) line.splice(at, 1);
+      reject(left());
+      nextInLine();
+    };
+    job.signal?.addEventListener("abort", unqueue, { once: true });
+    line.push(mine);
+    nextInLine();
   });
 }
 
 type Gpu = { requestAdapter: (o?: { powerPreference?: string }) => Promise<{ features: { has: (f: string) => boolean }; info?: { isFallbackAdapter?: boolean }; isFallbackAdapter?: boolean } | null> };
 let gpuPromise: Promise<boolean> | null = null;
-/** A real graphics chip with half precision, usable by this page. Asked once. */
+/** May the models run on this computer's graphics chip? Asked once. */
 export function gpuReady(): Promise<boolean> {
   if (!gpuPromise) {
     gpuPromise = (async () => {
       const gpu = (navigator as unknown as { gpu?: Gpu }).gpu;
-      if (!gpu) return false;
+      if (!CHIP_ON || !gpu || smallDevice()) return false;
       const a = await gpu.requestAdapter({ powerPreference: "high-performance" });
       return Boolean(a && a.features.has("shader-f16") && !a.isFallbackAdapter && !a.info?.isFallbackAdapter);
     })().catch(() => false);
@@ -221,7 +308,6 @@ export function gpuReady(): Promise<boolean> {
 /** The chip gave a wrong or no answer: the processor from here on (until the page is loaded again). */
 export function giveUpGpu(): void {
   gpuPromise = Promise.resolve(false);
-  dropLane("gpu", "the graphics chip is not used any more");
 }
 
 /** Every one of these files is already in the browser's own store. */

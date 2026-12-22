@@ -2,30 +2,33 @@
  * The background behind her, filled in the browser once per picture (`buildAiCleanPlate`): what shows when a slider makes
  * her smaller. It never moves the background; it only fills the hole she leaves.
  *
- * - With a graphics chip (BP5, 2026-12-22): LaMa ("Resolution-robust Large Mask Inpainting with Fourier Convolutions",
+ * - First, in a few seconds: MI-GAN (`migan_pipeline_v2.onnx`, ~26.7 MB), the whole picture at 768 px, with the real
+ *   background mirrored in at the rim (rimFill.ts). image uint8 [1, 3, H, W], mask uint8 [1, 1, H, W] (0 = fill, 255 =
+ *   keep), output uint8 [1, 3, H, W].
+ * - Then, where she really uncovers the background (BP5, 2026-12-22; `Sharpener` since SF1): LaMa ("Resolution-robust Large Mask Inpainting with Fourier Convolutions",
  *   big-lama, Apache-2.0; the ONNX export is Carve/LaMa-ONNX). Bartolic, on MI-GAN's fill: "do you see the blur around
  *   this?", and on a try that drew the background in with her: "we must be able preserve the background". LaMa continues
  *   fences, window lines and brickwork through the hole. Our file `vendor/edit-v2/lama-512-fp16-w8.onnx` (55,564,058 B,
  *   sha256 8160cd75…) is that model with its Fourier units written as matrix products (2,841 operations became 1,257,
  *   same result) and its weights packed as int8, unpacked to half precision when the session is made
  *   (scripts/ops/edit-models/). Contract: image float32 [1, 3, 512, 512] RGB 0..1, mask float32 [1, 1, 512, 512]
- *   (1 = fill), output float32 [1, 3, 512, 512] RGB 0..255. It reads the picture in squares (fillTiles.ts).
- * - Without one: MI-GAN (`migan_pipeline_v2.onnx`, ~26.7 MB) on the processor, the whole picture at 768 px, with the real
- *   background mirrored in at the rim (rimFill.ts). image uint8 [1, 3, H, W], mask uint8 [1, 1, H, W] (0 = fill, 255 =
- *   keep), output uint8 [1, 3, H, W].
+ *   (1 = fill), output float32 [1, 3, 512, 512] RGB 0..255. It reads the picture in squares (fillTiles.ts). On the
+ *   processor a square takes a while and 1.1 GB, so only the squares that show are filled, one after the other, and not
+ *   on a phone or a computer with little memory. On the chip (off, modelWorker.ts) it fills them all at once instead of
+ *   MI-GAN.
  *
  * Both on our own storage, both in a worker (modelWorker.ts), $0 per picture. If neither runs the editor stays on its local
  * fill (cleanPlate.ts).
  */
 
 import { storageBase } from "@/lib/brand";
-import { boxOf, fillTiles, OVERLAP } from "./fillTiles";
-import { gpuReady, runModel, type ModelStage } from "./modelWorker";
+import { boxOf, fillTiles, pasteBox, squaresFor, uncovered } from "./fillTiles";
+import { gpuReady, runModel, smallDevice, type ModelStage } from "./modelWorker";
 import type { PartMap } from "./partMap";
 import { holeAround, layRim, rimMap } from "./rimFill";
 
-const LAMA = { path: "vendor/edit-v2/lama-512-fp16-w8.onnx", size: 55_564_058, side: 512 };
-const MIGAN = { path: "vendor/edit-v2/migan_pipeline_v2.onnx", size: 28_079_181 };
+const LAMA = { path: "vendor/edit-v2/lama-512-fp16-w8.onnx", size: 55_564_058, side: 512, mb: { cpu: 1150, gpu: 1450 } };
+const MIGAN = { path: "vendor/edit-v2/migan_pipeline_v2.onnx", size: 28_079_181, mb: 480 };
 
 /** Where the AI clean plate is (ED3, 2026-12-21: the editor shows every loading step): the model's download with its
  *  percent, the session being prepared, then the fill itself. */
@@ -33,7 +36,22 @@ export type AiPlateStage = { step: "download"; pct: number | null } | { step: "p
 const stageOf = (s: ModelStage): AiPlateStage => (s.step === "run" ? { step: "fill" } : s);
 
 /** `whole`: the fill carries on from the picture's own pixels, so the plate is used right up to them (glCompositor.ts) */
-export type AiPlate = { canvas: HTMLCanvasElement; whole: boolean; backend: "webgpu" | "wasm"; ms: number };
+export type AiPlate = {
+  canvas: HTMLCanvasElement;
+  whole: boolean;
+  backend: "webgpu" | "wasm";
+  ms: number;
+  /** MI-GAN's plate: LaMa's sharper fill for what shows. null = not on this computer */
+  sharpen?: Sharpener | null;
+};
+
+type Field = { w: number; h: number; data: Float32Array };
+export type Sharpener = {
+  /** the squares that show with this warp and are not filled yet */
+  wanted: (field: Field) => number[];
+  /** fills one of them, into the plate's own canvas */
+  fill: (square: number, onStage?: (s: AiPlateStage) => void) => Promise<void>;
+};
 
 /**
  * Generates a sharp AI clean-plate background canvas where pixels outside the subject remain
@@ -47,6 +65,7 @@ export async function buildAiCleanPlate(
   maskH: number,
   onStage?: (s: AiPlateStage) => void,
   parts?: PartMap | null,
+  signal?: AbortSignal,
 ): Promise<AiPlate> {
   const t0 = performance.now();
 
@@ -90,9 +109,15 @@ export async function buildAiCleanPlate(
 
   if (await gpuReady()) {
     try {
-      const canvas = await fillWithLama(img, dil, W, H, fullW, fullH, onStage);
+      const canvas = document.createElement("canvas");
+      canvas.width = fullW;
+      canvas.height = fullH;
+      canvas.getContext("2d")!.drawImage(img, 0, 0, fullW, fullH);
+      const lama = lamaOn(canvas, dil, W, H, true, signal);
+      for (let i = 0; i < lama.squares; i++) await lama.fill(i, onStage);
       return { canvas, whole: true, backend: "webgpu", ms: Math.round(performance.now() - t0) };
     } catch (e) {
+      if (signal?.aborted) throw e;
       console.warn("[retouch] LaMa on the graphics chip unavailable, filling with MI-GAN on the processor:", e);
     }
   }
@@ -109,7 +134,9 @@ export async function buildAiCleanPlate(
   }
 
   const out = await runModel({
-    lane: "plate",
+    lane: MIGAN.path,
+    mb: MIGAN.mb,
+    signal,
     url: `${storageBase()}/${MIGAN.path}`,
     size: MIGAN.size,
     inputs: [
@@ -149,32 +176,27 @@ export async function buildAiCleanPlate(
   // BP4: on a textured background and in a narrow gap the real background goes on beside her outline (rimFill.ts)
   if (outW === W && outH === H) rimOnto(bctx, img, dil, rgba, outImg.data, W, H, fullW, fullH);
 
-  return { canvas: bgCleanCanvas, whole: false, backend: "wasm", ms: Math.round(performance.now() - t0) };
+  const ms = Math.round(performance.now() - t0);
+  if (smallDevice()) return { canvas: bgCleanCanvas, whole: false, backend: "wasm", ms, sharpen: null };
+  const lama = lamaOn(bgCleanCanvas, dil, W, H, false, signal);
+  const wanted = (field: Field) => squaresFor(uncovered(dil, W, H, field, alpha, maskW, maskH), W, H, lama.boxes, lama.done);
+  return { canvas: bgCleanCanvas, whole: false, backend: "wasm", ms, sharpen: { wanted, fill: lama.fill } };
 }
 
-/** The hole (1 = fill, w × h) filled square by square at the picture's full size; everything else stays the picture's own
- *  pixels. A square leaves its cut edges to the neighbour that covers them, and the neighbour reads this one's fill. */
-async function fillWithLama(
-  img: HTMLImageElement | HTMLCanvasElement,
-  hole: Uint8Array,
-  w: number,
-  h: number,
-  fullW: number,
-  fullH: number,
-  onStage?: (s: AiPlateStage) => void,
-): Promise<HTMLCanvasElement> {
-  const plate = document.createElement("canvas");
-  plate.width = fullW;
-  plate.height = fullH;
+/** LaMa over a plate: the hole (1 = fill, w × h) filled square by square at the picture's full size, everything else stays
+ *  as it is. A square leaves its cut edges to the neighbour that covers them, and the neighbour reads this one's fill. */
+function lamaOn(plate: HTMLCanvasElement, hole: Uint8Array, w: number, h: number, onGpu: boolean, signal?: AbortSignal) {
+  const fullW = plate.width;
+  const fullH = plate.height;
   const pctx = plate.getContext("2d")!;
   pctx.imageSmoothingQuality = "high";
-  pctx.drawImage(img, 0, 0, fullW, fullH);
   const box = boxOf(hole, w, h);
-  if (!box) return plate;
   const kx = fullW / w;
   const ky = fullH / h;
   const N = LAMA.side;
-  const tiles = fillTiles({ x0: box.x0 * kx, y0: box.y0 * ky, x1: box.x1 * kx, y1: box.y1 * ky }, fullW, fullH);
+  const tiles = box ? fillTiles({ x0: box.x0 * kx, y0: box.y0 * ky, x1: box.x1 * kx, y1: box.y1 * ky }, fullW, fullH) : [];
+  const pastes = tiles.map((t) => pasteBox(t, tiles, fullW, fullH));
+  const done = new Set<number>();
 
   // what is still to fill, at the hole's size
   const left = document.createElement("canvas");
@@ -185,14 +207,15 @@ async function fillWithLama(
   for (let i = 0; i < hole.length; i++) lImg.data[i * 4 + 3] = hole[i] ? 255 : 0;
   lctx.putImageData(lImg, 0, 0);
 
-  const cut = document.createElement("canvas");
-  cut.width = N;
-  cut.height = N;
-  const cctx = cut.getContext("2d", { willReadFrequently: true })!;
-  cctx.imageSmoothingQuality = "high";
   const n = N * N;
-  for (const t of tiles) {
-    cctx.clearRect(0, 0, N, N);
+  const fill = async (at: number, onStage?: (s: AiPlateStage) => void): Promise<void> => {
+    const t = tiles[at];
+    if (done.has(at)) return;
+    const cut = document.createElement("canvas");
+    cut.width = N;
+    cut.height = N;
+    const cctx = cut.getContext("2d", { willReadFrequently: true })!;
+    cctx.imageSmoothingQuality = "high";
     cctx.drawImage(left, t.x / kx, t.y / ky, t.side / kx, t.side / ky, 0, 0, N, N);
     const m = cctx.getImageData(0, 0, N, N).data;
     const mask = new Float32Array(n);
@@ -202,7 +225,7 @@ async function fillWithLama(
       mask[i] = 1;
       any++;
     }
-    if (!any) continue;
+    if (!any) return void done.add(at);
     cctx.clearRect(0, 0, N, N);
     cctx.drawImage(plate, t.x, t.y, t.side, t.side, 0, 0, N, N);
     const px = cctx.getImageData(0, 0, N, N);
@@ -214,7 +237,10 @@ async function fillWithLama(
     }
     const keep = mask.slice();
     const out = await runModel({
-      lane: "gpu",
+      lane: LAMA.path,
+      onGpu,
+      mb: onGpu ? LAMA.mb.gpu : LAMA.mb.cpu,
+      signal,
       url: `${storageBase()}/${LAMA.path}`,
       size: LAMA.size,
       inputs: [
@@ -222,27 +248,27 @@ async function fillWithLama(
         { type: "float32", data: mask, dims: [1, 1, N, N] },
       ],
       onStage: (st) => onStage?.(stageOf(st)),
-      limitMs: 20_000,
+      limitMs: onGpu ? 20_000 : undefined,
     });
-    // paste the fill where the hole is, 1 px over its edge (there it is the picture itself); an edge of the square that cuts
-    // the hole is left to the neighbour, which overlaps it
+    // paste the fill where the hole is, 1 px over its edge (there it is the picture itself)
     const o = out.data as Float32Array;
-    const rim = Math.round((N * OVERLAP) / 3);
-    const x0 = t.x > 0 && tiles.some((q) => q.x < t.x) ? rim : 0;
-    const x1 = t.x + t.side < fullW && tiles.some((q) => q.x > t.x) ? N - rim : N;
-    const y0 = 0;
-    const y1 = t.y + t.side < fullH && tiles.some((q) => q.y > t.y) ? N - rim : N;
+    const b = pastes[at];
+    const k = N / t.side;
+    const x0 = Math.round((b.x0 - t.x) * k);
+    const x1 = Math.round((b.x1 - t.x) * k);
+    const y0 = Math.round((b.y0 - t.y) * k);
+    const y1 = Math.round((b.y1 - t.y) * k);
     const on = cctx.createImageData(N, N);
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         const i = y * N + x;
-        const at = i * 4;
-        px.data[at] = o[i];
-        px.data[at + 1] = o[n + i];
-        px.data[at + 2] = o[2 * n + i];
-        px.data[at + 3] = 255;
+        const q = i * 4;
+        px.data[q] = o[i];
+        px.data[q + 1] = o[n + i];
+        px.data[q + 2] = o[2 * n + i];
+        px.data[q + 3] = 255;
         if (y >= y0 && y < y1 && x >= x0 && x < x1 && (keep[i] || (x > 0 && keep[i - 1]) || (x < N - 1 && keep[i + 1]) || (y > 0 && keep[i - N]) || (y < N - 1 && keep[i + N]))) {
-          on.data[at + 3] = 255;
+          on.data[q + 3] = 255;
         }
       }
     }
@@ -261,8 +287,11 @@ async function fillWithLama(
     pctx.drawImage(big, t.x, t.y, t.side, t.side);
     lctx.globalCompositeOperation = "destination-out";
     lctx.drawImage(cut, 0, 0, N, N, t.x / kx, t.y / ky, t.side / kx, t.side / ky);
-  }
-  return plate;
+    done.add(at);
+  };
+  /** the squares' places at the hole's size */
+  const boxes = pastes.map((b) => ({ x0: b.x0 / kx, y0: b.y0 / ky, x1: b.x1 / kx, y1: b.y1 / ky }));
+  return { squares: tiles.length, boxes, done: done as ReadonlySet<number>, fill };
 }
 
 /** the mirrored strip of real background (rimFill.ts) laid over a filled plate, at the picture's full size */

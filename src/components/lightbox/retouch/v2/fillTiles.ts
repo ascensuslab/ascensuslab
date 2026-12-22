@@ -53,3 +53,54 @@ export function fillTiles(hole: Box, w: number, h: number, most = 3): Tile[] {
     if (tiles.length <= most || side >= short) return tiles;
   }
 }
+
+/** What a square gives to the plate: an edge that cuts the hole is left to the neighbour, which overlaps it. */
+export function pasteBox(t: Tile, tiles: readonly Tile[], w: number, h: number): Box {
+  const rim = (t.side * OVERLAP) / 3;
+  return {
+    x0: t.x > 0 && tiles.some((q) => q.x < t.x) ? t.x + rim : t.x,
+    y0: t.y,
+    x1: t.x + t.side < w && tiles.some((q) => q.x > t.x) ? t.x + t.side - rim : t.x + t.side,
+    y1: t.y + t.side < h && tiles.some((q) => q.y > t.y) ? t.y + t.side - rim : t.y + t.side,
+  };
+}
+
+/** The part of the hole that shows now (1 = shows, w × h): where she was, moved away, and nothing of her came instead.
+ *  `field` = the warp (warpEngine.ts): a pixel shows what is at its own place plus the field's shift there (0..1). */
+export function uncovered(hole: Uint8Array, w: number, h: number, field: { w: number; h: number; data: Float32Array }, alpha: Float32Array, maskW: number, maskH: number): Uint8Array {
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const v = (y + 0.5) / h;
+    const fy = Math.min(field.h - 1, Math.floor(v * field.h));
+    for (let x = 0; x < w; x++) {
+      if (!hole[y * w + x]) continue;
+      const u = (x + 0.5) / w;
+      const f = (fy * field.w + Math.min(field.w - 1, Math.floor(u * field.w))) * 2;
+      const du = field.data[f];
+      const dv = field.data[f + 1];
+      if (Math.abs(du) * w < 0.5 && Math.abs(dv) * h < 0.5) continue;
+      const mx = Math.max(0, Math.min(maskW - 1, Math.floor((u + du) * maskW)));
+      const my = Math.max(0, Math.min(maskH - 1, Math.floor((v + dv) * maskH)));
+      if (alpha[my * maskW + mx] < 0.95) out[y * w + x] = 1;
+    }
+  }
+  return out;
+}
+
+/** The squares (their places in `boxes`) still to fill so that everything that shows is filled, from her head down. */
+export function squaresFor(shows: Uint8Array, w: number, h: number, boxes: readonly Box[], done: ReadonlySet<number>): number[] {
+  const left = shows.slice();
+  const take = (b: Box): number => {
+    let n = 0;
+    for (let y = Math.max(0, Math.floor(b.y0)); y < Math.min(h, Math.ceil(b.y1)); y++) {
+      for (let x = Math.max(0, Math.floor(b.x0)); x < Math.min(w, Math.ceil(b.x1)); x++) {
+        n += left[y * w + x];
+        left[y * w + x] = 0;
+      }
+    }
+    return n;
+  };
+  for (const i of done) take(boxes[i]);
+  // a few stray pixels are not worth a run
+  return boxes.map((_, i) => i).filter((i) => !done.has(i) && take(boxes[i]) > 12);
+}

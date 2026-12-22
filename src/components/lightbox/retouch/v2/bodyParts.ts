@@ -72,7 +72,7 @@ export type PartBox = { kind: BodyPartKind; score: number; x0: number; y0: numbe
 const MIN_SCORE = 0.25;
 const NMS_IOU = 0.45;
 
-const run = (inputs?: ModelInput[]) => runModel({ lane: "boxes", url: `${storageBase()}/${MODEL_PATH}`, size: MODEL_BYTES, inputs });
+const run = (inputs?: ModelInput[]) => runModel({ lane: "boxes", mb: 50, keepMs: 20_000, url: `${storageBase()}/${MODEL_PATH}`, size: MODEL_BYTES, inputs });
 
 /** Gets the detector ready while the picture still loads. */
 export function warmBodyParts(): void {

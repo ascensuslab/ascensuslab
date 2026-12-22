@@ -1,7 +1,8 @@
 # The photo editor's model files for the graphics chip
 
 How the three files in our storage under `vendor/edit-v2/` were made (2026-12-22). They are made once and uploaded; the app
-never runs these scripts. Python 3 with `onnx`, `onnxruntime` and `numpy`.
+never runs these scripts. Since SF1 (the same day) the app runs its models on the processor: it uses `lama-512-fp16-w8.onnx`
+there, and the other two only in a test build with the chip on. Python 3 with `onnx`, `onnxruntime` and `numpy`.
 
 | File | From | Steps |
 |---|---|---|

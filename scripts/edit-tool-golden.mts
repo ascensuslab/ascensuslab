@@ -283,6 +283,31 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("a map on her matte scores 1; one that calls everything her scores her share of the picture", [mapOnMatte(map, alpha, 20, 20), mapOnMatte(off, alpha, 20, 20)], [1, 0.4]);
 }
 
+// ── SF1 (2026-12-22): only what shows is filled sharp, and the models share one memory limit ──
+{
+  const { fillTiles, pasteBox, squaresFor, uncovered } = await import("@/components/lightbox/retouch/v2/fillTiles");
+  const { fitsBudget } = await import("@/components/lightbox/retouch/v2/modelWorker");
+  const w = 90;
+  const h = 160;
+  // she stands in the middle, 40 wide, from row 20 down; the matte is the hole itself
+  const hole = new Uint8Array(w * h);
+  const alpha = new Float32Array(w * h);
+  for (let y = 20; y < h; y++) for (let x = 25; x < 65; x++) alpha[y * w + x] = hole[y * w + x] = 1;
+  const field = { w, h, data: new Float32Array(w * h * 2) };
+  const count = (m: Uint8Array) => m.reduce((a, b) => a + b, 0);
+  check("nothing moved shows nothing", count(uncovered(hole, w, h, field, alpha, w, h)), 0);
+  // her right edge moves in by 5 px in rows 30..50: a pixel there shows what is 5 px further right
+  for (let y = 30; y < 50; y++) for (let x = 55; x < 65; x++) field.data[(y * w + x) * 2] = 5 / w;
+  const shows = uncovered(hole, w, h, field, alpha, w, h);
+  check("what she leaves at one edge shows, nothing else", [count(shows), shows[40 * w + 62], shows[40 * w + 57], shows[100 * w + 62]], [100, 1, 0, 0]);
+  const tiles = fillTiles({ x0: 25, y0: 20, x1: 65, y1: h }, w, h);
+  const boxes = tiles.map((t) => pasteBox(t, tiles, w, h));
+  check("only her head's square is made for it, and never twice", [tiles.length, squaresFor(shows, w, h, boxes, new Set()), squaresFor(shows, w, h, boxes, new Set([0]))], [3, [0], []]);
+  check("everything shows: every square, from her head down", squaresFor(hole, w, h, boxes, new Set()), [0, 1, 2]);
+  check("the squares' pastes leave no hole pixel out", count(hole.map((v, i) => (v && !boxes.some((b) => (i % w) + 0.5 >= b.x0 && (i % w) + 0.5 < b.x1 && Math.floor(i / w) + 0.5 >= b.y0 && Math.floor(i / w) + 0.5 < b.y1) ? 1 : 0))), 0);
+  check("the two outline models fit side by side, the sharp fill only alone", [fitsBudget([50, 290], 480, 850), fitsBudget([50], 1150, 850), fitsBudget([], 1150, 850), fitsBudget([290], 480, 500)], [true, false, true, false]);
+}
+
 // ── BP6 (2026-12-22): a head the picture's top cuts shrinks towards that edge, in proportion ──
 {
   const { buildDisplacementField, cutHeadLift } = await import("@/components/lightbox/retouch/v2/warpEngine");

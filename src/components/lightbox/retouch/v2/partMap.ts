@@ -67,10 +67,12 @@ export type PartMap = { w: number; h: number; data: Uint8Array };
 
 const MAP_SIDE = 512;
 
+/** mb = what its worker holds at most while it runs, measured (SF1); on the chip the chip's own memory with it */
+type ModelFile = { path: string; size: number; mb: number };
 type ModelSpec = {
   /** the processor's file (INT8) and the graphics chip's (half precision, its weights packed as int8: same size), bytes */
-  cpu: { path: string; size: number };
-  gpu: { path: string; size: number };
+  cpu: ModelFile;
+  gpu: ModelFile;
   /** the model's input [H, W] */
   inH: number;
   inW: number;
@@ -81,8 +83,8 @@ type ModelSpec = {
 };
 
 const SCHP: ModelSpec = {
-  cpu: { path: "vendor/edit-v2/schp-pascal-7-int8.onnx", size: 69_148_800 },
-  gpu: { path: "vendor/edit-v2/schp-pascal-7-fp16-w8.onnx", size: 68_497_537 },
+  cpu: { path: "vendor/edit-v2/schp-pascal-7-int8.onnx", size: 69_148_800, mb: 290 },
+  gpu: { path: "vendor/edit-v2/schp-pascal-7-fp16-w8.onnx", size: 68_497_537, mb: 1450 },
   inH: 512,
   inW: 512,
   mean: [0.406, 0.456, 0.485],
@@ -90,8 +92,8 @@ const SCHP: ModelSpec = {
   fit: "pad",
 };
 const FASHN_SPEC: ModelSpec = {
-  cpu: { path: "vendor/edit-v2/fashn-human-parser-int8.onnx", size: 66_817_583 },
-  gpu: { path: "vendor/edit-v2/fashn-human-parser-fp16-w8.onnx", size: 66_563_030 },
+  cpu: { path: "vendor/edit-v2/fashn-human-parser-int8.onnx", size: 66_817_583, mb: 480 },
+  gpu: { path: "vendor/edit-v2/fashn-human-parser-fp16-w8.onnx", size: 66_563_030, mb: 1450 },
   inH: 576,
   inW: 384,
   mean: [0.485, 0.456, 0.406],
@@ -101,7 +103,7 @@ const FASHN_SPEC: ModelSpec = {
 
 const urlOf = (f: { path: string }) => `${storageBase()}/${f.path}`;
 
-async function runParser(spec: ModelSpec, onGpu: boolean, img: HTMLImageElement | HTMLCanvasElement, W: number, H: number, outW: number, outH: number): Promise<PartMap> {
+async function runParser(spec: ModelSpec, onGpu: boolean, img: HTMLImageElement | HTMLCanvasElement, W: number, H: number, outW: number, outH: number, signal?: AbortSignal): Promise<PartMap> {
   // the model's input, drawn here (the worker has no DOM)
   const c = document.createElement("canvas");
   c.width = spec.inW;
@@ -132,7 +134,10 @@ async function runParser(spec: ModelSpec, onGpu: boolean, img: HTMLImageElement 
   const scale = spec.fit === "pad" ? 1 : 0.25;
   const file = onGpu ? spec.gpu : spec.cpu;
   const out = await runModel({
-    lane: onGpu ? "gpu" : file.path,
+    lane: file.path,
+    onGpu,
+    mb: file.mb,
+    signal,
     url: urlOf(file),
     size: file.size,
     inputs: [{ type: "float32", data: input, dims: [1, 3, spec.inH, spec.inW] }],
@@ -206,9 +211,10 @@ export async function partMapAtHand(): Promise<boolean> {
 /**
  * Her body-part map (the picture's own aspect, long side 512, SCHP's ids). null = neither model available.
  * On the graphics chip when there is one, else on the processor (two workers side by side). `fits` = does this map lie on
- * her (the hook compares it with her matte)? A chip whose driver gets the numbers wrong is not asked again.
+ * her (the hook compares it with her matte)? A chip whose driver gets the numbers wrong is not asked again. `signal`
+ * stops it when the picture is left.
  */
-export async function segmentBodyParts(img: HTMLImageElement | HTMLCanvasElement, fits?: (map: PartMap) => boolean | Promise<boolean>): Promise<PartMap | null> {
+export async function segmentBodyParts(img: HTMLImageElement | HTMLCanvasElement, fits?: (map: PartMap) => boolean | Promise<boolean>, signal?: AbortSignal): Promise<PartMap | null> {
   const W = "naturalWidth" in img ? img.naturalWidth : img.width;
   const H = "naturalHeight" in img ? img.naturalHeight : img.height;
   if (!W || !H) return null;
@@ -217,19 +223,20 @@ export async function segmentBodyParts(img: HTMLImageElement | HTMLCanvasElement
   const outH = Math.max(1, Math.round(H * s));
   const soft = (p: Promise<PartMap>, name: string) =>
     p.catch((e) => {
-      console.warn(`[retouch] ${name} part map unavailable:`, e);
+      if (!signal?.aborted) console.warn(`[retouch] ${name} part map unavailable:`, e);
       return null;
     });
   const both = async (onGpu: boolean) => {
     const [schp, fashn] = await Promise.all([
-      soft(runParser(SCHP, onGpu, img, W, H, outW, outH), "SCHP"),
-      soft(runParser(FASHN_SPEC, onGpu, img, W, H, outW, outH), "FASHN"),
+      soft(runParser(SCHP, onGpu, img, W, H, outW, outH, signal), "SCHP"),
+      soft(runParser(FASHN_SPEC, onGpu, img, W, H, outW, outH, signal), "FASHN"),
     ]);
     return { map: mergePartMaps(schp, fashn), whole: Boolean(schp && fashn) };
   };
   try {
     if (await gpuReady()) {
       const { map, whole } = await both(true);
+      if (signal?.aborted) return null;
       if (map && whole && (!fits || (await fits(map)))) return map;
       console.warn("[retouch] the graphics chip's part map can't be used, reading it on the processor");
       giveUpGpu();

@@ -6,7 +6,6 @@ import { saveEditedMedia, type SavedEdit } from "@/lib/editedMedia";
 import { analyzePhotoSubject, warmPhotoAnalysis } from "./v2/detectSubject";
 import { buildTwoLayers, type TwoLayerTextures } from "./v2/cleanPlate";
 import { buildAiCleanPlate, type AiPlate, type AiPlateStage } from "./v2/aiInpaint";
-import { gpuReady } from "./v2/modelWorker";
 import { mapOnMatte, partMapAtHand, segmentBodyParts, type PartMap } from "./v2/partMap";
 import { zonesFromPartMap, type PartFit } from "./v2/partZones";
 import { BodyPartIcon } from "./BodyPartIcon";
@@ -384,6 +383,12 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [bgVersion, setBgVersion] = useState(0);
   const aiPlateRef = useRef<AiPlate | null>(null);
   const aiBgStartedRef = useRef(false);
+  // SF1: LaMa's sharper fill for the squares that show, one after the other
+  const [sharpStage, setSharpStage] = useState<(AiPlateStage & { left: number }) | null>(null);
+  const sharpRunRef = useRef<Promise<void> | null>(null);
+  const sharpFailedRef = useRef(false);
+  /** stops this picture's models when it is left (another picture, the editor closed) */
+  const modelsStopRef = useRef<AbortController | null>(null);
   // BP2: her body-part map (FASHN + SCHP, off the page's thread). SP1: made as the picture opens; on a phone the first time
   // Head, Breasts, Arms, Waist, Butt / Hips or Thighs moves (134 MB of models the first time ever)
   const [partsStatus, setPartsStatus] = useState<"idle" | "running" | "done">("idle");
@@ -536,6 +541,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setLiveDragging(false);
     setAnalyzeErr(null);
     setBusy(null);
+    setSharpStage(null);
     setError(null);
     setRecipe(createEmptyRecipe());
     setHistory({ steps: [makeBaseStep()], idx: 0 });
@@ -585,6 +591,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     partsStartedRef.current = true;
     // runs to the end even if the slider goes back to 0 meanwhile; only a new picture drops it
     const gen = partsGenRef.current;
+    const signal = modelsStopRef.current?.signal;
     partsRunRef.current = (async () => {
       await Promise.resolve();
       if (gen !== partsGenRef.current) return;
@@ -592,7 +599,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       const map = await segmentBodyParts(img, async (m) => {
         const d = await analysed;
         return !d || mapOnMatte(m, d.alpha, d.maskW, d.maskH) > 0.4;
-      });
+      }, signal);
       const det = await analysed;
       if (gen !== partsGenRef.current) return;
       partMapRef.current = map;
@@ -614,6 +621,10 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     partsGenRef.current++;
     partMapRef.current = null;
     partsRunRef.current = null;
+    sharpRunRef.current = null;
+    sharpFailedRef.current = false;
+    const models = new AbortController();
+    modelsStopRef.current = models;
 
     (async () => {
       try {
@@ -688,6 +699,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
     return () => {
       gone = true;
+      models.abort();
     };
   }, [src, attempt, startParts]);
 
@@ -706,8 +718,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     return { w: Math.round(w), h: Math.round(h) };
   }, [boxSize, imgSize]);
 
-  // Upgrade the clean plate with LaMa on the graphics chip, else MI-GAN (aiInpaint.ts, from our own bucket): once her part map is read (SP1), so it is there before
-  // the first slider moves; on a phone only when the body / mesh warps with Lock background ON, or the BG plate is opened.
+  // Upgrade the clean plate with the AI fill (aiInpaint.ts, from our own bucket): once her part map is read (SP1), so it is
+  // there before the first slider moves; on a phone only when the body / mesh warps with Lock background ON, or the BG
+  // plate is opened.
   const hasWarp =
     Object.values(recipe.body).some((v) => v !== 0) ||
     recipe.cages.some((c) => c.offsets.some(([dx, dy]) => Math.hypot(dx, dy) > 1e-4)) ||
@@ -724,10 +737,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     // only a new picture drops it: a slider moved while it runs used to throw the fill away for good (SP1)
     const gen = partsGenRef.current;
     const gone = () => gen !== partsGenRef.current;
+    const signal = modelsStopRef.current?.signal;
     (async () => {
       await Promise.resolve();
-      // on the graphics chip her part map takes a moment and shapes the hole (BP5); on the processor don't wait for it
-      if (await gpuReady()) await partsRunRef.current;
+      // her part map shapes the hole (BP5), and the models take turns anyway (SF1)
+      await partsRunRef.current;
       if (gone()) return;
       setAiBgStatus("running");
       try {
@@ -740,6 +754,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             if (!gone()) setAiBgStage(st);
           },
           partMapRef.current,
+          signal,
         );
         if (gone()) return;
         aiPlateRef.current = aiRes;
@@ -751,8 +766,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           setBgVersion((v) => v + 1);
         }
       } catch (e) {
-        console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
         if (!gone()) {
+          console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
           setAiBgStatus("error");
           setAiBgStage(null);
           setAiBgInfo("Fast BG");
@@ -760,6 +775,57 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       }
     })();
   }, [needAiBg, analysis]);
+
+  // SF1: the sharp fill where her new shape really uncovers the background, square by square, her head first. The quick
+  // fill stands there until then. Runs until nothing that shows is left; only a new picture stops it.
+  const sharpen = useCallback((): Promise<void> => {
+    if (sharpRunRef.current) return sharpRunRef.current;
+    const gen = partsGenRef.current;
+    const gone = () => gen !== partsGenRef.current;
+    const wanted = (): number[] => {
+      const r = recipeRef.current;
+      const img = imgRef.current;
+      const lama = aiPlateRef.current?.sharpen;
+      if (gone() || !img || !lama || !r.lockBackground || !useAiBgRef.current || sharpFailedRef.current) return [];
+      return lama.wanted(buildDisplacementField(r, effectiveAnalysisRef.current, img.naturalWidth, img.naturalHeight, 180));
+    };
+    if (!wanted().length) return Promise.resolve();
+    const run = (async () => {
+      try {
+        for (let next = wanted(); next.length; next = wanted()) {
+          const plate = aiPlateRef.current!;
+          const left = next.length;
+          setSharpStage({ step: "prepare", left });
+          await plate.sharpen!.fill(next[0], (st) => {
+            if (!gone()) setSharpStage({ ...st, left });
+          });
+          if (gone()) return;
+          aiPlateRef.current = { ...plate, whole: true };
+          if (useAiBgRef.current) {
+            compRef.current?.uploadBgClean(plate.canvas, true);
+            setBgVersion((v) => v + 1);
+          }
+        }
+      } catch (e) {
+        if (gone()) return;
+        console.warn("[retouch] the sharp fill is unavailable, keeping the quick one:", e);
+        sharpFailedRef.current = true;
+      } finally {
+        if (!gone()) {
+          sharpRunRef.current = null;
+          setSharpStage(null);
+        }
+      }
+    })();
+    sharpRunRef.current = run;
+    return run;
+  }, []);
+  useEffect(() => {
+    if (aiBgStatus !== "ready" || !hasWarp || !recipe.lockBackground || !useAiBg || liveDragging) return;
+    // not for a slider that is still being tried out
+    const t = setTimeout(() => void sharpen(), 700);
+    return () => clearTimeout(t);
+  }, [aiBgStatus, hasWarp, recipe, effectiveAnalysis, useAiBg, liveDragging, sharpen]);
 
   // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs needs her body-part map, which fits those
   // zones to her outline (hand-dragged masks still win: editedZones sits on top of partFit in effectiveAnalysis)
@@ -1282,6 +1348,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   });
 
   const exportBlob = useCallback(async () => {
+    // what is saved has the sharp background, not the quick fill it stands on meanwhile
+    const sharp = sharpen();
+    if (sharpRunRef.current) setBusy("Finishing the background…");
+    await sharp;
+    setBusy("Rendering…");
     const comp = compRef.current;
     if (!comp) throw new Error("Renderer not ready");
     // Re-upload high-res 180px displacement field right before full-resolution export
@@ -1298,7 +1369,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       },
       mime,
     );
-  }, [mime, imgSize.w, imgSize.h]);
+  }, [mime, imgSize.w, imgSize.h, sharpen]);
 
   const save = useCallback(async (): Promise<SavedEdit> => {
     setError(null);
@@ -1436,6 +1507,18 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     { key: "body", label: "Finding the body and the background", state: !ready ? "wait" : analyzing ? "active" : "done" },
     ...(partsStatus !== "idle" ? [{ key: "parts", label: partsStatus === "running" ? "Finding her outline, part by part" : "Her outline found, part by part", state: partsStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
     ...(aiBgStatus !== "idle" ? [{ key: "fill", label: fillLabel, state: aiBgStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
+    ...(sharpStage
+      ? [
+          {
+            key: "sharp",
+            label:
+              sharpStage.step === "download"
+                ? `Downloading the sharp background model${sharpStage.pct === null ? "" : ` · ${sharpStage.pct} %`}`
+                : `Making the background sharp${sharpStage.left > 1 ? ` · ${sharpStage.left} parts left` : ""} (you can keep editing)`,
+            state: "active",
+          } satisfies LoadRow,
+        ]
+      : []),
     ...(busy ? [{ key: "busy", label: busy, state: "active" } satisfies LoadRow] : []),
   ];
   const loadOn = !error && Boolean(src) && loadRows.some((r) => r.state === "active");
