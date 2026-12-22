@@ -289,9 +289,9 @@ export function runPipeline(kit: GpuKit, j: PipelineJob): void {
       .f1("uMaskOn", j.mask ? 1 : 0).f1("uFeatOn", atlas && j.atlas ? 1 : 0).f1("uSkinOn", U.warp.skinMask ? 1 : 0);
     if (atlas && j.atlas) { const b = j.atlas.geo.box; pw.f4("uFaceBox", b.x, b.y, b.w, b.h); } else pw.f4("uFaceBox", 0, 0, 1, 1);
     gl.bindFramebuffer(gl.FRAMEBUFFER, mrt.fbo);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
     drawQuad(kit, pw, mrt.fbo, 0, 0, W, H);
-    const o0 = mrt.c0.tex, o1 = mrt.c1.tex;
+    const o0 = mrt.c0.tex, o1 = mrt.c1.tex, o2 = mrt.c2.tex;
 
     // P3 — pyramide de la peau (convolution normalisée) et base de la clarté.
     let L2: WebGLTexture | null = null, L3: WebGLTexture | null = null, Yb: WebGLTexture | null = null;
@@ -321,7 +321,7 @@ export function runPipeline(kit: GpuKit, j: PipelineJob): void {
     const pm = kit.progs.get("main")!.use();
     pm.tex("uC", 0, o0).tex("uM", 1, o1).tex("uL2", 2, L2 ?? kit.zero2d).tex("uL3", 3, L3 ?? kit.zero2d)
       .tex("uYb", 4, Yb ?? kit.zero2d).tex("uCurves", 5, j.curves ?? kit.zero2d)
-      .tex("uLut", 6, j.lut ? j.lut.tex : kit.zero3d, gl.TEXTURE_3D);
+      .tex("uLut", 6, j.lut ? j.lut.tex : kit.zero3d, gl.TEXTURE_3D).tex("uT", 7, o2);
     const sk = U.skin;
     const s1 = sk.sigma[0], d1 = Math.max(0.5, s1);
     const we = Math.exp(-(d1 * d1) / (2 * s1 * s1)), wsum = 1 + 4 * we + 4 * we * we;
@@ -330,6 +330,7 @@ export function runPipeline(kit: GpuKit, j: PipelineJob): void {
       .f1("uKMid", sk.kMid).f1("uKCon", sk.kCon).f1("uKEvY", sk.kEvY).f1("uKEvC", sk.kEvC).f1("uKeep", sk.keep)
       .f1("uD1", d1).f3("uW1", 1 / wsum, we / wsum, (we * we) / wsum)
       .f1("uGlow", sk.glow).f1("uBrighten", sk.brighten).f1("uShine", sk.shine).f1("uTeeth", sk.teeth).f1("uEyes", sk.eyes).f1("uCircles", sk.circles)
+      .f1("uSkinTone", sk.tone).f1("uSkinWarmth", sk.warmth)
       .f1("uClarityOn", U.clarity.on ? 1 : 0).f1("uCl", U.clarity.cl).f1("uPs", U.clarity.ps);
     const co = U.color;
     pm.f1("uColorOn", co.on ? 1 : 0).f1("uExpMul", co.expMul).f1("uWBOn", co.wb ? 1 : 0);

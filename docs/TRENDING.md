@@ -96,6 +96,13 @@ Adam's ask: a followed profile's feed posts (photos and carousels), shown apart 
   addition shared by both tabs: a carousel's **video** slide goes to Bulk › Clips (the panel's "Send slide to Bulk ›
   Clips" in place of the canvas button while a video slide shows; the bar's clips verb counts carousel video slides —
   "Send n clips …").
+- **[Superseded 2026-12-20 by LS1 — Done is gone, see the last section] Status (HD1, 2026-12-19 — Adam): All · To do · Done, All the default** (the Trending tab, a library, All content;
+  `&status=todo|done`, All written as nothing). Done = done by hand (a Done mark / the mirror / retired — unchanged) OR
+  **made**: the tile's ✦ badge shows (`lib/trending/made.ts` — the badge's own runs, `runsOf` over the whole post, with a
+  finished output, `madeOutputs.ts`). A character chosen: made for her (the run's `characterId`); All characters:
+  retired, any of our marks, or made for anyone. The server reads it beside the view (`lib/trending/madeServer.ts`, kept
+  30 s per account; a failed read = nothing made) and answers `made` (id → characters) with the view and All content's
+  pages, so the page's re-filter says the same. `docs/changes/2026-12-19-hub-all-done-hd1.md`.
 - A library is grouped by month and has Trending's Todo · Done · All seg after the hint (`&status=done|all`, Todo the
   default). Adam's `/reels` and `/posts` ignore `status`, so the split is client-side over the loaded pages (All-models
   semantics: the agency's status + this browser's marks); Load more reads on until 50 matches or the end.
@@ -314,7 +321,10 @@ migration `supabase/phase-bv-trending-mirror.sql`.
   3. **Profiles.** One `GET /api/v1/profiles` → `store.planProfiles`: every field (the new ones in `readProfileExtras`) +
      etag + raw; `/sync`'s `library_etag` rides on the row. A profile neither `/sync` nor `/profiles` lists → **kept visible
      with its library and highlights, counted** (KP1); only the webhook's `profile.deleted` calls `store.removeProfiles`.
-  4. **Libraries.** ≤ 10 dirty profiles a run, the oldest `library_dirty_at` first, none started after 10 minutes: `/reels`
+  4. **Libraries.** ≤ 60 dirty profiles a run (VL1, was 10), 3 at a time, the oldest `library_dirty_at` first, none started
+     after 10 minutes. **Since VL1 one answer first:** `GET /api/v1/sync/profiles/{id}?full=1` (every Reel and post with its
+     etag + the highlights) → `reconcile.ts readSyncLibrary` / `storeSyncLibrary` — the writer compares each item's etag, so
+     only the new and changed ones are written; that answer failing → the walk below, as before. The walk: `/reels`
      and `/posts` to the end and `/highlights` through the daily walk's own code (`reconcile.ts walkLibrary` /
      `refreshHighlights` — factored out, both call them), and since KP1 **no replacement**: the library's items this refresh
      did not see and the highlights no longer listed stay visible (counted — `countUnseenLibrary`; a re-scraped highlight
@@ -647,18 +657,39 @@ Read-only toward the agency.
   section. If the table is empty, `/profiles`' own list is used.
 - **UI** (`TrendingAccountTypes.tsx`, `trendingModel.ts` "Account types"):
   - A third scope: Trending ∣ Profiles ∣ Account types (`?view=types`). The phone's second bar has the same three.
-  - Meta: `{n} account types · {m} accounts` (the distinct accounts across the types).
+  - Meta: `{n} account types · {m} accounts` (the types counted once per name, the distinct accounts
+    across them).
   - Filter row: Country `All ∣ US ∣ FR` (`country`), Model ▾ (`model` = the agency's spelling; one row per character when
-    D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened,
-    with an Account type ▾ to clear it.
-  - Blocks start closed. Within a country they follow `position`, and the countries are sections when Country = All.
+    D14 maps it), the search (`q`, a name or an @handle, client-side) and the count. `type=<id>` shows one type, opened
+    — any market's id does (merged by name, below) — with an Account type ▾ to change or clear it.
+  - **One block per name (2026-12-21, `typeBlocksOf` / `mergeTypes`)**: Country = All shows each type once, with the
+    accounts of every market (one listed in two markets = one card), each card
+    with its market's flag after the @handle (the flag alone, no code); a country shows that market's accounts alone. Its All
+    content follows: every market, or that one. A block opened stays open when the Country changes. No country headings.
+  - Blocks start closed. The favorites come first, then the others by name (below).
     Header: chevron · name · `{n} accounts · {reels} reels` · model chips (our character's when mapped) · `Notion ↗`.
   - Cards look like the Profiles cards and add a status chip: ready = none; `downloading` and `not followed` are muted.
     `in_notion: false` adds a muted `removed`.
   - An account in `/profiles` takes its counts, avatar, name and status from there (the spec). A `not_followed` card is
     not clickable. Any other card opens the library, whose crumb goes back to Account types.
-  - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&type=<id>`. An Account type ▾ filter
-    (`account_type=<id>`) is on the row and in the phone sheet.
+  - Profiles: tags on each card (and in a library's crumb). A tag opens `?view=types&country=<its market>&type=<id>`
+    (that type alone, that market's accounts; Country = All adds the other markets'). An Account type ▾ filter (`account_type=<id>`) is on the
+    row and in the phone sheet.
+  - **One entry per name (2026-12-21, `lib/trending/typeChoices.ts`)**: the CRM keeps one record per market, each with its
+    own id. Every Account type list merges them by name (trimmed, case aside); picking one filters across every market,
+    Region / Country then narrows. The URL keeps one id (the choice's smallest); any market's id resolves to the choice.
+    The CRM's feed `type=` merges the same way (same group or name). An id no loaded choice has filters alone, as before.
+  - **Favorites first (2026-12-21, `compareTypes` in `typeChoices.ts` — the one order)**: the owners star and order their
+    favorite types in the CRM; the Lab mirrors them, read-only (no star button here). Every list of account types shows the
+    favorites first by `position`, with a small ★ (`FavStar.tsx`), then the others by name, case aside: Account type ▾
+    (« Favorites » heading, a line under them), the phone's chips, the Account types view, the tags on
+    a profile card and in a library's crumb. A merged name is a favorite when any market's record is.
+    - `favorite: boolean` on the CRM's account type has **no column**: the row is stored whole in `raw`, and
+      `ACCOUNT_TYPE_COLS` reads it back as `favorite:raw->favorite`. Absent or anything but `true` = not a favorite. A
+      change of it counts as a change in `planAccountTypes`; the webhook writes it with the row.
+    - A profile's `account_types` ref carries `favorite: true` + `position` only when its type is one (`favoriteOf`): the
+      stored source joins them in `profileTypesOf` (no extra read). The live agency source reads `/api/v1/account-types`
+      beside `/profiles`, holds it 10 minutes, and waits at most 1 s for it (late or failed → by name, no ★).
   - US1 (2026-12-17): Profiles has the same search box (`q=`, a profile's @handle or name, client-side — the strip's
     Search palette's rule) on the row and in the phone sheet; Enter opens the first card it leaves. The Studio's
     Trending (the Hub embedded) has it too, so a username is found there without leaving the Studio.
@@ -959,6 +990,12 @@ page by page. The ORDER comes from the CRM's `GET /api/v1/profiles/feed`; the pa
   dropped, `next_offset` ↔ cursor —, the store's page — the CRM's order, store rows first, the CRM's item when missing;
   the UI's URL, sort names, period, page merge, chip → library).
 
+## A profile's library: the CRM's live order and stats (VL1, 2026-12-20)
+A profile's Reels / posts (`stored.ts library()`, `libraryIndex`, `libraryItems`) take their stats — so their order — from
+the CRM's `GET /api/v1/sync/profiles/{id}?full=1`, one call for the whole library, kept 60 s per profile (`libraryLive.ts`),
+waited for ≤ 8 s; an item only the CRM holds is answered from its card; the CRM failing / slow = the store alone. Media,
+copies and marks stay the store's. Detail: `docs/changes/2026-12-20-library-views-live-vl1.md`.
+
 ## « Trending now » (TH-AC2, 2026-12-06)
 Adam: the CRM's sort (pathlight `1a9361b`, `lib/trends-profiles-browse.ts`), in a library (Reels / Posts) and in All
 content (Reels). The Trending tab's Sort is unchanged (Newest · Trending · Most views · Most likes).
@@ -1022,3 +1059,36 @@ second copy of a rule), so the browser no longer has to read the whole kind (pag
   `/view/items?ids=…&<the library query>` → `libraryItems` (the profile's name and models, a reel's multiplier; an id the
   library does not hold is left out). The page no longer reads 1,000 by itself (PROFILE_CAP and the hook's SCAN_PAGES
   are gone): a library past 1,000 now counts and splits its whole length. No poll, as before (`live: false`).
+
+## The Lab follows Trend Hub's §8 changes (LS1, 2026-12-20 — contract `handoffs/ascensus-lab-mirror.md` §8; CRM f55406aa)
+
+The Lab's Trending stays a read-only mirror of the CRM's Trend Hub. What moved with it:
+
+- **All content per account type.** An opened account type (Account types tab) has a View switch: **Accounts · N** (as
+  before) and **🎞 All content** → `/trending?view=content&country=<the Country chosen, if any>&account_type=<id>`: the CRM feed's
+  `GET /api/v1/profiles/feed?type=<id>` (`feed.ts` `FeedQuery.type`, `crmFeedSearch`; the mock filters the profiles'
+  `account_types`). The page shows a crumb « ← Account types / <name> · All content »; the phone pushes the same strip.
+  The global All content has an **Account type ▾** filter (`TypeDrop`, moved to `TrendingFilter.tsx`; the phone sheet's
+  Account type chips). `account_type` is carried both ways by the Profiles ⇄ All content switch, like the network and
+  Region. Type ids: the agency's uuid (lower-cased) or a CRM id (`crm:DE:<hex>`) — `typeIdParam` / feed.ts `TYPE_ID_RE`.
+- **Done is gone (DONE-GONE, §8e).** No All · To do · Done tabs (HD1 above is superseded), no Done marks on tiles, no
+  Done / Retire in the lightbox or the Copy sheet, no Status row in Details. Nothing writes done back: `/api/trending/mark`
+  and `markDone.ts` deleted; `TrendingSource.setStatus / setModelsDone`, hub.ts `markTrend` / `storedRowWriter`,
+  `useCopyData.markReel` removed; the hub-call allow-list lost `done` / `undone` / `doneModel`. The URL's `status` is
+  ignored (always All). Incoming `status` / `models_done` stay in the types and the store (no column dropped). Left in
+  place, unused by the page: the internal `TrStatus`, `isDoneFor` / `statusOfRow` / `todoCount` (the Saved page's
+  `remadeOf` still reads `isDoneFor`), the server view's todo counts, `source_marks` (read-only).
+- **The "Posted" window is gone** (Trending, a library, All content): no WindowDrop / WindowChips; `window=` is no longer
+  read. `trSearch` / `libSearch` still write a `win` they are given (none of the pages sets one).
+- **detectModels** left the hub-call allow-list. **The account-type order is ONE order shared by every market**
+  (`setOrder`; `position` comments fixed). Since 2026-12-21 only the favorites follow it, the others go by name.
+- **AI suggestions in account types.** A member (and a profile's `account_types` entry) may carry `via: "ai" | "human"`
+  and `pending: boolean` (`TypeFiling`, `readFiling` in shape.ts, read by `readAccountTypeProfile` / `readTypeRefs` /
+  `profileTypesOf`). `pending: true` shows the CRM's violet **✨ AI** chip (« Sorted by AI, not confirmed yet ») on the
+  account card and the profile card's type tag. Absent = human / confirmed. No migration: both are jsonb.
+- **Nothing public.** A followed profile with status ready, `state` active, 0 reels and 0 posts shows the CRM's muted
+  line « No public Reels or posts on this Instagram account — check the handle » (TikTok: « No public videos or photo
+  posts on this TikTok account — check the handle »), the CRM's hint on hover. `state` and `models_by` are read from the
+  profile (shape.ts `readProfile`); `models_by` is carried, not shown.
+- Goldens: `trending:ui-golden`, `trending:feed-golden` (type checks), `trending:copy-golden`, `trending:view-golden`,
+  `hub:golden`, `hardening:golden`, `team:golden` repinned. `docs/changes/2026-12-20-lab-mirror-sync-ls1.md`.

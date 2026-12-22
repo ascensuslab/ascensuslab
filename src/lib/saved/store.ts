@@ -5,6 +5,7 @@
 //   tree            the folders nested, with their counts (own / subtree's distinct targets) + the header's meta
 //   createFolder · renameFolder · moveFolder · deleteFolder (a folder holding saves: refused unless `force`; force
 //                   deletes the POINTERS only — never a trending_items row, never a file)
+//   emptyFolder     EF1: every save in a folder and its subfolders leaves Saved (one Trash row); the folders stay
 //   saveItems       upsert one pointer per (folder, item) — a second save of the same reel in the same folder is a no-op;
 //                   then askCopies for the reels (a library reel lands on our storage on demand) — after the answer
 //   unsave · moveItems (a reel already in the target loses only its old pointer)
@@ -68,8 +69,6 @@ import {
   renameRule,
   rowCharacterOf,
   characterFolderPlan,
-  generationsPathOf,
-  GENERATIONS_FOLDER,
   renamedFolderOf,
   savedOrder,
   savedOutputOrder,
@@ -99,7 +98,7 @@ import type { R2Head } from "@/lib/r2";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { EDIT_MODE } from "@/lib/editedMediaModel";
-import { UPLOAD_MODEL } from "@/lib/saved/upload";
+import { UPLOAD_MODEL, uploadClassOfAs, type UploadSets } from "@/lib/saved/upload";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { trashDelete } from "@/lib/trash/store";
 import { entriesWithViral } from "@/lib/saved/viral";
@@ -171,9 +170,9 @@ export interface SavedDb {
   /** SS3: the user's generations rows (archived ones left out) holding these files → file URL → row id (a URL no
    *  row of theirs holds is absent) */
   rowIdsOfUrls(userId: string, urls: readonly string[]): Promise<Map<string, string>>;
-  /** SL6: the ids of the user's uploaded files' rows (lib/saved/upload isUploadRow) — the tree counts them as To copy;
-   *  absent (a memory db) = none counted */
-  uploadIds?(userId: string): Promise<Set<string>>;
+  /** SL6 + UA1: the user's uploaded files' rows (lib/saved/upload isUploadRow) that do not count as Generated — still
+   *  Imported, or counted as Originals (params.saved_as) — the tree counts them apart; absent (a memory db) = none counted */
+  uploadSets?(userId: string): Promise<UploadSets>;
   /** SL6: the Trending items each row was made from (its run's params.originals, "<item id>#<n>" → the item id); a row
    *  with none is absent. Absent (a memory db) = none known */
   sourcesOfRows?(userId: string, rowIds: readonly string[]): Promise<Map<string, string[]>>;
@@ -222,7 +221,8 @@ const asSaveRow = (t: ShownTarget): SaveRow => ({ id: "", character_id: null, no
 
 // ── the reads ──
 /** SL6: `uploads` = how many of `outputs` are uploaded files (absent = not counted) */
-export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; uploads?: number; folder_count: number };
+/** UA1: `imported` = how many of `outputs` are uploads still Imported, `up_originals` = uploads counted as Originals */
+export type SavedTree = { folders: SavedFolderNode[]; reels: number; outputs: number; imported?: number; up_originals?: number; folder_count: number };
 
 /** a body's ids (a reel / post id, or `<id>#<n>`) → the targets, deduped in order (`ref` = the address as the app
  *  shows it; index 0-based, -1 = the bare id). An id that does not read is dropped (the routes / the tools refused it). */
@@ -272,17 +272,18 @@ const inOwnTargets = (shown: readonly ShownTarget[], rows: readonly SavedFolderR
 
 export async function tree(db: SavedDb, userId: string): Promise<SavedTree> {
   // OP7: the shown targets in one read when the database has the function; else every pointer + the outputs' visibility
-  // SL6: the uploads' rows beside them (a failed read counts none — the tree never breaks on it)
+  // SL6 + UA1: the uploads' rows beside them (a failed read counts none — the tree never breaks on it)
   const [rows, shown, uploads] = await Promise.all([
     db.folders(userId),
     db.shownTargets ? db.shownTargets(userId) : Promise.resolve(null),
-    db.uploadIds ? db.uploadIds(userId).catch(() => null) : Promise.resolve(null),
+    db.uploadSets ? db.uploadSets(userId).catch(() => null) : Promise.resolve(null),
   ]);
   // SV3a (A8): a folder linked to a character no longer there is drawn as a plain folder (read only when a link exists)
   const namesRead = rows.some((r) => r.character_id) ? db.characterNames(userId) : Promise.resolve(new Map<string, string>());
   const [saves, names] = await Promise.all([shown ? Promise.resolve(inOwnTargets(shown, rows)) : readShown(db, userId, rows), namesRead]);
   const m = treeMeta(saves, rows);
-  const up = uploads ? { uploads: new Set(saves.filter((s) => !s.item_id && s.generation_id && uploads.has(s.generation_id)).map((s) => s.generation_id)).size } : {};
+  const among = (set: ReadonlySet<string>) => new Set(saves.filter((s) => !s.item_id && s.generation_id && set.has(s.generation_id)).map((s) => s.generation_id)).size;
+  const up = uploads ? { imported: among(uploads.imported), up_originals: among(uploads.original) } : {};
   return { folders: buildTree(rows, saves, new Set(names.keys()), uploads ?? undefined), reels: m.reels, outputs: m.outputs, ...up, folder_count: m.folders };
 }
 
@@ -716,6 +717,19 @@ export async function deleteFolder(db: SavedDb, userId: string, id: string, forc
   return { folders: ids.length, unsaved: saves.length };
 }
 
+/** EF1 (2026-12-21): empty a folder — every save in it and in its subfolders leaves Saved, both kinds (the pointer of an
+ *  output in Trash too: the folder starts fresh). The folders stay — her folder too (Delete is refused there). ONE Trash
+ *  row named "<n> saves from <path>": Restore / Undo put them all back. Pointers only: no reel, output or file is touched.
+ *  `outputs` = the generation rows that left (the browser's saved marks read them again) */
+export async function emptyFolder(db: SavedDb, userId: string, id: string): Promise<{ unsaved: number; outputs: string[] }> {
+  const { rows } = await folderOf(db, userId, id);
+  const saves = await db.saves(userId, { folderIds: subtreeIds(rows, id) });
+  if (!saves.length) return { unsaved: 0, outputs: [] };
+  const label = `${saves.length === 1 ? "1 save" : `${saves.length} saves`} from ${pathOf(rows, id)}`;
+  const unsaved = await db.deleteSaves(userId, saves.map((s) => s.id), { label });
+  return { unsaved, outputs: [...new Set(saves.flatMap((s) => (s.generation_id ? [s.generation_id] : [])))] };
+}
+
 /** a folder by id, or by its path ("Anna/walking reels", case aside) — `create` makes the missing folders of a path */
 export async function resolveFolderRef(db: SavedDb, userId: string, ref: string, create = false): Promise<{ id: string; path: string; created: number }> {
   const t = ref.trim();
@@ -809,10 +823,12 @@ export function mergeSaves(a: SaveAnswer | null, b: SaveAnswer | null): SaveAnsw
 }
 
 /** SS3 (2026-12-03): the Studio's Save — its outputs named by their files → the user's generation rows, in the files'
- *  order (what the Save picker saves), and the folder the picker starts on: "<her folder>/Generations" for the character
- *  most of them are of (a tie: the first file's) — CF1: her folder is the one linked to her (`characterFolder`, made and
- *  linked here when she has none); "Generations" is made by the picker on Save when it is not there yet. `missing` = the
- *  files that are no output of the user's (a browser-only frame or drawing, an archived row, another account's). */
+ *  order (what the Save picker saves), and the folder the picker starts on: her content folder when it can tell
+ *  (`homeInside`), else her own folder, for the character most of them are of (a tie: the first file's) — CF1: her folder
+ *  is the one linked to her (`characterFolder`, made and linked here when she has none). SL7 (2026-12-21): no Generations
+ *  folder any more — an output that fits no content folder sits loose in her own folder; no character = no start ("").
+ *  `missing` = the files that are no output of the user's (a browser-only frame or drawing, an archived row, another
+ *  account's). */
 export type OutputsFound = { rows: string[]; missing: number; home: string };
 /** SL6: params.originals ("<item id>#<n>", OG1) → the item ids, once each, in order */
 export function originalItemsOf(v: unknown): string[] {
@@ -828,7 +844,7 @@ export function originalItemsOf(v: unknown): string[] {
  *  girl…): where in her folders (`scope` = her folder and every one under it) a Save of these rows starts —
  *    1. the folder that holds the reels they were made from (most of them; a tie: the newest save there)
  *    2. else the folder this person (`actor`; null = anyone) last saved an output into, inside her folders
- *  null = neither (the caller keeps her Generations). Reads only. */
+ *  null = neither (the caller keeps her own folder). Reads only. */
 export async function homeInside(db: SavedDb, userId: string, scope: readonly string[], rowIds: readonly string[], actor: string | null): Promise<string | null> {
   if (!scope.length) return null;
   const sources = rowIds.length && db.sourcesOfRows ? await db.sourcesOfRows(userId, rowIds) : new Map<string, string[]>();
@@ -872,9 +888,9 @@ export async function findOutputs(db: SavedDb, userId: string, urls: readonly st
   }
   const her = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   const folder = her ? await characterFolder(db, userId, { id: her, name: names.get(her) ?? null }) : null;
-  const home = generationsPathOf(folder?.name ?? null);
+  const home = folder?.name ?? "";
   if (!folder) return { rows: order, missing, home };
-  // SL6: the content folder of hers it belongs in (its reels' folder, else the last one used) — a failed read keeps her Generations
+  // SL6: the content folder of hers it belongs in (its reels' folder, else the last one used) — a failed read keeps her own folder
   try {
     const rows = await db.folders(userId);
     const at = await homeInside(db, userId, subtreeIds(rows, folder.id), order, actor);
@@ -897,30 +913,14 @@ export async function characterFolder(db: SavedDb, userId: string, her: { id: st
     try {
       if ("link" in plan) {
         await db.updateFolder(userId, plan.link, { character_id: her.id });
-        await ensureGenerations(db, userId, plan.link);
         return { id: plan.link, name: rows.find((r) => r.id === plan.link)!.name };
       }
       const row = await db.insertFolder(userId, { parent_id: null, name: plan.make, character_id: her.id });
-      await ensureGenerations(db, userId, row.id);
       return { id: row.id, name: row.name };
     } catch (e) {
       // a clash (her link or the name taken in between): read again, once
       if (attempt > 0 || !(e instanceof SavedRefusal)) throw e;
     }
-  }
-}
-/** SL1 (2026-12-16 — the owner: "when u save something for elena it goes in generations right"): her folder holds a
- *  "Generations" folder, where the Studio's Save and the Feed's quick Save start (model.generationsPathOf). Made with
- *  her folder; one already there (case aside) is kept. Never fails her folder: a refusal (made at the same time) or an
- *  error is logged and left — the Save then starts in her folder, as before. */
-export async function ensureGenerations(db: SavedDb, userId: string, herFolderId: string): Promise<void> {
-  try {
-    const rows = await db.folders(userId);
-    const want = GENERATIONS_FOLDER.toLowerCase();
-    if (rows.some((r) => r.parent_id === herFolderId && r.name.trim().toLowerCase() === want)) return;
-    await db.insertFolder(userId, { parent_id: herFolderId, name: GENERATIONS_FOLDER });
-  } catch (e) {
-    if (!(e instanceof SavedRefusal)) console.warn(`saved: her Generations folder was not made: ${e instanceof Error ? e.message : String(e)}`);
   }
 }
 /** CF1: a character renamed → her folder takes her new name (kept as it is when another top-level folder holds that
@@ -1525,10 +1525,16 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
       for (const r of pages.flat()) for (const u of r.image_urls ?? []) if (want.has(u) && !out.has(u)) out.set(u, r.id);
       return out;
     },
-    async uploadIds(userId) {
-      const { data, error } = await admin.from("generations").select("id").eq("user_id", userId).eq("model", UPLOAD_MODEL).eq("mode", EDIT_MODE).is("archived_at", null).limit(10_000);
+    async uploadSets(userId) {
+      const { data, error } = await admin.from("generations").select("id, saved_as:params->>saved_as").eq("user_id", userId).eq("model", UPLOAD_MODEL).eq("mode", EDIT_MODE).is("archived_at", null).limit(10_000);
       check(error, "uploads read");
-      return new Set(((data ?? []) as { id: string }[]).map((r) => r.id));
+      const imported = new Set<string>(), original = new Set<string>();
+      for (const r of (data ?? []) as { id: string; saved_as: unknown }[]) {
+        const c = uploadClassOfAs(r.saved_as);
+        if (c === "imported") imported.add(r.id);
+        else if (c === "original") original.add(r.id);
+      }
+      return { imported, original };
     },
     async sourcesOfRows(userId, rowIds) {
       const out = new Map<string, string[]>();

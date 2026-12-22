@@ -17,3 +17,9 @@ pre-sync copies here and keep testing the same behaviour. The live fixtures one 
 Read by: `scripts/models-golden.mts` (A–C on Kling, C on Seedance 2.5 image-to-video), `scripts/models-page-golden.mts`
 (B / C on Kling), `scripts/quote-golden.mts` (E, the Seedance 2.5 reference-to-video record). Never edit them by hand;
 replace one only together with the checks that read it.
+
+**MS2 (2026-12-19).** Added the same way, from the snapshot at commit `7f38000` (synced 2026-12-12): Flux 2 Pro edit +
+text-to-image (`records/`, `schemas/`, `examples/` — the provider withdrew both on 12-13; `models-golden.mts` A's x-hidden
+size check and `studio-play-golden.mts` FM1's free sizes read them), and the records of Wan 3.0 Prime reference-to-video
+and Nano Banana 2 edit-developer (`quote-golden.mts` E: the pricing list of 2026-10-21 → price, now on frozen records for
+all three ids, since Wan Prime's list price moved in the 12-19 sync).

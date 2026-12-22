@@ -5,7 +5,7 @@
 //   engine_info   one engine's inputs: a model's fields as the Studio sends them; a custom engine's RECIPE (AO3, 12-18: the
 //                 connector does not run them — its steps, who does each, its last run's final model call and original:
 //                 appRecipe.ts)
-//   characters    her (or every character): her description and every picture of hers with its slot and kind
+//   characters    her (or every character): her market, her description and every picture of hers with its slot and kind
 //                 (Her photos' order — studio/herSwitch.ts herPlaces); `show` = her face, bust and body as pictures
 //   find_media    the references: Trending (the agency's feed), Saved (folders and what is in them), the account's own
 //                 generations (the Feed's rows) — each file as a URL or a trending:<post>#<n> ref the run takes
@@ -18,6 +18,7 @@ import { z } from "zod";
 import { getModel, listCatalog } from "@/lib/models/catalog";
 import { descriptionOf, readStoredLook } from "@/lib/characterSwap/look";
 import { readKrea2Config } from "@/lib/krea2/loras";
+import { marketName, marketOf } from "@/lib/markets";
 import { hwHerDefaults } from "@/lib/studio/happywanEngine";
 import { herPlaces } from "@/lib/studio/herSwitch";
 import { tagStyleOf } from "@/lib/studio/tags";
@@ -69,6 +70,11 @@ function tagWords(modelId: string, studio: "image" | "video"): string {
 }
 
 // ── characters ───────────────────────────────────────────────────────────────────────────────────────────────────
+/** MK1: her market — the country her content is made for ({ market: "France (fr)" }; nothing when not set) */
+function marketField(settings: unknown): { market?: string } {
+  const m = marketOf(settings);
+  return m ? { market: `${marketName(m)} (${m})` } : {};
+}
 type Her = Awaited<ReturnType<typeof import("@/lib/charactersServer").getCharacterForUser>>;
 const herDescription = (c: NonNullable<Her>): string => descriptionOf(readStoredLook(c.settings?.look), readKrea2Config((c.settings as { krea2?: unknown } | null)?.krea2)?.details);
 
@@ -151,14 +157,14 @@ const postView = (it: TrendingItem) => ({
 const filesOfRow = (urls: unknown): { url: string; kind: "image" | "video" }[] =>
   (Array.isArray(urls) ? urls : []).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).map((url) => ({ url, kind: kindOfUrl(url) }));
 /** Saved's folders at every depth, in the tree's order (a character's folder, then its subfolders) */
-type FolderNode = Awaited<ReturnType<typeof import("@/lib/saved/store").tree>>["folders"][number];
+export type FolderNode = Awaited<ReturnType<typeof import("@/lib/saved/store").tree>>["folders"][number];
 const FOLDERS_MAX = 200;
-const flatFolders = (nodes: readonly FolderNode[]): FolderNode[] => nodes.flatMap((n) => [n, ...flatFolders(n.children)]);
-const folderView = (f: FolderNode) => ({ id: f.id, path: f.path, total: f.total, ...(f.outputs ? { outputs: f.outputs } : {}), ...(f.children.length ? { subfolders: f.children.length } : {}) });
+export const flatFolders = (nodes: readonly FolderNode[]): FolderNode[] => nodes.flatMap((n) => [n, ...flatFolders(n.children)]);
+export const folderView = (f: FolderNode) => ({ id: f.id, path: f.path, total: f.total, ...(f.outputs ? { outputs: f.outputs } : {}), ...(f.children.length ? { subfolders: f.children.length } : {}) });
 /** a name as the agent writes it: any case, spaces and the path's slashes evened out */
 const folderKey = (s: string) => s.toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ").trim();
 /** the folders a name or path names: the exact path, else the exact name, else the ones whose path holds it */
-function foldersNamed(all: readonly FolderNode[], name: string): FolderNode[] {
+export function foldersNamed(all: readonly FolderNode[], name: string): FolderNode[] {
   const k = folderKey(name);
   const byPath = all.filter((f) => folderKey(f.path) === k);
   if (byPath.length) return byPath;
@@ -324,7 +330,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
         return {
           content: [
             jsonText({
-              characters: list.map((c) => ({ id: c.id, name: c.name, gender: c.gender, pictures: herPlaces(c).length, ...(cut(herDescription(c), 160) ? { description: cut(herDescription(c), 160) } : {}) })),
+              characters: list.map((c) => ({ id: c.id, name: c.name, gender: c.gender, ...marketField(c.settings), pictures: herPlaces(c).length, ...(cut(herDescription(c), 160) ? { description: cut(herDescription(c), 160) } : {}) })),
               how: "characters with id = her pictures; pass character (her id) to a run.",
             }),
           ],
@@ -339,6 +345,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
           id: c.id,
           name: c.name,
           gender: c.gender,
+          ...marketField(c.settings),
           description: herDescription(c) || null,
           the_studio_uses: { face: d.face, bust: d.bust, body: d.body },
           pictures: places.map((p) => ({

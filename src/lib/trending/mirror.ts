@@ -22,9 +22,13 @@
 //   c. profiles: one GET /api/v1/profiles → store.planProfiles (every field + etag + raw; the library dirty rule —
 //      store.libraryDirty; a profile neither /sync nor /profiles lists is KEPT visible with its library and
 //      highlights — KP1; counted).
-//   d. libraries: ≤ LIBRARIES_PER_RUN dirty profiles, the oldest mark first, none started after LIBRARY_BUDGET_MS —
+//   d. libraries: ≤ LIBRARIES_PER_RUN dirty profiles, the oldest mark first, LIBRARY_LANES at a time, none started after
+//      LIBRARY_BUDGET_MS — VL1 (2026-12-20): first ONE answer, GET /api/v1/sync/profiles/{id}?full=1 (the whole library,
+//      every item with its etag — reconcile.ts readSyncLibrary / storeSyncLibrary: the writer writes only the new and
+//      changed items; the highlights from the same answer); that answer failing (404, unreadable, a timeout) → as before,
 //      /reels and /posts to the end and /highlights through the daily walk's own code (reconcile.ts walkLibrary /
-//      refreshHighlights), the library's items this refresh did not see and the highlights no longer listed are
+//      refreshHighlights). Dirty marks: /sync's library_etag (step c — the CRM changes it whenever a library file is
+//      rewritten, e.g. its views re-read; the webhook's profile.updated carries none). The library's items this refresh did not see and the highlights no longer listed are
 //      KEPT visible (KP1 — countUnreadLibrary counts them by the ids the refresh read; an unchanged row's seen_at is
 //      stamped only when stale, store.seenWrites); success → library_dirty_at null; a failure leaves it dirty (the next
 //      hour tries again).
@@ -63,7 +67,7 @@ import {
   type ProfileState,
 } from "@/lib/trending/store";
 import { ACCOUNT_TYPES_PATH, planAccountTypes, readAccountTypeRows, readAccountTypes, writeAccountTypes } from "@/lib/trending/accountTypes";
-import { countUnreadLibrary, readPage, refreshHighlights, walkLibrary } from "@/lib/trending/reconcile";
+import { countUnreadLibrary, readPage, readSyncLibrary, refreshHighlights, storeSyncLibrary, walkLibrary } from "@/lib/trending/reconcile";
 import { ringTrendingLive } from "@/lib/trending/live";
 import type { TrendingItem, TrendingProfile } from "@/lib/trending/types";
 
@@ -78,8 +82,14 @@ export const PER_ID_MAX = 8;
 export const PER_ID_CONCURRENCY = 2;
 /** step b issues no request once it is this old (the list + ≤ 8 per-id GETs fit well inside; c–g are a GET each) */
 export const TREND_BUDGET_MS = 6 * 60_000;
-/** libraries refreshed per run (the oldest dirty mark first) */
-export const LIBRARIES_PER_RUN = 10;
+/** libraries refreshed per run (the oldest dirty mark first) — VL1 (2026-12-20): 10 → 60. A library is now ONE CRM call
+ *  (GET /api/v1/sync/profiles/{id}?full=1) instead of a walk of its pages, and the CRM marks ≈ 500 libraries dirty a day
+ *  (their views re-read): 10 an hour never caught up. 60 an hour, LIBRARY_LANES at a time, inside LIBRARY_BUDGET_MS */
+export const LIBRARIES_PER_RUN = 60;
+/** libraries refreshed at once (≤ 3 CRM calls in flight) */
+export const LIBRARY_LANES = 3;
+/** VL1: one followed profile's whole library with every item's etag (the CRM's per-library sync route) */
+export const syncLibraryPath = (id: string): string => `/api/v1/sync/profiles/${encodeURIComponent(id)}?full=1`;
 /** no library refresh starts once the run is this old (the task's maxDuration is 900 s) */
 export const LIBRARY_BUDGET_MS = 10 * 60_000;
 
@@ -346,6 +356,9 @@ export type MirrorResult = {
     items_unseen_kept: number;
     /** highlights the answer no longer lists — KEPT visible (KP1) */
     highlights_unlisted_kept: number;
+    /** VL1: refreshed from the one sync answer / by walking the pages (that answer failed) */
+    from_sync: number;
+    walked: number;
   } | null;
   account_types: { listed: number; sync_listed: number; new: number; changed: number; revived: number; to_remove: number; removed: number; skipped: number; guard: string | null } | null;
   model_briefs: { listed: number; sync_listed: number; new: number; changed: number; revived: number; to_delete: number; deleted: number; skipped: number; guard: string | null } | null;
@@ -665,7 +678,7 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
 
   // ── d. the libraries ──
   try {
-    let queue: { handle: string; network: string; at: string }[];
+    let queue: { handle: string; network: string; at: string; models?: string[] | null }[];
     let waiting: number;
     if (dry) {
       // what is dirty already (not removed) + what step c would mark — the oldest first
@@ -676,14 +689,14 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
     } else {
       const { data, error } = await admin
         .from("trending_profiles")
-        .select("handle, network, library_dirty_at")
+        .select("handle, network, library_dirty_at, models")
         .not("library_dirty_at", "is", null)
         .is("removed_at", null)
         .order("library_dirty_at", { ascending: true });
       if (error) throw dbError(error, "dirty read");
-      const rows = (data ?? []) as { handle: string; network: string; library_dirty_at: string }[];
+      const rows = (data ?? []) as { handle: string; network: string; library_dirty_at: string; models?: string[] | null }[];
       waiting = rows.length;
-      queue = rows.slice(0, LIBRARIES_PER_RUN).map((r) => ({ handle: r.handle, network: r.network, at: r.library_dirty_at }));
+      queue = rows.slice(0, LIBRARIES_PER_RUN).map((r) => ({ handle: r.handle, network: r.network, at: r.library_dirty_at, models: r.models ?? null }));
     }
     const l: NonNullable<MirrorResult["libraries"]> = {
       dirty: waiting,
@@ -694,26 +707,59 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
       items_changed: 0,
       items_unseen_kept: 0,
       highlights_unlisted_kept: 0,
+      from_sync: 0,
+      walked: 0,
     };
     res.libraries = l;
     if (dry) {
       d.log(`${tag}: libraries ${l.dirty} dirty · ${l.picked.length} to refresh (≤ ${LIBRARIES_PER_RUN} a run)${l.picked.length ? `: ${l.picked.join(", ")}` : ""}`);
     } else {
-      for (const q of queue) {
+      // VL1: the CRM's id of each profile (/sync's — "<network>:<handle>")
+      const syncIds = new Map(sync.profiles.map((p) => [`${p.network}:${p.handle}`.toLowerCase(), p.id]));
+      let late = 0;
+      await parallel(queue, LIBRARY_LANES, async (q) => {
         if (d.now() - t0 > LIBRARY_BUDGET_MS) {
-          res.errors.push(`libraries: the run's ${LIBRARY_BUDGET_MS / 60_000} minutes are spent — ${queue.length - l.refreshed - l.failed} left dirty for the next hour`);
-          break;
+          late++;
+          return;
         }
         const startIso = iso();
         // OP6 (12-08): an unchanged row is stamped only when stale; what the refresh did not see = the ids it did not read
         const read = { reels: new Set<string>(), posts: new Set<string>() };
         try {
           let failed: string | null = null;
-          for (const lib of ["reels", "posts"] as const) {
-            const r = await walkLibrary(admin, q, lib, d.get, {
+          // VL1: the whole library in ONE answer (every item with its etag; the writer writes only the new and changed
+          // ones); that answer failing (a 404, unreadable, a timeout) → the pages, as before
+          let lib: ReturnType<typeof readSyncLibrary> = null;
+          try {
+            lib = readSyncLibrary(await d.get(syncLibraryPath(syncIds.get(`${q.network}:${q.handle}`.toLowerCase()) ?? `${q.network}:${q.handle}`)), q.models ?? null);
+          } catch (e) {
+            d.log(`${tag}: @${q.handle}'s sync answer failed (${why(e)}) — its pages instead`);
+          }
+          if (lib) {
+            const h = await storeSyncLibrary(admin, q, lib, d.get, {
+              nowIso: () => iso(),
+              read,
+              onPage: (c) => {
+                l.items_new += c.new;
+                l.items_changed += c.changed;
+              },
+            });
+            if (h === null) failed = "highlights: the agency answered 404";
+            else if (h) {
+              l.highlights_unlisted_kept += h.unlisted;
+              pendingHighlights.push(...h.pending);
+            }
+            if (failed) {
+              l.failed++;
+              res.errors.push(`@${q.handle} library: ${failed} — left dirty`);
+              return;
+            }
+            l.from_sync++;
+          } else for (const kind of ["reels", "posts"] as const) {
+            const r = await walkLibrary(admin, q, kind, d.get, {
               full: true,
               seen: "stale",
-              read: read[lib],
+              read: read[kind],
               nowIso: () => iso(),
               onPage: (c) => {
                 l.items_new += c.new;
@@ -721,11 +767,11 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
               },
             });
             if (!r.complete) {
-              failed = `${lib}: ${r.notFollowed ? "the agency answered 404 (not followed)" : "not read to the end"}`;
+              failed = `${kind}: ${r.notFollowed ? "the agency answered 404 (not followed)" : "not read to the end"}`;
               break;
             }
           }
-          if (!failed && q.network === "instagram") {
+          if (!lib && !failed && q.network === "instagram") {
             const h = await refreshHighlights(admin, q, d.get, iso());
             if (!h) failed = "highlights: the agency answered 404";
             else {
@@ -736,10 +782,15 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
           if (failed) {
             l.failed++;
             res.errors.push(`@${q.handle} library: ${failed} — left dirty`);
-            continue;
+            return;
           }
+          if (!lib) l.walked++;
           // KP1: what this refresh did not see stays in the library, visible — counted only (seen_at = its last sighting)
-          for (const lib of ["reels", "posts"] as const) l.items_unseen_kept += await countUnreadLibrary(admin, q, lib, read[lib]);
+          // (read first, added after: `x += await …` would read x before the await and lose the other lanes' counts)
+          for (const kind of ["reels", "posts"] as const) {
+            const unread = await countUnreadLibrary(admin, q, kind, read[kind]);
+            l.items_unseen_kept += unread;
+          }
           // clean — unless a writer marked it again during the refresh (a newer mark stays)
           const { error } = await admin.from("trending_profiles").update({ library_dirty_at: null }).eq("handle", q.handle).eq("network", q.network).lte("library_dirty_at", startIso);
           if (error) throw dbError(error, "dirty clear");
@@ -748,9 +799,10 @@ export async function mirror(admin: SupabaseClient, opts: MirrorOptions = {}, de
           l.failed++;
           res.errors.push(`@${q.handle} library: ${why(e)} — left dirty`);
         }
-      }
+      });
+      if (late) res.errors.push(`libraries: the run's ${LIBRARY_BUDGET_MS / 60_000} minutes are spent — ${late} left dirty for the next hour`);
       d.log(
-        `${tag}: libraries ${l.dirty} dirty · ${l.refreshed} refreshed · ${l.failed} failed · ${l.items_new} new · ${l.items_changed} changed · ${l.items_unseen_kept} no longer seen (kept) · ${l.highlights_unlisted_kept} highlights no longer listed (kept)`,
+        `${tag}: libraries ${l.dirty} dirty · ${l.refreshed} refreshed (${l.from_sync} from one answer, ${l.walked} by their pages) · ${l.failed} failed · ${l.items_new} new · ${l.items_changed} changed · ${l.items_unseen_kept} no longer seen (kept) · ${l.highlights_unlisted_kept} highlights no longer listed (kept)`,
       );
     }
   } catch (e) {

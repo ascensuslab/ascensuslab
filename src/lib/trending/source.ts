@@ -16,7 +16,6 @@ import type {
   TrendingProfileReels,
   TrendingQuery,
   TrendingSourceKind,
-  TrendingStatus,
   TrendingType,
 } from "@/lib/trending/types";
 import { agencyConfigured, agencySource } from "@/lib/trending/agency";
@@ -46,10 +45,7 @@ export interface TrendingSource {
   profileReels(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfileReels | null>;
   /** its feed posts: carousels only (a photo = a carousel of 1), newest first — null = not followed */
   profilePosts(handle: string, q: { network?: string; cursor?: string; limit?: number; sort?: TrendingListSort }): Promise<TrendingProfilePosts | null>;
-  /** "unsupported" = the agency has no status sync yet (its PATCH answered 404 / 405 / 501) */
-  setStatus(id: string, status: TrendingStatus): Promise<"ok" | "unsupported">;
-  /** replace the item's models_done — "unsupported" = no such write on the agency yet */
-  setModelsDone(id: string, names: string[]): Promise<"ok" | "unsupported">;
+  // 2026-12-20: no setStatus / setModelsDone — Done is gone (the CRM's contract §8e): nothing writes done back
 }
 
 /** A followed profile's Instagram highlights. Both real sources implement it; it sits beside TrendingSource rather than

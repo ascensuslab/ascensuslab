@@ -29,6 +29,9 @@
 // Highlights: profileHighlights(handle) = GET /api/v1/profiles/{handle}/highlights?network (404 → null;
 // shape.readHighlights — a highlight with no media skipped, one log line); every answer is kept per handle + network
 // (HL_MAX entries) and `maxAgeMs` reuses one that young (the copy route: 60 s) — the page's own read is always fresh.
+// The favorites (2026-12-21): /profiles names a profile's account types without saying which are favorites, so profiles()
+// joins them from GET /api/v1/account-types — asked beside it, held TYPES_HOLD_MS per instance, one read in flight shared,
+// waited for at most TYPES_WAIT_MS once the profiles are there; late or failed → the refs without favorites (by name).
 
 import type { TrendingFeed } from "@/lib/trending/source";
 import { crmFeedSearch, encodeFeedCursor, feedProfileOf, labSortOf, profileKey, type FeedItem, type FeedProfile, type FeedQuery, type TrendingFeedPage } from "@/lib/trending/feed";
@@ -37,7 +40,9 @@ import { inLibrary, inTrendingTab, querySearch, readHighlights, readItem, readMe
 import { parallel } from "@/lib/parallel";
 import { heldMeta, type MetaHoldTimings } from "@/lib/trending/metaHold";
 import { readAccountTypes, sortAccountTypes } from "@/lib/trending/accountTypes";
+import { favoriteOf } from "@/lib/trending/typeChoices";
 import type {
+  AccountType,
   TrendingItem,
   TrendingPage,
   TrendingProfile,
@@ -57,15 +62,20 @@ const SCAN_PAGES = 5;
 const SEEN_TTL_MS = 60_000;
 const SEEN_MAX = 3000;
 
+/** the account types kept for the profiles' favorites, and the longest the profiles wait for them */
+const TYPES_HOLD_MS = 10 * 60_000;
+const TYPES_WAIT_MS = 1_000;
 /** highlights answers kept (per handle + network) */
 const HL_MAX = 200;
 
 const G = globalThis as typeof globalThis & {
   __rsTrendingSeen?: Map<string, { at: number; item: TrendingItem }>;
   __rsTrendingHighlights?: Map<string, { at: number; page: TrendingProfileHighlights }>;
+  __rsTrendingTypes?: { held: { at: number; types: AccountType[] } | null; flight: Promise<AccountType[]> | null };
 };
 const seen = (G.__rsTrendingSeen ??= new Map());
 const hlSeen = (G.__rsTrendingHighlights ??= new Map());
+const typesSeen = (G.__rsTrendingTypes ??= { held: null, flight: null });
 /** keep what a read answered; a copy with an OLDER updated_at than the one kept doesn't replace it (the same id
  *  read from /reels after /trending — see the header) */
 function remember(items: TrendingItem[]) {
@@ -331,6 +341,31 @@ export async function agencyGet(path: string): Promise<unknown | null> {
   return a.data;
 }
 
+/** the whole list, live, in the section's order (404 = the agency has none → an empty list); every good answer is held for
+ *  the profiles' favorites */
+async function liveTypes(): Promise<AccountType[]> {
+  const a = await call("GET", "/api/v1/account-types");
+  if (a.status !== 404 && (a.status !== 200 || !a.data)) fail(a, "account types");
+  const read = readAccountTypes(a.status === 404 ? { account_types: [] } : a.data);
+  if (read.skipped.length) console.info(`trending (agency): skipped ${read.skipped.length} account types (no uuid id)`);
+  const types = sortAccountTypes(read.entries.map((e) => e.type));
+  typesSeen.held = { at: Date.now(), types };
+  return types;
+}
+/** the types the profiles' favorites come from: the held ones, else one shared read. Never rejects ([] on a failure) */
+function favoriteTypes(): Promise<AccountType[]> {
+  const h = typesSeen.held;
+  if (h && Date.now() - h.at <= TYPES_HOLD_MS) return Promise.resolve(h.types);
+  return (typesSeen.flight ??= liveTypes()
+    .catch((e: unknown): AccountType[] => {
+      console.warn(`trending (agency): the account types didn't load (${e instanceof Error ? e.message : String(e)}) — the profiles' types without their favorites`);
+      return [];
+    })
+    .finally(() => {
+      typesSeen.flight = null;
+    }));
+}
+
 export function agencySource(): TrendingFeed {
   return {
     kind: "agency",
@@ -370,42 +405,27 @@ export function agencySource(): TrendingFeed {
       return out;
     },
     async profiles() {
+      const asked = favoriteTypes(); // beside the profiles' read, never after it
       const a = await call("GET", "/api/v1/profiles");
       if (a.status !== 200 || !a.data) fail(a, "profiles");
       const raw = obj(a.data).profiles;
-      return (Array.isArray(raw) ? raw : []).map(readProfile).filter((p): p is TrendingProfile => p !== null);
+      const list = (Array.isArray(raw) ? raw : []).map(readProfile).filter((p): p is TrendingProfile => p !== null);
+      if (!list.some((p) => p.account_types?.length)) return list;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const types = await Promise.race([asked, new Promise<AccountType[]>((r) => (timer = setTimeout(() => r([]), TYPES_WAIT_MS)))]);
+      clearTimeout(timer);
+      const byId = new Map(types.filter((t) => t.favorite).map((t) => [t.id, t]));
+      if (!byId.size) return list;
+      return list.map((p) => (p.account_types ? { ...p, account_types: p.account_types.map((r) => ({ ...r, ...favoriteOf(byId.get(r.id)) })) } : p));
     },
     profileReels: (handle, q) => library("reels", handle, q),
     profilePosts: (handle, q) => library("posts", handle, q),
     profileHighlights: highlights,
     // All content (TH-AC1b): the CRM's page as it is (its media, the agency's URLs)
     feed: agencyFeed,
-    // the full list, live (404 = the agency has none → an empty list); read-only
+    // the full list, live; read-only
     async accountTypes() {
-      const a = await call("GET", "/api/v1/account-types");
-      if (a.status === 404) return { account_types: [], source: "agency", as_of: new Date().toISOString() };
-      if (a.status !== 200 || !a.data) fail(a, "account types");
-      const read = readAccountTypes(a.data);
-      if (read.skipped.length) console.info(`trending (agency): skipped ${read.skipped.length} account types (no uuid id)`);
-      return { account_types: sortAccountTypes(read.entries.map((e) => e.type)), source: "agency", as_of: new Date().toISOString() };
-    },
-    async setModelsDone(id, names) {
-      // PATCH { models_done } replaces the list. A 400 / 422 is the agency's validation — its text goes to the page
-      // verbatim.
-      const a = await call("PATCH", `/api/v1/trending/${encodeURIComponent(id)}`, { models_done: names });
-      if (a.status >= 200 && a.status < 300) return "ok";
-      if (a.status === 404 || a.status === 405 || a.status === 501) return "unsupported";
-      if (a.status === 400 || a.status === 422) {
-        const e = obj(a.data).error;
-        throw new TrendingSourceError(typeof e === "string" && e.trim() ? e.trim().slice(0, 300) : `The agency refused the done-by list (HTTP ${a.status}).`, 400);
-      }
-      fail(a, "done-by update");
-    },
-    async setStatus(id, status) {
-      const a = await call("PATCH", `/api/v1/trending/${encodeURIComponent(id)}`, { status });
-      if (a.status >= 200 && a.status < 300) return "ok";
-      if (a.status === 404 || a.status === 405 || a.status === 501) return "unsupported";
-      fail(a, "status update");
+      return { account_types: await liveTypes(), source: "agency", as_of: new Date().toISOString() };
     },
   };
 }

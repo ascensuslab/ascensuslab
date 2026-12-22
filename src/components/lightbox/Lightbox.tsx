@@ -149,8 +149,8 @@ function Thumb({ url, video, width, poster, className, style }: { url: string; v
   return <img src={thumbUrl(url, width)} alt="" className={className} style={style} loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
 }
 
-/** The stage's player: the original (VL1: or its light playback copy), autoplaying at the app's volume, looped; our own
- *  controls over it. */
+/** The stage's player: the original (VL1: or its light playback copy), autoplaying at the app's volume, looped, zoomed as
+ *  a picture is (ZoomBox); our own controls over it, which stay in place. */
 function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const ref = useRef<HTMLVideoElement | null>(null);
   // the app's one volume — followed while mounted; the speaker mutes / unmutes the app
@@ -179,27 +179,29 @@ function Player({ item, startAt = 0 }: { item: LbItem; startAt?: number }) {
   const total = len > 0 ? len : item.seconds;
   return (
     <>
-      <video
-        ref={setRef}
-        className="lb-vid"
-        src={play.src}
-        poster={item.poster ?? displayStillOf(item.url) ?? undefined}
-        autoPlay
-        loop
-        playsInline
-        onClick={toggle}
-        onLoadedData={play.drawn}
-        onError={play.onError}
-        onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => {
-          const v = e.currentTarget;
-          if (Number.isFinite(v.duration)) setLen(v.duration);
-          // back from Side by side: carry on where the pair was
-          if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
-        }}
-        onPlay={() => setPaused(false)}
-        onPause={() => setPaused(true)}
-      />
+      <ZoomBox>
+        <video
+          ref={setRef}
+          className="lb-vid"
+          src={play.src}
+          poster={item.poster ?? displayStillOf(item.url) ?? undefined}
+          autoPlay
+          loop
+          playsInline
+          onClick={toggle}
+          onLoadedData={play.drawn}
+          onError={play.onError}
+          onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            const v = e.currentTarget;
+            if (Number.isFinite(v.duration)) setLen(v.duration);
+            // back from Side by side: carry on where the pair was
+            if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
+          }}
+          onPlay={() => setPaused(false)}
+          onPause={() => setPaused(true)}
+        />
+      </ZoomBox>
       <div className="lb-ctl">
         <div className="row">
           <button type="button" className="b" aria-label={paused ? "Play" : "Pause"} onClick={toggle}>
@@ -312,6 +314,13 @@ export default function Lightbox({
   const [playing, setPlaying] = useState(true);
   const [restart, setRestart] = useState(0);
   const [layout, setLayout] = useState({ per: 1, max: 1 });
+  // the files' own shapes, read as they load (by item key)
+  const [shapes, setShapes] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const noteShape = useCallback((key: string, width: number, height: number) => {
+    if (!(width > 0) || !(height > 0)) return;
+    // the variants of one file round their sides differently: under 1 % is the same shape
+    setShapes((m) => (Math.abs((m.get(key) ?? 0) * (height / width) - 1) < 0.01 ? m : new Map(m).set(key, width / height)));
+  }, []);
   const onLayout = useCallback((l: { per: number; max: number }) => setLayout((o) => (o.per === l.per && o.max === l.max ? o : l)), []);
   const bigger = () => setCols(Math.max(1, layout.per - 1));
   const smaller = () => setCols(Math.min(layout.max, layout.per + 1));
@@ -492,6 +501,7 @@ export default function Lightbox({
   // the last step's direction (React's "information from the previous render": a state set while rendering)
   const [walk, setWalk] = useState<{ index: number; dir: 1 | -1 }>({ index, dir: 1 });
   if (index !== walk.index) setWalk({ index, dir: index >= 0 && walk.index >= 0 && index < walk.index ? -1 : 1 });
+  // each line = "<its url>\t<its key>": its shape is known before the step to it, so its frame opens right (noteShape)
   const ahead = item
     ? [1, -1]
         .map((d) => {
@@ -502,13 +512,16 @@ export default function Lightbox({
           // OP12: a neighbour whose original this page already loaded is held by its original (no download), else stageRequestOf
           return preloadRequestOf(stagePictureOf(adj, { feed: feedLb, raw: rawWanted, original: origWanted }), isOriginalLoaded) || "";
         })
+        .map((u, i) => u && `${u}\t${items[index + (i ? -1 : 1)].key}`)
         .filter(Boolean)
         .join("\n")
     : "";
   useEffect(() => {
     if (!ahead || (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-    const imgs = ahead.split("\n").map((u) => {
+    const imgs = ahead.split("\n").map((line) => {
+      const [u, key] = line.split("\t");
       const im = new window.Image();
+      im.onload = () => noteShape(key, im.naturalWidth, im.naturalHeight);
       im.src = u;
       return im;
     });
@@ -517,7 +530,7 @@ export default function Lightbox({
         im.src = "";
       });
     };
-  }, [ahead]);
+  }, [ahead, noteShape]);
   // VL1: whether the videos on show and beside it have a playback copy is asked together (one request), so a step lands
   // on a known answer and its player starts with the copy
   const videosNear = item ? [items[index], items[index + 1], items[index - 1]].flatMap((x) => (x?.video ? [x.url] : [])).join("\n") : "";
@@ -551,11 +564,12 @@ export default function Lightbox({
   const startAt = handoff && handoff.key === item.key ? handoff.t : 0;
   // Edit (LE1): the file on show (the raw while Raw is on; a reference's no-background copy until Original), the Saved
   // folder the original sits in (the Saved tab's), the target — null = no Edit on this item
-  const rowKey = item.key.split("#")[0];
+  const rawRowKey = item.key.split("#")[0];
+  const rowKey = isUuid(rawRowKey) ? rawRowKey : isUuid(item.dbId ?? "") ? item.dbId! : isUuid(lid.id ?? "") ? lid.id! : rawRowKey;
   const shownUrl = item.reference ? refStageOf(item, origWanted).url : (hasRaw ? lbShownOf(item, rawOn) : item).url;
   // SV3b (B8): the Feed names its output's folder through `editFolderOf` (the Saved tab through `inOf`)
   const holder = saved?.inOf?.(item.id) ?? (isUuid(rowKey) ? (saved?.inOf?.(rowKey.toLowerCase()) ?? saved?.editFolderOf?.(rowKey.toLowerCase()) ?? null) : null);
-  const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null);
+  const editTarget = gridOn ? null : editTargetOf(item, shownUrl, variant, holder ? { id: holder.folderId, path: holder.path } : null, isUuid(rowKey) ? rowKey.toLowerCase() : null);
   const startEdit = () => {
     if (!editTarget) return;
     setEditNote(null);
@@ -569,6 +583,7 @@ export default function Lightbox({
     return (
       <>
         {editAsk}
+        {rt.host}
         <PhoneLightbox
           items={items}
           index={index}
@@ -608,7 +623,10 @@ export default function Lightbox({
   const outRow = outSave && item.url && isUuid(item.key.split("#")[0]) ? item.key.split("#")[0].toLowerCase() : null;
   // Open in the Studio (not on Trending's items: Do manually is theirs) — when there is one, the panel's first action
   const studio = !trend ? (item.studio ?? null) : null;
-  const h = mediaHeightOf(item.ar);
+  // the frame's shape: the file's own once it is known (a picture some feeds call 9:16 for want of its size was drawn
+  // between black bars); a reference keeps its slot's
+  const ar = (rf ? 0 : shapes.get(item.key)) || (item.ar > 0 ? item.ar : 9 / 16);
+  const h = mediaHeightOf(ar);
   const download = () => void (onDownload ? onDownload(view) : downloadUrl(view.url));
   // Download no background — the copy itself (a PNG on our storage), never re-encoded
   const downloadCut = () => void (rf?.cut ? downloadUrl(rf.cut) : undefined);
@@ -617,10 +635,13 @@ export default function Lightbox({
   const keys = hasRaw ? withLutKey(keys0) : keys0;
   const showPanel = !retouching && panel;
 
-  // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does)
+  // retouching: the panel is Retouch's, and a click beside the picture never closes (Cancel does).
+  // Shared Fragment matches PhoneLightbox branch's leading children so resizing across 700 px keeps RetouchSessionHost mounted.
   return (
-    <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
+    <>
       {editAsk}
+      {rt.host}
+      <div ref={setRoot} className={`lb-root${showPanel || retouching ? " panel" : ""}${retouching ? " retouch" : ""}`} role="dialog" aria-modal="true" aria-label={lid.id ?? item.id} tabIndex={-1} data-lightbox onClick={() => !retouching && onOpen(null)}>
       <div className="lb-stage">
         <div className="lb-top" onClick={(e) => e.stopPropagation()}>
           {gridOn ? (
@@ -714,7 +735,7 @@ export default function Lightbox({
           </button>
           </>)}
         </div>
-        <div className={`lb-mid${gridOn ? " lbc-mid" : ""}`}>
+        <div className={`lb-mid${gridOn ? " lbc-mid" : ""}`} data-zoom-room>
           {gridOn && compare ? (
             <CompareGrid items={items} current={item.key} cols={cols} playing={playing} restart={restart} onOpen={(k) => (onOpen(k), compare.onGrid(false))} onPick={onOpen} onShape={compare.onShape} onLayout={onLayout} />
           ) : null}
@@ -725,14 +746,16 @@ export default function Lightbox({
           )}
           {gridOn ? null : retouching ? (
             // the retouch's stage in the media's own box: same place, same size
-            <RetouchStage r={rt} poster={item.poster} style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }} />
+            <RetouchStage r={rt} poster={item.poster} style={{ height: `min(${h}px, 100%)`, aspectRatio: String(ar) }} />
           ) : cmp && source ? (
             <ComparePair key={item.key} item={view} source={source} maxH={compareHeightOf(item.ar)} startAt={startAt} />
           ) : (
             <div
               className={`lb-media${stage.cut ? " cut" : ""}`}
-              style={{ height: `min(${h}px, 100%)`, aspectRatio: String(item.ar > 0 ? item.ar : 9 / 16) }}
+              style={{ height: `min(${h}px, 100%)`, aspectRatio: String(ar) }}
               onClick={(e) => e.stopPropagation()}
+              onLoadCapture={(e) => e.target instanceof HTMLImageElement && noteShape(item.key, e.target.naturalWidth, e.target.naturalHeight)}
+              onLoadedMetadataCapture={(e) => e.target instanceof HTMLVideoElement && noteShape(item.key, e.target.videoWidth, e.target.videoHeight)}
             >
               {!pic ? (
                 // (no picture to draw = a video: stagePictureOf)
@@ -742,7 +765,7 @@ export default function Lightbox({
                 // copy until Original is asked for); RD1f: an item's `display` variant when it carries one — Download keeps the original;
                 // LS1: a file with no screen-sized picture (not on our storage) is drawn as it is
                 // RD1h: a `display` variant is shown only once fully decoded, over its blurred thumb (ComparePair Still)
-                // PZ1: a pinch over it zooms the picture alone
+                // a pinch zooms the picture out of its frame, over the stage
                 <ZoomBox key={item.key}>
                   {pic.display ? (
                     <Still url={pic.url} display={pic.display} className="lb-img" />
@@ -889,6 +912,7 @@ export default function Lightbox({
           </button>
         </aside>
       )}
-    </div>
+      </div>
+    </>
   );
 }

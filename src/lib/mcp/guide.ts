@@ -33,7 +33,10 @@ everything you need to start; the tools give the live details (the models, her p
    settings and price, or a custom engine's recipe.
 3. **Price it and ask.** \`run\` with \`dry_run: true\`: the exact price on the account's key and what the model would
    get. Nothing is spent. Show the person its \`show_the_person\`: the model, the files (as pictures, with
-   \`view_media\`), the prompt, the settings and the price. Then wait for their yes in the chat.
+   \`view_media\`), the prompt, the settings, the price and the original. Then wait for their yes in the chat.
+   Always pass \`source\` = the original you worked from (the reel or picture from Trending or Saved that you remake),
+   so Side by side shows it beside the result; \`source: "none"\` only for something made from scratch. Without
+   one the dry run gives no confirm code.
 4. **Run it, only after that yes.** \`run\` again with the same request and \`confirm\` = the dry run's code (the
    connector refuses a run without it, and a changed request needs a new dry run and a new yes). Never start a run
    on your own, not to test and not to compare versions: dry runs price them. Then \`get_run\` with
@@ -50,6 +53,16 @@ the first video. The app writes each tag the model's own way when it sends (Imag
 Something made outside the app (a model called straight on the provider, your own pipeline): bring it in with
 \`add_generation\` (and \`upload_file\` first for a file on your own machine), so it shows in History and All
 generations with its model and its request.
+
+## Sending to the Content Tracker
+Finished pictures and videos go to the agency's Content Tracker with \`send_to_content_tracker\`, as the app's "Send to the
+Content Tracker" does. Name a Saved folder (\`folder_name\`, e.g. "Elena / outdoor carousel picks", or \`folder\` = its id)
+or the files. Only files saved in a character's Saved folder go. **Native Export is on** by default: each file is
+re-encoded on a copy with an iPhone's look and metadata (her saved settings: the phone, the country or city, the size);
+the original stays as it is. First \`dry_run: true\` (free, nothing sent): show the person the files, the character, her
+Content Tracker model and the Native Export settings, and wait for their yes. Then call it again with the same request
+and \`confirm\` = the dry run's code. Files already in the Content Tracker are not sent twice. \`content_tracker_status\`
+with the same folder or files says where they are (Native Export takes about a minute a picture).
 
 ## Her pictures: what each is for
 - The **face from the front** is her identity: always pass it, usually as @img1.

@@ -3,7 +3,8 @@
 // The lightbox's making part, Trending only. The Lightbox reaches it by its own props (variant "trending"); the reel's
 // making context is read here by its id (GET /api/trending/copy-run/context?id=, SP-W5 2 — a highlight story, a carousel
 // or a gone item answers none, and the rail stays a looking rail).
-//   useMaking(item)            the context, the For character, Status, Details, Done / Retire
+//   useMaking(item)            the context, the For character, Status, Details (2026-12-20: no Done / Retire — Done is
+//                              gone from Trend Hub and from here)
 //   MakingCaption · MakingFor  the caption; the For row
 // CR1 (2026-12-12 — Bartolic's pick on "Copy this reel": "Remove it from the Lightbox"): no Copy button, no `c` key, no
 // Copy sheet (no paid run starts from the Lightbox); Do manually in the Studio is the way out, Generate is the Studio's.
@@ -12,7 +13,7 @@ import { useState } from "react";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
 import { CS_COPY, copyStateOf, detailRowsOf, forChoiceOf, postedOf, statusWords } from "@/components/trending/copy/copyModel";
-import { lastUsed, markReel, refreshReelContext, useCopyCharacters, useReelContext } from "@/components/trending/copy/useCopyData";
+import { lastUsed, useCopyCharacters, useReelContext } from "@/components/trending/copy/useCopyData";
 
 export type Making = {
   /** the reel's making part is read (a reel with a video, in the feed) */
@@ -28,10 +29,6 @@ export type Making = {
   /** the picker's characters (ours, in order) */
   forChoices: { id: string; name: string; avatar: string | null }[];
   onFor: (id: string) => void;
-  doneOn: boolean;
-  retired: boolean;
-  onDone: () => void;
-  onRetire: () => void;
 };
 
 /** a carousel slide ("<id>#n") or a picture has no reel's making part */
@@ -51,23 +48,11 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
   const forId = choice.id;
   const fc = forId ? (chars?.find((c) => c.id === forId) ?? null) : null;
   const seconds = it?.seconds || item?.seconds || 0;
-  const [busy, setBusy] = useState(false);
-  const state = copyStateOf(ctx?.copies, ctx?.done_for ?? [], forId);
-  const doneOn = !!forId && !!ctx?.done_for.includes(forId);
-  const retired = it?.status === "done";
+  // (no done marks: the Status line reads our copies only)
+  const state = copyStateOf(ctx?.copies, [], forId);
   const rows: LbRow[] = !ready || !item || !it
     ? (item?.info ?? [])
     : (detailRowsOf(item.info, { seconds, addedBy: it.added_by, posted: postedOf(it.created_at), status: statusWords(state, fc?.name ?? null) }) as LbRow[]);
-  const act = (f: () => Promise<unknown>) => {
-    if (busy || !id) return;
-    setBusy(true);
-    void f()
-      .catch(() => {})
-      .finally(() => {
-        setBusy(false);
-        refreshReelContext(id);
-      });
-  };
   return {
     ready,
     reelId: id && item ? id : null,
@@ -80,11 +65,6 @@ export function useMaking(item: LbItem | undefined, on: boolean, hint: string | 
       setPicked(cid);
       lastUsed.keep("character", cid);
     },
-    doneOn,
-    retired,
-    // Done / Retire act on the row's character (Done is only ever set by hand, for a specific character)
-    onDone: () => forId && act(() => markReel(id!, doneOn ? "undo" : "done", forId)),
-    onRetire: () => act(() => markReel(id!, retired ? "unretire" : "retire")),
   };
 }
 
@@ -93,9 +73,8 @@ export function MakingCaption({ m, phone = false }: { m: Making; phone?: boolean
   return m.caption ? <p className={phone ? "mk-pcap" : "mk-cap"}>{m.caption}</p> : null;
 }
 
-/** For: the reel's character, Done / Retire — the existing marks (Done = our mark for the character + the agency's
- *  models_done mirror; Retire = the agency's status, done for every model). the row ALWAYS renders — a reel with no
- *  mapped character gets a compact select of ours in place of the name (same row height); Done acts on the chosen one. */
+/** For: the reel's character. The row ALWAYS renders — a reel with no mapped character gets a compact select of ours in
+ *  place of the name (same row height). */
 export function MakingFor({ m, phone = false }: { m: Making; phone?: boolean }) {
   const fc = m.forChar;
   if (!fc) return null;
@@ -125,12 +104,6 @@ export function MakingFor({ m, phone = false }: { m: Making; phone?: boolean }) 
             </svg>
           </span>
         )}
-        <button type="button" className="mk-b" aria-pressed={m.doneOn} onClick={m.onDone} data-done>
-          {m.doneOn ? CS_COPY.doneOn : CS_COPY.done}
-        </button>
-        <button type="button" className="mk-b mute" aria-pressed={m.retired} onClick={m.onRetire} data-retire>
-          {m.retired ? CS_COPY.retired : CS_COPY.retire}
-        </button>
       </div>
     </>
   );

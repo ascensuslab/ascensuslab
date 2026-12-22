@@ -11,12 +11,12 @@ import { createClient } from "@/lib/supabase/client";
 import { useUserRowsChannel } from "@/lib/useUserRowsChannel";
 import { noteRun, refreshCounts } from "./outputCounts";
 import { readItems } from "./readItems";
-import { NO_USES, idsWithoutPost, segId, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
+import { NO_USES, USES_MAX_ROWS, USES_PAGE, idsWithoutPost, segId, usesOf, type OriginalUses, type UseRow } from "@/lib/originals";
 import { postKeyOfItem } from "@/lib/trending/postKey";
 
-const PAGE = 1000;
-/** at most this many runs are read (newest first); new runs stream in live via Realtime below */
-const MAX_ROWS = 3_000;
+// at most USES_MAX_ROWS runs are read (newest first); new runs stream in live via Realtime below
+const PAGE = USES_PAGE;
+const MAX_ROWS = USES_MAX_ROWS;
 const FRESH_MS = 5 * 60_000;
 
 const rows = new Map<string, UseRow>();

@@ -1,0 +1,151 @@
+/* CV1 (2026-12-20): the character Voice tab = the CRM marketing voice studio, in Lab's hairline kit (characters.css's
+   tokens: --m-ink / --m-mute / --m-faint / --m-glass* / --m-edge*; .rs-btn; .ch-viewseg). Desktop: the section's full
+   width like the Slots and Library tabs (no cap: a wide screen is not left half empty) — Voice note across, then Text to
+   speech (400 px) beside the history, which takes the rest; phone (≤ 760 px): one column. */
+.cv-studio{gap:12px}
+.cv-small{font-size:12px;line-height:1.4;color:var(--m-mute)}
+.cv-info{margin:0;font-size:12.5px;line-height:1.45;color:var(--m-mute)}
+.cv-mkt{box-sizing:border-box;padding:8px 12px;border-radius:6px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-warn{margin:0;font-size:12.5px;color:var(--m-ink)}
+.cv-bad{margin:0;font-size:12.5px;color:var(--bad)}
+.cv-link{padding:0;border:0;background:none;color:var(--m-mute);font-size:12px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cv-link:hover{color:var(--m-ink)}
+.cv-state{max-width:780px;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 14px;border-radius:6px;
+  background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge);font-size:12.5px}
+.cv-state>span:first-child{flex:1 1 240px}
+.cv-off{flex-direction:column;align-items:flex-start;gap:6px}
+.cv-off>span:first-child{flex:none}
+.cv-off .t{font-size:13.5px;font-weight:600}
+
+.cv-card{box-sizing:border-box;display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border-radius:8px;background:var(--m-glass);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-grid{display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;align-items:start}
+.cv-cardh{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px}
+.cv-titles{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1 1 260px}
+/* a .cv-titles straight in a card (Her voice: no .cv-cardh row) sits on the card's column axis, where the 260 px basis
+   would become its height: there it keeps its own height. */
+.cv-card>.cv-titles{flex:none}
+.cv-titles .t{font-size:14px;font-weight:600}
+.cv-titles .s{font-size:12px;color:var(--m-mute)}
+.cv-cardtools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+.cv-pill{height:26px;padding:0 10px;border:0;border-radius:13px;background:var(--m-sel);color:var(--m-ink);font-size:12px;font-weight:500;white-space:nowrap;cursor:pointer}
+.cv-pill:disabled{cursor:default;opacity:.85}
+.cv-pick{box-sizing:border-box;min-width:150px;justify-content:space-between}
+.rv-menu.cv-pick{max-width:100%}
+.cv-pick .v{flex:1;text-align:left}
+.rv-menu.cv-pick:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--m-ink)}
+.cv-pickpop{max-width:calc(100vw - 16px)}
+.cv-pickpop .rv-row:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--m-edge-2)}
+.cv-voicepick{align-self:flex-start;min-width:200px}
+
+.cv-rec{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 0 2px}
+.cv-recbtn{width:80px;height:80px;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;
+  background:radial-gradient(circle at 35% 30%,#fff,#d9d9de 60%,#b9b9c0);color:#111;box-shadow:0 0 0 1px var(--m-edge-2);transition:box-shadow .08s linear}
+.cv-recbtn.on{background:radial-gradient(circle at 35% 30%,#fff,#e6e6ea 55%,#c9c9cf)}
+.cv-recbtn:disabled{opacity:.55;cursor:default}
+.cv-recbtn:focus-visible{outline:2px solid var(--m-ink);outline-offset:3px}
+
+.cv-stack{display:flex;flex-direction:column;gap:10px}
+.cv-textbox{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:6px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-text{width:100%;box-sizing:border-box;resize:vertical;border:0;background:transparent;color:var(--m-ink);font:inherit;font-size:13.5px;line-height:1.5;outline:none}
+.cv-text::placeholder{color:var(--m-faint)}
+.cv-tags{display:flex;flex-wrap:wrap;gap:5px}
+.cv-chip{height:22px;padding:0 8px;border:0;border-radius:11px;background:var(--m-sel);color:var(--m-ink);font-size:11.5px;cursor:pointer}
+.cv-chip:hover:not(:disabled){background:var(--m-glass-3)}
+.cv-chip.on{background:var(--m-btn);color:var(--m-on-btn)}
+.cv-chip:disabled{opacity:.45;cursor:default}
+.cv-count{display:flex;flex-wrap:wrap;gap:6px}
+.cv-said{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.cv-right{align-self:flex-end}
+.cv-actions{display:flex;flex-wrap:wrap;gap:8px}
+
+.cv-settings{display:flex;flex-direction:column;gap:12px;max-width:460px}
+.cv-tts .cv-settings{max-width:none}
+.cv-field{display:flex;flex-direction:column;gap:6px}
+.cv-lab{font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--m-mute)}
+.cv-engines{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;border-radius:8px;background:var(--m-sel)}
+.cv-engines button{display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--m-mute);cursor:pointer}
+.cv-engines button:hover{color:var(--m-ink)}
+.cv-engines button[aria-checked="true"]{background:var(--m-glass-3);color:var(--m-ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
+.cv-engines .n{font-size:12.5px;font-weight:600}
+.cv-engines .s{font-size:10.5px;line-height:1.2}
+.cv-def{margin-left:5px;padding:0 5px;border-radius:7px;background:var(--m-btn);color:var(--m-on-btn);font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;vertical-align:1px}
+.cv-note{font-size:11.5px;line-height:1.45;color:var(--m-mute);display:flex;flex-direction:column;gap:2px}
+.cv-byhand{color:var(--m-ink)}
+.cv-box{display:flex;flex-direction:column;gap:12px;padding:12px;border-radius:8px;background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-boxh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.cv-slider{display:flex;flex-direction:column;gap:4px;font-size:12.5px}
+.cv-slider .h{display:flex;justify-content:space-between;gap:8px}
+.cv-slider .v{color:var(--m-mute)}
+.cv-slider input{width:100%;accent-color:var(--m-ink)}
+.cv-slider .ends{display:flex;justify-content:space-between;font-size:10.5px;color:var(--m-faint)}
+.cv-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;box-shadow:inset 0 1px 0 var(--m-edge);cursor:pointer}
+.cv-switch>span{display:flex;flex-direction:column;gap:2px}
+.cv-switch .t{font-size:12.5px;font-weight:500}
+.cv-switch input{width:16px;height:16px;accent-color:var(--m-ink)}
+.cv-fxrow{display:flex;flex-direction:column;gap:5px}
+
+.cv-clip{display:flex;align-items:center;gap:10px;min-width:0}
+.cv-clip.compact{flex:none}
+.cv-play{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:var(--m-btn);color:var(--m-on-btn);cursor:pointer}
+.cv-clip[data-clip="playing"] .cv-play{box-shadow:0 0 0 3px var(--m-edge-2)}
+.cv-bar{position:relative;flex:1;min-width:60px;height:4px;border-radius:2px;background:var(--m-sel);cursor:pointer}
+.cv-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--m-ink)}
+.cv-time{font-size:11.5px;color:var(--m-mute);white-space:nowrap}
+.cv-icon{width:30px;height:30px;flex:none;padding:0;border:0;border-radius:var(--r-ctl);display:inline-flex;align-items:center;justify-content:center;
+  background:none;color:var(--m-mute);cursor:pointer}
+.cv-icon:hover:not(:disabled){background:var(--m-glass-2);color:var(--m-ink)}
+.cv-icon:disabled{opacity:.4;cursor:default}
+
+/* CV1 · her voice: one tile per CRM voice (the old VoiceTile: the orb is the play button, the name, the tags, 48 bars, the
+   time), side by side, wrapping; the phone stacks them */
+.cv-sampletiles{display:flex;flex-wrap:wrap;gap:8px}
+.cv-sample{width:386px;max-width:100%;box-sizing:border-box;display:flex;align-items:center;gap:12px;min-width:0;padding:10px 12px;border-radius:6px;
+  background:var(--m-glass-2);box-shadow:inset 0 0 0 1px var(--m-edge)}
+.cv-sample .vorb{flex:none}
+.cv-sample .vbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.cv-sample .vh{display:flex;align-items:center;min-width:0}
+.cv-sample .vn{min-width:0;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cv-sample .vs{font-size:12px;line-height:1.35;color:var(--m-mute)}
+.cv-sample .vp{display:flex;align-items:center;gap:10px;min-width:0;padding-top:4px}
+.cv-sample .bars{height:28px;flex:none;display:flex;align-items:center;gap:1px;border-radius:2px;cursor:pointer}
+.cv-sample .bars:focus-visible{outline:1.5px solid var(--m-edge-2);outline-offset:3px}
+.cv-sample .bars i{display:block;width:2px;flex:none;border-radius:1px;background:var(--m-mute)}
+.cv-sample .bars i.on{background:var(--m-ink)}
+.cv-sample .tm{margin-left:auto;font-size:11.5px;color:var(--m-mute);white-space:nowrap}
+.cv-sample audio{display:none}
+.cv-verr{display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.35;color:var(--bad)}
+.cv-verr .w{flex:1;min-width:0}
+
+.cv-history{min-height:420px}
+.cv-histh{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.cv-histh .ch-viewseg{align-self:auto}
+.cv-histh .ch-viewseg button{display:inline-flex;align-items:center;gap:4px}
+.cv-n{color:var(--m-faint)}
+.cv-push{margin-left:auto}
+.cv-rows{display:flex;flex-direction:column;max-height:640px;overflow-y:auto}
+.cv-row{display:flex;align-items:center;gap:10px;padding:9px 0;box-shadow:inset 0 -1px 0 var(--m-edge)}
+.cv-row:last-of-type{box-shadow:none}
+.cv-row.trashed .cv-line{color:var(--m-mute)}
+.cv-rowtext{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cv-line{font-size:12.5px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cv-meta{font-size:11px;color:var(--m-mute)}
+.cv-meta b{font-weight:600;color:var(--m-ink)}
+.cv-kind{margin-right:5px;padding:0 4px;border-radius:3px;background:var(--m-sel);font-size:10px;letter-spacing:.05em;text-transform:uppercase}
+.cv-rowacts{display:flex;align-items:center;gap:2px;flex:none}
+.cv-danger{color:var(--bad)}
+.cv-more{align-self:center;margin-top:8px}
+
+@media (max-width:760px){
+  .cv-grid{grid-template-columns:1fr}
+  .cv-card{padding:14px 12px}
+  .cv-cardtools{justify-content:flex-start}
+  .cv-row{flex-wrap:wrap}
+  .cv-row.trashed .cv-rowacts{flex-basis:100%;justify-content:flex-end}
+  .cv-rows{max-height:none}
+  .cv-history{min-height:0}
+  .cv-sampletiles{flex-direction:column;flex-wrap:nowrap}
+  .cv-sample{width:auto}
+  .cv-sample .bars{flex:1;min-width:0;justify-content:space-between;gap:0}
+}
+@media (pointer:coarse){.cv-icon,.cv-play{width:40px;height:40px}}

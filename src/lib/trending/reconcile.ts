@@ -26,6 +26,8 @@
 // `maxItems` (a bounded walk, for a dev check): stop reading once that many items were read.
 // walkLibrary and refreshHighlights are shared with the mirror's library refresh (mirror.ts), which passes seen "stale"
 // and counts what it did not see with countUnreadLibrary (the ids it read); countUnseenLibrary (the stamp) is the full walk's.
+// VL1 (2026-12-20): the mirror refreshes a library from ONE answer first (readSyncLibrary / storeSyncLibrary — the CRM's
+// GET /api/v1/sync/profiles/{id}?full=1, every item with its etag), and walks the pages only when that answer fails.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyGet } from "@/lib/trending/agency";
@@ -354,6 +356,8 @@ export async function walkLibrary(
   return { complete: false, notFollowed: false };
 }
 
+export type HighlightCounts = { listed: number; new: number; changed: number; unlisted: number; pending: string[] };
+
 /** One Instagram profile's highlights (/highlights — no cursor, the whole set), written with store.upsertHighlights (the
  *  ones gone from the answer are counted and KEPT visible — KP1). → the counts, or null when the agency answered 404. */
 export async function refreshHighlights(
@@ -361,12 +365,62 @@ export async function refreshHighlights(
   p: Pick<TrendingProfile, "handle">,
   get: (path: string) => Promise<unknown | null>,
   nowIso?: string,
-): Promise<{ listed: number; new: number; changed: number; unlisted: number; pending: string[] } | null> {
+): Promise<HighlightCounts | null> {
   const data = await get(`/api/v1/profiles/${encodeURIComponent(p.handle)}/highlights?network=instagram`);
   if (data === null) return null;
+  return storeHighlights(admin, p, data, nowIso);
+}
+
+/** a /highlights-shaped answer ({ profile, highlights }) written (refreshHighlights; the mirror's sync answer) */
+async function storeHighlights(admin: SupabaseClient, p: Pick<TrendingProfile, "handle">, data: unknown, nowIso?: string): Promise<HighlightCounts> {
   const page = readHighlights(data, p.handle, "instagram");
   const w = await upsertHighlights(admin, { handle: page.profile.handle || p.handle, network: "instagram" }, page.highlights, nowIso);
   return { listed: page.highlights.length, ...w };
+}
+
+// ── VL1 (2026-12-20): a library from ONE answer ──
+
+/** the rows one upsertItems call writes from a sync answer (it reads our state 200 at a time itself) */
+export const SYNC_WRITE_CHUNK = 500;
+export type SyncLibraryAnswer = { reels: { item: TrendingItem; raw: unknown }[]; posts: { item: TrendingItem; raw: unknown }[]; highlights: unknown[] | null; unreadable: number };
+
+/** GET /api/v1/sync/profiles/{id}?full=1's answer → the library's entries (null = not one: no reels / posts list). Every
+ *  Reel and post is the very object of /api/v1/profiles/{handle}/reels | posts (etag included) except `profile_models`,
+ *  which /reels adds (the profile's models — `models`) and the sync route does not: added here, so the row the mirror
+ *  writes is the row the walk writes. Pure. */
+export function readSyncLibrary(data: unknown, models: readonly string[] | null): SyncLibraryAnswer | null {
+  const d = obj(data);
+  if (!Array.isArray(d.reels) || !Array.isArray(d.posts)) return null;
+  const reels = readPage({ items: d.reels.map((r) => ({ ...obj(r), profile_models: [...(models ?? [])] })) });
+  const posts = readPage({ items: d.posts });
+  return { reels: reels.entries, posts: posts.entries, highlights: Array.isArray(d.highlights) ? d.highlights : null, unreadable: reels.unreadable + posts.unreadable };
+}
+
+/** The mirror's library refresh from a sync answer (readSyncLibrary): its reels and posts written with store.upsertItems
+ *  exactly as walkLibrary writes a page (source "profile", the profile's handle, seen "stale") — the writer compares each
+ *  item's etag with ours, so only the new and changed ones are written —, every id added to `read`; an Instagram
+ *  profile's highlights from the same answer (none in it → /highlights, as before). → the highlights' counts (null = the
+ *  agency answered /highlights 404). Throws on a failed write (the caller records it). */
+export async function storeSyncLibrary(
+  admin: SupabaseClient,
+  p: Pick<TrendingProfile, "handle" | "network">,
+  lib: SyncLibraryAnswer,
+  get: (path: string) => Promise<unknown | null>,
+  o: { nowIso: () => string; read: { reels: Set<string>; posts: Set<string> }; onPage?: (c: UpsertCounts) => void },
+): Promise<HighlightCounts | null | undefined> {
+  const ctx: ReadContext = { source: "profile", handle: p.handle };
+  for (const kind of ["reels", "posts"] as const) {
+    const all = lib[kind];
+    for (let k = 0; k < all.length; k += SYNC_WRITE_CHUNK) {
+      const part = all.slice(k, k + SYNC_WRITE_CHUNK);
+      const c = await upsertItems(admin, part, ctx, o.nowIso(), { seen: "stale" });
+      for (const e of part) o.read[kind].add(e.item.id);
+      o.onPage?.(c);
+    }
+  }
+  if (p.network !== "instagram") return undefined;
+  if (lib.highlights) return storeHighlights(admin, p, { profile: { handle: p.handle, network: "instagram" }, highlights: lib.highlights }, o.nowIso());
+  return refreshHighlights(admin, p, get, o.nowIso());
 }
 
 /** A library's items a walk to the end did not see (seen_at older than `beforeIso`; source 'profile' — a trend it once

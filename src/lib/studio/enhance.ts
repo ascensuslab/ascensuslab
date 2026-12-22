@@ -18,7 +18,7 @@
 // answer that lands once the bar has moved on (another model, her, other pictures) is not written over it.
 // PURE: no React, no network — useEnhance.ts and scripts/enhance-golden.mts read it.
 
-import { MODELS } from "@/lib/llm-models";
+import { ENHANCE_SHORT_LIST, MODELS } from "@/lib/llm-models";
 import { NEON_VIDEO_OFF, REEL_NEON } from "@/lib/reels/definition";
 import { openedDraft, readStudioStamp, type StudioDraft, type StudioStamp } from "@/lib/studio/play";
 import { normalizeTags } from "@/lib/studio/tags";
@@ -36,8 +36,8 @@ export type EnhanceRefView = EnhanceRef & { sent: boolean; why: string | null };
  *  default describer … also in the prompt enhance"; the Image Studio's was DeepSeek V4.1 Flash, PR1's cost rule). A model
  *  he picked stays his (kept per Studio, useEnhance) */
 export const ENHANCE_DEFAULT: Record<"image" | "video", string> = { image: MODELS.describer, video: MODELS.describer };
-/** the model menu's short list (the rest behind "All models"), in order */
-export const ENHANCE_MODELS: readonly string[] = [MODELS.pictureReader, "google/gemini-3.8-flash", "x-ai/grok-4.7", "anthropic/claude-sonnet-5.5"];
+/** the model menu's short list (the rest behind "All models"), in order — its ids live with the app's other LLM ids */
+export const ENHANCE_MODELS: readonly string[] = ENHANCE_SHORT_LIST;
 /** what one call takes (the llm node: ≤ 10 pictures, ≤ 1 clip up to 120 s, ≤ 1 sound) */
 export const ENHANCE_LIMITS = { pictures: 10, videos: 1, sounds: 1, clipSeconds: 120, prompt: 8000, note: 2000 } as const;
 /** a clip's seconds the price is read for (its real length is measured on the worker) */

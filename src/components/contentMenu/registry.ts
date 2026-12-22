@@ -17,6 +17,8 @@ export type LbContent = {
   barOf?: (item: LbItem) => BarItem | null;
   /** Select mode's picks in the grid's order, as the clip takes them; null = the mode is off */
   picked?: () => readonly ClipItem[] | null;
+  /** UA1: the output rows Select mode holds (Saved: the menu's Count N selected as …); null = none */
+  pickedRows?: () => readonly string[] | null;
 };
 
 export type ContentSource = LbContent & {
@@ -70,6 +72,15 @@ export function findItem(keys: readonly string[]): { src: ContentSource; item: L
 export function pickedNow(): readonly ClipItem[] | null {
   for (const src of ordered()) {
     const p = src.picked?.();
+    if (p && p.length) return p;
+  }
+  return null;
+}
+
+/** UA1: the output rows a page's Select mode holds (the first source that has some); null = none */
+export function pickedRowsNow(): readonly string[] | null {
+  for (const src of ordered()) {
+    const p = src.pickedRows?.();
     if (p && p.length) return p;
   }
   return null;

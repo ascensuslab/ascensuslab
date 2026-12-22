@@ -72,6 +72,8 @@ const SKIN: FxRangeSpec[] = [
   int("skin.teeth", "skin", 0, 100, 0, "Whiten teeth", "whiten_teeth"),
   int("skin.eyes", "skin", 0, 100, 0, "Brighten eyes", "brighten_eyes"),
   int("skin.circles", "skin", 0, 100, 0, "Dark circles", "dark_circles"),
+  int("skin.tone", "skin", -100, 100, 0, "Skin tone", "skin_tone"),
+  int("skin.warmth", "skin", -100, 100, 0, "Skin undertone", "skin_warmth"),
   // Repère d'interface sans défaut (absent) : "" = aucun look.
   oneOf("skin.look", "skin", SKIN_LOOK_IDS, "", "Skin look", "look"),
 ];

@@ -168,7 +168,8 @@ const S = "https://storage.realstagram.ai";
   // AO4 REPIN (2026-12-18): run spends only on the person's confirmed dry run, Qwen 2.1 runs — version 2.4.0
   // AO4b REPIN (2026-12-18): find_media's library source — version 2.5.0; LT2 REPIN (2026-12-18): get_run names a Qwen 2.1
   // picture's version (with LUT / no LUT) — 2.5.1
-  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.5.1" }, true, true]);
+  // AO4c REPIN (2026-12-18): a run names its original (source or "none") — version 2.6.0; AO5 REPIN (2026-12-19): the Content Tracker tools — 2.7.0
+  check("A MCP: the server's name (seen by a client), the instructions in the brand's name (seen by a client)", [p.mcpName, p.mcpInfo, p.instructions === p.instructionsSeen, String(p.instructions).startsWith("You work in Realstagram, the agency's app")], ["realstagram", { name: "realstagram", version: "2.7.0" }, true, true]);
   check("A sign-in: the client domain; a username → <name>@clients.realstagram.ai, an e-mail as is", [p.clientDomain, p.login], ["clients.realstagram.ai", ["alice@clients.realstagram.ai", "a@b.co"]]);
   check("A buckets default to realstagram / realstagram-internal", p.buckets, ["realstagram", "realstagram-internal"]);
   check("A thumbs: our host → the 200 px variant on it; a lookalike passes through", [p.thumb, p.thumbOther], [`${S}/cdn-cgi/image/width=200,quality=78,format=auto/generations/u/a.jpg`, "https://storage.realstagram.ai.evil.example/a.jpg"]);
@@ -207,7 +208,8 @@ const S = "https://storage.realstagram.ai";
   // AO3 REPIN (2026-12-18): the custom engines as recipes — version 2.3.0
   // AO4 REPIN (2026-12-18): the confirmed dry run, Qwen 2.1 — version 2.4.0
   // AO4b REPIN (2026-12-18): the library source — version 2.5.0; LT2 REPIN: 2.5.1
-  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.5.1" }, true]);
+  // AO4c REPIN (2026-12-18): the original named — version 2.6.0; AO5 REPIN (2026-12-19): the Content Tracker tools — 2.7.0
+  check("B MCP: the server's name, the instructions", [p.mcpName, p.mcpInfo, p.instructionsSeen.startsWith("You work in Ascensus Lab, the agency's app")], ["ascensuslab", { name: "ascensuslab", version: "2.7.0" }, true]);
   check("B the whole MCP tool list: never \"realstagram\"", p.toolsMentionRealstagram, false);
   check("B sign-in: <name>@clients.ascensuslab.com", [p.clientDomain, p.login], ["clients.ascensuslab.com", ["alice@clients.ascensuslab.com", "a@b.co"]]);
   check("B buckets default to the slug's", p.buckets, ["ascensuslab", "ascensuslab-internal"]);
@@ -229,6 +231,8 @@ const ALLOW: { file: string; re: RegExp; why: string }[] = [
   { file: "src/lib/media.ts", re: /^export const GEN_DRAG_TYPE = "application\/x-realstagram-gen";$/, why: "GEN_DRAG_TYPE" },
   // OG1's originals check: the old storage host still serves old links (LEGACY host, docs/BRAND.md) — MU1 allowlisted it
   { file: "src/lib/originalsServer.ts", re: /^const HOSTS = \["https:\/\/storage\.ascensuslab\.com\/", "https:\/\/storage\.realstagram\.ai\/"\];$/, why: "originals HOSTS" },
+  // CV1's one-time import of the old voice lines: the host the CRM copies them from (same bucket as storage.ascensuslab.com)
+  { file: "src/lib/crmVoices/importPlan.ts", re: /^export const IMPORT_AUDIO_BASE = "https:\/\/storage\.realstagram\.ai";$/, why: "voices import host" },
 ];
 {
   const files: string[] = [];

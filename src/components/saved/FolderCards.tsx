@@ -9,7 +9,7 @@
 // newest four kept (savedView previewStillsOf); read again when `tick` changes (a write elsewhere on the page).
 
 import { useEffect, useState } from "react";
-import { SAVED_COPY, isGenerationsName, entryMedia, type SavedEntry, type SavedFolderNode, type SavedOutput } from "@/lib/saved/model";
+import { SAVED_COPY, entryMedia, type SavedEntry, type SavedFolderNode, type SavedOutput } from "@/lib/saved/model";
 import { tileStillOf } from "@/lib/tileStill";
 import { savedOutputTiles } from "@/components/saved/savedOutputs";
 import { previewStillsOf } from "@/components/saved/savedView";
@@ -29,11 +29,9 @@ const stillOfOutput = (o: SavedOutput) => {
   return it?.url ? tileStillOf({ kind: it.video ? "video" : "image", url: it.url }) : null;
 };
 
-export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, files = false, compact = false }: {
+export default function FolderCards({ nodes, tick, onOpen, onDrop, files = false, compact = false }: {
   nodes: readonly SavedFolderNode[];
   tick: number;
-  /** the folder open is a character's (CF1): its Generations card says the Studio's Save lands there */
-  her?: boolean;
   onOpen: (id: string) => void;
   /** a drag of the grid's tiles dropped on a card (absent = the cards take no drop) */
   onDrop?: (folderId: string, e: React.DragEvent) => void;
@@ -71,14 +69,13 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
       <div className="svd-cgrid">
         {nodes.map((n) => {
           const pics = kept.get(keyOf(n.id, tick)) ?? kept.get(keyOf(n.id, tick - 1)) ?? null;
-          const gen = her && isGenerationsName(n.name);
           return (
             <button
               key={n.id}
               type="button"
               className={`svd-card${over === n.id ? " over" : ""}`}
               onClick={() => onOpen(n.id)}
-              title={SAVED_COPY.cardTip(n.total, n.outputs, n.uploads ?? 0)}
+              title={SAVED_COPY.cardTip(n.total, n.outputs, n.imported ?? 0, n.upOriginals ?? 0)}
               data-folder-card={n.id}
               onDragOver={
                 onDrop
@@ -118,8 +115,7 @@ export default function FolderCards({ nodes, tick, her = false, onOpen, onDrop, 
               <span className="foot">
                 {Glyph.folder(14)}
                 <span className="n">{n.name}</span>
-                {gen && !compact && <span className="lands">{SAVED_COPY.studioLands}</span>}
-                <span className="k">{SAVED_COPY.cardWords(n.total, n.outputs, n.uploads ?? 0)}</span>
+                <span className="k">{SAVED_COPY.cardWords(n.total, n.outputs, n.imported ?? 0, n.upOriginals ?? 0)}</span>
               </span>
             </button>
           );

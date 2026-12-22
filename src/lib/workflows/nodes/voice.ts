@@ -219,7 +219,8 @@ const LIP_RATE = `≈ $${LIP.usdPerSecond}/s of video`;
 export const lipsyncNode: NodeDef = {
   kind: "lipsync",
   title: "Lip-sync · LatentSync",
-  description: "LatentSync on WaveSpeed (temporary, until it is on Atlas): the voice onto the reel, the lips moved to it.",
+  // the host stays out of the product's words (it is in this file's header): the nodes golden's provider gate
+  description: "LatentSync: the voice onto the reel, the lips moved to it.",
   paid: true,
   timeoutS: 5400,
   maxTimeoutS: 5400,
@@ -327,7 +328,8 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
 export const depthNode: NodeDef = {
   kind: "depth",
   title: "Depth map · Depth Anything V3",
-  description: "Depth Anything V3 video on WaveSpeed (temporary, until a video depth model is on Atlas; the app's key): the clip as a grey depth video (near = white), its sound kept, copied to our storage.",
+  // the host stays out of the product's words (temporary, until a video depth model is on the media provider; the app's key)
+  description: "Depth Anything V3 video: the clip as a grey depth video (near = white), its sound kept, copied to our storage.",
   paid: false,
   timeoutS: 1800,
   maxTimeoutS: 1800,

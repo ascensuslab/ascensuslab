@@ -110,7 +110,7 @@ export function rawGroups(an: FxAnalysis, k: number, fx: ClipFx): RawGroups {
     if (snap && snap.gate > 0) {
       if (g.bodyField) {
         const f = new Field(grid.W, grid.H, FIELD_RES_V);
-        if (applyBody(f, g.body!, snap) && f.used()) body = f.compact();
+        if (applyBody(f, g.body!, snap, { strength: 1.65 }) && f.used()) body = f.compact();
       }
       if (g.rows) row = legsRowMap(g.body!, snap, grid.W, grid.H, { centers: "gpu", neckRoom: chestUpSamples(an)[k] ? "below" : "pe" });
     }

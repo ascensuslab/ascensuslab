@@ -118,6 +118,7 @@ import { join } from "node:path";
 import { createElement as h, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { POST_ROUTES as CRM_VOICE_POSTS } from "@/lib/crmVoices/server";
 
 type Obj = Record<string, unknown>;
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -1187,7 +1188,6 @@ section("I the actor-site gate");
     "src/app/api/history/sent/route.ts",
     "src/app/api/studio/live/route.ts", // MC1: the Studio as Claude sees it is the PERSON's own (values.actor)
     "src/app/api/trending/hub/route.ts",
-    "src/app/api/trending/mark/route.ts",
     "src/app/api/workflows/_lib/handlers.ts",
     "src/lib/apiRoute.ts",
     "src/lib/teamGate.ts", // SR2 (2026-12-15): the Team section's owner gate — the person who acts (an invite's / a removal's "by")
@@ -1200,12 +1200,11 @@ section("I the actor-site gate");
   const hubRoutes = ["src/app/api/agency/connection/route.ts", "src/app/api/agency/oauth/disconnect/route.ts", "src/app/api/agency/oauth/callback/route.ts", "src/app/api/trending/hub/route.ts"].map(src).join("\n");
   check("I a note / a sent mark is signed with the PERSON's name (userDisplayName of user.actorId), the row the account's",
     ["src/app/api/history/note/route.ts", "src/app/api/history/sent/route.ts"].every((f) => /await userDisplayName\(admin, \{ id: user\.actorId, email: user\.email \}\)/.test(src(f))));
-  check("I agency_connections are the PERSON's: no connection call names user.id", !/(getConnectionState|deleteConnection|saveConnection|hubCall)\([^)]*user\.id\b/.test(hubRoutes) && /markTrend\(/.test(src("src/app/api/trending/mark/route.ts")) &&
-    /user\.actorId,\n    \);/.test(src("src/app/api/trending/mark/route.ts")));
+  check("I agency_connections are the PERSON's: no connection call names user.id", !/(getConnectionState|deleteConnection|saveConnection|hubCall)\([^)]*user\.id\b/.test(hubRoutes));
   const stamps: [string, RegExp][] = [
     ["src/app/api/saved/items/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
     ["src/app/api/saved/folders/route.ts", /dbSaved\(createAdminClient\(\), \{ by: actorOf\(user\) \}\)/],
-    ["src/app/api/trending/mark/route.ts", /dbMarks\(admin, \{ by: actorOf\(user\) \}\)/],
+    // (2026-12-20: the mark route is gone with Done — nothing writes source_marks any more)
     // CR2 REPIN (2026-12-13): the copy-run POST (the Queue, trending_copies.queued_by) is gone with the Copy sheet
     ["src/app/api/wardrobe/route.ts", /uploaded_by: actorOf\(user\)/],
     ["src/app/api/characters/route.ts", /createCharacter\(createAdminClient\(\), user\.id, fields, actorOf\(user\)\)/],
@@ -2677,9 +2676,14 @@ section("X the event log + Settings › Activity (WD1 parts 6 + 7, 2026-11-06)")
   };
   walkR(join(ROOT, "src/app/api"));
   const machine = (p: string) => /^\/api\/(webhooks|cron|mcp|auth)(\/|$)/.test(p) || p === "/api/trending/webhook" || p === "/api/workflows/tick";
+  // CV1: an optional catch-all ([[...path]]) serves the named sub-paths of its allow-list (the CRM voice proxy's POST_ROUTES)
+  const CATCH_ALLS: Record<string, string[]> = { "/api/crm-voices": Object.keys(CRM_VOICE_POSTS) };
   const writes = routeFiles.flatMap((f) => {
-    const path = f.slice(join(ROOT, "src/app").length).replace(/\/route\.ts$/, "").replace(/\[[^\]]+\]/g, CID);
+    const raw = f.slice(join(ROOT, "src/app").length).replace(/\/route\.ts$/, "");
     const methods = [...readFileSync(f, "utf8").matchAll(/export (?:async function|const) (POST|PATCH|PUT|DELETE)\b/g)].map((m) => m[1]);
+    const ca = raw.match(/^(.*)\/\[\[\.\.\.[^\]]+\]\]$/);
+    if (ca) return (CATCH_ALLS[ca[1]] ?? [CID]).flatMap((sub) => methods.map((m) => EV.routeActionOf(m, `${ca[1]}/${sub}`)));
+    const path = raw.replace(/\[[^\]]+\]/g, CID);
     return machine(path) || EV.NOT_LOGGED.includes(path) ? [] : methods.map((m) => EV.routeActionOf(m, path));
   });
   const wordless = writes.filter((a) => !AW.APP_WORDS[a]);

@@ -72,3 +72,43 @@ An outfit's url goes straight to Qwen 2.1 as `inputs.outfit`. Smoke run with wri
 - A Qwen 2.1 dry run with her first clean outfit sent it as `outfit`.
 
 Server 2.5.0 (brand-golden AO4b REPIN).
+
+**AO4c · every run names its original.** In the Elena video thread a connector run made from a Saved reel went out
+without `source`, so Side by side had nothing to show and the row had to be patched by hand. Bartolic, 08:56Z: "in the
+app i still cant see side by side with the original why do i need to repeat myself this was already an error last
+time". The original is now part of the person's yes (`appRun.ts originalOfPrepared`, `NO_ORIGINAL`):
+- It is `source` when one is named. Otherwise it is what the engine takes as its own original: Qwen 2.1's photo
+  (`runFromOf`), or the cut-out's picture.
+- `source: "none"` marks something made from scratch on purpose. It never goes on `params.via`.
+- With no original named, the dry run says so (`missing_original`, `show_the_person.original: "NOT SET"`) and gives no
+  confirm code. A real run with no original is refused before anything else.
+- The original is part of the confirm code (`ConfirmRequest.source`), so a code for one original doesn't work for
+  another.
+- The tool text, the instructions and the guide all say to pass the original you worked from.
+
+Smoke run with writes blocked:
+- HappyWan with no source: no code, refused.
+- With the reel as source: a code, and `records` shows the reel.
+- With "none": a code, and nothing is recorded.
+- A "none" code used with a source: refused.
+- The reel's code passed the gate.
+- Qwen 2.1: the original is its photo, with no source needed.
+
+guard-golden 53/53 (3 new G checks). Server 2.6.0 (brand-golden AO4c REPIN, after LT2's 2.5.1).
+
+**AO4d · the Video Studio's Side by side shows the run's original.** After AO4c the connector's HappyWan run f6794e5c
+recorded its reel (`params.studio.source`, `params.via.source`, `params.originals`), and the Feed and Saved Lightbox
+already showed it (`feedItems.ts fromOfOutside`). The Video Studio's Lightbox did not. Bartolic, 12:43Z: "i still cant
+see the compare video in ascensuslab". The Studio built a try's Made from rows only from the pictures it sent
+(`originalIndexOf`), and a HappyWan try sends her references, never the reel. So no video was there and Side by side
+had nothing to play.
+
+Now `outputLightbox.ts recordedOriginalOf` reads the stamp's `source` (an https URL on our storage), and
+`withRecordedOriginal` puts it first as "Original · The reel it was made from" (or "The picture it was made from").
+It is the only one marked, and it has no number, so the pictures sent keep 1, 2, … for their @img tags. When the
+original was among the pictures sent, that one is marked where it is. With no recorded original, nothing changes.
+`StudioPlay.tsx` passes each plain try's stamp (`studioOf`) when it builds the items.
+
+Checked on f6794e5c's real stamp: before, `originalIndexOf` was -1 and Side by side had nothing; after, it plays
+`trends/profiles/instagram_ameliolivera/Da820HxyPj5.mp4`. studio-play golden 150/150 (1 new AO4d check, 1 extended
+SB2 source check), feed-light 40/40.

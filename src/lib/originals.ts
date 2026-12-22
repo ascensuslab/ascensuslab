@@ -23,6 +23,10 @@ export type Origin = { id: string; n: number };
 
 /** a run names at most this many originals (a bulk swap takes 20 reels) */
 export const MAX_ORIGINALS = 40;
+/** the account's uses are read newest first, this many at most, a page at a time (the browser's store,
+ *  components/originals/useOriginalUses.ts, and the Status' made read, lib/trending/madeServer.ts — the same rows) */
+export const USES_MAX_ROWS = 3_000;
+export const USES_PAGE = 1000;
 const ID_RE = /^(?=.*[A-Za-z0-9])[A-Za-z0-9._:-]{1,200}$/;
 /** a Trending copy's key on our storage — the store's or a user's (lib/trending/copy.ts sharedItemKey / userKey) */
 const COPY_KEY_RE = /^https:\/\/storage\.[a-z0-9.-]+\/(?:trending\/[A-Za-z0-9_-]{1,80}|uploads\/[A-Za-z0-9_-]{1,80}\/trending)\/([A-Za-z0-9_-]{1,80})\/(\d{1,3})\.[A-Za-z0-9]{2,5}(?:[?#].*)?$/;

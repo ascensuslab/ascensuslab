@@ -1,0 +1,78 @@
+{
+  "id": "black-forest-labs/flux-2-pro/text-to-image",
+  "name": "FLUX.2 Pro Text-to-image",
+  "profile": "FLUX.2 Pro is a state-of-the-art text-to-image generation model that raises the bar for photorealistic quality, prompt fidelity, and production reliability. Built on a multimodal flow matching architecture, it delivers up to 4MP coherent scenes with realistic lighting, spatial logic, and fine detail that close the gap with professional photography.",
+  "kind": "image",
+  "task": "text-to-image",
+  "family": "flux",
+  "vendor": "black-forest-labs",
+  "tags": [
+    "TEXT-TO-IMAGE",
+    "NEW"
+  ],
+  "developer": false,
+  "price": {
+    "category": "pixel",
+    "label": "Billed by output size",
+    "lowestText": "1 MP output · total as low as $0.03 /pic",
+    "discount": 1,
+    "rows": [
+      {
+        "label": "1 MP output · total",
+        "unit": "/pic",
+        "usd": 0.03,
+        "officialUsd": 0.03,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": {
+          "size": "1024*1024"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "2 MP output · total",
+        "unit": "/pic",
+        "usd": 0.045,
+        "officialUsd": 0.045,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": {
+          "size": "2048*1024"
+        },
+        "requiresQuote": true
+      },
+      {
+        "label": "4 MP output · total",
+        "unit": "/pic",
+        "usd": 0.075,
+        "officialUsd": 0.075,
+        "discountText": "0%",
+        "estimated": false,
+        "quoteDefaults": {
+          "size": "2048*2048"
+        },
+        "requiresQuote": true
+      }
+    ],
+    "explanation": [
+      "Generated output costs $0.03 for the first megapixel.",
+      "Each subsequent generated megapixel adds $0.015 according to the configured output-size tier.",
+      "Total price = first-megapixel charge + subsequent-megapixel charges."
+    ],
+    "pricingMode": "default_estimate",
+    "requiresQuote": true,
+    "pricingParams": [
+      "size"
+    ],
+    "priceVersion": "sha256:eabbd9038c13e3a5f2e39496c36e334aa5372379dbc5e3fcbbcae6b6e153e15a"
+  },
+  "schemaUrl": "https://static.atlascloud.ai/model/schema/black-forest-labs-flux-2-pro-text-to-image.json",
+  "exampleUrl": "https://static.atlascloud.ai/model/example/black-forest-labs-flux-2-pro-text-to-image.json",
+  "readmeUrl": "https://static.atlascloud.ai/model/readme/black-forest-labs-flux-2-pro-text-to-image.md",
+  "coverUrl": "https://static.atlascloud.ai/model/cover/black-forest-labs-flux-2-pro-text-to-image.jpg",
+  "curated": {
+    "vertical": [
+      "influencer"
+    ]
+  }
+}

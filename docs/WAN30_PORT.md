@@ -364,9 +364,9 @@ from Gemini to inputs:
   sizes go to every woman with a body picture (men never get size words). The words in the prompt are unchanged
   (`bodyWords.ts` → `prompt.js`'s BODY_WORDS).
 - **The standard lines** (switches, written into the extra instruction before the user's own, verbatim from the saved
-  workflow): `fitLine` (outfit picture = design only, when she wears an outfit and has a body picture) · `naturalButt`
-  (a woman with a body picture) · `clingyFabric` (off by default) · `skinLine` · `handsLine` (only when Gemini's notes say
-  someone holds something).
+  workflow): `fitLine` (outfit picture = design only, when she wears an outfit and has a body picture) · `clingyFabric`
+  (off by default) · `skinLine` · `handsLine` (only when Gemini's notes say someone holds something). The fifth,
+  `naturalButt` ("Butt natural, never exaggerated"), was removed on 2026-12-18 (NE1, docs/changes/2026-12-18-ne1-never-exaggerated.md).
 - **`instructions`** ("Instructions for Gemini (this clip)") — one line after the notes in the who-message; empty = the
   message as `whoMessageParts()` builds it.
 - The sizes come from the **character's saved look** (`characters.settings.body`, `src/lib/bodyLook.ts`) wherever a run

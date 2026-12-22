@@ -263,10 +263,12 @@ catalog.clearPriceOverlay();
 const list = JSON.parse(readFileSync(join(FIX, "pricing-list.json"), "utf8")) as { data: Obj[] };
 for (const id of [WAN, SD, NANO]) {
   const p = priceFromRecord(list.data.find((x) => x.id === id));
-  // the list (measured 2026-10-21) against a snapshot of its time: Seedance's price moved in the 2026-11-27 sync, so its
-  // record is the frozen pre-sync one (scripts/fixtures/models/frozen/records/, README there); Wan's and Nano's still match
+  // the list (measured 2026-10-21) against a snapshot of its time: each record is the frozen one
+  // (scripts/fixtures/models/frozen/records/, README there) — Seedance's price moved in the 2026-11-27 sync, Wan Prime's
+  // in the 2026-12-19 one (MS2: Nano's frozen with them, so no later sync turns this red); the check tests
+  // priceFromRecord, not the provider's prices of the day
   const frozen = join(ROOT, "scripts/fixtures/models/frozen/records", `${id.replaceAll("/", "-")}.json`);
-  const snap = id === SD ? (JSON.parse(readFileSync(frozen, "utf8")) as { price: Any }).price : getCatalogEntry(id)!.price;
+  const snap = (JSON.parse(readFileSync(frozen, "utf8")) as { price: Any }).price;
   // the snapshot (synced 2026-10-06) predates E3's explanation lines: everything else is the same
   const core = (x: Any) => ({ category: x.category, label: x.label, lowestText: x.lowestText, discount: x.discount, rows: x.rows.map((r: Any) => ({ label: r.label, unit: r.unit, usd: r.usd, officialUsd: r.officialUsd, discountText: r.discountText, estimated: r.estimated, quoteDefaults: r.quoteDefaults })) });
   check(`E the list's record → the snapshot's own price for ${id.split("/")[1]} (+ the explanation lines)`, eq(core(p), core(snap)) && (p.explanation?.length ?? 0) > 0, { p: core(p), snap: core(snap) });

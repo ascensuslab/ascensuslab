@@ -1,6 +1,6 @@
 // The character's saved LOOK — the body inputs of "Video · Wan 3.0". The Video reads no body sizes from Gemini: they are
-// inputs — `sizes` ("use sizes" with bust / waist / hips / butt, or "picture only" = no size words) and five switches
-// whose lines go into the extra instruction verbatim (fitLine · naturalButt · clingyFabric · skinLine · handsLine). A
+// inputs — `sizes` ("use sizes" with bust / waist / hips / butt, or "picture only" = no size words) and four switches
+// whose lines go into the extra instruction verbatim (fitLine · clingyFabric · skinLine · handsLine). A
 // character keeps her look in `characters.settings.body` (jsonb), edited in her settings sheet; every run that starts
 // with her gets it:
 //   - the Run popover (useRunValues): the look prefills the body inputs of the run's character;
@@ -20,7 +20,11 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 
 export const BODY_SIZE_MODES = ["use sizes", "picture only"] as const;
 export type BodySizesMode = (typeof BODY_SIZE_MODES)[number];
-export const BODY_SWITCHES = ["fitLine", "naturalButt", "clingyFabric", "skinLine", "handsLine"] as const;
+export const BODY_SWITCHES = ["fitLine", "clingyFabric", "skinLine", "handsLine"] as const;
+/** NE1 (2026-12-18, Bartolic: the "never exaggerated" line shrank her body; "removed everywhere"): the old
+ *  "Butt natural, never exaggerated" switch is gone. Looks stored before still carry its key: read and written
+ *  without it. */
+const RETIRED_SWITCHES: readonly string[] = ["naturalButt"];
 export type BodySwitch = (typeof BODY_SWITCHES)[number];
 /** every body input of the Video, in the definition's order */
 export const BODY_KEYS = ["sizes", ...WAN_SCALES, ...BODY_SWITCHES] as const;
@@ -39,7 +43,6 @@ export const BODY_DEFAULTS: Readonly<BodyLook> = Object.freeze({
   hips: "average",
   butt: "medium",
   fitLine: true,
-  naturalButt: true,
   clingyFabric: false,
   skinLine: true,
   handsLine: true,
@@ -55,7 +58,6 @@ export const BODY_WORDS_UI = {
   hips: "Hips",
   butt: "Butt",
   fitLine: "Outfit picture = design only",
-  naturalButt: "Butt natural, never exaggerated",
   clingyFabric: "Clingy / stretch outfit (no hip shelf)",
   skinLine: "Smooth, clear skin",
   handsLine: "Hands keep what they hold",
@@ -75,10 +77,10 @@ export function readBodyLook(v: unknown): BodyLook | null {
 }
 
 /** A look as a writer sends it → the complete look, or the reason in words. Strict: what the routes write. Missing keys
- *  take BODY_DEFAULTS; an unknown key or a wrong value is refused. */
+ *  take BODY_DEFAULTS; an unknown key or a wrong value is refused (a retired switch's key is dropped). */
 export function checkBodyLook(v: unknown): { ok: true; look: BodyLook } | { ok: false; error: string } {
-  if (!isObj(v)) return { ok: false, error: "The body must be an object { sizes, bust, waist, hips, butt, fitLine, naturalButt, clingyFabric, skinLine, handsLine }." };
-  for (const k of Object.keys(v)) if (!(BODY_KEYS as readonly string[]).includes(k)) return { ok: false, error: `The body has no "${k}" — it takes ${BODY_KEYS.join(", ")}.` };
+  if (!isObj(v)) return { ok: false, error: "The body must be an object { sizes, bust, waist, hips, butt, fitLine, clingyFabric, skinLine, handsLine }." };
+  for (const k of Object.keys(v)) if (!(BODY_KEYS as readonly string[]).includes(k) && !RETIRED_SWITCHES.includes(k)) return { ok: false, error: `The body has no "${k}" — it takes ${BODY_KEYS.join(", ")}.` };
   if (v.sizes !== undefined && !(BODY_SIZE_MODES as readonly unknown[]).includes(v.sizes)) return { ok: false, error: `The body's sizes is "use sizes" or "picture only".` };
   for (const s of WAN_SCALES) {
     if (v[s] !== undefined && !isSize(s, v[s])) return { ok: false, error: `The body's ${s} is one of ${bodySizesOf(s).join(", ")}.` };

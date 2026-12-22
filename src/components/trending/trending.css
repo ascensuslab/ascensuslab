@@ -42,7 +42,7 @@
 .tr-sg>button{appearance:none;border:0;padding:0 10px;border-radius:4px;background:transparent;display:flex;align-items:center;justify-content:center;gap:5px;
   font-size:12.5px;font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap}
 .tr-sg>button.on{background:var(--m-glass-3);box-shadow:0 1px 2px rgba(0,0,0,.15);font-weight:600;color:var(--m-ink)}
-.tr-sg .fl,.tr-tysh .fl{font-weight:400}
+.tr-sg .fl{font-weight:400}
 .tr-sg .n{font-weight:500;color:var(--m-mute);font-variant-numeric:tabular-nums}
 .tr-drop,.tr-select{appearance:none;height:28px;flex:none;border:0;border-radius:6px;background:transparent;box-shadow:inset 0 0 0 1px var(--m-edge-2);
   display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
@@ -71,6 +71,10 @@
 .tr-menu.ph>button{min-height:44px;font-size:15px}
 .tr-menu .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tr-menu .ok{width:14px;flex:none;display:flex}
+/* the favorite account types (2026-12-21): the ★, the menu's « Favorites » heading and the line under them */
+.tr-fav{display:inline-flex;flex:none;color:var(--m-amber)}
+.tr-mhd{flex:none;padding:7px 9px 3px;font-size:11px;font-weight:600;color:var(--m-mute);cursor:default}
+.tr-msep{flex:none;height:1px;margin:4px 9px;background:var(--m-edge-2)}
 
 /* ── the scroller: the grid alone scrolls (top 145 → the bottom, padding 2, the hairline scrollbar) ── */
 .tr-scroll{position:fixed;left:0;right:0;top:153px;bottom:0;overflow-y:auto;overflow-x:hidden;padding:2px 2px 68px;box-sizing:border-box;font-size:13px;line-height:normal;color:var(--m-ink)}
@@ -303,11 +307,9 @@
 .tr-pcard .open:hover{background:var(--m-glass-2)}
 .tr-pcard .open:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 
-/* ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build"; no designer round): the sections, the
+/* ── Account types (AT1, 2026-10-16 — BRIEF §3; the agency's spec "UI to build"; no designer round): the
    collapsible blocks, the model chips, the account cards (the Profiles card + a status chip), the profiles' tags ── */
 .tr-types{display:flex;flex-direction:column}
-.tr-tysh{margin:0;padding:14px 16px 6px;display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;color:var(--m-mute);letter-spacing:.01em}
-.tr-tysh .n{font-weight:500;color:var(--m-faint);font-variant-numeric:tabular-nums}
 .tr-type{box-shadow:inset 0 -1px 0 var(--m-edge)}
 .tr-tyh{display:flex;align-items:center;gap:10px;padding:0 16px 0 0;min-width:0}
 .tr-tyh .tg{appearance:none;flex:1;min-width:0;min-height:48px;border:0;padding:0 0 0 16px;background:transparent;display:flex;align-items:center;gap:10px;
@@ -317,6 +319,8 @@
 .tr-tyh .cv{display:flex;flex:none;color:var(--m-mute);transition:transform .15s ease}
 .tr-type.open .tr-tyh .cv{transform:rotate(90deg)}
 @media (prefers-reduced-motion:reduce){.tr-tyh .cv{transition:none}}
+/* the name and its ★ hold together: on the phone the header wraps after them */
+.tr-tyh .nl{display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto}
 .tr-tyh .nm{font-size:15px;font-weight:600;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
 .tr-tyh .ct{font-size:12.5px;color:var(--m-mute);font-variant-numeric:tabular-nums;flex:none}
 .tr-tyh .chips{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden;flex:0 1 auto}
@@ -335,6 +339,7 @@
 .tr-acard.off{cursor:default}
 .tr-acard.off:hover{background:transparent}
 .tr-acard.off .av{opacity:.6}
+.tr-root .tr-acard .rg{flex:none;font-size:13px;line-height:1}
 .tr-acard .bd{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .tr-badge{height:18px;box-sizing:border-box;padding:0 6px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:inline-flex;align-items:center;
   font-size:11px;font-weight:600;color:var(--m-mute);white-space:nowrap}
@@ -343,9 +348,21 @@
 .tr-ttags{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
 .tr-root .tr-ttag{appearance:none;height:20px;box-sizing:border-box;max-width:220px;padding:0 7px;border:0;border-radius:4px;background:var(--m-sel);font-size:11px;
   font-weight:500;color:var(--m-mute);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-ttag .tr-fav{vertical-align:-1px;margin-right:4px}
+.tr-root .tr-ttag.ai .tr-fav{margin-right:0}
 .tr-ttag:hover{color:var(--m-ink)}
 .tr-ttag:focus-visible{outline:none;box-shadow:0 0 0 2px var(--m-edge-2)}
 .tr-crumb .tr-ttags{flex-wrap:nowrap;overflow:hidden}
+/* an AI suggestion not confirmed yet (contract §8 `pending` — the CRM's violet ✨ AI chip): a tag gets a dashed edge and
+   the chip; an account card the chip beside its badges */
+.tr-root .tr-ttag.ai{background:transparent;box-shadow:inset 0 0 0 1px rgba(167,139,250,.45);display:inline-flex;align-items:center;gap:4px}
+.tr-ai{height:16px;flex:none;box-sizing:border-box;padding:0 5px;border-radius:4px;background:rgba(167,139,250,.16);color:#a78bfa;display:inline-flex;
+  align-items:center;gap:2px;font-size:10px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.tr-badge.ai{box-shadow:inset 0 0 0 1px rgba(167,139,250,.45);color:#a78bfa}
+/* a followed profile ready and active with nothing public (the CRM's muted line) */
+.tr-pcard .np{font-size:12px;color:var(--m-faint);line-height:1.35}
+/* an opened account type: Accounts ∣ All content (the CRM's « View » segment) */
+.tr-tyv{display:flex;align-items:center;gap:8px;padding:10px 16px;box-shadow:inset 0 1px 0 var(--m-edge)}
 /* the search box (the row's 28 px control look) */
 .tr-search{height:28px;width:200px;flex:none;box-sizing:border-box;padding:0 8px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--m-edge-2);display:flex;
   align-items:center;gap:6px;color:var(--m-mute);cursor:text}
@@ -455,10 +472,9 @@
   .tr-pcard .cn,.tr-pcard .no{font-size:13.5px}
   .tr-pcard .open{height:44px;padding:0 14px;font-size:14px}
   /* account types on the phone: the header wraps (the name, then the stats + chips), 1-up cards, the sheet's search */
-  .tr-tysh{padding:14px 12px 6px;font-size:13px}
   .tr-tyh{padding-right:12px}
   .tr-tyh .tg{padding:10px 0 10px 12px;flex-wrap:wrap;row-gap:6px;white-space:normal;min-height:56px}
-  .tr-tyh .nm{flex:1 1 calc(100% - 30px)}
+  .tr-tyh .nl{flex:1 1 calc(100% - 30px)}
   .tr-tyh .ct{font-size:13px;margin-left:22px}
   .tr-tyh .chips{flex-wrap:wrap}
   .tr-tyh .nt{font-size:13px;min-height:44px;display:flex;align-items:center}

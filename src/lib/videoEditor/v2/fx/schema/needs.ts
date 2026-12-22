@@ -39,7 +39,7 @@ import { CURVE_CHANNELS, rangeOf, rangesOf } from "./ranges";
 type Obj = Record<string, unknown>;
 
 /** Valeurs de la peau qui comptent (texture et look seuls ne font rien). */
-const SKIN_ACTIVE = ["smooth", "even", "conceal", "glow", "brighten", "shine", "teeth", "eyes", "circles"] as const;
+const SKIN_ACTIVE = ["smooth", "even", "conceal", "glow", "brighten", "shine", "teeth", "eyes", "circles", "tone", "warmth"] as const;
 const COLOR_SCALAR_KEYS = ["exposure", "temperature", "tint", "contrast", "highlights", "shadows", "whites", "blacks", "vibrance", "saturation"] as const;
 const FILM_POSITIVE = ["fade", "bloom", "halation", "aberration", "leak"] as const;
 

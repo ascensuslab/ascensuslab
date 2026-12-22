@@ -9,7 +9,7 @@
 // Modes: "save" (ids + the For character) · "move" (ids from a folder) · "folder" (a folder moved: + Top level; it and
 // its subfolders can't take it). A save / move may carry `outputs` (the user's own generation rows). A save from a post's
 // slide gets a This picture · Whole post switch; the ids follow it (`<id>#<n>` or `<id>`).
-// A save may name a `home` (SS3, 2026-12-03 — the Studio's "<her folder>/Generations", a path): picked when the picker
+// A save may name a `home` (SS3, 2026-12-03 — the Studio's "<her folder>[/<content folder>]", a path; SL7: no Generations folder): picked when the picker
 // opens, its branch open — only when it is there (SP3: a missing one is never offered nor made; its deepest existing
 // folder's branch opens, nothing picked).
 // CF1 (2026-12-03): the start folder's top folder (her folder) is shown first.

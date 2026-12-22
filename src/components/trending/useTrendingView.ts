@@ -32,6 +32,7 @@ import { earlyViewOr, takeTrendingEarly, trendingViewUrl } from "@/lib/early/tre
 import { useKeeper } from "@/components/studio/play/keep/useKept";
 import { KEPT_FRESH_WAIT_MS, keeperOk } from "@/lib/keptList";
 import { keptOfHeld, trendingKept } from "@/components/trending/trendingKept";
+import { NO_MADE, readMadeById, type MadeById } from "@/lib/trending/made";
 
 const POLL_MS = 3 * 60_000;
 const POLL_GAP_MS = 20_000;
@@ -52,6 +53,8 @@ type Held = {
   summary: TrendingViewSummary;
   /** a library's view: the character its Status was read for */
   character: string | null;
+  /** HD1: the items made from (the answer's `made`) — the page's re-filter reads it */
+  made: MadeById;
   asOf: string | null;
   sorted: TrendingListSort | null;
   source: TrendingSourceKind;
@@ -125,7 +128,7 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
       setTimeout(() => {
         if (answered || asked.current !== k || ctl.signal.aborted) return;
         painted.current = k;
-        setHeld({ key: k, ids: kept.ids, byId: new Map(kept.items.map((i) => [i.id, i])), skipped: new Set(), summary: kept.summary, character: kept.character, asOf: kept.asOf, sorted: kept.sorted, source: kept.source, at: kept.at });
+        setHeld({ key: k, ids: kept.ids, byId: new Map(kept.items.map((i) => [i.id, i])), skipped: new Set(), summary: kept.summary, character: kept.character, made: readMadeById(kept.made), asOf: kept.asOf, sorted: kept.sorted, source: kept.source, at: kept.at });
         late = setTimeout(() => {
           if (answered || asked.current !== k) return;
           unpaint();
@@ -140,7 +143,7 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
       if (asked.current !== k || ctl.signal.aborted) return;
       if (late) clearTimeout(late);
       painted.current = null;
-      setHeld({ key: k, ids: v.ids, byId: new Map(v.items.map((i) => [i.id, i])), skipped: new Set(), summary: v.summary, character: v.character ?? null, asOf: v.asOf, sorted: v.sorted ?? null, source: v.source, at: Date.now() });
+      setHeld({ key: k, ids: v.ids, byId: new Map(v.items.map((i) => [i.id, i])), skipped: new Set(), summary: v.summary, character: v.character ?? null, made: readMadeById(v.made), asOf: v.asOf, sorted: v.sorted ?? null, source: v.source, at: Date.now() });
       setError(null);
     } catch (e) {
       answered = true;
@@ -253,8 +256,10 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
         if (!d || d.key !== h.key) return d;
         const byId = withFresh(withFresh(d.byId, v.items), again, false);
         const ids = keptOrder(d.ids, v.ids);
-        const same = byId === d.byId && ids.length === d.ids.length && ids.every((id, i) => id === d.ids[i]) && JSON.stringify(v.summary) === JSON.stringify(d.summary);
-        return same ? { ...d, asOf: v.asOf, at: Date.now() } : { ...d, ids, byId, summary: v.summary, asOf: v.asOf, source: v.source, at: Date.now() };
+        const madeNow = readMadeById(v.made);
+        const made = JSON.stringify(madeNow) === JSON.stringify(d.made) ? d.made : madeNow;
+        const same = byId === d.byId && made === d.made && ids.length === d.ids.length && ids.every((id, i) => id === d.ids[i]) && JSON.stringify(v.summary) === JSON.stringify(d.summary);
+        return same ? { ...d, asOf: v.asOf, at: Date.now() } : { ...d, ids, byId, made, summary: v.summary, asOf: v.asOf, source: v.source, at: Date.now() };
       });
       setError(null);
     } catch (e) {
@@ -348,6 +353,8 @@ export function useTrendingView(qs: string | null, active = true, { live: liveOn
     sorted: current?.sorted ?? null,
     /** a library's view: the character the server read its Status for (null = none, or not answered yet) */
     character: shown?.character ?? null,
+    /** HD1: the items made from, as the server read them with the tiles shown */
+    made: shown?.made ?? NO_MADE,
     reload: () => {
       if (qs !== null) void reload(qs);
     },

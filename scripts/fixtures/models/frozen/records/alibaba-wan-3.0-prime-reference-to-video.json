@@ -1,0 +1,152 @@
+{
+  "id": "alibaba/wan-3.0-prime/reference-to-video",
+  "name": "Wan-3.0-Prime Reference-to-video",
+  "profile": "All-in-One Reference: keep subjects consistent from any mix of reference images, videos, and audio; pixel-level identity/voice/space alignment.",
+  "kind": "video",
+  "task": "video-to-video",
+  "family": "wan-3.0",
+  "vendor": "alibaba",
+  "tags": [
+    "VIDEO-TO-VIDEO",
+    "NEW"
+  ],
+  "developer": false,
+  "price": {
+    "category": "output_duration",
+    "label": "Billed by output duration",
+    "lowestText": "480P as low as $0.0612 /s",
+    "discount": 0.9,
+    "rows": [
+      {
+        "label": "480P",
+        "unit": "/s",
+        "usd": 0.0612,
+        "officialUsd": 0.068,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "480p"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "720P",
+        "unit": "/s",
+        "usd": 0.126,
+        "officialUsd": 0.14,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "720p"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "720P-ESR",
+        "unit": "/s",
+        "usd": 0.1008,
+        "officialUsd": 0.112,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "720p-esr"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "1080P",
+        "unit": "/s",
+        "usd": 0.252,
+        "officialUsd": 0.28,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "1080p"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "1080P-ESR",
+        "unit": "/s",
+        "usd": 0.2016,
+        "officialUsd": 0.224,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "1080p-esr"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "1440P",
+        "unit": "/s",
+        "usd": 0.252,
+        "officialUsd": 0.28,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "1440p"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "1440P-ESR",
+        "unit": "/s",
+        "usd": 0.43344,
+        "officialUsd": 0.4816,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "1440p-esr"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "4K",
+        "unit": "/s",
+        "usd": 0.252,
+        "officialUsd": 0.28,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "4k"
+        },
+        "requiresQuote": false
+      },
+      {
+        "label": "4K-ESR",
+        "unit": "/s",
+        "usd": 0.931896,
+        "officialUsd": 1.03544,
+        "discountText": "-10%",
+        "estimated": false,
+        "quoteDefaults": {
+          "resolution": "4k-esr"
+        },
+        "requiresQuote": false
+      }
+    ],
+    "explanation": [
+      "Total cost is based on output duration and the selected video specification.",
+      "Minimum duration and fixed-duration tiers remain part of the model formula."
+    ],
+    "pricingMode": "per_second",
+    "requiresQuote": true,
+    "pricingParams": [
+      "duration",
+      "resolution",
+      "billed_duration_cap_seconds",
+      "billed_duration_min_seconds"
+    ],
+    "priceVersion": "sha256:1274f8be74665af6432d36d96331edbec0d45526e3d40ddeb30a6a9262ca03b3"
+  },
+  "schemaUrl": "https://static.atlascloud.ai/model/schema/alibaba-wan-3.0-prime-reference-to-video.json",
+  "exampleUrl": "https://static.atlascloud.ai/model/example/alibaba-wan-3.0-prime-reference-to-video.json",
+  "readmeUrl": "https://static.atlascloud.ai/model/readme/alibaba-wan-3.0-prime-reference-to-video.md",
+  "coverUrl": "https://static.atlascloud.ai/model/cover/alibaba-wan-3.0-prime-reference-to-video.jpg",
+  "curated": {
+    "vertical": [
+      "influencer"
+    ]
+  }
+}

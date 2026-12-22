@@ -13,7 +13,7 @@
 import { useEffect, useState } from "react";
 import { LIST_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
-import type { UploadedFile } from "@/lib/saved/upload";
+import { COUNT_AS_MAX, type UploadClass, type UploadedFile } from "@/lib/saved/upload";
 import { offerUndo } from "@/lib/trash/undo";
 import { dropFeedEarly } from "@/lib/early/feedEarly";
 import { SAVED_FOLDERS_URL, dropSavedEarly, isSavedListAnswer, isSavedTreeAnswer, savedEarlyOr, savedListUrl, savedRankUrl, takeSavedListEarly, takeSavedTreeEarly } from "@/lib/early/savedEarly";
@@ -26,8 +26,9 @@ export type TreeState = {
   reels: number;
   /** the distinct outputs saved across the tree (none in Trash) */
   outputs: number;
-  /** SL6: how many of `outputs` are uploaded files (To copy, not Generated) */
-  uploads: number;
+  /** UA1: how many of `outputs` are uploaded files still Imported, and how many count as Originals (neither is Generated) */
+  imported: number;
+  upOriginals: number;
   folderCount: number;
   /** "Saved is being set up" (the tables are not there yet — the routes' 503 { setup: true }) */
   setup: boolean;
@@ -36,7 +37,7 @@ export type TreeState = {
   trash: TrashState;
 };
 
-let state: TreeState = { folders: null, reels: 0, outputs: 0, uploads: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+let state: TreeState = { folders: null, reels: 0, outputs: 0, imported: 0, upOriginals: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
 const subs = new Set<(s: TreeState) => void>();
 let inflight: Promise<void> | null = null;
 /** SV1 audit (2026-12-05): the one read queued behind a running one (a write landed while it ran) */
@@ -76,11 +77,11 @@ const dropEarly = () => {
 };
 
 function readTree(): Promise<void> {
-  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; uploads?: number; folder_count: number; trash?: TrashState };
+  type TreeAnswer = { folders: SavedFolderNode[]; reels: number; outputs?: number; imported?: number; up_originals?: number; folder_count: number; trash?: TrashState };
   // SP-W5 16: the document's early tree once, when it answered a clean one (lib/early/savedEarly.ts); else the read
   inflight = savedEarlyOr(takeSavedTreeEarly(), isSavedTreeAnswer, () => call<TreeAnswer>(SAVED_FOLDERS_URL))
     .then((b) => {
-      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, uploads: b.uploads ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
+      state = { folders: b.folders, reels: b.reels, outputs: b.outputs ?? 0, imported: b.imported ?? 0, upOriginals: b.up_originals ?? 0, folderCount: b.folder_count, setup: false, error: null, trash: b.trash ?? { count: 0, ready: false } };
     })
     .catch((e: unknown) => {
       const setup = e instanceof SavedApiError && e.setup;
@@ -117,7 +118,7 @@ export function freshSavedTree(): Promise<void> {
 /** scripts/feed-early-golden.mts (F2b) only: the tree store emptied, as a new document finds it; never used by the app */
 export const savedTreeTest = {
   reset(): void {
-    state = { folders: null, reels: 0, outputs: 0, uploads: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
+    state = { folders: null, reels: 0, outputs: 0, imported: 0, upOriginals: 0, folderCount: 0, setup: false, error: null, trash: { count: 0, ready: false } };
     inflight = null;
     queued = null;
     readAt = 0;
@@ -282,6 +283,13 @@ export const deleteSavedFolder = (id: string, force: boolean) =>
   call<{ folders: number; unsaved: number; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}${force ? "&force=1" : ""}`, { method: "DELETE" })
     .then(undoable)
     .finally(rereadTree);
+/** EF1: empty a folder — its saves and its subfolders' leave Saved (one Trash row, Undo in the toast), the folders stay;
+ *  the outputs that left tell every saved-marks reader, the tree re-read whatever the answer */
+export const emptySavedFolder = (id: string) =>
+  call<{ unsaved: number; outputs: string[]; trash?: string[] }>(`/api/saved/folders?id=${encodeURIComponent(id)}&empty=1`, { method: "DELETE" })
+    .then(undoable)
+    .then((a) => (tell(a.outputs ?? []), a))
+    .finally(rereadTree);
 
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
 export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>
@@ -297,13 +305,27 @@ export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[])
  *  through savedOutputsChanged, a few times, not once a request (src/components/saved/savedUpload.ts) */
 export const fileUploadsToFolder = (folderId: string, files: readonly UploadedFile[]) =>
   call<SaveResult & { rows: string[] }>("/api/saved/uploads", { method: "POST", body: JSON.stringify({ folder_id: folderId, files }) });
+/** UA1: what uploaded files count as in Saved (PATCH /api/saved/uploads, ≤ COUNT_AS_MAX a request) — every Saved reader
+ *  re-reads and the tree is read again, whatever the answer. Only the account's uploads change: `changed` = how many */
+export async function countUploadsAs(rowIds: readonly string[], as: UploadClass): Promise<{ changed: number }> {
+  let changed = 0;
+  try {
+    for (let i = 0; i < rowIds.length; i += COUNT_AS_MAX) {
+      const a = await call<{ changed: number }>("/api/saved/uploads", { method: "PATCH", body: JSON.stringify({ ids: rowIds.slice(i, i + COUNT_AS_MAX), as }) });
+      changed += a.changed;
+    }
+    return { changed };
+  } finally {
+    savedOutputsChanged(rowIds);
+  }
+}
 /** every Saved reader hears that these outputs' folders changed (the lists re-read), and the tree is read again */
 export function savedOutputsChanged(rows: readonly string[]) {
   tell(rows);
   rereadTree();
 }
 /** SS3: the Studio's outputs named by their files → their rows (the Save picker's outputs), how many files are no output
- *  of the account's, and the folder the picker starts on ("<her folder>/Generations", a path — maybe not there yet).
+ *  of the account's, and the folder the picker starts on ("<her folder>[/<content folder>]", a path; "" = no character).
  *  SV1 audit: the server makes her folder when she has none — a home under a top folder the tree doesn't know re-reads
  *  the tree before answering (the picker then lists it) */
 export type OutputsFound = { rows: string[]; missing: number; home: string };

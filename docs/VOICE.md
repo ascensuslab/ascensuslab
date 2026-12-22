@@ -52,7 +52,8 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
   → `{ id, url, spoken, place, placeAuto, engine, engineReason?, chars, seconds, created_at, warning? }`. 400 with a
   sentence for a bad body, a voice that isn't hers, no voice; 503 `not_configured` (key / gateway missing); 502/504/429 for
   ElevenLabs; `maxDuration` 300; ffmpeg traced (`next.config.ts` `/api/voice`).
-- `GET /api/voice/history?characterId=` → `{ lines }` newest first (each with its `url`).
+- ~~`GET /api/voice/history?characterId=`~~ — removed by CV1 (2026-12-20) with Make her say; the lines already made stay in
+  the voice store (`generations/<owner>/voice/index.json`) and `scripts/crm-voices-import.mts` sends them to the CRM.
 - `GET /api/voice/file/<id>` → the MP3 (local: streamed; r2: 302 to the public file). The session's account only.
 - `GET /api/voice/places` → `{ places: [{ id, label, group, kind, auto, ready }] }` (the 50 askable places; the 51st
   catalogue entry is the phone handling the mixer adds itself).
@@ -73,6 +74,9 @@ room echo (the mixer has no takes) — `GET /api/voice/places` says `ready: fals
 - **Real level**: a line's orb moves with its real audio level (`useAudioLevel`: Web Audio analyser) only when the file
   route answers the MP3 directly (local store); a redirect to the public storage (r2) or an agency sample (no CORS) keeps
   the kit's synthetic speech motion — routing a cross-origin file through Web Audio would play silence.
+- **CV1 (2026-12-20): the Character page's Voice tab is now the CRM's marketing voice studio** (`components/characters/voiceStudio/`,
+  `/api/crm-voices/*`, `docs/changes/2026-12-20-crm-shared-voices.md`). The three bullets below (Voice section, Make her
+  say, Her lines) are history: `VoiceSection`, `VoiceTile`, `RealVoicePanel`, `VoiceLineRow` were removed.
 - **Character page, Voice section** (`VoiceSection`, `VoiceTile` with `orb`): each voice tile wears its orb at the left
   (the orb is the play button; Download · Open and the bars stay). Under the tiles, **Make her say** (`RealVoicePanel`):
   her voice's orb (livelier while generating) · the text box with its counter (1 500) · Output (Voice note · Video voice ·

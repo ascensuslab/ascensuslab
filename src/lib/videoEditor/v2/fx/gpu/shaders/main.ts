@@ -15,14 +15,14 @@ import { FS_HEAD, GLSL_COMMON, GLSL_OKLAB } from "./common";
 export const FS_MAIN = `${FS_HEAD}
 in vec2 vP;
 out vec4 o;
-uniform sampler2D uC, uM, uL2, uL3, uYb, uCurves;
+uniform sampler2D uC, uM, uL2, uL3, uYb, uCurves, uT;
 uniform sampler3D uLut;
 uniform vec2 uOutSize;
 uniform float uSkinComp, uSkinFinish, uNeedL1;
 uniform float uKMid, uKCon, uKEvY, uKEvC, uKeep;
 uniform float uD1;
 uniform vec3 uW1;
-uniform float uGlow, uBrighten, uShine, uTeeth, uEyes, uCircles;
+uniform float uGlow, uBrighten, uShine, uTeeth, uEyes, uCircles, uSkinTone, uSkinWarmth;
 uniform float uClarityOn, uCl, uPs;
 uniform float uColorOn, uExpMul, uWBOn;
 uniform mat3 uWB;
@@ -185,6 +185,31 @@ void main() {
       c = fromYcc(y);
     }
     if (uBrighten > 0.0) c += uBrighten * S * 0.16 * (1.0 - c);
+    // the tone's own skin mask (o2 of the warp): brows, lips and nostrils tan with the skin;
+    // only the eyes and the teeth stay out (featGuard)
+    float St = texture(uT, vP).r;
+    if ((abs(uSkinTone) > 0.001 || abs(uSkinWarmth) > 0.001) && St > 0.002) {
+      float featGuard = 1.0 - clamp(max(m.g, m.a) * 1.4, 0.0, 1.0);
+      float hiGuard = 1.0 - smoothstep(0.84, 0.99, l) * 0.65;
+      float sw = clamp(St * featGuard * hiGuard, 0.0, 1.0);
+      vec3 slin = toLinear(c);
+      if (uSkinTone > 0.0) {
+        float t = uSkinTone * sw;
+        vec3 melPow = vec3(1.0 + 0.42 * t, 1.0 + 0.66 * t, 1.0 + 0.96 * t);
+        vec3 melGain = vec3(1.0 - 0.08 * t, 1.0 - 0.16 * t, 1.0 - 0.25 * t);
+        slin = pow(max(slin, vec3(1e-4)), melPow) * melGain;
+      } else if (uSkinTone < 0.0) {
+        float p = -uSkinTone * sw;
+        vec3 palePow = vec3(1.0 - 0.26 * p, 1.0 - 0.31 * p, 1.0 - 0.36 * p);
+        vec3 paleGain = vec3(1.0 + 0.09 * p, 1.0 + 0.12 * p, 1.0 + 0.17 * p);
+        slin = pow(max(slin, vec3(1e-4)), palePow) * paleGain;
+      }
+      if (abs(uSkinWarmth) > 0.001) {
+        float w = uSkinWarmth * sw;
+        slin *= vec3(1.0 + 0.14 * w, 1.0 + 0.04 * w, 1.0 - 0.16 * w);
+      }
+      c = toGamma(clamp(slin, 0.0, 1.0));
+    }
     if (uTeeth > 0.0 && m.g > 0.0) {
       float sat = max(max(c.r, c.g), c.b) - min(min(c.r, c.g), c.b);
       float tw = m.g * (1.0 - smoothstep(0.10, 0.25, sat)) * smoothstep(0.30, 0.45, luma(c)) * uTeeth;

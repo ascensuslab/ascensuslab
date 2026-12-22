@@ -20,7 +20,7 @@
 //      checks run over user.ownerIds (.some) and still parse
 //   E  the session gate's shape (apiRoute): failed() answers a SessionRefusal's own status; every session route opens
 //      with requireActiveUser (none still calls requireUser + unauthorized); trimServer's -protocol_whitelist
-//   F  next.config: the security headers on every path, the tracing entries (/api/trending/mark …)
+//   F  next.config: the security headers on every path, the tracing entries (/api/characters …)
 //   G  (TM1, 2026-11-04) the members route: no session → 401 on every method; a write from another site refused (not a
 //      machine path); every method opens with requireActiveUser + the owner gate. TM1e (2026-11-04 late): the switch route
 //      (POST /api/account/switch) the same way — 401 without a session, a write from another site refused, requireActiveUser
@@ -1075,8 +1075,9 @@ section("F next.config");
   const inc = cfg.outputFileTracingIncludes as Record<string, string[]>;
   const sharpBoth = (k: string) => (inc[k] ?? []).some((x) => x.includes("sharp-linux-x64")) && (inc[k] ?? []).some((x) => x.includes("sharp-libvips-linux-x64"));
   const ff = (k: string) => (inc[k] ?? []).includes("./node_modules/ffmpeg-static/ffmpeg");
-  ok("F tracing: /api/trending/mark (sharp + ffmpeg), /api/characters, /api/search, /api/models/estimate (sharp)",
-    sharpBoth("/api/trending/mark") && ff("/api/trending/mark") && ["/api/characters", "/api/search", "/api/models/estimate"].every(sharpBoth));
+  // (2026-12-20: /api/trending/mark is gone with Done — its entry with it)
+  ok("F tracing: /api/characters, /api/search, /api/models/estimate (sharp); no entry for the removed /api/trending/mark",
+    !("/api/trending/mark" in inc) && ["/api/characters", "/api/search", "/api/models/estimate"].every(sharpBoth));
   ok("F tracing: the existing entries untouched (/api/workflows, /api/mcp/*, /api/video/trim)", sharpBoth("/api/workflows") && ff("/api/workflows") && sharpBoth("/api/mcp/*") && ff("/api/video/trim"));
 }
 

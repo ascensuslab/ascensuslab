@@ -21,9 +21,10 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { agencyConfigured, agencyGet } from "@/lib/trending/agency";
-import { ACCOUNT_TYPE_ID_RE, HANDLE_RE, NETWORK_RE, readEtag } from "@/lib/trending/shape";
+import { ACCOUNT_TYPE_ID_RE, HANDLE_RE, NETWORK_RE, readEtag, readFiling } from "@/lib/trending/shape";
 import { guardBlocks, guardWords, isSy1Missing, sy1ColumnsMissing, sy1Read, sy1Write } from "@/lib/trending/store";
-import type { AccountType, AccountTypeProfile } from "@/lib/trending/types";
+import { compareTypes, favoriteOf } from "@/lib/trending/typeChoices";
+import type { AccountType, AccountTypeProfile, AccountTypeRef } from "@/lib/trending/types";
 
 export const ACCOUNT_TYPES_PATH = "/api/v1/account-types";
 export const ACCOUNT_TYPES_MIGRATION = "run supabase/phase-bd-account-types.sql";
@@ -62,6 +63,8 @@ export function readAccountTypeProfile(v: unknown): AccountTypeProfile | null {
     avatar_url: isHttp(avatar) ? avatar : null,
     reel_count: count(o.reel_count),
     post_count: count(o.post_count),
+    // who filed it here (contract §8, 2026-12-20): only when sent — absent = human / confirmed
+    ...readFiling(o),
   };
 }
 
@@ -100,6 +103,7 @@ export function readAccountType(v: unknown, skip?: (s: { id: string; reason: str
     name: str(o.name).trim() || "Untitled",
     country: str(o.country).trim().toUpperCase(),
     position: pos !== null ? Math.round(pos) : 0,
+    favorite: o.favorite === true,
     models,
     notion_url: isHttp(notion) ? notion : null,
     profiles,
@@ -139,16 +143,19 @@ export function readAccountTypes(data: unknown): ReadAccountTypes {
   return { entries, skipped, synced_at: synced, full: Array.isArray(raw) };
 }
 
-/** the section's order: the countries US, FR first (as drawn), then by code; `position` ascending within; then the name */
-export function sortAccountTypes<T extends Pick<AccountType, "country" | "position" | "name">>(list: readonly T[]): T[] {
+/** the section's order: the countries US, FR first (as drawn), then by code; within: the favorites by `position`, then
+ *  the others by name (typeChoices.ts compareTypes) */
+export function sortAccountTypes<T extends Pick<AccountType, "country" | "position" | "name"> & { id?: string; favorite?: boolean }>(list: readonly T[]): T[] {
   const order = ["US", "FR"];
   const rank = (c: string) => order.indexOf(c) + 1 || 99;
-  return [...list].sort((a, b) => rank(a.country) - rank(b.country) || a.country.localeCompare(b.country) || a.position - b.position || a.name.localeCompare(b.name));
+  return [...list].sort((a, b) => rank(a.country) - rank(b.country) || a.country.localeCompare(b.country) || compareTypes(a, b));
 }
 
 // ── the rows (pure) ──
 
-export const ACCOUNT_TYPE_COLS = "id, name, country, position, models, notion_url, profiles, links, agency_created_at, agency_updated_at, seen_at, etag, removed_at";
+/** `favorite` has no column: it is read out of the agency's row as received (`raw`, jsonb — null when it does not say) */
+export const ACCOUNT_TYPE_COLS =
+  "id, name, country, position, models, notion_url, profiles, links, agency_created_at, agency_updated_at, seen_at, etag, removed_at, favorite:raw->favorite";
 export type AccountTypeRow = {
   id: string;
   name: string;
@@ -161,6 +168,8 @@ export type AccountTypeRow = {
   agency_created_at: string | null;
   agency_updated_at: string | null;
   seen_at: string;
+  /** `raw.favorite` as stored (jsonb: anything but true = not a favorite) */
+  favorite?: unknown;
   /** undefined when not read (the migration not applied) */
   etag?: string | null;
   removed_at?: string | null;
@@ -191,6 +200,7 @@ export const accountTypeOf = (r: AccountTypeRow): AccountType => ({
   name: r.name,
   country: r.country,
   position: r.position,
+  favorite: r.favorite === true,
   models: Array.isArray(r.models) ? r.models : [],
   notion_url: r.notion_url,
   profiles: Array.isArray(r.profiles) ? r.profiles : [],
@@ -240,6 +250,7 @@ export function planAccountTypes(prev: readonly AccountTypeRow[], read: Pick<Rea
       p.name === cols.name &&
       p.country === cols.country &&
       p.position === cols.position &&
+      (p.favorite === true) === type.favorite &&
       p.notion_url === cols.notion_url &&
       sameStamp(p.agency_updated_at, cols.agency_updated_at) &&
       same(p.models, cols.models) &&
@@ -443,11 +454,20 @@ export async function accountTypesFresh(
 
 /** A profile's account types as the Profiles cards show them: every type whose account list holds it (network + handle —
  *  the table, ≤ 10 minutes old, so a rename or a delete shows here as fast as in the section) ∪ the ones /profiles named
- *  (`own`) that the table still has, by the table's name. An empty table → `own` as sent. In the list's order. Pure. */
-export function profileTypesOf(p: { handle: string; network: string; account_types?: { id: string; name: string }[] }, types: readonly AccountType[]): { id: string; name: string }[] | undefined {
+ *  (`own`) that the table still has, by the table's name. An empty table → `own` as sent. In the list's order. Pure.
+ *  2026-12-20: each carries its filing (`via` / `pending`, only when sent) — the type's own entry for the account first,
+ *  else what /profiles said. 2026-12-21: a favorite type's ref says so, with its position (favoriteOf). */
+export function profileTypesOf(p: { handle: string; network: string; account_types?: AccountTypeRef[] }, types: readonly AccountType[]): AccountTypeRef[] | undefined {
   if (!types.length) return p.account_types;
   const h = p.handle.toLowerCase();
-  const own = new Set((p.account_types ?? []).map((r) => r.id));
-  const out = types.filter((t) => own.has(t.id) || t.profiles.some((x) => x.network === p.network && x.handle.toLowerCase() === h)).map((t) => ({ id: t.id, name: t.name }));
+  const own = new Map((p.account_types ?? []).map((r) => [r.id, r]));
+  const out: AccountTypeRef[] = [];
+  for (const t of types) {
+    const entry = t.profiles.find((x) => x.network === p.network && x.handle.toLowerCase() === h);
+    const mine = own.get(t.id);
+    if (!entry && !mine) continue;
+    const f = entry && (entry.via !== undefined || entry.pending !== undefined) ? entry : mine;
+    out.push({ id: t.id, name: t.name, ...(f?.via !== undefined ? { via: f.via } : {}), ...(f?.pending !== undefined ? { pending: f.pending } : {}), ...favoriteOf(t) });
+  }
   return out.length || p.account_types ? out : undefined;
 }

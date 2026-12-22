@@ -17,7 +17,8 @@
 //   - SB1 · a pair (LbItem.pair — the Studio's video swap, whose new video is the reel's first seconds): they go round
 //     together as on the Studio's stage — the output loops and, while linked, the original starts over with it (on the
 //     output's seek back to 0, and on its time jumping back, in case a browser loops without a seek event).
-//   - PZ2: a pinch / wheel over either picture zooms both the same, toward the pointer; a drag moves both (ZoomBox).
+//   - PZ3: a pinch / wheel zooms the picture or video on the pointer's side alone, over its half of the stage; a drag moves
+//     it (ZoomBox; PZ2 zoomed both the same — one zoomMotion() given to both as `link` does that again).
 //   - Pictures: the same two-up with the two files (the originals, never thumbs), no controls, no bar. RD1f: a picture
 //     whose item / source carries `display` (thumb.ts displayUrl) shows that resized variant instead, over its small cached
 //     thumb blurred on --m-tile while it loads (never a black block); the tag still names the original.
@@ -30,7 +31,6 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { audibleOf, clampLevel, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { releaseWhenGone, stageVideo } from "@/components/lightbox/stageVideo";
 import ZoomBox from "@/components/lightbox/ZoomBox";
-import { ZOOM_WHOLE, type Zoom } from "@/components/lightbox/zoomModel";
 import { knownIdOf, useMediaIdsVersion } from "@/components/lightbox/mediaIdStore";
 import { LB_COPY, clockOf, compareLayoutOf, followOf, linkWordOf, shortNameOf, togetherStartOf, type LbItem, type LbSource } from "@/components/lightbox/lightboxModel";
 
@@ -157,11 +157,10 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const vol = useAppVolume();
   const [orgOwnMuted, setOrgOwnMuted] = useState(true);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const xar = item.ar > 0 ? item.ar : 9 / 16;
+  // each at its file's own shape once it is read
+  const [xar, setXar] = useState(item.ar > 0 ? item.ar : 9 / 16);
   const [oar, setOar] = useState(xar);
   const [flip, setFlip] = useState(false);
-  // PZ2: one zoom for both pictures — a pinch / wheel / drag on either zooms and moves both the same
-  const [zoom, setZoom] = useState<Zoom>(ZOOM_WHOLE);
   // paused until the media says it plays (the output autoplays; the original follows it)
   const [out, setOut] = useState<Clock>({ t: 0, len: item.seconds, paused: true, muted: false });
   // SB1: a pair loops (the output's own loop; the original follows it round) — the output's last time, to see the wrap
@@ -320,34 +319,36 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
     <div className={`lb-one${!item.video && source.display ? " disp" : ""}`} data-side="original" style={{ width: wOf(oar), height: H }}>
       {item.video ? (
         <>
-          <video
-            ref={setSrcRef}
-            className="lb-ovid"
-            src={url}
-            poster={displayStillOf(url) ?? undefined}
-            muted
-            playsInline
-            onClick={() => ownToggle("org")}
-            {...orgEv}
-            onCanPlay={() => {
-              const o = outRef.current;
-              if (!held.current || !o) return;
-              held.current = false;
-              if (linkRef.current) void o.play().catch(() => {});
-            }}
-            onLoadedMetadata={(e) => {
-              const v = e.currentTarget;
-              if (v.videoWidth > 0 && v.videoHeight > 0) setOar(v.videoWidth / v.videoHeight);
-              const len = Number.isFinite(v.duration) ? v.duration : 0;
-              setOrg((c) => ({ ...c, len }));
-              follow();
-            }}
-          />
+          <ZoomBox className={phone ? "soft" : undefined}>
+            <video
+              ref={setSrcRef}
+              className="lb-ovid"
+              src={url}
+              poster={displayStillOf(url) ?? undefined}
+              muted
+              playsInline
+              onClick={() => ownToggle("org")}
+              {...orgEv}
+              onCanPlay={() => {
+                const o = outRef.current;
+                if (!held.current || !o) return;
+                held.current = false;
+                if (linkRef.current) void o.play().catch(() => {});
+              }}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth > 0 && v.videoHeight > 0) setOar(v.videoWidth / v.videoHeight);
+                const len = Number.isFinite(v.duration) ? v.duration : 0;
+                setOrg((c) => ({ ...c, len }));
+                follow();
+              }}
+            />
+          </ZoomBox>
           <OwnControls c={org} onToggle={() => ownToggle("org")} onSeek={(e) => ownSeek("org", e)} onSound={() => setOrgOwnMuted((m) => !m)} />
         </>
       ) : (
         // the original picture's own file (never a thumb) — or its `display` variant (RD1f)
-        <ZoomBox zoom={zoom} onZoom={setZoom} className={phone ? "soft" : undefined}>
+        <ZoomBox className={phone ? "soft" : undefined}>
           <Still url={url} display={source.display} className="lb-oimg" onShape={setOar} />
         </ZoomBox>
       )}
@@ -358,54 +359,57 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
     <div className={`lb-one${!item.video && item.display ? " disp" : ""}`} data-side="output" style={{ width: wOf(xar), height: H }}>
       {item.video ? (
         <>
-          <video
-            ref={setOutRef}
-            className="lb-vid"
-            src={item.url}
-            poster={item.poster ?? displayStillOf(item.url) ?? undefined}
-            autoPlay
-            loop={loop}
-            playsInline
-            onClick={() => ownToggle("out")}
-            {...outEv}
-            onTimeUpdate={(e) => {
-              outEv.onTimeUpdate(e);
-              // SB1: the output went round (its time jumped back) — the linked original starts over with it
-              const t = e.currentTarget.currentTime;
-              if (loop && t < lastOut.current - 0.5) follow(0);
-              lastOut.current = t;
-            }}
-            onLoadedMetadata={(e) => {
-              const v = e.currentTarget;
-              if (Number.isFinite(v.duration)) {
-                const len = v.duration;
-                setOut((c) => ({ ...c, len }));
-              }
-              if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
-            }}
-            onPlay={(e) => {
-              const o = e.currentTarget;
-              const s = srcRef.current;
-              // linked and the original not ready yet (it loads after the output): hold the output, start both on its canplay
-              if (linkRef.current && s && s.readyState < 3 && !followOf(o.currentTime, s.duration).rest) {
-                held.current = true;
-                o.pause();
-                return;
-              }
-              outEv.onPlay();
-              follow(0.12);
-            }}
-            onPause={() => {
-              outEv.onPause();
-              follow();
-            }}
-            onSeeked={() => follow()}
-          />
+          <ZoomBox className={phone ? "soft" : undefined}>
+            <video
+              ref={setOutRef}
+              className="lb-vid"
+              src={item.url}
+              poster={item.poster ?? displayStillOf(item.url) ?? undefined}
+              autoPlay
+              loop={loop}
+              playsInline
+              onClick={() => ownToggle("out")}
+              {...outEv}
+              onTimeUpdate={(e) => {
+                outEv.onTimeUpdate(e);
+                // SB1: the output went round (its time jumped back) — the linked original starts over with it
+                const t = e.currentTarget.currentTime;
+                if (loop && t < lastOut.current - 0.5) follow(0);
+                lastOut.current = t;
+              }}
+              onLoadedMetadata={(e) => {
+                const v = e.currentTarget;
+                if (v.videoWidth > 0 && v.videoHeight > 0) setXar(v.videoWidth / v.videoHeight);
+                if (Number.isFinite(v.duration)) {
+                  const len = v.duration;
+                  setOut((c) => ({ ...c, len }));
+                }
+                if (startAt > 0 && startAt < v.duration) v.currentTime = startAt;
+              }}
+              onPlay={(e) => {
+                const o = e.currentTarget;
+                const s = srcRef.current;
+                // linked and the original not ready yet (it loads after the output): hold the output, start both on its canplay
+                if (linkRef.current && s && s.readyState < 3 && !followOf(o.currentTime, s.duration).rest) {
+                  held.current = true;
+                  o.pause();
+                  return;
+                }
+                outEv.onPlay();
+                follow(0.12);
+              }}
+              onPause={() => {
+                outEv.onPause();
+                follow();
+              }}
+              onSeeked={() => follow()}
+            />
+          </ZoomBox>
           <OwnControls c={{ ...out, len: out.len > 0 ? out.len : item.seconds }} onToggle={() => ownToggle("out")} onSeek={(e) => ownSeek("out", e)} onSound={() => toggleVolumeMuted()} />
         </>
       ) : (
-        <ZoomBox zoom={zoom} onZoom={setZoom} className={phone ? "soft" : undefined}>
-          <Still url={item.url} display={item.display} className="lb-img" />
+        <ZoomBox className={phone ? "soft" : undefined}>
+          <Still url={item.url} display={item.display} className="lb-img" onShape={setXar} />
         </ZoomBox>
       )}
       {tag(layout.outputTag, outId)}
@@ -414,7 +418,7 @@ export default function ComparePair({ item, source, phone = false, maxH, startAt
   const total = out.len > 0 ? out.len : item.seconds;
 
   return (
-    <div className={`lb-cmp${phone ? " phone" : ""}`} ref={box} data-compare data-linked={linked ? "1" : "0"}>
+    <div className={`lb-cmp${phone ? " phone" : ""}`} ref={box} data-zoom-room={phone ? "" : undefined} data-compare data-linked={linked ? "1" : "0"}>
       <div className="lb-col" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="lb-swap" data-swap onClick={() => setFlip((f) => !f)}>
           {LB_COPY.swapSides}

@@ -1,0 +1,41 @@
+/* ED1 · the Edit tool in the Studio: the Lightbox's retouch (its `.v2-*` rules live in lightbox.css, the video stage's in
+   videoEditor/retouch.css) placed in the Studio's two columns — the panel in the bar under the file's card, the stage as
+   big as the Output side. Tokens only (src/app/hairline.css). */
+
+/* the bar: the file's card, then the editor's panel */
+.ed-block{gap:10px}
+.ed-file{display:flex;align-items:center;gap:10px;padding:8px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ed-file .th{position:relative;flex:none;width:36px;height:48px;border-radius:var(--r-thumb);overflow:hidden;background:var(--m-tile)}
+.ed-file .th>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.ed-file .w{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ed-file .w b{font-size:12.5px;font-weight:600}
+.ed-file .w span{font-size:11.5px;color:var(--m-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-rm{width:26px;padding:0;justify-content:center;color:var(--m-mute)}
+.ed-rm:hover{color:var(--m-ink)}
+.ed-show{align-self:flex-start}
+.ed-panel{display:flex;flex-direction:column;padding:10px;border-radius:var(--r-ctl);box-shadow:inset 0 0 0 1px var(--m-edge-2)}
+.ed-wait{margin:0;padding:18px 4px;font-size:12.5px;color:var(--m-mute)}
+
+/* the Output side: the engines' stage fills the box (the stage's padding goes). ED3 (Bartolic: "i dont like the background is
+   black"): the box is the page's own tile tone, not the Lightbox's black — the editors' stages (.v2-stage, .vr-stage) are
+   see-through here, so the picture or video sits on it */
+.bp-out .st-view>.stage.ed-stage{position:relative;display:block;padding:0;background:var(--m-tile)}
+.ed-box .v2-stage,.ed-box .vr-stage{background:transparent}
+.ed-box{position:absolute;inset:0}
+.ed-poster{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+.ed-redo svg{transform:scaleX(-1)}
+.ed-before.on{background:var(--m-glass-3)}
+.ed-box .bp-media{width:100%;height:100%}
+.ed-box .bp-media img{width:100%;height:100%;object-fit:contain}
+
+@media (max-width:700px){
+  /* stacked: the bar's panel, then the stage under it at a height the whole file shows in (also while nothing is made yet,
+     play.css gives that stage "auto") */
+  .bp-out .st-view>.stage.ed-stage,.st .bp-main.empty .st-view>.stage.ed-stage{flex:none;height:min(72dvh,640px);min-height:0;padding:0}
+  /* the editor's stage stays first, even with no tries yet; its header: the buttons' icons alone */
+  .st .bp-main.empty:has(.ed-stage){order:-1}
+  .ed-hd .st{display:none}
+  .ed-hd .sp{flex:1}
+  .ed-hd .w{display:none}
+  .ed-hd .bp-hbtn{width:36px;padding:0;justify-content:center}
+}

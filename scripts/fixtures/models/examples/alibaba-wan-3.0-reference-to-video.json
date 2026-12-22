@@ -5,12 +5,12 @@
         "model": "alibaba/wan-3.0/reference-to-video",
         "resolution": "1080p",
         "duration": 5,
-        "ratio": "9:16",
+        "ratio": "16:9",
         "enable_thinking": true,
         "audio": true,
         "refers": [
           {
-            "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/5b96d859-f4e1-4925-b215-add912a28e5c.mp4",
+            "url": "https://atlas-img.oss-accelerate-overseas.aliyuncs.com/videos/cf148b45-6959-4af5-8c87-1cf46c9d6fe5.mp4",
             "type": "video"
           }
         ],
@@ -18,7 +18,7 @@
       },
       "outputs": {
         "outputs": [
-          "https://static.atlascloud.ai/media/videos/976d2160397b54be549cc5256b2ba87c.mp4"
+          "https://static.atlascloud.ai/media/videos/0c04165d3b2edba4fbdd41e00d478bc9.mp4"
         ]
       }
     }

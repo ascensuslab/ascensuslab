@@ -414,6 +414,15 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     // FM1: the Studio's view — a free-text size becomes its formats × classes (lib/studio/freeSize)
     studio.set(m.id, { kind: k, fields: studioFieldsOf(m.id, normalizeSchema(m, JSON.parse(readFileSync(`${dir}/${file}`, "utf8"))).fields, k) });
   }
+  // MS2 (2026-12-19): Flux 2 Pro left the provider's list (12-13); FM1's checks on its free size read its frozen record +
+  // schema (scripts/fixtures/models/frozen/, README there) — they test our size rules, not the catalog of the day
+  const FROZEN = "scripts/fixtures/models/frozen";
+  const FROZEN_IDS = ["black-forest-labs/flux-2-pro/edit", "black-forest-labs/flux-2-pro/text-to-image"];
+  const isFrozen = (id: string) => FROZEN_IDS.includes(id) && !snap.models.some((e) => e.id === id);
+  const entryFor = (id: string): CatalogEntry =>
+    isFrozen(id) ? (JSON.parse(readFileSync(`${FROZEN}/records/${id.replaceAll("/", "-")}.json`, "utf8")) as CatalogEntry) : snap.models.find((e) => e.id === id)!;
+  const schemaFor = (id: string): unknown => JSON.parse(readFileSync(`${isFrozen(id) ? `${FROZEN}/schemas` : dir}/${id.replaceAll("/", "-")}.json`, "utf8"));
+  for (const id of FROZEN_IDS.filter(isFrozen)) studio.set(id, { kind: "image", fields: studioFieldsOf(id, normalizeSchema(entryFor(id), schemaFor(id)).fields, "image") });
   /** what the Studio shows and sends for a model, `saved` = the page's (or an old try's) settings for it — as StudioPlay does */
   const studioOf = (id: string, saved: Record<string, string | number | boolean> = {}) => {
     const { kind, fields } = studio.get(id)!;
@@ -538,7 +547,7 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
 
   // ── FM1 (2026-11-30, Adam: every Image Studio model offers a format AND a size) — the free-text sizes ──
   {
-    const raw = (id: string) => normalizeSchema(snap.models.find((e) => e.id === id)!, JSON.parse(readFileSync(`${dir}/${id.replaceAll("/", "-")}.json`, "utf8"))).fields.find((f) => f.name === "size")!;
+    const raw = (id: string) => normalizeSchema(entryFor(id), schemaFor(id)).fields.find((f) => f.name === "size")!;
     const FREE = ["black-forest-labs/flux-2-pro/edit", "black-forest-labs/flux-2-pro/text-to-image", "minimax/h3-image-developer/edit", "minimax/h3-image-developer/text-to-image", "qwen-image-3.0/edit", "qwen-image-3.0/text-to-image", "qwen-image-3.0-pro/edit"];
     const rules = Object.fromEntries(FREE.map((id) => [id, freeSizeRule(id, raw(id))]));
     check("FM1 each free size's rules, as its schema states them (Flux: sides 256–2048 from the raw min/max; MiniMax: ×32, area 655,360–20,000,000, 1:3–3:1, sides 480–7712; Qwen 3.0 512*512–1440*1440 read BOTH ways: sides 512–1440 AND pixel count 512²–1440²; t2i …2048)", FREE.map((id) => {
@@ -772,10 +781,23 @@ check("EV1 models: one per model; the default = a daily pick, else Dev where it 
     check("SB2 a plain try: its original marked, Side by side plays it even when it is not the first picture (unmarked: the first, as before)",
       [pt[0].sources.map((x) => x.original ?? false), lbm.compareSourceOf(pt[0])?.url, lbm.compareSourceOf({ ...pt[0], sources: pt[0].sources.map((x) => ({ ...x, original: undefined })) })?.url],
       [[false, true], `${O}/trends/media/p_s3.jpg`, `${O}/c/face.jpg`]);
+    // AO4d: the original a try's run names (params.studio.source — the connector's HappyWan try sends her references,
+    // never the reel) is Side by side's, first and unnumbered; one sent is marked where it is; none → as before
+    const reel = `${O}/trends/profiles/instagram_x/Da8.mp4`;
+    const refs = [{ url: `${O}/c/face.jpg`, video: false, label: "From Claude", from: "Claude" }, { url: `${O}/c/body.png`, video: false, label: "From Claude", from: "Claude" }];
+    const rec = ol.recordedOriginalOf({ v: 1, model: "alibaba/happywan/reference-to-video", source: reel });
+    const ao = ol.plainTryItems([{ no: 7, url: `${O}/out/v.mp4`, video: true, model: "HappyWan", at: 0, sources: ol.withRecordedOriginal(refs, rec) }]);
+    const sent = ol.withRecordedOriginal([refs[0], { url: reel, video: true, label: "Reel", from: "Trending" }, { ...refs[1], original: true }], rec);
+    check("AO4d a connector try: the original its run names — \"Original\" first, unnumbered, the only one marked; Side by side plays the reel; sent → marked in place; a picture's / none / not a URL",
+      [ao[0].sources.map((x) => `${x.label}|${x.meta}|${x.original ?? false}`), lbm.compareSourceOf(ao[0])?.url, sent.map((x) => x.original ?? false), sent.length,
+        ol.recordedOriginalOf({ source: `${O}/trends/p/a.jpg` }), ol.recordedOriginalOf({ v: 1 }), ol.recordedOriginalOf({ source: "trending:abc#0" }), ol.recordedOriginalOf(null), ol.withRecordedOriginal(refs, null).length],
+      [["Original|The reel it was made from|true", "1 · From Claude|Claude|false", "2 · From Claude|Claude|false"], reel, [false, true, false], 3,
+        { url: `${O}/trends/p/a.jpg`, video: false }, null, null, null, 2]);
     const playSrc = readFileSync("src/components/studio/play/StudioPlay.tsx", "utf8");
     check("SB2 the Studio: every plain try read so far is Made from what it was sent (usedOf), the try the lightbox walks onto is read (getRun), its original by originalIndexOf",
-      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /getRun\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc)],
-      [true, true, true]);
+      [/const mine = t\.key === shown\.key && shownUsed \? shownUsed : usedOf\(t\.id, t\.model\);/.test(playSrc), /getRun\(lbTryId\)/.test(playSrc), /const at = originalIndexOf\(pics, tv\.kind === "video"\);/.test(playSrc),
+        /recordedOriginalOf\(studioOf\(t\.id\)\)/.test(playSrc)],
+      [true, true, true, true]);
   }
   // a carousel: her picture, then the made slides in plan order
   const car = ol.carouselItems({ photo: `${S}/in/her.jpg`, slides: [
