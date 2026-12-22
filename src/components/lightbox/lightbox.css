@@ -1447,7 +1447,7 @@ img.lb-light.gone{visibility:hidden}
 
 /* one Mask per slider: with a mouse it comes with its row; a mask at work or moved by hand stays */
 @media (hover: hover) {
-  .v2-slider:not(:hover):not(:focus-within) .v2-mask-btn:not(.on):not(.edited) {
+  .v2-slider:not(:hover):not(:focus-within) .v2-mask-btn:not(.on):not(.edited):not(.keep) {
     opacity: 0;
   }
 }

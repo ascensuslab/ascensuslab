@@ -14,7 +14,8 @@ import type { BodyAnalysis, BodyValues } from "./types";
 import { islands, PART, type PartMap } from "./partMap";
 import { trimToCutout } from "./partZones";
 
-export type ViewKey = keyof BodyValues;
+/** a slider that has a part of her (Height has a band of the picture instead) */
+export type ViewKey = Exclude<keyof BodyValues, "height">;
 
 /** the Body tab's parts, top to bottom: the id in a view = the place in this list + 1. Colours on media, like a tag's black:
  *  neighbours far apart, all as light as each other. */
@@ -200,6 +201,14 @@ const CHIP_H = 22;
 const GAP = 4;
 /** a name's width: its letters, the dot and the padding (11 px / 600) */
 export const chipWidth = (label: string): number => Math.round(label.length * 6.3 + 27);
+
+/** The view's marks and outline on the rows as they are seen with Height on the picture (HT1, heightMap.ts). */
+export function rowsThrough(view: Pick<DetectedView, "marks" | "edges">, map: { seen: (v: number) => number; from: (v: number) => number }): Pick<DetectedView, "marks" | "edges"> {
+  return {
+    marks: view.marks.map((m) => ({ ...m, v: map.seen(m.v) })),
+    edges: view.edges.map((_, k) => view.edges[Math.max(0, Math.min(ROWS - 1, Math.floor(map.from((k + 0.5) / ROWS) * ROWS)))]),
+  };
+}
 
 /** Where the names go on a picture of W × H px: beside her, each at its part's height, never on top of each other. x is the
  *  chip's inner edge (its right edge on the left side), y its middle; toX, toY the point on her body. */

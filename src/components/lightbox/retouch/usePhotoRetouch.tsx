@@ -8,10 +8,11 @@ import { buildTwoLayers, type TwoLayerTextures } from "./v2/cleanPlate";
 import { buildAiCleanPlate, type AiPlate, type AiPlateStage } from "./v2/aiInpaint";
 import { mapOnMatte, partMapAtHand, segmentBodyParts, type PartMap } from "./v2/partMap";
 import { zonesFromPartMap, type PartFit } from "./v2/partZones";
-import { detectedView, paintView, placeLabels, VIEW_PARTS, type DetectedView } from "./v2/partView";
+import { detectedView, paintView, placeLabels, rowsThrough, VIEW_PARTS, type DetectedView } from "./v2/partView";
 import { cageRest, carryCage, fitCage, fitDrawn, makeCage, type CagePart } from "./v2/meshCage";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { BodyPartIcon } from "./BodyPartIcon";
+import { dragBand, heightBand, heightMap, moveBand, zonesThrough } from "./v2/heightMap";
 import { sliderFill } from "./sliderFill";
 import { V2GLCompositor } from "./v2/glCompositor";
 import { buildDisplacementField, shownFrom } from "./v2/warpEngine";
@@ -41,6 +42,7 @@ type SliderDef = {
 };
 
 const BODY_SLIDERS: SliderDef[] = [
+  { key: "height", label: "Height", left: "Shorter", right: "Taller" },
   { key: "head", label: "Head", left: "Smaller", right: "Bigger" },
   { key: "neck", label: "Neck", left: "Shorter", right: "Longer" },
   { key: "shoulders", label: "Shoulders", left: "Narrower", right: "Broader" },
@@ -57,6 +59,7 @@ function cloneRecipe(r: V2Recipe): V2Recipe {
     lockBackground: r.lockBackground,
     bgLockStrength: r.bgLockStrength,
     body: { ...r.body },
+    ...(r.heightBand ? { heightBand: [...r.heightBand] as [number, number] } : {}),
     skin: { ...r.skin },
     heals: r.heals.map((h) => ({ ...h })),
     cages: r.cages.map((c) => ({ ...c, offsets: c.offsets.map(([dx, dy]) => [dx, dy]) })),
@@ -136,6 +139,9 @@ function describeStep(prev: V2Recipe, next: V2Recipe, custom?: { label?: string;
       bodyZone: def.key,
       recipe: snap,
     };
+  }
+  if (!bodyChanged.length && String(prev.heightBand) !== String(next.heightBand)) {
+    return { id: uid("step"), kind: "body", label: "Height zone", detail: next.heightBand ? "Moved" : "Back to her legs", bodyZone: "height", recipe: snap };
   }
   if (bodyChanged.length > 1) {
     return {
@@ -314,6 +320,14 @@ type ZoneDrag =
       startU: number;
       startV: number;
       init: NonNullable<BodyAnalysis["legsBand"]>;
+    }
+  | {
+      kind: "zone";
+      zone: "height";
+      handle: "top" | "bottom" | "move";
+      startU: number;
+      startV: number;
+      init: readonly [number, number];
     }
   | {
       kind: "zone";
@@ -697,6 +711,10 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     };
   }, [src, attempt, startParts]);
 
+  // HT1: the picture's rows with Height on them; the edits, zones and points all keep to the untouched rows (`from`), and are
+  // drawn where those are seen (`seen`). Holding "before" shows the picture as it was, at its own height.
+  const tall = useMemo(() => (compareOn ? null : heightMap(recipe, effectiveAnalysis, imgSize.h)), [recipe, effectiveAnalysis, imgSize, compareOn]);
+
   // Fitted display dimensions inside stage box
   const displaySize = useMemo(() => {
     const pad = 16;
@@ -709,14 +727,17 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       h = ah;
       w = h * ar;
     }
-    return { w: Math.round(w), h: Math.round(h) };
-  }, [boxSize, imgSize]);
+    // a shorter picture keeps its width, a taller one steps back to fit
+    const size = tall?.size ?? 1;
+    const fit = Math.min(1, ah / (h * size));
+    return { w: Math.round(w * fit), h: Math.round(h * size * fit) };
+  }, [boxSize, imgSize, tall]);
 
   // Upgrade the clean plate with the AI fill (aiInpaint.ts, from our own bucket): once her part map is read (SP1), so it is
   // there before the first slider moves; on a phone only when the body / mesh warps with Lock background ON, or the BG
   // plate is opened.
   const hasWarp =
-    Object.values(recipe.body).some((v) => v !== 0) ||
+    Object.entries(recipe.body).some(([k, v]) => k !== "height" && v !== 0) ||
     recipe.cages.some((c) => c.offsets.some(([dx, dy]) => Math.hypot(dx, dy) > 1e-4)) ||
     recipe.pins.some((p) => !p.locked && Math.hypot(p.tx - p.x, p.ty - p.y) > 1e-4) ||
     recipe.strokes.length > 0;
@@ -853,7 +874,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     return () => window.clearTimeout(t);
   }, [detectedOn, partsStatus, effectiveAnalysis, liveDragging]);
   // the part whose slider is under the pointer stands out
-  const litPart = tab === "body" ? activeZone : null;
+  const litPart = tab === "body" && activeZone !== "height" ? activeZone : null;
   useEffect(() => {
     if (detectedShown && view) compRef.current?.uploadParts(paintView(view, litPart), view.w, view.h);
   }, [detectedShown, view, litPart]);
@@ -886,6 +907,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       const fieldRes = liveDragging ? 80 : 144;
       const field = buildDisplacementField(recipe, effectiveAnalysis, imgSize.w, imgSize.h, fieldRes);
       c.uploadField(field);
+      c.uploadRows(tall);
       const dpr = liveDragging ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
       c.render(
         {
@@ -901,7 +923,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       );
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [ready, recipe, effectiveAnalysis, imgSize, displaySize, compareOn, inspectMode, bgVersion, liveDragging, detectedShown, view, litPart]);
+  }, [ready, recipe, effectiveAnalysis, imgSize, tall, displaySize, compareOn, inspectMode, bgVersion, liveDragging, detectedShown, view, litPart]);
 
   // Hold "\" key for Before/After compare, Space to pan when zoomed, "0" to reset zoom
   useEffect(() => {
@@ -974,13 +996,16 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     panDragRef.current = null;
   }, []);
 
-  // Convert pointer event to normalized [0..1, 0..1] coords on the image
-  const toNorm = useCallback((e: React.PointerEvent<SVGSVGElement>): [number, number] => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
-    return [u, v];
-  }, []);
+  // Convert pointer event to normalized [0..1, 0..1] coords on the image: on the untouched picture, or (seen) on the one shown
+  const toNorm = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>, seen = false): [number, number] => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+      return [u, !seen && tall ? tall.from(v) : v];
+    },
+    [tall],
+  );
 
   /** the untouched picture's place shown at a point now: a mesh laid after other edits stands on her as she looks */
   const shownNow = useCallback(
@@ -1107,9 +1132,17 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       const drag = activeDrag.current;
       const needHover = tab === "mesh" && meshMode === "push";
       if (!drag && !needHover) return;
-      const [u, v] = toNorm(e);
+      // the zones are drawn and dragged where they are seen; Height's own band on the untouched rows, which it changes
+      const [u, v] = toNorm(e, drag?.kind === "zone" && drag.zone !== "height");
       if (needHover) setHoverPos([u, v]);
       if (!drag) return;
+      const back = <T extends ZoneOverrides>(z: T): T => (tall ? zonesThrough(z, tall.from) : z);
+
+      if (drag.kind === "zone" && drag.zone === "height") {
+        const { init, handle, startV } = drag;
+        setRecipe((prev) => ({ ...prev, heightBand: handle === "move" ? moveBand(init, v - startV) : dragBand(init, handle === "top" ? 0 : 1, v) }));
+        return;
+      }
 
       if (drag.kind === "zone") {
         const du = u - drag.startU;
@@ -1154,7 +1187,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           next.rx = Math.max(0.03, (next.boxRight - next.boxLeft) * 0.45);
           next.ry = Math.max(0.03, (next.chinY - next.boxTop) * 0.5);
           next.cy = (next.boxTop + next.chinY) * 0.5;
-          setEditedZones((prev) => ({ ...prev, head: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ head: next }) }));
           return;
         }
         if (drag.zone === "breasts") {
@@ -1173,7 +1206,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else if (drag.handle === "ry") {
             next.ry = Math.max(0.04, Math.min(0.4, Math.abs(v - init.cy) / 0.85));
           }
-          setEditedZones((prev) => ({ ...prev, chest: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ chest: next }) }));
           return;
         }
         if (drag.zone === "waist") {
@@ -1187,7 +1220,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else if (drag.handle === "ry") {
             next.ry = Math.max(0.04, Math.min(0.35, Math.abs(v - init.cy) / 1.25));
           }
-          setEditedZones((prev) => ({ ...prev, waist: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ waist: next }) }));
           return;
         }
         if (drag.zone === "buttHips") {
@@ -1201,7 +1234,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else if (drag.handle === "ry") {
             next.ry = Math.max(0.05, Math.min(0.4, Math.abs(v - init.cy) / 1.15));
           }
-          setEditedZones((prev) => ({ ...prev, hips: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ hips: next }) }));
           return;
         }
         if (drag.zone === "thighs") {
@@ -1217,7 +1250,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           }
           setEditedZones((prev) => {
             const curThighs = prev.thighs ?? effectiveAnalysisRef.current?.thighs ?? { left: null, right: null };
-            return { ...prev, thighs: { ...curThighs, [drag.side]: next } };
+            return { ...prev, thighs: { ...curThighs, [drag.side]: back({ thighs: { left: next, right: null } }).thighs.left } };
           });
           return;
         }
@@ -1233,7 +1266,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           }
           setEditedZones((prev) => {
             const curArms = prev.arms ?? effectiveAnalysisRef.current?.arms ?? { left: null, right: null };
-            return { ...prev, arms: { ...curArms, [drag.side]: next } };
+            return { ...prev, arms: { ...curArms, [drag.side]: back({ arms: { left: next, right: null } }).arms.left } };
           });
           return;
         }
@@ -1248,7 +1281,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             next.y = clamp01(v);
           }
           next.width = Math.max(0.04, next.rightX - next.leftX);
-          setEditedZones((prev) => ({ ...prev, shoulders: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ shoulders: next }) }));
           return;
         }
         if (drag.zone === "legs") {
@@ -1259,7 +1292,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else {
             next.footY = Math.min(0.99, Math.max(init.hipY + 0.08, v));
           }
-          setEditedZones((prev) => ({ ...prev, legsBand: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ legsBand: next }) }));
           return;
         }
         if (drag.zone === "neck") {
@@ -1268,7 +1301,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           if (drag.handle === "top") next.chinY = Math.max(0.02, Math.min(init.shoulderY - 0.02, v));
           else if (drag.handle === "bottom") next.shoulderY = Math.min(0.95, Math.max(init.chinY + 0.02, v));
           else next.rx = Math.max(0.025, Math.min(0.25, Math.abs(u - init.cx) / 1.4));
-          setEditedZones((prev) => ({ ...prev, neckBand: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ neckBand: next }) }));
           return;
         }
         return;
@@ -1325,7 +1358,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         });
       }
     },
-    [toNorm, tab, meshMode],
+    [toNorm, tab, meshMode, tall],
   );
 
   const onStagePointerUp = useCallback(
@@ -1339,7 +1372,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         // ignore
       }
 
-      if (drag.kind === "zone") {
+      if (drag.kind === "zone" && drag.zone !== "height") {
         setLiveDragging(false);
         return;
       }
@@ -1406,6 +1439,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     // Re-upload high-res 180px displacement field right before full-resolution export
     const hiField = buildDisplacementField(recipeRef.current, effectiveAnalysisRef.current, imgSize.w, imgSize.h, 180);
     comp.uploadField(hiField);
+    const tallNow = heightMap(recipeRef.current, effectiveAnalysisRef.current, imgSize.h);
+    comp.uploadRows(tallNow);
     return comp.exportFullRes(
       {
         bgLock: recipeRef.current.lockBackground ? recipeRef.current.bgLockStrength / 100 : 0,
@@ -1416,6 +1451,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         heals: recipeRef.current.heals,
       },
       mime,
+      tallNow?.size,
     );
   }, [mime, imgSize.w, imgSize.h, sharpen]);
 
@@ -1480,6 +1516,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const isZoneDetected = (k: keyof BodyValues): boolean => {
     const a = effectiveAnalysis;
     if (!a?.hasPose) return false;
+    if (k === "height") return true;
     if (k === "head") return Boolean(a.head);
     if (k === "breasts") return Boolean(a.chest);
     if (k === "waist") return Boolean(a.waist);
@@ -1493,6 +1530,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   };
 
   const isZoneEdited = (k: keyof BodyValues): boolean => {
+    if (k === "height") return Boolean(recipe.heightBand);
     if (k === "head") return Boolean(editedZones.head);
     if (k === "breasts") return Boolean(editedZones.chest);
     if (k === "waist") return Boolean(editedZones.waist);
@@ -1509,7 +1547,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     ev.stopPropagation();
     ev.preventDefault();
     ev.currentTarget.ownerSVGElement?.setPointerCapture(ev.pointerId);
-    setLiveDragging(true);
+    if (spec.zone === "height") beginLiveEdit();
+    else setLiveDragging(true);
     activeDrag.current = spec;
   };
 
@@ -1582,8 +1621,15 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const loadRows = error || !src ? [] : [...(opening || openStays ? openRows : []), ...editRows];
   const loadNow = loadRows.filter((r) => r.state === "active").at(-1);
 
+  /** a row of the untouched picture, in the shown one's pixels; and the untouched picture's height at this size */
+  const shownY = (v: number) => (tall ? tall.seen(v) : v) * displaySize.h;
+  const wholeH = displaySize.h / (tall?.size ?? 1);
+
   // DV1: the names beside her, while her parts are shown
-  const partLabels = useMemo(() => (detectedShown && view ? placeLabels(view, displaySize.w, displaySize.h) : []), [detectedShown, view, displaySize]);
+  const partLabels = useMemo(
+    () => (detectedShown && view ? placeLabels(tall ? rowsThrough(view, tall) : view, displaySize.w, displaySize.h) : []),
+    [detectedShown, view, displaySize, tall],
+  );
 
   // ── STAGE JSX ──
   const stage = (
@@ -1616,9 +1662,22 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         <div className="v2-tag interactive">
           <span className="v2-tag-dot" />
           <span>
-            Editing {editingZone === "all" ? "zone masks" : `${BODY_SLIDERS.find((s) => s.key === editingZone)?.label ?? editingZone} mask`} · drag edges or handles
+            Editing {editingZone === "all" ? "zone masks" : editingZone === "height" ? "the height zone" : `${BODY_SLIDERS.find((s) => s.key === editingZone)?.label ?? editingZone} mask`} · drag edges or handles
           </span>
-          {hasZoneEdits && (
+          {editingZone === "height" && recipe.heightBand && (
+            <button
+              type="button"
+              className="v2-tag-btn"
+              onClick={() => {
+                const next = cloneRecipe(recipeRef.current);
+                delete next.heightBand;
+                commitChange(next);
+              }}
+            >
+              Reset
+            </button>
+          )}
+          {editingZone !== "height" && hasZoneEdits && (
             <button type="button" className="v2-tag-btn" onClick={() => setEditedZones({})}>
               Reset
             </button>
@@ -1689,6 +1748,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
               const W = displaySize.w;
               const H = displaySize.h;
+              const Y = (v: number) => (tall ? tall.seen(v) : v) * H;
+              const zones = tall ? zonesThrough(effectiveAnalysis, tall.seen) : effectiveAnalysis;
               const show = (k: keyof BodyValues) =>
                 tab === "steps"
                   ? stepBodyZone === k
@@ -1697,8 +1758,43 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 tab === "body" && (editingZone === "all" || editingZone === k || showZones);
               const els: React.ReactNode[] = [];
 
-              if (show("head") && effectiveAnalysis.head) {
-                const hd = effectiveAnalysis.head;
+              // HT1: Height's band, on the picture as it is seen; not among "all masks", where it would cover them
+              if (tab === "steps" ? stepBodyZone === "height" : editingZone === "height" || (activeZone === "height" && !detectedShown)) {
+                const band = recipe.heightBand ?? heightBand(effectiveAnalysis);
+                const [y0, y1] = band.map((v) => Math.max(1, Math.min(H - 1, Y(v))));
+                const startBand = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom" | "move") => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "height", handle, startU: su, startV: tall ? tall.from(sv) : sv, init: band });
+                };
+                const editable = editingZone === "height" && tab === "body";
+                els.push(
+                  <g key="z-height" data-rt-band="">
+                    <rect
+                      x={1}
+                      y={y0}
+                      width={W - 2}
+                      height={y1 - y0}
+                      fill="rgba(64,156,255,0.12)"
+                      stroke="#409cff"
+                      strokeWidth={1.4}
+                      strokeDasharray="5 4"
+                      style={editable ? { cursor: "grab" } : { pointerEvents: "none" }}
+                      onPointerDown={(ev) => startBand(ev, "move")}
+                    />
+                    {editable &&
+                      ([["top", y0], ["bottom", y1]] as const).map(([handle, y]) => (
+                        <g key={handle} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startBand(ev, handle)}>
+                          <rect x={0} y={y - 11} width={W} height={22} fill="transparent" />
+                          <line x1={1} x2={W - 1} y1={y} y2={y} stroke="#409cff" strokeWidth={2} />
+                          <rect x={W * 0.5 - 18} y={Math.max(1, Math.min(H - 9, y - 4))} width={36} height={8} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.6} />
+                        </g>
+                      ))}
+                  </g>,
+                );
+              }
+
+              if (show("head") && zones.head) {
+                const hd = zones.head;
                 const left = hd.boxLeft * W;
                 const right = hd.boxRight * W;
                 const top = hd.boxTop * H;
@@ -1798,8 +1894,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("breasts") && effectiveAnalysis.chest) {
-                const ch = effectiveAnalysis.chest;
+              if (show("breasts") && zones.chest) {
+                const ch = zones.chest;
                 const editable = canEdit("breasts");
                 const startB = (
                   ev: React.PointerEvent<SVGElement>,
@@ -1824,8 +1920,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("waist") && effectiveAnalysis.waist) {
-                const ws = effectiveAnalysis.waist;
+              if (show("waist") && zones.waist) {
+                const ws = zones.waist;
                 const editable = canEdit("waist");
                 const startW = (
                   ev: React.PointerEvent<SVGElement>,
@@ -1859,8 +1955,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("buttHips") && effectiveAnalysis.hips) {
-                const hp = effectiveAnalysis.hips;
+              if (show("buttHips") && zones.hips) {
+                const hp = zones.hips;
                 const editable = canEdit("buttHips");
                 const startHp = (
                   ev: React.PointerEvent<SVGElement>,
@@ -1896,7 +1992,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
               if (show("arms")) {
                 const editable = canEdit("arms");
-                for (const [side, arm] of [["left", effectiveAnalysis.arms.left], ["right", effectiveAnalysis.arms.right]] as const) {
+                for (const [side, arm] of [["left", zones.arms.left], ["right", zones.arms.right]] as const) {
                   if (!arm) continue;
                   const startArm = (ev: React.PointerEvent<SVGElement>, handle: "start" | "end") => {
                     const [su, sv] = normFromSvg(ev);
@@ -1927,7 +2023,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
               if (show("thighs")) {
                 const editable = canEdit("thighs");
-                for (const [side, th] of [["left", effectiveAnalysis.thighs.left], ["right", effectiveAnalysis.thighs.right]] as const) {
+                for (const [side, th] of [["left", zones.thighs.left], ["right", zones.thighs.right]] as const) {
                   if (!th) continue;
                   const startTh = (ev: React.PointerEvent<SVGElement>, handle: "move" | "rx" | "ry") => {
                     const [su, sv] = normFromSvg(ev);
@@ -1959,8 +2055,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 }
               }
 
-              if (show("shoulders") && effectiveAnalysis.shoulders) {
-                const sh = effectiveAnalysis.shoulders;
+              if (show("shoulders") && zones.shoulders) {
+                const sh = zones.shoulders;
                 const editable = canEdit("shoulders");
                 const startSh = (ev: React.PointerEvent<SVGElement>, handle: "left" | "right") => {
                   const [su, sv] = normFromSvg(ev);
@@ -1975,8 +2071,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("legs") && effectiveAnalysis.legsBand) {
-                const lg = effectiveAnalysis.legsBand;
+              if (show("legs") && zones.legsBand) {
+                const lg = zones.legsBand;
                 const editable = canEdit("legs");
                 const startLg = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom") => {
                   const [su, sv] = normFromSvg(ev);
@@ -1995,8 +2091,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("neck") && effectiveAnalysis.neckBand) {
-                const nk = effectiveAnalysis.neckBand;
+              if (show("neck") && zones.neckBand) {
+                const nk = zones.neckBand;
                 const editable = canEdit("neck");
                 const startNk = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom" | "rx") => {
                   const [su, sv] = normFromSvg(ev);
@@ -2043,6 +2139,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               if (!targetCages.length) return null;
               const W = displaySize.w;
               const H = displaySize.h;
+              const Y = (v: number) => (tall ? tall.seen(v) : v) * H;
               return targetCages.map((cage) => {
                 const stride = cage.cols + 1;
                 const items: React.ReactNode[] = [];
@@ -2050,9 +2147,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                   <rect
                     key={`${cage.id}-box`}
                     x={cage.x0 * W}
-                    y={cage.y0 * H}
+                    y={Y(cage.y0)}
                     width={(cage.x1 - cage.x0) * W}
-                    height={(cage.y1 - cage.y0) * H}
+                    height={Y(cage.y1) - Y(cage.y0)}
                     fill="rgba(48,209,88,0.06)"
                     stroke="rgba(48,209,88,0.65)"
                     strokeWidth={1.4}
@@ -2066,9 +2163,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                     const [dx, dy] = cage.offsets[idx] ?? [0, 0];
                     const [ru, rv] = cageRest(cage, c, r);
                     const rx = ru * W;
-                    const ry = rv * H;
+                    const ry = Y(rv);
                     const tx = rx + dx * W;
-                    const ty = ry + dy * H;
+                    const ty = Y(rv + dy);
                     const moved = Math.hypot(dx * W, dy * H) > 1.5;
                     const lbl = interiorNodeLabel(c, r);
                     if (moved) {
@@ -2099,7 +2196,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 const idx = r * stride + c;
                 const [dx, dy] = cage.offsets[idx] ?? [0, 0];
                 const [u, v] = cageRest(cage, c, r);
-                return [(u + dx) * displaySize.w, (v + dy) * displaySize.h];
+                return [(u + dx) * displaySize.w, shownY(v + dy)];
               };
 
               const lines: Array<[number, number, number, number]> = [];
@@ -2193,9 +2290,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           {drawBox && (
             <rect
               x={Math.min(drawBox.x0, drawBox.x1) * displaySize.w}
-              y={Math.min(drawBox.y0, drawBox.y1) * displaySize.h}
+              y={shownY(Math.min(drawBox.y0, drawBox.y1))}
               width={Math.abs(drawBox.x1 - drawBox.x0) * displaySize.w}
-              height={Math.abs(drawBox.y1 - drawBox.y0) * displaySize.h}
+              height={Math.abs(shownY(drawBox.y1) - shownY(drawBox.y0))}
               fill="rgba(64,156,255,0.14)"
               stroke="#409cff"
               strokeWidth={1.5}
@@ -2209,9 +2306,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             showMeshLines &&
             recipe.pins.map((pin) => {
               const rx = pin.x * displaySize.w;
-              const ry = pin.y * displaySize.h;
+              const ry = shownY(pin.y);
               const tx = (pin.locked ? pin.x : pin.tx) * displaySize.w;
-              const ty = (pin.locked ? pin.y : pin.ty) * displaySize.h;
+              const ty = shownY(pin.locked ? pin.y : pin.ty);
               return (
                 <g key={pin.id}>
                   {!pin.locked && (
@@ -2256,8 +2353,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           {!compareOn && tab === "mesh" && meshMode === "push" && hoverPos && (
             <circle
               cx={hoverPos[0] * displaySize.w}
-              cy={hoverPos[1] * displaySize.h}
-              r={(brushSize / 100) * 0.45 * displaySize.h}
+              cy={shownY(hoverPos[1])}
+              r={(brushSize / 100) * 0.45 * wholeH}
               fill="none"
               stroke="rgba(255,255,255,0.9)"
               strokeWidth={1.4}
@@ -2273,8 +2370,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               <circle
                 key={h.id}
                 cx={h.x * displaySize.w}
-                cy={h.y * displaySize.h}
-                r={h.r * displaySize.h}
+                cy={shownY(h.y)}
+                r={h.r * wholeH}
                 fill="rgba(48,209,88,0.12)"
                 stroke="#30d158"
                 strokeWidth={1.2}
@@ -2427,14 +2524,14 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             {detected && (
               <button
                 type="button"
-                className={`v2-mask-btn${isEditing ? " on" : ""}${wasEdited ? " edited" : ""}`}
+                className={`v2-mask-btn${isEditing ? " on" : ""}${wasEdited ? " edited" : ""}${def.key === "height" ? " keep" : ""}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   setEditingZone((cur) => (cur === def.key ? null : def.key));
                 }}
-                title={`Edit ${def.label} mask box directly on the photo`}
+                title={def.key === "height" ? "Pick the part of the picture that gets shorter or taller" : `Edit ${def.label} mask box directly on the photo`}
               >
-                {isEditing ? "Done" : "Mask"}
+                {isEditing ? "Done" : def.key === "height" ? "Zone" : "Mask"}
               </button>
             )}
           </span>

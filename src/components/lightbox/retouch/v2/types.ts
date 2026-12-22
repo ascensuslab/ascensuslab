@@ -14,6 +14,7 @@ export type BodyValues = {
   arms: number;      // -100..100
   shoulders: number; // -100..100
   neck: number;      // -100..100
+  height: number;    // -100..100  (negative = shorter, positive = taller; HT1, heightMap.ts)
 };
 
 export type SkinValues = {
@@ -71,6 +72,8 @@ export type V2Recipe = {
   lockBackground: boolean;
   bgLockStrength: number; // 0..100 (100 = full two-layer foreground-only warp)
   body: BodyValues;
+  /** HT1: the band of the picture Height shortens, [top, bottom] 0..1; absent = her legs (heightMap.ts heightBand) */
+  heightBand?: [number, number];
   skin: SkinValues;
   heals: HealSpot[];
   cages: MeshCage[];
@@ -88,6 +91,7 @@ export const EMPTY_BODY: BodyValues = {
   arms: 0,
   shoulders: 0,
   neck: 0,
+  height: 0,
 };
 
 export const EMPTY_SKIN: SkinValues = {

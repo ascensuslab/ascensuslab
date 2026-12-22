@@ -436,5 +436,34 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("a drawn box puts its middle points on the edge that runs through it, and is named by what it covers; inside her it stays even", [r2(cageRest(drawn, 2, 2)[0]), drawn.label, inside.xs === undefined, inside.label], [0.7, "Waist", true, "Waist"]);
 }
 
+// ── HT1 (2026-12-22): Height makes one band of the picture shorter or taller ──
+{
+  const { BAND_MIN, dragBand, heightBand, heightMap, moveBand, zonesThrough } = await import("@/components/lightbox/retouch/v2/heightMap");
+  const { createEmptyRecipe } = await import("@/components/lightbox/retouch/v2/types");
+  type Analysis = Parameters<typeof heightBand>[0];
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const her = { hasPose: true, legsBand: { hipY: 0.5, footY: 0.9 }, waist: { cx: 0.5, cy: 0.42, rx: 0.1, ry: 0.05 }, chest: null, head: null } as unknown as Analysis;
+  const cut = { ...her, legsBand: null } as Analysis;
+  check("the band until he drags his own: her legs; to the picture's end when they are cut; under her waist without legs", [heightBand(her).map(r3), heightBand({ ...her, legsBand: { hipY: 0.5, footY: 0.99 } } as Analysis).map(r3), heightBand(cut).map(r3)], [[0.532, 0.9], [0.54, 1], [0.42, 1]]);
+
+  const rec = createEmptyRecipe();
+  check("at rest, or without her, the picture's rows are its own", [heightMap(rec, her, 1600), heightMap({ ...rec, body: { ...rec.body, height: -50 } }, null, 1600)], [null, null]);
+  const at = (height: number, band?: [number, number]) => heightMap({ ...rec, body: { ...rec.body, height }, ...(band ? { heightBand: band } : {}) }, her, 1600)!;
+  const short = at(-100);
+  const tall = at(100);
+  const whole = (n: number) => Math.abs(n - Math.round(n)) < 1e-6;
+  check("shorter makes the picture shorter by whole pixels, taller as much taller", [short.size < 0.95, whole(short.size * 1600), r3(short.size + tall.size)], [true, true, 2]);
+  const px = (m: typeof short, y: number) => Math.round(m.from((y + 0.5) / (m.size * 1600)) * 1600 * 1000) / 1000;
+  const newH = Math.round(short.size * 1600);
+  check("the rows above and below the band are the picture's own, pixel for pixel", [px(short, 0), px(short, 700), px(short, newH - 1), px(short, newH - 100)], [0.5, 700.5, 1599.5, 1500.5]);
+  const rows = Array.from({ length: 101 }, (_, i) => i / 100);
+  check("seen and from undo each other, and no row overtakes another", [rows.every((v) => Math.abs(short.from(short.seen(v)) - v) < 1e-6), rows.every((v, i) => !i || short.seen(v) > short.seen(rows[i - 1]))], [true, true]);
+  check("a band of his own: only it changes", [r3(at(-60, [0.1, 0.3]).seen(0.1) * at(-60, [0.1, 0.3]).size), r3((1 - at(-60, [0.1, 0.3]).seen(0.3)) * at(-60, [0.1, 0.3]).size)], [0.1, 0.7]);
+  check("dragging the band: its ends keep a distance, the picture's edge is easy to reach, moving keeps its height", [dragBand([0.4, 0.8], 0, 0.79).map(r3), dragBand([0.4, 0.8], 1, 0.99), dragBand([0.4, 0.8], 1, 0.1).map(r3), moveBand([0.4, 0.8], 0.5).map(r3), moveBand([0.4, 0.8], -0.1).map(r3)], [[r3(0.8 - BAND_MIN), 0.8], [0.4, 1], [0.4, r3(0.4 + BAND_MIN)], [0.6, 1], [0.3, 0.7]]);
+  const there = zonesThrough({ legsBand: her.legsBand, waist: her.waist }, short.seen);
+  const back = zonesThrough(there, short.from);
+  check("a zone drawn where it is seen comes back to its place", [there.legsBand!.footY !== her.legsBand!.footY, r3(back.legsBand!.hipY), r3(back.legsBand!.footY), r3(back.waist!.cy), r3(back.waist!.ry)], [true, 0.5, 0.9, 0.42, 0.05]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);
