@@ -1638,6 +1638,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               {r.state === "active" && (r.pct != null || r.note) && <span className="n">{r.pct != null ? `${r.pct} %` : r.note}</span>}
             </div>
           ))}
+          {/* Bartolic, 12-22: "add a note that like i can keep editing": from the moment her sliders work, not while a save runs */}
+          {analysis && !busy && <div className="v2-load-note">You can keep editing</div>}
           {loadNow && <ProgressBar pct={loadNow.pct ?? null} sweep={loadNow.pct == null} label={loadNow.label} />}
         </div>
       )}

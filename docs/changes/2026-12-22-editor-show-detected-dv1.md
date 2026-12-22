@@ -28,7 +28,8 @@ change.
 
 - Loading: the running-jobs tray's look (popup glass, status dots, the 2 px `ProgressBar` with a download's real number or its
   shimmer) instead of the black card. While a picture opens it lists every step; later only what an edit or a save started. The
-  picture itself is there, stepped back, from the first moment instead of an empty stage.
+  picture itself is there, stepped back, from the first moment instead of an empty stage. Under the steps it says "You can keep
+  editing" from the moment her sliders work (Bartolic, 12-22), not while a save runs.
 - Sliders: the Playground's (4 px track, ink knob), the ink running from the slider's rest to its knob (`sliderFill.ts`). The
   video editor's panel uses the same.
 - The top card: rows of one height, View (Picture · Cut-out · Background) and Background fill (Quick · AI); the explaining
