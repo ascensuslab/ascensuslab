@@ -26,6 +26,7 @@ import type { ExportResult } from "@/lib/videoEditor/v2/export";
 import { releaseEditorFxEngine, retouchFxHost } from "@/components/videoEditor/fx-host";
 import { RetouchStage, StageClock } from "@/components/videoEditor/stage";
 import { BodyPartIcon } from "@/components/lightbox/retouch/BodyPartIcon";
+import { sliderFill } from "@/components/lightbox/retouch/sliderFill";
 
 type V2VideoTab = "body" | "face" | "skin" | "steps";
 
@@ -684,11 +685,8 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   const statusCard = (
     <div className="v2-lock-card">
-      <div className="v2-lock-row">
-        <div className="v2-lock-title">
-          <b>Background protection</b>
-          <small>Keeps background lines & edges steadier while moving</small>
-        </div>
+      <div className="v2-lock-row" title="Keeps background lines and edges steadier while she moves">
+        <b>Background protection</b>
         <span className="v2-slider-val" style={{ fontWeight: 600 }}>
           {protectVal}
         </span>
@@ -700,6 +698,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           max={100}
           step={1}
           value={protectVal}
+          style={sliderFill(protectVal, 0)}
           disabled={tooLong}
           onPointerDown={() => beginSlider("body", "Background protection", `${protectVal}%`)}
           onPointerUp={() => commitSlider("body", `BG protect ${protectVal}`, "Video background guard")}
@@ -709,7 +708,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           }}
         />
       </div>
-      <div className="v2-view-row">
+      <div className="v2-lock-row">
         <span className="v2-status-pill">
           <span className={`v2-tag-dot${isAnalyzing ? " busy" : ""}`} />
           {analysisText}
@@ -764,6 +763,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           max={100}
           step={1}
           value={uiVal}
+          style={sliderFill(uiVal)}
           disabled={tooLong}
           onPointerDown={() => beginSlider("body", spec.label, "")}
           onPointerUp={() => {
@@ -817,6 +817,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           max={100}
           step={1}
           value={uiVal}
+          style={sliderFill(uiVal)}
           disabled={tooLong || noFace}
           onPointerDown={() => beginSlider("face", spec.label, "")}
           onPointerUp={() => {
@@ -972,6 +973,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               max={100}
               step={1}
               value={skinTone.tone}
+              style={sliderFill(skinTone.tone)}
               onPointerDown={() => beginSlider("skin", "Skin tone", "")}
               onPointerUp={() => {
                 const v = skinToneRef.current.tone;
@@ -1022,6 +1024,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               max={100}
               step={1}
               value={skinTone.warmth}
+              style={sliderFill(skinTone.warmth)}
               onPointerDown={() => beginSlider("skin", "Undertone", "")}
               onPointerUp={() => {
                 const v = skinToneRef.current.warmth;
@@ -1067,6 +1070,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                   max={max}
                   step={1}
                   value={val}
+                  style={sliderFill(val, min, max)}
                   onPointerDown={() => beginSlider("skin", lbl, "")}
                   onPointerUp={() => {
                     const cur = (projectRef.current ? readFx(clipOf(projectRef.current, data.itemId) ?? null)?.skin?.[k] : 0) ?? 0;

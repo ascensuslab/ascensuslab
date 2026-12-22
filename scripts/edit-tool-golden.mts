@@ -330,5 +330,66 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("in her head it is as much narrower as it is shorter", [r3(du / 0.08), r3(dv / 0.1)], [r3(1 / s - 1), r3(1 / s - 1)]);
 }
 
+// ── DV1 (2026-12-22): "Show detected" — her parts in colours, one per slider, with their names beside her ──
+{
+  const { detectedView, paintView, placeLabels, viewIds, chipWidth, VIEW_PARTS } = await import("@/components/lightbox/retouch/v2/partView");
+  const { dropLoosePatches, PART } = await import("@/components/lightbox/retouch/v2/partMap");
+  const { sliderFill } = await import("@/components/lightbox/retouch/sliderFill");
+  type Analysis = Parameters<typeof viewIds>[0];
+  const w = 100;
+  const h = 200;
+  const data = new Uint8Array(w * h);
+  const box = (d: Uint8Array, x0: number, y0: number, x1: number, y1: number, id: number) => {
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) d[y * w + x] = id;
+  };
+  box(data, 40, 10, 60, 40, PART.head);
+  box(data, 30, 40, 70, 110, PART.torso);
+  box(data, 18, 44, 30, 110, PART.upperArm);
+  box(data, 30, 110, 70, 160, PART.upperLeg);
+  box(data, 30, 160, 70, 195, PART.lowerLeg);
+  const alpha = new Float32Array(w * h);
+  data.forEach((p, i) => (alpha[i] = p ? 1 : 0));
+  const a = {
+    width: 1000, height: 2000, maskW: w, maskH: h, alpha, view: "front", hasPose: true,
+    head: null, arms: { left: null, right: null }, thighs: { left: null, right: null }, legsBand: null,
+    chest: { cx: 0.5, cy: 0.35, rx: 0.2, ry: 0.05, leftCx: 0.42, rightCx: 0.58, facingSide: 0 },
+    waist: { cx: 0.5, cy: 0.45, rx: 0.2, ry: 0.04 },
+    hips: { cx: 0.5, cy: 0.57, rx: 0.25, ry: 0.06, backBias: 0 },
+    shoulders: { y: 0.25, leftX: 0.28, rightX: 0.72, width: 0.44 },
+    neckBand: { chinY: 0.2, shoulderY: 0.25, cx: 0.5, rx: 0.08 },
+    parts: [
+      { kind: "breast", score: 0.8, x0: 0.34, y0: 0.31, x1: 0.5, y1: 0.39 },
+      { kind: "breast", score: 0.8, x0: 0.5, y0: 0.31, x1: 0.66, y1: 0.39 },
+      { kind: "belly", score: 0.8, x0: 0.4, y0: 0.4, x1: 0.6, y1: 0.5 },
+    ],
+  } as unknown as Analysis;
+  const map = { w, h, data };
+  const ids = viewIds(a, map);
+  const name = (x: number, y: number) => VIEW_PARTS[ids.data[y * w + x] - 1]?.key ?? null;
+  check(
+    "each part of her is the slider that moves it",
+    [name(50, 20), name(50, 41), name(35, 50), name(42, 70), name(58, 70), name(50, 90), name(50, 108), name(50, 112), name(50, 150), name(50, 180), name(22, 90), name(5, 5)],
+    ["head", "neck", "shoulders", "breasts", "breasts", "waist", "buttHips", "buttHips", "thighs", "legs", "arms", null],
+  );
+  const view = detectedView(a, map, 400);
+  check("drawn larger, the same parts; each has a mark, only the sliver of neck has none", [view.w, view.h, VIEW_PARTS[view.ids[50 * 200 + 100] - 1].key, VIEW_PARTS.map((p) => p.key).filter((k) => !view.marks.some((m) => m.key === k))], [200, 400, "head", ["neck"]]);
+  check("a mark lies inside its part", view.marks.every((m) => VIEW_PARTS[ids.data[Math.floor(m.v * h) * w + Math.floor(m.u * w)] - 1].key === m.key), true);
+  const cover = (px: Uint8Array, x: number, y: number) => px[(y * view.w + x) * 4 + 3];
+  const all = paintView(view);
+  const waist = paintView(view, "waist");
+  check("nothing on the background; the pointed slider's part stands out, the others step back", [cover(all, 5, 5), cover(waist, 100, 180) > cover(all, 100, 180), cover(waist, 100, 320) < cover(all, 100, 320)], [0, true, true]);
+  const labels = placeLabels(view, 300, 600);
+  const clear = labels.every((l, i) => labels.every((m, j) => i === j || l.side !== m.side || Math.abs(l.y - m.y) >= 26));
+  const within = labels.every((l) => (l.side === "left" ? l.x - chipWidth(l.label) >= 0 : l.x + chipWidth(l.label) <= 300) && l.y >= 11 && l.y <= 589);
+  check("the names stand on the picture, none on top of another, on both sides of her", [labels.length, clear, within, new Set(labels.map((l) => l.side)).size], [8, true, true, 2]);
+
+  const loose = { w, h, data: new Uint8Array(data) };
+  box(loose.data, 45, 120, 55, 130, PART.lowerLeg); // a "lower leg" in the middle of her thighs
+  box(loose.data, 45, 90, 52, 95, PART.lowerArm); // a hand on her belly
+  const cleaned = dropLoosePatches(loose);
+  check("a loose patch of leg takes the part around it; a hand on her belly and her real lower legs stay", [cleaned.data[125 * w + 50], cleaned.data[92 * w + 48], cleaned.data[180 * w + 50]], [PART.upperLeg, PART.lowerArm, PART.lowerLeg]);
+  check("a slider's ink runs from its rest to its knob", [sliderFill(-60), sliderFill(50), sliderFill(0), sliderFill(30, 0), sliderFill(5, 5, 40)], [{ "--a": "20%", "--b": "50%" }, { "--a": "50%", "--b": "75%" }, { "--a": "50%", "--b": "50%" }, { "--a": "0%", "--b": "30%" }, { "--a": "0%", "--b": "0%" }]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

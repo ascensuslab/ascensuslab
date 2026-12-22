@@ -202,6 +202,60 @@ export function mergePartMaps(schp: PartMap | null, fashn: PartMap | null): Part
   return { w, h, data: out };
 }
 
+/** the connected patches of one part: their pixels, the part most of their border lies on, whether they reach the picture's
+ *  edge, and the share of their border on the background */
+export function islands(data: Uint8Array, w: number, h: number, part: number): { pixels: number[]; around: number; edge: boolean; open: number }[] {
+  const seen = new Uint8Array(data.length);
+  const out: { pixels: number[]; around: number; edge: boolean; open: number }[] = [];
+  for (let i0 = 0; i0 < data.length; i0++) {
+    if (seen[i0] || data[i0] !== part) continue;
+    const pixels = [i0];
+    const border = new Map<number, number>();
+    let edge = false;
+    let all = 0;
+    seen[i0] = 1;
+    for (let k = 0; k < pixels.length; k++) {
+      const i = pixels[k];
+      const x = i % w;
+      if (x === 0 || x === w - 1 || i < w || i >= data.length - w) edge = true;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+        if (j < 0 || j >= data.length) continue;
+        if (data[j] !== part) {
+          border.set(data[j], (border.get(data[j]) ?? 0) + 1);
+          all++;
+        } else if (!seen[j]) {
+          seen[j] = 1;
+          pixels.push(j);
+        }
+      }
+    }
+    const around = [...border].filter(([p]) => p !== PART.background).sort((p, q) => q[1] - p[1])[0]?.[0] ?? PART.background;
+    out.push({ pixels, around, edge, open: all ? (border.get(PART.background) ?? 0) / all : 0 });
+  }
+  return out;
+}
+
+/**
+ * A patch of head or leg that lies loose inside her, away from the part it belongs to, is a misreading (DV1: a "lower leg"
+ * in the middle of a thigh, a "head" on a bikini): it takes the part around it. Arms are left alone: a hand on her belly
+ * is a loose patch too.
+ */
+export function dropLoosePatches(map: PartMap): PartMap {
+  const { w, h } = map;
+  const data = new Uint8Array(map.data);
+  let her = 0;
+  for (const p of data) if (p !== PART.background) her++;
+  for (const part of [PART.head, PART.upperLeg, PART.lowerLeg]) {
+    const found = islands(data, w, h, part).sort((a, b) => b.pixels.length - a.pixels.length);
+    for (const c of found.slice(1)) {
+      const speck = c.pixels.length < her * 0.005;
+      if (c.edge || c.open > (speck ? 0.6 : 0.05) || c.pixels.length > her * 0.05 || c.around === PART.background) continue;
+      for (const i of c.pixels) data[i] = c.around;
+    }
+  }
+  return { w, h, data };
+}
+
 /** Can the map start with the picture? Yes when the chip runs it and its files are already here: then it costs nothing
  *  that the opening waits for. */
 export async function partMapAtHand(): Promise<boolean> {
@@ -231,7 +285,8 @@ export async function segmentBodyParts(img: HTMLImageElement | HTMLCanvasElement
       soft(runParser(SCHP, onGpu, img, W, H, outW, outH, signal), "SCHP"),
       soft(runParser(FASHN_SPEC, onGpu, img, W, H, outW, outH, signal), "FASHN"),
     ]);
-    return { map: mergePartMaps(schp, fashn), whole: Boolean(schp && fashn) };
+    const map = mergePartMaps(schp, fashn);
+    return { map: map && dropLoosePatches(map), whole: Boolean(schp && fashn) };
   };
   try {
     if (await gpuReady()) {

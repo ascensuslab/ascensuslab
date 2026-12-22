@@ -26,13 +26,15 @@ uniform sampler2D uBgClean;
 uniform sampler2D uFgMatte;
 uniform sampler2D uSkin;
 uniform sampler2D uField;
+uniform sampler2D uParts;   // DV1: her parts in colours (partView.ts), colours already multiplied by their cover
 
 uniform vec2 uImgSize;
 uniform vec2 uFieldSize;
 uniform float uBgLock;      // 0.0 = single-layer warp, 1.0 = full two-layer foreground-only warp
 uniform float uPlateWhole;  // 1.0 = uBgClean is good right up to the picture's own pixels, so it is the background wherever she moved
 uniform float uCompare;     // 1.0 = show untouched original
-uniform float uInspect;     // 0 = normal, 1 = mask overlay, 2 = clean plate preview
+uniform float uInspect;     // 0 = normal, 1 = mask overlay, 2 = clean plate preview, 3 = her parts in colours
+uniform float uReveal;      // 0..1: how far down the picture the colours have come
 uniform float uFastPreview; // 1.0 = 1-tap hardware bilinear during live drag, 0.0 = full 16-tap Catmull-Rom
 uniform float uSkinTone;    // -1..1 (-1 = paler, +1 = tanner)
 uniform float uSkinWarmth;  // -1..1 (-1 = cooler/rosy, +1 = golden/warm)
@@ -164,7 +166,7 @@ void main() {
     return;
   }
 
-  if (uInspect > 1.5) {
+  if (uInspect > 1.5 && uInspect < 2.5) {
     // Clean plate inspection
     fragColor = vec4(texture(uBgClean, vUv).rgb, 1.0);
     return;
@@ -280,6 +282,20 @@ void main() {
     col = mix(col * 0.55, mix(col, vec3(0.15, 0.85, 0.78), 0.36), a);
   }
 
+  // DV1 "Show detected": her parts in colours over the edited picture, the rest of it stepped back; the colours come down
+  // the picture behind a thin line of light
+  if (uInspect > 2.5) {
+    vec2 uv = clamp(vUv + sampleField(vUv), 0.0, 1.0);
+    vec4 part = texture(uParts, uv);
+    float her = texture(uFgMatte, uv).a;
+    vec3 away = mix(col, vec3(dot(col, vec3(0.299, 0.587, 0.114))), 0.4) * 0.5;
+    vec3 seen = mix(away, col, her) * (1.0 - part.a) + part.rgb;
+    float front = uReveal * 1.12;
+    float on = 1.0 - smoothstep(front - 0.1, front, vUv.y);
+    float light = smoothstep(front - 0.05, front - 0.004, vUv.y) * (1.0 - smoothstep(front - 0.004, front, vUv.y));
+    col = mix(col, seen, on) + light * 0.35 * (1.0 - smoothstep(0.9, 1.0, uReveal));
+  }
+
   fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
@@ -287,7 +303,7 @@ void main() {
 export type RenderParams = {
   bgLock: number;     // 0..1
   compare: boolean;
-  inspect: 0 | 1 | 2; // 0 normal, 1 mask, 2 clean plate
+  inspect: 0 | 1 | 2 | 3; // 0 normal, 1 mask, 2 clean plate, 3 her parts in colours
   fast?: boolean;     // true during live slider/mask drag
   skin: SkinValues;
   heals: HealSpot[];
@@ -302,6 +318,9 @@ export class V2GLCompositor {
   private texFgMatte: WebGLTexture;
   private texSkin: WebGLTexture;
   private texField: WebGLTexture;
+  private texParts: WebGLTexture;
+  private reveal = 1;
+  private last: { params: RenderParams; w: number; h: number } | null = null;
   private imgW = 1;
   private imgH = 1;
   private fieldW = 2;
@@ -340,6 +359,8 @@ export class V2GLCompositor {
     this.texFgMatte = this.makeTex(gl.LINEAR);
     this.texSkin = this.makeTex(gl.LINEAR);
     this.texField = this.makeTex(gl.NEAREST);
+    this.texParts = this.makeTex(gl.LINEAR);
+    this.uploadParts(new Uint8Array(4), 1, 1);
 
     // Initialize dummy 2x2 zero field
     this.uploadField({ w: 2, h: 2, data: new Float32Array(8) });
@@ -350,6 +371,8 @@ export class V2GLCompositor {
       "uFgMatte",
       "uSkin",
       "uField",
+      "uParts",
+      "uReveal",
       "uImgSize",
       "uFieldSize",
       "uBgLock",
@@ -436,6 +459,21 @@ export class V2GLCompositor {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
   }
 
+  /** her parts in colours (partView.ts paintView: colours already multiplied by their cover) */
+  uploadParts(rgba: Uint8Array, w: number, h: number): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, this.texParts);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+  }
+
+  /** draws the last picture again with the parts' colours come down this far (0..1) */
+  revealParts(t: number): void {
+    this.reveal = t;
+    if (this.last) this.render(this.last.params, this.last.w, this.last.h);
+  }
+
   uploadField(field: FieldGrid): void {
     const gl = this.gl;
     this.fieldW = field.w;
@@ -468,6 +506,8 @@ export class V2GLCompositor {
     bind(2, this.texFgMatte, "uFgMatte");
     bind(3, this.texSkin, "uSkin");
     bind(4, this.texField, "uField");
+    bind(5, this.texParts, "uParts");
+    this.last = { params, w, h };
 
     gl.uniform2f(this.uLoc.uImgSize, this.imgW, this.imgH);
     gl.uniform2f(this.uLoc.uFieldSize, this.fieldW, this.fieldH);
@@ -475,6 +515,7 @@ export class V2GLCompositor {
     gl.uniform1f(this.uLoc.uPlateWhole, this.plateWhole ? 1 : 0);
     gl.uniform1f(this.uLoc.uCompare, params.compare ? 1 : 0);
     gl.uniform1f(this.uLoc.uInspect, this.hasLayers ? params.inspect : 0);
+    gl.uniform1f(this.uLoc.uReveal, this.reveal);
     gl.uniform1f(this.uLoc.uFastPreview, params.fast ? 1 : 0);
     gl.uniform1f(this.uLoc.uSkinTone, params.skin.tone / 100);
     gl.uniform1f(this.uLoc.uSkinWarmth, params.skin.warmth / 100);
@@ -534,6 +575,7 @@ export class V2GLCompositor {
     gl.deleteTexture(this.texFgMatte);
     gl.deleteTexture(this.texSkin);
     gl.deleteTexture(this.texField);
+    gl.deleteTexture(this.texParts);
     gl.deleteVertexArray(this.vao);
     gl.deleteProgram(this.prog);
   }
