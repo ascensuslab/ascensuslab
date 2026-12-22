@@ -12,7 +12,7 @@
 // (2026-12-14), by a drop of outputs on a folder of the Saved pane (components/saved/SavedPage.tsx), with
 // the dialog components/saved/SaveGuardDialog.tsx. `npm run save-guard:golden`.
 
-import { GENERATIONS_FOLDER, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
+import { rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 
 /** what the guard needs of a folder node (the picker's tree) */
@@ -32,7 +32,7 @@ export type SaveGuard = {
   /** how many items were made for someone else / how many are saved in all */
   off: number;
   total: number;
-  /** "Save to Katzu instead": her Generations folder when it is there, else her folder; null = not offered */
+  /** "Save to Katzu instead": her own folder; null = not offered */
   instead: { folderId: string; character: GuardWho } | null;
 };
 
@@ -54,12 +54,9 @@ export function folderCharacterOf(tree: readonly GuardFolder[], folderId: string
   return topFolderOf(tree, folderId)?.character_id ?? null;
 }
 
-/** where "instead" saves for a character: her Generations folder when it is there, else her folder; null = she has none */
+/** where "instead" saves for a character: her own folder (SL7 2026-12-21: no Generations folder); null = she has none */
 export function herSaveFolderOf(tree: readonly GuardFolder[], characterId: string): string | null {
-  const her = tree.find((n) => n.character_id === characterId);
-  if (!her) return null;
-  const gen = her.children.find((c) => c.name.trim().toLowerCase() === GENERATIONS_FOLDER.toLowerCase());
-  return (gen ?? her).id;
+  return tree.find((n) => n.character_id === characterId)?.id ?? null;
 }
 
 /** The decision. `items` = the outputs (their origin), `others` = the rest of the set that has no origin (reels, pictures
@@ -119,7 +116,7 @@ export const SAVE_GUARD_COPY = {
   tipCancelDrop: "Leave everything where it is. Your selection is kept. Enter or Esc does this.",
   tipAnyway: (g: SaveGuard): string => `${g.op === "move" ? "Move" : "Save"} into the folder you picked, in ${possessive(g.target.name)} folder, as asked.`,
   tipInstead: (g: SaveGuard): string =>
-    g.instead ? `${g.op === "move" ? "Move" : "Save"} into ${possessive(g.instead.character.name)} own folder (her Generations folder when she has one).` : "",
+    g.instead ? `${g.op === "move" ? "Move" : "Save"} into ${possessive(g.instead.character.name)} own folder.` : "",
 } as const;
 
 /** the dialog's text in one line (the toast-free summary, the goldens) */

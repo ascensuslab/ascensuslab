@@ -2182,9 +2182,9 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     { name: "Aria / Generations", date: "+1", tip: "Saved in\nAria / Generations\nPicks" }, "Saved in\nPicks\nClick to save it in another folder too",
   ]);
   const chars = [{ id: "c1", name: "Anna Lush" }];
-  check("(sv) quickSaveHomeOf: her LINKED folder's Generations (CF1), not made yet → her name's, no character → Generations", [
+  check("(sv) quickSaveHomeOf (SL7 REPIN 2026-12-21: no Generations folder): her LINKED folder (CF1), not made yet → her name's, no character → nothing (\"\")", [
     quickSaveHomeOf({ characterId: "c1", params: null }, chars, [{ name: "Anna", character_id: "c1" }]), quickSaveHomeOf({ characterId: null, params: { characterIds: ["c1"] } }, chars, [{ name: "Anna", character_id: null }]), quickSaveHomeOf({ characterId: null, params: null }, chars, [{ name: "Anna", character_id: "c1" }]),
-  ], ["Anna/Generations", "Anna Lush/Generations", "Generations"]);
+  ], ["Anna", "Anna Lush", ""]);
   const done = ITEMS.filter(FI.selectableItem);
   const one = done[0];
   const sec = sectionsOf(done, "all", NOW);
@@ -2495,7 +2495,7 @@ const ITEMS = feedItemsOf(JOBS, RUNS, []);
     g({ ...drag, ...mode }).replaceAll(' draggable="true"', "").replaceAll(' data-selbox=""', "") === g(mode),
   ], [0, true, 0, true, true, true]);
   const uses = ["src/components/feed/FeedNext.tsx", "src/components/saved/TrashView.tsx", "src/components/saved/SavedPage.tsx"].map((f) => (readFileSync(f, "utf8").match(/<FeedGrid\b[\s\S]*?\/>/g) ?? []).map((x) => x.includes("onDragStart=")));
-  check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone or in the Studio)", [uses.slice(0, 2).flat().includes(true), uses[2] /* SL6 REPIN: two grids — the Generated shelf's and the uploads' */, /onDragStart=\{phone \|\| embed \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")) /* SL2 REPIN: none in the Studio either */, /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true, true], true, true]);
+  check("(sd1) only Saved hands its grid the drag (one stable handler, none on the phone or in the Studio)", [uses.slice(0, 2).flat().includes(true), uses[2] /* SL6 REPIN: two grids — the Generated shelf's and the uploads'; UA1 REPIN: ONE grid (outShelf), drawn for every shelf */, /onDragStart=\{phone \|\| embed \? undefined : onOutDrag\}/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8")) /* SL2 REPIN: none in the Studio either */, /const onOutDrag = useCallback\([\s\S]*?\}, \[\]\);/.test(readFileSync("src/components/saved/SavedPage.tsx", "utf8"))], [false, [true], true, true]);
   const css = readFileSync("src/components/trending/trending.css", "utf8");
   check("(sd1) trending.css: the 20 px checkbox's hit zone grows 4 px each side (28), its look untouched", [/\.tr-chk\[data-selbox\]\{pointer-events:auto;cursor:pointer\}/.test(css), /\.tr-chk\[data-selbox\]::after\{content:"";position:absolute;inset:-4px\}/.test(css)], [true, true]);
 }

@@ -328,11 +328,11 @@ panel") with Saved's own verbs; no designer drawing of Saved (§9) — the same 
 ## Folders open like Finder (SL1, 2026-12-16 — `docs/changes/2026-12-16-saved-logic-sl1.md`)
 The owner: "we dont know whats where really … click on the model folder it doesnt actually shwo subfolders it just shows
 outputs … the filtering doesnt really work well"; his word on the proposal: "ok thats good ig lets do it like this".
-- **An open folder** = its subfolders as cards first (`FolderCards`: four previews, name, count — `cardWords`; her
-  Generations tagged `studioLands`), then the saves in the folder itself under "In {name} itself". A card opens the
+- **An open folder** = its subfolders as cards first (`FolderCards`: four previews, name, count — `cardWords`;
+  SL7: no card carries a tag), then the saves in the folder itself under "In {name} itself". A card opens the
   folder; a desktop drag onto a card moves there (the tree's drop). "Include subfolders" (`rs.saved.subfolders`) is gone.
 - **Row 2**: Kind (All · Videos · Photos — both kinds, by the item's own media: `entryKindOf`) · From (All · Trending ·
-  Our generations; URL `from=trending|ours` — SL6: the words are now All · Generated · To copy, uploads are To copy) · Sort · search · Filters (Saved by, Content Tracker, Remade, When;
+  Our generations; URL `from=trending|ours` — SL6: the words are now All · Generated · To copy, uploads are To copy; SL7: Originals) · Sort · search · Filters (Saved by, Content Tracker, Remade, When;
   `popoverCount`). Remade → From Trending; Content Tracker or a "Made" person → From Our generations (`withFromOf`);
   turned off again (or the popover's Clear) → From back to All.
   Old `type=` links read as Kind + From (`pageUrlOf`). `character=` is ignored: the girl is the folder (`herOfFolder`).
@@ -348,11 +348,13 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
   Studio's view `KeptView.svq`, not the URL; tiles drag into the bar or take + on the phone, the lightbox's and Select's
   "Put … in the bar"; no Do in the Studio; SL4: a drag there never paints a selection unless Select mode is on).
   `docs/changes/2026-12-16-studio-saved-sl2.md`.
-- **Generations first** (SL3, the owner 12-16: "make sure the generations are priority on top in subfolder"): among a
-  folder's subfolders, Generations leads whatever its sort (`model.buildTree`, `isGenerationsName`) — the pane, the cards,
+- **Generations first** (SL3, the owner 12-16: "make sure the generations are priority on top in subfolder"; **removed by
+  SL7, 2026-12-21**: no folder leads any more — siblings by sort, then name): among a
+  folder's subfolders, Generations led whatever its sort (`model.buildTree`, `isGenerationsName`) — the pane, the cards,
   the Studio, the Save picker. Opening a folder opens its branch in the pane.
 - Walks: `scripts/saved-cards-walk.mts`, `scripts/studio-saved-walk.mts` (fake data, Playwright; `PLAYWRIGHT_CORE=…`).
-- **Her Generations folder** is made with her folder (`store.ensureGenerations`, from `characterFolder`); the six missing
+- **Her Generations folder** (SL1; **gone since SL7** — see « No Generations folders ») was made with her folder
+  (`store.ensureGenerations`, from `characterFolder`); the six missing
   ones + the move of the 148 loose outputs (to the Generations of the girl each was made for):
   `supabase/saved-folders-2026-12/02-generations-folders.sql`.
 
@@ -372,20 +374,70 @@ The owner: "upload content directly to saved locally it should be as easy as dra
 - **Progress** = a running-jobs tray row (`lib/uploads/`, `runTray/UploadRow.tsx`), by the bytes; the row opens the folder.
 - Golden `npm run saved-upload:golden`; walk `scripts/saved-upload-walk.mts` (fake data, synthetic file drags).
 
-## Two shelves: Generated · To copy (SL6, 2026-12-17 — `docs/changes/2026-12-17-saved-shelves-sl6.md`)
+## Imported: uploads are their own kind (UA1, 2026-12-21 — `docs/changes/2026-12-21-saved-imported-ua1.md`)
+The owner, after a teammate saw made pictures under « To copy » (36 Qwen swaps uploaded through Saved's Upload): "no
+uploads should count as uploads/imported unless we move it to other we can move it to other category with right click
+on in lightbox if that item id is in imported". This replaces SL6's « an upload is an original ».
+- **Three kinds of file in Saved**: **Generated** (made in the app), **Imported** (uploaded through Saved's Upload; where
+  every upload starts), **Originals** (saved from Trending). From = **All · Generated · Originals · Imported** (URL keys
+  `ours` / `trending` / `uploads`); every folder's shelves read Generated, Imported, Originals; the card words « 2
+  generated · 1 imported · 5 originals » (a zero part is left out).
+- **Moving an upload to another kind**: on an imported (or counted) file, the right-click menu has its own group
+  « Count as Generated » / « Count as Original » / « Back to Imported » (the two it is not), and the Lightbox's Saved
+  rows show « Counts as · Imported » with the same two buttons. With files selected, the menu counts the whole
+  selection (« Count 36 selected as Generated »); only uploads change, anything else in it is left as it is. A toast
+  says how many changed. It is the account's: everyone on it sees the file under its new kind.
+- **Where it is kept**: `generations.params.saved_as` = `"generated"` | `"original"` on the upload's row (model `upload`,
+  mode `edit`); no key = Imported. No migration. `PATCH /api/saved/uploads` `{ids (≤ 200), as}` changes only the
+  caller's own live upload rows (`paramsCountedAs`), answers `{changed, same, missing}`; `countUploadsAs` (useSaved)
+  chunks it and refreshes the tiles. The menu reads the class at open (`uploadClassOfRow`), the Lightbox from the row.
+- **Counts**: `SavedDb.uploadSets` → the tree's `imported` / `up_originals` (an upload counted as Generated is in
+  neither); **All generations** = outputs − imported − counted originals, so a counted-Generated upload shows there.
+- Pure helpers `lib/saved/upload.ts` (`uploadClassOf`, `outputClassOf`, `paramsCountedAs`, `readCountAsBody`,
+  `COUNT_AS_COPY`), `model.ts` (`outputFromOf`, `cardWords`); goldens `saved:golden` (ua1), `saved-upload:golden`,
+  `content-menu:golden` (F10–F12, G13); walk `scripts/saved-cards-walk.mts` section 10.
+
+## No Generations folders (SL7, 2026-12-21 — `docs/changes/2026-12-21-saved-no-generations-sl7.md`)
+The owner: "The team doesn't really like that we have a generations folder, and then we can also simultaneously filter
+through just generated. So the generations folder kind of doesn't make sense … we have our folders like Anna Branding,
+RealUniGirl, ViroReels … and we just save the generations inside those folders, and then when we go into saved, we have
+the filter to filter through generated and … original saved content." What if a generation fits no content type? —
+his "ok go" on the proposal: it sits loose in the girl's own folder.
+- **A generation lands** in the content folder of the reel it was made from (`store.homeInside` rule 1), else the one
+  this person last saved a generation into for her (rule 2), else **her own folder** (CF1 — the top-level folder linked
+  to her), loose, with no subfolder; no character → nothing picked. The Studio's Save and the Feed's quick Save
+  (`findOutputs`, `quickSaveHomeOf`), CT's "Save for her" (`ctHomeFolderOf`), the guard's « Save to Katzu instead » and
+  « Each model's folder » (`saveGuard.herSaveFolderOf`) all mean her own folder now. Any folder can still be picked.
+- **No folder is special by name**: `GENERATIONS_FOLDER`, `isGenerationsName`, `generationsPathOf`, SL3's first place in
+  `buildTree`, `store.ensureGenerations` (and its two calls in `characterFolder`), the card's « Save falls back here » tag
+  and the `.lands` CSS are removed. A folder someone names « Generations » is an ordinary folder.
+- **The filter** (the same on every folder, her top folder included): **From = All · Generated · Originals**. On her top
+  folder it looks through everything inside (SL1's narrowing: one flat grid, each tile tagged with its folder), so
+  Elena + Generated = every generation of hers wherever it is filed. The shelves read **Generated** then **Originals**
+  (was To copy); cards: « 2 generated · 6 originals ». The keys stay `ours` / `trending` (old links). The pane's **All
+  generations** row (SL6) still lists every generation of every girl.
+- **Existing Generations folders**: `supabase/saved-folders-2026-12/03-dissolve-generations-folders.sql` (on Bartolic's
+  "apply" — records `docs/changes/2026-12-21-saved-no-generations-records.md`): each pointer moves to the folder holding
+  the reel it was made from (`generations.run_id` → `workflow_runs.params.originals`) when that is saved in her folders,
+  else up into her folder; the emptied Generations folders are removed. Dry run 12-21: 101 pointers — 98 up into her
+  folder, 3 into Biker girl / Playback / Talking.
+- Walk `scripts/saved-cards-walk.mts` (44/44), `studio-saved-walk.mts` (33/33); goldens `saved:golden`, `save-guard:golden`,
+  `feed:ui-golden` repinned (named in the log).
+
+## Two shelves: Generated · Originals (SL6, 2026-12-17; the second shelf was « To copy » until SL7 — `docs/changes/2026-12-17-saved-shelves-sl6.md`)
 The owner: "When we save content, we want to save it to that exact folder, except that exact folder already has videos
 that are not generated that we just want to copy" · "we need to be clearly able to distinguish between generated content
 and content that needs to be copied or is imported or saved from trending"; his pick: "Same folder, two shelves".
-- **Every folder** = **Generated · N** on top (outputs made in the app), then **To copy · N** (uploaded files, then the
-  Trending reels, posts and pictures). One sentinel under everything; the list is still cut at one offset for both kinds.
-- **From** = All · Generated (`ours`) · To copy (`trending`): an upload is To copy (`outputPasses`, `isUploadRow`).
+- **Every folder** = **Generated · N** on top (outputs made in the app), then **Originals · N** (uploaded files, then the
+  Trending reels, posts and pictures; « To copy » before SL7). One sentinel under everything; the list is still cut at one offset for both kinds.
+- **From** = All · Generated (`ours`) · Originals (`trending`): an upload was an original (`outputPasses`, `isUploadRow`) until UA1 gave uploads their own Imported kind.
 - **All generations** — the pane's row under All saved (`SavedTree generated`): All saved + From Generated; the count =
   outputs − uploads (`SavedTree.uploads`, `SavedDb.uploadIds`). Leaving it for a folder / the Trash sets From back to All.
 - **Every output tile** carries its foot tag (no longer team mode only): a spark + who made it (« Generated »), or an
   arrow + who uploaded it (« Uploaded ») — `TileTag` `mark`. Cards: « N generated · M to copy » (`cardWords`).
 - **Save starts in the content folder** — `store.homeInside` (inside her folders): the folder holding most of the reels
   the outputs were made from (`params.originals`, `SavedDb.sourcesOfRows`), else the one this person last saved an output
-  into, else her Generations. The Studio's Save and the Feed tile's quick Save (`findSavedOutputs` → `home`).
+  into, else her own folder (SL7; her Generations folder before). The Studio's Save and the Feed tile's quick Save (`findSavedOutputs` → `home`).
 - Golden `saved:golden` section `(sl6)`; walk `scripts/saved-cards-walk.mts` section 9.
 
 ## Save to… (Trending and Saved)
@@ -398,7 +450,7 @@ the set's finished rows, then the toast `Saved {n} to Anna / best` · Open; Sele
 each kind (`2 outputs`), "Already here" counts both. History's lightbox: not in this slice. The picker (`src/components/saved/SavePicker.tsx`; desktop a popover on the
 popup glass, the phone a tall sheet): Find a folder, the tree with counts, "Already here" (a check) where every reel already
 sits, Save. **SP3 (2026-12-03):** the picker only lists folders that exist — no New folder in it and no suggested
-"Generations" row; folders are made in Saved. No price anywhere. The For character of the
+"Generations" row (and, since SL7, no Generations folder at all); folders are made in Saved. No price anywhere. The For character of the
 lightbox (or the set's shared one, else the page's Character) rides on the save. After a save: `Saved to Anna / walking
 reels · Open` in the rail (the set bar: a toast with Open), no navigation; the tile's bookmark shows at once ("Saved",
 "Saved in 2 folders"). **PI1:** on a post's slide (every slide of a carousel — a single photo too) the picker carries a
@@ -407,13 +459,13 @@ the top of the sheet); the ids follow it (`<id>#<n>` or `<id>`), "Already here" 
 remounts per slide (its `Saved to … · Open` line belongs to the picture). On a reel: no switch. The bookmark on Trending's
 tile counts the folders holding the post or any picture of it.
 
-## Generations (SS3, 2026-12-03 — the Studio's Save)
+## The Studio's Save (SS3, 2026-12-03; « Generations » until SL7, 2026-12-21 — see « No Generations folders »)
 The owner: "in saved you have all these models, and then each model should have … a generations folder … we just put the
 outputs in there" — then: "you should be able to save wherever you want to". The Image / Video Studio's `Save` (a try's
 header; `Save {n}` in Sessions' set bar) opens **the Feed's folder picker** (`SavePicker`: Find a folder, the tree, New
-folder…) on the outputs' rows, starting on **`<her folder>/Generations`** (SL6: on her content folder first — « Two shelves » above) — her folder is the one linked to her (CF1,
+folder…) on the outputs' rows, starting on **her content folder** (SL6 — « Two shelves » above), else **her own folder** (SL7; it was `<her folder>/Generations`) — her folder is the one linked to her (CF1,
 "Her folder" below; made and linked by the lookup when she has none), shown first in the tree; no character (or a deleted
-one) → `Generations` at the top; several characters → the one most of them are of. Picked as it opens, its branch open;
+one) → nothing picked; several characters → the one most of them are of. Picked as it opens, its branch open;
 not there yet, it shows where it would go marked **New** and is made on Save (each missing name, `createSavedFolder`). Any
 folder can be picked instead. Pointers only (SO1's `saved_items.generation_id` via `POST /api/saved/items`, each carrying
 its row's character) — nothing copied, nothing spent; a folder already holding them says "Already here". The Studio names
@@ -422,11 +474,11 @@ archived rows left out); a file that is none of them (Keyframe, Draw — browser
 the toast.
 - `POST /api/saved/outputs { urls: [1–200 https URLs] }` → `{ rows (in the files' order), missing, home (a path) }`, reads
   only — `src/app/api/saved/outputs/route.ts`; `store.findOutputs`, `SavedDb.rowIdsOfUrls`; `model.generationsPathOf`,
-  `GENERATIONS_FOLDER`, `readGenerationsSaveBody`, `GENERATIONS_SAVE_MAX`.
+  `readGenerationsSaveBody`, `GENERATIONS_SAVE_MAX` (SL7: `generationsPathOf` and `GENERATIONS_FOLDER` are gone).
 - The picker's start folder (any save may name one, `PickerMode` save `home`): `savedView.homeAtOf` (there → its id, else
   the deepest folder that is), `homeOpenOf`. SP3: picked only when it exists; otherwise its branch opens with nothing picked.
 - The client: `useSaved.findSavedOutputs`; the Studio's `session/SaveTries.tsx` (`SaveButton`, `useSaveTries` → the picker
-  on `<body>`; the toast "Saved to Isa / Generations" · Open).
+  on `<body>`; the toast "Saved to Isa" · Open).
 - Golden: `saved:golden` section (o).
 
 ## Her folder (CF1, 2026-12-03 — every character owns one top-level folder)
@@ -462,7 +514,7 @@ Saved picker's Save / Move here (`SavePicker.tsx` — the one door of every outp
 output's character = its row's own (`rowCharacterOf`); a folder's = its top folder's link (CF1, any depth). One output
 made for a live character other than the folder's → `SaveGuardDialog` (the app's `.rs-dialog`): « This was made for
 Katzu. » « Save it to Elena’s folder anyway? » · [Save to Katzu instead] (only when every item is hers and her folder is
-there: her Generations, else her folder) · [Save to Elena anyway] · **[Cancel]** (main, focused; Esc / Enter / the scrim;
+there: her own folder — SL7; her Generations before) · [Save to Elena anyway] · **[Cancel]** (main, focused; Esc / Enter / the scrim;
 back to the folder list). Several at once: one question, « 3 of 5 were made for Katzu. ». A move says « Move … »; a
 move inside her own folder never asks. No question: the same character, a free folder, an unknown / deleted character,
 anything that is no output (reels, a post's pictures, uploads). The rows' characters and the names are read in the
@@ -474,7 +526,7 @@ golden `npm run save-guard:golden`; `docs/changes/2026-12-13-sg1-save-guard.md`.
 Adam: a selection of several models' outputs had to go into ONE folder. In the Saved picker, a save of outputs made for
 two live characters or more (with a folder each) shows one row above the folders: « Each model’s folder », with the split
 under it (« Aria 20 · Katzu 14 · Anna 12 »). Each output goes to the default folder of the model it was made for
-(`saveGuard.herSaveFolderOf`: her Generations, else her folder). Outputs with no known character, or whose character has
+(`saveGuard.herSaveFolderOf`: her own folder — SL7; her Generations before). Outputs with no known character, or whose character has
 no folder, stay out, and the row says so (« 3 without a model folder stay out »). Picked from the start until the user
 picks another row; hidden while « Find a folder » is in use. No SG1 question. One save per model, in sequence: one that
 fails shows its error and the picker stays open; Save again never saves an output twice. The toast: « Saved 46 to 3 models’
@@ -524,14 +576,14 @@ counts as the tree does. Before phase-bq a picture is refused in the pictures' w
   Feed's first folder of the original by path (its saved tag's first; `useSavedMarks.savedFolderOf`,
   `LbSaved.editFolderOf`). An original in no folder → the edit is not filed: **no output is ever filed on its own** —
   not a generation, not an edit, not "her folder" (CF1 only makes and links the folder; Save starts on
-  `<her folder>/Generations` and the person picks). The edit carries the original's character, so its own Save starts
+  her content folder or her own folder (SL7; `<her folder>/Generations` before) and the person picks). The edit carries the original's character, so its own Save starts
   there too.
 - **The folder list is read fresh** on mount by the Saved page, every save picker, the Feed and the Studio's saved tags
   (`useSavedTree({ fresh: true })` → `freshSavedTree`: no read while one runs or within 2 s of the last); a folder
   made or renamed elsewhere shows on the next visit without a reload.
 
 ## Goldens
-`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), Generations; SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit; RS1 + 3 in (x); FL1 354, FL3 356 — section (fl1): the Filters) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
+`npm run saved:golden` (68; SO1 151 — section (l); PI1 189 — section (m); LT1 203 — section (n), the pages; SS3 208 — section (o), the Studio's Save (Generations until SL7); SV3a 288 — section (v): loops, moves onto duplicates, a gone character's folder; SV3b 295 — section (w): what a number counts, an edit's folder, the Feed's fresh folder list; SV4 299 — section (x): every count says its unit; RS1 + 3 in (x); FL1 354, FL3 356 — section (fl1): the Filters) · `npm run mcp:saved-golden` (30; SO1 61 — section E; PI1 74 — section F) · `trending:ui-golden` (m), PI1 (q) · `trending:copy-golden` SV1, PI1 DM ·
 `studio:ui-golden` SV1 · `shell:golden` (the eight tabs, the phone switch).
 
 ## Not done / open

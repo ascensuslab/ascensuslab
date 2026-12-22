@@ -1157,9 +1157,9 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   ], [true, true, true, true, true, true, 1, true]);
 }
 
-// ── (o) SS3 (2026-12-03): the Studio's Save — the folder picker on the files' rows, starting on "<her folder>/Generations" ──
+// ── (o) SS3 (2026-12-03): the Studio's Save — the folder picker on the files' rows, starting on her folder (SL7: no Generations folder) ──
 {
-  check("(o) generationsPathOf: Generations under her folder; no folder → Generations at the top", [M.generationsPathOf("Anna"), M.generationsPathOf(null)], ["Anna/Generations", "Generations"]);
+  check("(o) SL7 REPIN: no Generations folder in the model any more (no helper, no first-place sort)", [typeof (M as Record<string, unknown>).generationsPathOf, typeof (M as Record<string, unknown>).isGenerationsName, typeof (M as Record<string, unknown>).GENERATIONS_FOLDER], ["undefined", "undefined", "undefined"]);
   const words = M.SAVED_ERR.badBody(`{ urls: [1–${M.GENERATIONS_SAVE_MAX} file URLs] }`);
   check("(o) the body: 1–200 https URLs, deduped; none, http or no list → the words", [
     M.readGenerationsSaveBody({ urls: ["https://x.test/a.png", "https://x.test/a.png", "https://x.test/b.mp4"] }), M.readGenerationsSaveBody({ urls: [] }),
@@ -1187,12 +1187,12 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   t3.add(OTHER, Q(5), { image_urls: [url(5)] });
   t3.add(U, Q(6), { character_id: ANNA, image_urls: [url(6)] });
   const g1 = await S.findOutputs(m3, U, [url(1), url(2), url(9), url(3), url(4), url(5), "https://storage.ascensuslab.com/frames/x.jpg"]);
-  check("(o) findOutputs: the rows in the files' order (a swap's two files = one row); archived, another owner's and a browser-only file = missing; the start folder = the character most are of, a tie → the first file's (Aria's — her folder made and linked)", [g1.rows, g1.missing, g1.home], [[Q(1), Q(2), Q(3)], 3, "Aria/Generations"]);
-  check("(o) … Anna Lush's → her linked Anna folder; nobody's → Generations; two of Anna's beat one of Aria's; none found → no rows", [
+  check("(o) findOutputs: the rows in the files' order (a swap's two files = one row); archived, another owner's and a browser-only file = missing; the start folder = the character most are of, a tie → the first file's (Aria's — her folder made and linked)", [g1.rows, g1.missing, g1.home], [[Q(1), Q(2), Q(3)], 3, "Aria"]); // REPIN (SL7 2026-12-21): her own folder, no Generations
+  check("(o) … Anna Lush's → her linked Anna folder; nobody's → no start (\"\"); two of Anna's beat one of Aria's; none found → no rows", [
     (await S.findOutputs(m3, U, [url(9)])).home, (await S.findOutputs(m3, U, [url(3)])).home, (await S.findOutputs(m3, U, [url(1), url(2), url(6)])).home, await S.findOutputs(m3, U, [url(5)]),
-  ], ["Anna/Generations", "Generations", "Anna/Generations", { rows: [], missing: 1, home: "Generations" }]);
-  // REPIN (SL1 2026-12-16): her folder is made with its Generations folder (store.ensureGenerations) — the Save's start
-  check("(o) … only her folder made (Aria's, linked, with its Generations), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA], ["Generations", null]], 0]);
+  ], ["Anna", "", "Anna", { rows: [], missing: 1, home: "" }]);
+  // REPIN (SL7 2026-12-21): her folder is made alone — no Generations folder with it (SL1's store.ensureGenerations is gone)
+  check("(o) … only her folder made (Aria's, linked), nothing saved", [(await m3.folders(U)).map((f) => [f.name, f.character_id ?? null]), m3.saveRows.length], [[["Anna", ANNA], ["Aria", ARIA]], 0]);
 
   // ── CF1 (2026-12-03): every character owns one top-level folder, linked by her id ──
   const cf = (id: string, parent: string | null, name: string, character_id: string | null = null): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort: 0, created_at: "", character_id });
@@ -1243,7 +1243,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   m3.charNames.delete(ISA);
   m3.characters.delete(ISA);
   const gone = await S.deleteFolder(m3, U, isa1.id, true);
-  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 3]); // REPIN (SL1 2026-12-16): + the Generations folder made with her folder
+  check("(o) CF1 her folder can't be deleted or moved under another while she is there; once she is gone it deletes as any folder", [refused, moved, gone.folders], [M.SAVED_ERR.herFolderDelete("Isabel"), M.SAVED_ERR.herFolderTop("Isabel"), 2]); // REPIN (SL7 2026-12-21): SL1's Generations folder is no longer made with hers
 
   // the picker's start folder (savedView: homeAtOf / homeOpenOf)
   const fr = (id: string, parent: string | null, name: string, sort = 0): import("@/lib/saved/model").SavedFolderRow => ({ id, parent_id: parent, name, sort, created_at: "" });
@@ -2027,15 +2027,14 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(v) A4 a loop already there: every folder drawn once (the loop from its first folder, at the top; its parent_id null), counts and paths end", [
     drawn.map((n) => `${n.level}:${n.path}:${n.total}`), drawn.find((n) => n.id === "x")?.parent_id, M.pathOf(loopRows, "z"), M.loopsAbove(loopRows, "z"), M.loopsAbove(loopRows, "t"),
   ], [["1:Top:0", "1:X:1", "2:X / Y:0", "2:X / Z:1"], null, "Y / X / Z", true, false]);
-  // SL3 (Bartolic 12-16: "make sure the generations are priority on top in subfolder"): under any folder "Generations"
-  // leads its siblings, whatever its sort or case; the others keep sort → name; the top level keeps the models first
+  // SL3 (Bartolic 12-16) put a folder named "Generations" first among its siblings; SL7 (12-21: no Generations folder) took
+  // that away — a folder of that name is any folder: siblings by sort → name, the top level keeps the models first
   const gr = (id: string, parent: string | null, name: string, sort = 0, character_id: string | null = null) => ({ ...fr(id, parent, name), sort, character_id });
   const genRows = [gr("p", null, "Picks"), gr("g0", null, "Generations"), gr("a", null, "Aria", 0, "c1"), gr("a1", "a", "bikini"), gr("a2", "a", "real uni girl", 1), gr("a3", "a", "Generations", 9), gr("a4", "a", "Archive", 0),
-    gr("p1", "p", "best"), gr("p2", "p", " generations "), gr("a21", "a2", "Generations"), gr("a22", "a2", "cut")];
-  check("(v) SL3 Generations first among a folder's subfolders (any sort, any case, at every level); the top keeps models first then sort → name", [
+    gr("p1", "p", "best"), gr("p2", "p", "generations"), gr("a21", "a2", "Generations"), gr("a22", "a2", "cut")];
+  check("(v) SL7 REPIN: no folder leads its siblings — a 'Generations' folder is ordered by sort → name like any other; the top keeps models first", [
     M.flatTree(M.buildTree(genRows, [])).map((n) => n.path),
-    M.isGenerationsName(" generations "), M.isGenerationsName("Generations 2"),
-  ], [["Aria", "Aria / Generations", "Aria / Archive", "Aria / bikini", "Aria / real uni girl", "Aria / real uni girl / Generations", "Aria / real uni girl / cut", "Generations", "Picks", "Picks /  generations ", "Picks / best"], true, false]);
+  ], [["Aria", "Aria / Archive", "Aria / bikini", "Aria / real uni girl", "Aria / real uni girl / cut", "Aria / real uni girl / Generations", "Aria / Generations", "Generations", "Picks", "Picks / best", "Picks / generations"]]);
   const m2 = new MemSaved();
   const X = await S.createFolder(m2, U, "X", null);
   const Y = await S.createFolder(m2, U, "Y", X.id);
@@ -2898,7 +2897,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   f("elena", "Elena", null, "c-elena");
   f("biker", "Biker girl", "elena");
   f("outdoor", "Outdoor lifestyle", "elena");
-  f("egens", "Generations", "elena");
+  // SL7 (12-21): no Generations folder; a generation sits loose in her own folder — the scope's `elena` itself
+
   f("aria", "Aria", null, "c-aria");
   let n = 0;
   const save = (folder: string, o: { item?: string; gen?: string; by?: string; at: string }) =>
@@ -2908,40 +2908,58 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   save("outdoor", { item: "r3", at: "2026-12-11T00:00:00Z" });
   save("aria", { item: "r1", at: "2026-12-12T00:00:00Z" }); // her reel in another girl's folder: out of scope
   save("outdoor", { gen: "g-old", by: DAN, at: "2026-12-13T00:00:00Z" });
-  save("egens", { gen: "g-adam", by: ADAM, at: "2026-12-14T00:00:00Z" });
-  const scope = ["elena", "biker", "outdoor", "egens"];
+  save("elena", { gen: "g-adam", by: ADAM, at: "2026-12-14T00:00:00Z" });
+  const scope = ["elena", "biker", "outdoor"];
   const src = (map: Record<string, string[]>) => Object.assign(Object.create(m), { sourcesOfRows: async () => new Map(Object.entries(map)) }) as typeof m;
   check("(sl6) made from a reel in her Biker girl folder → Save starts there", await S.homeInside(src({ g1: ["r1"] }), U, scope, ["g1"], DAN), "biker");
   check("(sl6) two rows from reels in two of her folders → the folder holding most (Biker girl: 2 of 3)", await S.homeInside(src({ g1: ["r1"], g2: ["r2"], g3: ["r3"] }), U, scope, ["g1", "g2", "g3"], DAN), "biker");
   check("(sl6) a reel saved only in ANOTHER girl's folder doesn't count → this person's last output folder of hers (Daniel: Outdoor)", await S.homeInside(src({ g1: ["r9"] }), U, scope, ["g1"], DAN), "outdoor");
-  check("(sl6) …another person's last one is theirs (Adam: her Generations)", await S.homeInside(m, U, scope, ["g1"], ADAM), "egens");
-  check("(sl6) no person known: the newest output save of hers, whoever saved it", await S.homeInside(m, U, scope, ["g1"], null), "egens");
-  check("(sl6) nothing of hers saved yet by this person → null (the caller keeps her Generations)", await S.homeInside(m, U, scope, ["g1"], "p-new"), null);
+  check("(sl6) …another person's last one is theirs (Adam: one loose in her own folder)", await S.homeInside(m, U, scope, ["g1"], ADAM), "elena");
+  check("(sl6) no person known: the newest output save of hers, whoever saved it", await S.homeInside(m, U, scope, ["g1"], null), "elena");
+  check("(sl6) nothing of hers saved yet by this person → null (the caller keeps her own folder)", await S.homeInside(m, U, scope, ["g1"], "p-new"), null);
   check("(sl6) no scope → null", await S.homeInside(m, U, [], ["g1"], DAN), null);
 
   const M6 = await import("@/lib/saved/model");
-  check("(sl6) card words: generated first, then to copy (Trending + uploads)", [M6.SAVED_COPY.cardWords(11, 6), M6.SAVED_COPY.cardWords(11, 6, 2), M6.SAVED_COPY.cardWords(5, 0), M6.SAVED_COPY.cardWords(6, 6), M6.SAVED_COPY.cardWords(3, 3, 3)], ["6 generated · 5 to copy", "4 generated · 7 to copy", "5 to copy", "6 generated", "3 to copy"]);
-  check("(sl6) From's words: All · Generated · To copy (the keys kept for old links)", M6.SAVED_COPY.fromOpts.map(([k, l]) => `${k}=${l}`), ["all=All", "ours=Generated", "trending=To copy"]);
+  // UA1 REPIN (12-21): the uploads still Imported are their own count between them; one counted as an Original is an original
+  check("(sl6) card words: generated, imported, originals — SL7 REPIN: 'to copy' → 'originals'; UA1 REPIN: uploads are 'imported'", [M6.SAVED_COPY.cardWords(11, 6), M6.SAVED_COPY.cardWords(11, 6, 2), M6.SAVED_COPY.cardWords(5, 0), M6.SAVED_COPY.cardWords(6, 6), M6.SAVED_COPY.cardWords(3, 3, 3), M6.SAVED_COPY.cardWords(10, 4, 1, 2), M6.SAVED_COPY.cardWords(1, 1, 0, 1)], ["6 generated · 5 originals", "4 generated · 2 imported · 5 originals", "5 originals", "6 generated", "3 imported", "1 generated · 1 imported · 8 originals", "1 original"]);
+  check("(sl6) From's words: All · Generated · Originals · Imported (the keys kept for old links) — SL7 REPIN: 'To copy' → 'Originals'; UA1: + Imported (key uploads)", M6.SAVED_COPY.fromOpts.map(([k, l]) => `${k}=${l}`), ["all=All", "ours=Generated", "trending=Originals", "uploads=Imported"]);
   const rowsT = [{ id: "a", parent_id: null, name: "A", sort: 0, created_at: "" }, { id: "b", parent_id: "a", name: "B", sort: 0, created_at: "" }];
-  const t = M6.buildTree(rowsT, [{ folder_id: "a", item_id: "r", generation_id: null, media_index: -1 }, { folder_id: "b", item_id: null, generation_id: "up1", media_index: -1 }, { folder_id: "b", item_id: null, generation_id: "g1", media_index: -1 }], undefined, new Set(["up1"]));
-  check("(sl6) the tree counts the uploads among the outputs (a folder and its parent)", [t[0].total, t[0].outputs, t[0].uploads, t[0].children[0].uploads], [3, 2, 1, 1]);
-  check("(sl6) …no upload set: not counted (absent)", "uploads" in M6.buildTree(rowsT, [], undefined)[0], false);
-  const out = (model: string, mode: string) => ({ row: { id: model, model, mode }, saves: [{ folder_id: "x", folder: "X", saved_at: "2026-12-17T00:00:00Z", character_id: null, note: null, saved_by: null }], saved_at: "2026-12-17T00:00:00Z" }) as unknown as import("@/lib/saved/model").SavedOutput;
+  const savesT = [{ folder_id: "a", item_id: "r", generation_id: null, media_index: -1 }, { folder_id: "b", item_id: null, generation_id: "up1", media_index: -1 }, { folder_id: "b", item_id: null, generation_id: "g1", media_index: -1 }];
+  const t = M6.buildTree(rowsT, savesT, undefined, { imported: new Set(["up1"]), original: new Set() });
+  check("(sl6) the tree counts the uploads among the outputs (a folder and its parent) — UA1 REPIN: the Imported ones", [t[0].total, t[0].outputs, t[0].imported, t[0].children[0].imported, t[0].upOriginals], [3, 2, 1, 1, 0]);
+  const tO = M6.buildTree(rowsT, savesT, undefined, { imported: new Set(), original: new Set(["up1"]) });
+  check("(ua1) an upload counted as an Original: counted apart (the card's originals), not Imported", [tO[0].imported, tO[0].upOriginals, M6.SAVED_COPY.cardWords(tO[0].total, tO[0].outputs, tO[0].imported, tO[0].upOriginals)], [0, 1, "1 generated · 2 originals"]);
+  const tG = M6.buildTree(rowsT, savesT, undefined, { imported: new Set(), original: new Set() });
+  check("(ua1) an upload counted as Generated: a generation like any other", [tG[0].imported, tG[0].upOriginals, M6.SAVED_COPY.cardWords(tG[0].total, tG[0].outputs, tG[0].imported, tG[0].upOriginals)], [0, 0, "2 generated · 1 original"]);
+  check("(sl6) …no upload set: not counted (absent)", ["imported" in M6.buildTree(rowsT, [], undefined)[0], "upOriginals" in M6.buildTree(rowsT, [], undefined)[0]], [false, false]);
+  const out = (model: string, mode: string, params?: Record<string, unknown>) => ({ row: { id: model, model, mode, ...(params ? { params } : {}) }, saves: [{ folder_id: "x", folder: "X", saved_at: "2026-12-17T00:00:00Z", character_id: null, note: null, saved_by: null }], saved_at: "2026-12-17T00:00:00Z" }) as unknown as import("@/lib/saved/model").SavedOutput;
   const { EDIT_MODE } = await import("@/lib/editedMediaModel");
-  const ctx = (from: "ours" | "trending") => ({ more: { ...M6.MORE_NONE, from }, facts: { now: Date.now(), makerOf: () => null, remadeOf: () => false } });
-  check("(sl6) an upload is To copy, never Generated; a generation the other way round", [M6.outputPasses(out("upload", EDIT_MODE), ctx("trending")), M6.outputPasses(out("upload", EDIT_MODE), ctx("ours")), M6.outputPasses(out("seedream", "image"), ctx("ours")), M6.outputPasses(out("seedream", "image"), ctx("trending"))], [true, false, true, false]);
+  const ctx = (from: "ours" | "trending" | "uploads") => ({ more: { ...M6.MORE_NONE, from }, facts: { now: Date.now(), makerOf: () => null, remadeOf: () => false } });
+  const froms = ["ours", "trending", "uploads"] as const;
+  const passesOf = (o: import("@/lib/saved/model").SavedOutput) => froms.filter((f) => M6.outputPasses(o, ctx(f)));
+  // UA1 REPIN (12-21, Bartolic: "uploads should count as uploads/imported unless we move it to other"): an upload is
+  // Imported (was To copy / Originals), Generated or an Original once counted so; a generation is Generated
+  check("(sl6) UA1 REPIN: an upload is Imported until counted; counted, it is Generated or an Original; a generation is Generated", [
+    passesOf(out("upload", EDIT_MODE)), passesOf(out("upload", EDIT_MODE, { saved_as: "generated" })), passesOf(out("upload", EDIT_MODE, { saved_as: "original" })), passesOf(out("upload", EDIT_MODE, { saved_as: "junk" })), passesOf(out("seedream", "image")), passesOf(out("seedream", "image", { saved_as: "original" })),
+  ], [["uploads"], ["ours"], ["trending"], ["uploads"], ["ours"], ["ours"]]);
+  const entryOf = { item: { id: "r", media: [] }, slide: null, saves: [{ folder_id: "x", folder: "X", saved_at: "2026-12-17T00:00:00Z", character_id: null, note: null, saved_by: null }], saved_at: "2026-12-17T00:00:00Z" } as unknown as import("@/lib/saved/model").SavedEntry;
+  check("(ua1) a reel / post saved from Trending is an Original: never Generated, never Imported", froms.filter((f) => M6.entryPasses(entryOf, ctx(f))), ["trending"]);
+  const urlU = M6.readSavedUrl(new URLSearchParams("from=uploads"));
+  check("(ua1) the address keeps From Imported (from=uploads), there and back", [urlU.more?.from, M6.savedSearch(urlU)], ["uploads", "from=uploads"]);
 
   const { readFileSync } = await import("node:fs");
   const page = readFileSync("src/components/saved/SavedPage.tsx", "utf8");
   const tree = readFileSync("src/components/saved/SavedTree.tsx", "utf8");
   const route = readFileSync("src/app/api/saved/outputs/route.ts", "utf8");
   const feed = readFileSync("src/components/feed/FeedNext.tsx", "utf8");
-  check("(sl6) the shelves: Generated, then the To copy heading, the uploads, the reels — one sentinel under all", [
-    page.indexOf('data-shelf="generated"') < page.indexOf('data-shelf="copy"') && page.indexOf('data-shelf="copy"') < page.indexOf("data-saved-uploads") && page.indexOf("data-saved-uploads") < page.indexOf("<TrendingReels"),
+  // UA1 REPIN: Generated, then the uploads still Imported (their own heading), then the Originals heading over the uploads
+  // counted as Originals and the reels
+  check("(sl6) the shelves: Generated, Imported, then the Originals heading, the uploads counted so, the reels — one sentinel under all", [
+    page.indexOf('data-shelf="generated"') < page.indexOf('data-shelf="imported"') && page.indexOf("data-saved-uploads") < page.indexOf('data-shelf="copy"') && page.indexOf('data-shelf="copy"') < page.indexOf("data-saved-up-originals") && page.indexOf("data-saved-up-originals") < page.indexOf("<TrendingReels"),
     (page.match(/\{hasMore && sentinelEl\}/g) ?? []).length,
   ], [true, 1]);
   check("(sl6) every output's foot tag carries its mark (made / upload), named or not", /return \{ name, date, tip, mark: up \? "upload" : "made" \};/.test(page), true);
-  check("(sl6) All generations: the pane's row = All saved with From Generated; leaving it puts From back to All", [/generated=\{tree\.folders \? \{ count: Math\.max\(0, tree\.outputs - tree\.uploads\), on: allGenOn, onPick: goAllGenerated \} : null\}/.test(page), /more: \{ \.\.\.MORE_NONE, kind: flt\.kind, from: "ours" \}/.test(page), (page.match(/\.\.\.\(allGenOn \? \{ more: \{ \.\.\.MORE_NONE, kind: flt\.kind \} \} : \{\}\)/g) ?? []).length, /data-all-generated/.test(tree)], [true, true, 2, true]);
+  check("(sl6) All generations: the pane's row = All saved with From Generated; leaving it puts From back to All", [/generated=\{tree\.folders \? \{ count: Math\.max\(0, tree\.outputs - tree\.imported - tree\.upOriginals\), on: allGenOn, onPick: goAllGenerated \} : null\}/.test(page), /more: \{ \.\.\.MORE_NONE, kind: flt\.kind, from: "ours" \}/.test(page), (page.match(/\.\.\.\(allGenOn \? \{ more: \{ \.\.\.MORE_NONE, kind: flt\.kind \} \} : \{\}\)/g) ?? []).length, /data-all-generated/.test(tree)], [true, true, 2, true]);
   check("(sl6) the Save's start: the route passes the person; the Feed's quick Save asks the server after its own guess", [/findOutputs\(dbSaved\(createAdminClient\(\), \{ columns: user\.actorColumns \}\), user\.id, b\.ok\.urls, actorOf\(user\)\)/.test(route), /findSavedOutputs\(\[it\.url\]\)/.test(feed)], [true, true]);
 }
 

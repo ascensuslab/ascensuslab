@@ -83,7 +83,7 @@ const pathOf = (id: string): string => {
 const tree = () => {
   const rows = FOLDERS.map((f) => ({ id: f.id, parent_id: f.parent, name: f.name, sort: 0, created_at: "", character_id: f.character_id }));
   const targets = OUTS.map((n) => ({ folder_id: GENS, generation_id: uid(n) }));
-  return { folders: buildTree(rows, targets, undefined, new Set([uid(UPLOAD)])), reels: 0, outputs: OUTS.length, uploads: 1, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
+  return { folders: buildTree(rows, targets, undefined, { imported: new Set([uid(UPLOAD)]), original: new Set() }), reels: 0, outputs: OUTS.length, imported: 1, folder_count: FOLDERS.length, trash: { count: 0, ready: true } };
 };
 const at0 = (n: number) => new Date(Date.UTC(2026, 11, 17, 12, 0) - n * 60_000).toISOString();
 const refs = (n: number) => [{ folder_id: GENS, folder: pathOf(GENS), saved_at: at0(n), character_id: null, note: null, saved_by: ADAM }];

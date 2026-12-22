@@ -1,7 +1,7 @@
 // SG2 (2026-12-14, Adam: a selection of several models' outputs had to go into ONE folder): the Saved picker's "Each
 // model's folder", pure. The outputs are grouped by the character each was made for (SG1's facts: their rows' origins,
 // the live characters' names) and each group goes to that character's default folder — saveGuard.herSaveFolderOf, SG1's
-// "instead": her Generations folder when it is there, else her folder. An output with no known character (none, or one
+// "instead": her own folder. An output with no known character (none, or one
 // that is gone), or whose character has no folder, is left out and said so.
 // The option is there only with 2 groups or more; one model = the picker as before.
 // Used by components/saved/SavePicker.tsx; the toasts' words by the Studio and the Feed. `npm run save-guard:golden`.
@@ -42,7 +42,7 @@ export const SAVE_SPLIT_COPY = {
   line: (groups: readonly { name: string; ids: readonly string[] }[]): string => groups.map((g) => `${g.name} ${count(g.ids.length)}`).join(" · "),
   /** "" = none left out */
   left: (n: number): string => (!n ? "" : `${count(n)} without a model folder ${n === 1 ? "stays" : "stay"} out`),
-  tip: "Saves each one into the folder of the model it was made for (her Generations folder when she has one).",
+  tip: "Saves each one into the folder of the model it was made for.",
   /** where they went — the toasts' "Saved 46 to 3 models’ folders" */
   path: (models: number): string => `${count(models)} ${models === 1 ? "model’s folder" : "models’ folders"}`,
 } as const;

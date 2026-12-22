@@ -3,7 +3,8 @@
 // /characters/[id] — one character.
 //   The header block: the breadcrumb "Characters › {name}"; the 44 px avatar; the name + the ▾ switcher (a popover on the
 //   popup glass); "…" (her settings in a sheet — CharacterSettings); "196 videos · last used today" + the id chip (copies
-//   the id, "Copied" 1.4 s); the Agency names row (AgencyNames).
+//   the id, "Copied" 1.4 s); the Agency names row (AgencyNames); MK1 her market's flag beside her name and the Market row
+//   (MarketRow — settings.market).
 //   Then References (References.tsx — her sheet of 18 numbered slots, her turn, Extras), Library (LibrarySection below —
 //   her Library folder, mounted from src/components/library/CharacterFolder.tsx), Her look (HerLook.tsx — CSW6: her words
 //   in the Character swap prompt, characters.settings.look), Voice (voiceStudio/CharacterVoiceStudio.tsx — the CRM marketing studio), Made with
@@ -77,6 +78,9 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { useScrollPlace } from "@/lib/ui/useScrollPlace";
 import { markReturn } from "@/lib/scrollPlace";
 import AgencyNames from "./AgencyNames";
+import MarketRow from "./MarketRow";
+import Flag from "@/components/ui/Flag";
+import { MARKET_COPY, marketOf, type MarketKey } from "@/lib/markets";
 import CharacterSettings from "./CharacterSettings";
 import HerLook from "./HerLook";
 import Krea2Loras from "./Krea2Loras";
@@ -437,6 +441,30 @@ export default function CharacterPage({ id }: { id: string }) {
     }
   }
 
+  /** MK1 her market: shown at once; the video defaults go with it as stored (the server keeps every other key); on a
+   *  refusal the saved one comes back and the reason toasts */
+  async function setMarket(next: MarketKey | null) {
+    const cur = cRef.current;
+    if (!cur) return;
+    const s = cur.settings ?? {};
+    settle({ ...cur, settings: { ...s, market: next } });
+    try {
+      settle(
+        await updateCharacter(cur.id, {
+          settings: {
+            ...(s.resolution ? { resolution: s.resolution } : {}),
+            ...(s.ratio ? { ratio: s.ratio } : {}),
+            ...(s.describe !== undefined ? { describe: s.describe } : {}),
+            market: next,
+          },
+        }),
+      );
+    } catch (e) {
+      settle(cur);
+      toast({ title: MARKET_COPY.failed, detail: errText(e) });
+    }
+  }
+
   /** pictures to place (slotsModel.placeFiles): ONE on a tile (`tile`: its picker, Replace, a drop on it) takes that tile
    *  — a filled one is replaced; several (the section's drop, Upload) go by their names — a leading 01–18 to that slot
    *  when it is empty (and nobody's picture is going up to it), else to Extras as "{name} 2"; no number → Extras, asking
@@ -730,6 +758,7 @@ export default function CharacterPage({ id }: { id: string }) {
   const st = stats[c.id];
   const owners = (all ?? []).map((x) => ({ id: x.id, name: x.name, agency_names: x.agency_names ?? [] }));
   const myNames = c.agency_names ?? [];
+  const market = marketOf(c.settings);
   const idLabel = copied ? CH_COPY.copied : shortCharacterId(c.id);
 
   return (
@@ -754,6 +783,7 @@ export default function CharacterPage({ id }: { id: string }) {
           <div className="col">
             <div className="nameline" ref={switchRef}>
               <span className="name">{c.name}</span>
+              {market && <Flag market={market} size={phone ? 15 : 13} />}
               {!phone && (
                 <>
                   <button
@@ -772,6 +802,7 @@ export default function CharacterPage({ id }: { id: string }) {
                     <div className="ch-swpop hl-pop" role="menu" aria-label={CH_COPY.switchTip}>
                       {(all ?? []).map((x) => {
                         const av = characterAvatar(x);
+                        const xm = marketOf(x.settings);
                         return (
                           <button
                             key={x.id}
@@ -787,6 +818,7 @@ export default function CharacterPage({ id }: { id: string }) {
                               <CharacterPic src={av} gender={x.gender} px={64} />
                             </span>
                             <span className="n">{x.name}</span>
+                            {xm && <Flag market={xm} size={10} />}
                             <span className="k tnum">{stats[x.id] ? stats[x.id].videos : ""}</span>
                           </button>
                         );
@@ -833,6 +865,7 @@ export default function CharacterPage({ id }: { id: string }) {
                 onRemove={(n) => void setAgencyNames(withoutName(myNames, n))}
               />
             )}
+            {!phone && <MarketRow key={`${c.id}-market`} market={market} onPick={(m) => void setMarket(m)} />}
           </div>
         </div>
         {phone && (
@@ -853,6 +886,7 @@ export default function CharacterPage({ id }: { id: string }) {
               onAdd={(n) => void setAgencyNames(withName(myNames, n))}
               onRemove={(n) => void setAgencyNames(withoutName(myNames, n))}
             />
+            <MarketRow key={`${c.id}-market`} market={market} phone onPick={(m) => void setMarket(m)} />
           </>
         )}
       </div>

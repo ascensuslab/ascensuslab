@@ -30,7 +30,7 @@ export function pickerRowsOf(tree: readonly SavedFolderNode[], opts: { q?: strin
   }));
 }
 
-/** CF1 (2026-12-03): the top folder a path starts in ("Anna/Generations" → Anna, case aside) moved first; no such
+/** CF1 (2026-12-03): the top folder a path starts in ("Anna/Walking reels" → Anna, case aside) moved first; no such
  *  folder, or no path → the tree as it is */
 export function leadFirst(tree: readonly SavedFolderNode[], path: string | null): SavedFolderNode[] {
   const top = (path ?? "").split("/")[0].trim().toLowerCase();
@@ -65,7 +65,7 @@ export function ancestorsOf(tree: readonly SavedFolderNode[], id: string | null)
   return out;
 }
 
-// ── SS3 (2026-12-03): the picker's start folder (`home`, a path — the Studio's "<her folder>/Generations") ──
+// ── SS3 (2026-12-03): the picker's start folder (`home`, a path — the Studio's "<her folder>[/<content folder>]") ──
 /** the start folder against the tree: `id` when it is there, else the deepest folder that is (`parent`, null = none) and
  *  the names still to make below it; null = no start folder (or a path the rules refuse) */
 export type HomeAt = { id: string | null; parent: string | null; rest: string[] };

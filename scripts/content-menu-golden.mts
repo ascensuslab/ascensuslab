@@ -130,6 +130,10 @@ check("F6 Select mode in the Studio: Put N and Copy N", M.menuPlanOf({ ...M.fact
 check("F7 no empty group, no separator at the ends", M.menuPlanOf({ ...base, edit: true }), ["edit", "sep", "download", "copy-id", "copy-link", "new-tab"]);
 check("F8 VC1: a video in the Studio's bar: Cut video right after Edit, in its group", M.menuPlanOf({ ...M.factsOf(cOut, true, 0), cut: true }).slice(0, 3), ["edit", "cut", "sep"]);
 check("F9 VC1: no cut fact → no Cut video", M.menuPlanOf(M.factsOf(cOut, true, 0)).includes("cut"), false);
+// UA1 (12-21): an uploaded file — the two categories it is not, in their own group under Save to…
+check("F10 UA1: an Imported upload, saved → Count as Generated · Count as Original after the Save group", M.menuPlanOf({ ...M.factsOf(cOut, false, 0, true), countAs: "imported" }), ["edit", "sep", "copy", "save", "unsave", "candid", "sep", "count-generated", "count-original", "sep", "download", "copy-id", "copy-link", "new-tab", "run", "studio"]);
+check("F11 UA1: counted as Generated → Original and Back to Imported; as Original → Generated and Back", [M.menuPlanOf({ ...base, countAs: "generated" }).slice(0, 3), M.menuPlanOf({ ...base, countAs: "original" }).slice(0, 3)], [["count-original", "count-imported", "sep"], ["count-generated", "count-imported", "sep"]]);
+check("F12 UA1: not an upload (null) → no Count rows", M.menuPlanOf({ ...M.factsOf(cOut, false, 0), countAs: null }).some((k) => k.startsWith("count-")), false);
 
 section("G  the wiring");
 const lb = src("src/components/lightbox/Lightbox.tsx");
@@ -150,6 +154,7 @@ check("G8 the Studio pastes the clip and is the menu's Put target", (() => {
 check("G9 Trending, Saved and All generations hand their picks and drops", ["src/components/trending/TrendingPage.tsx", "src/components/saved/SavedPage.tsx", "src/components/feed/FeedNext.tsx"].map((f) => src(f).includes("content={lbContent}")), [true, true, true]);
 check("G10 the Studio's sources and the pages share one bar item rule", ["src/components/studio/play/source/trending/TrendingSource.tsx", "src/components/studio/play/source/saved/SavedSource.tsx", "src/components/trending/TrendingPage.tsx", "src/components/saved/SavedPage.tsx"].map((f) => /barOf(Item|Entry)\(/.test(src(f))), [true, true, true, true]);
 check("G11 no native dialog in the menu", /\b(alert|confirm|prompt)\(/.test(menu), false);
+check("G13 UA1: the Count rows act on Saved's Select picks when there are some, else the clicked upload's row", [menu.includes("rows: pickedRowsNow()"), menu.includes("const rows = o.rows?.length ? o.rows : countsHere && savedOf?.row ? [savedOf.row] : [];"), src("src/components/saved/SavedPage.tsx").includes("pickedRows: () => (selOn && outSel.size ? [...outSel] : null),")], [true, true, true]);
 check("G12 VC1: Cut video only on a video right-clicked inside the Studio's bar, which the Studio registers", (() => {
   const s = src("src/components/studio/play/StudioPlay.tsx");
   const h = src("src/components/studio/play/cut/useCutInputs.tsx");

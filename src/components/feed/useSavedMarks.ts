@@ -4,13 +4,13 @@
 //   - useSavedMarks(rowIds): saved_items (RLS select-own; ≤ 100 ids a read) read straight from the browser, each row
 //     once per page visit; `refresh(rows)` reads those rows again (after a save from this page), `add(rows, folder)`
 //     marks them at once (the read confirms).
-//   - savedInOf: the marks → each row's folder PATHS ("Aria / Generations", sorted) through the Saved tree; a folder
+//   - savedInOf: the marks → each row's folder PATHS ("Aria / Walking reels", sorted) through the Saved tree; a folder
 //     the tree does not hold (deleted, in Trash) is left out — a folder this page just made is named by `fresh` until
 //     the tree's re-read lands.
 //   - savedTagOf: the tile's tag (TileTag's words) — the first path (+N more), the tooltip every path.
-//   - quickSaveHomeOf: the folder the tile's quick Save starts on — the Studio's Save's (SS3): "<her folder>/Generations"
-//     for the character the output was made with — her folder = the one linked to her (CF1, saved_folders.character_id)
-//     — else "Generations". The ONE place the Feed asks for it.
+//   - quickSaveHomeOf: the folder the tile's quick Save starts on — the Studio's Save's (SS3): her own folder for the
+//     character the output was made with — the one linked to her (CF1, saved_folders.character_id) — else nothing
+//     (SL7 2026-12-21: no Generations folder). The ONE place the Feed asks for it.
 // SV2 (2026-12-03, the owner: the Studio's session tiles should show the same Saved tag): `useSavedFiles` — the same
 //   marks for outputs known by their files (the Studio's tries); every reader re-reads after a save anywhere on the page
 //   (useSaved.onOutputsChanged), so a tag shows right after Save, no reload.
@@ -27,7 +27,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { createClient } from "@/lib/supabase/client";
 import { readSavedMarks, type MarksReadClient } from "@/lib/saved/marksRead";
 import { readRowsOfFiles, type RowsOfFilesClient, type SavedSeed } from "@/lib/saved/rowsOfFiles";
-import { folderNameOf, generationsPathOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
+import { folderNameOf, isUuid, rowCharacterOf, type SavedFolderNode } from "@/lib/saved/model";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import type { Job } from "@/lib/jobs";
 import { onOutputsChanged, onOutputsUnsaving, useSavedTree } from "@/components/saved/useSaved";
@@ -254,14 +254,15 @@ export function savedTagOf(paths: readonly string[], again = false): TileTagValu
   return { name: paths[0] ?? "", date: more, tip: `${SAVED_MARK_COPY.savedIn}\n${paths.join("\n")}${again ? `\n${SAVED_MARK_COPY.again}` : ""}` };
 }
 
-/** the quick save's start folder (see the header): the output's character → "<her folder>/Generations" — CF1: the
- *  top-level folder linked to her (saved_folders.character_id), else her name as her folder would be named (picked only
- *  when it is there — SP3); no character → "Generations". `tree` = the Saved tree's top level. */
+/** the quick save's start folder (see the header): the output's character → her own folder — CF1: the top-level folder
+ *  linked to her (saved_folders.character_id), else her name as her folder would be named (picked only when it is there —
+ *  SP3); no character → "" (nothing picked). SL7 (2026-12-21): no Generations folder; the server's answer
+ *  (store.homeInside) moves it to her content folder when it can tell. `tree` = the Saved tree's top level. */
 export function quickSaveHomeOf(job: Pick<Job, "characterId" | "params">, characters: readonly { id: string; name: string }[], tree: readonly Pick<SavedFolderNode, "name" | "character_id">[]): string {
   const c = rowCharacterOf({ character_id: job.characterId ?? null, params: job.params ?? null });
-  if (!c) return generationsPathOf(null);
+  if (!c) return "";
   const linked = tree.find((f) => f.character_id === c);
-  if (linked) return generationsPathOf(linked.name);
+  if (linked) return linked.name;
   const her = characters.find((x) => x.id === c);
-  return generationsPathOf(her ? folderNameOf(her.name) : null);
+  return her ? folderNameOf(her.name) : "";
 }

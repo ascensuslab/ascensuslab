@@ -1,7 +1,7 @@
 // SL2 (2026-12-16) — the Studio's Saved is the Saved page itself, in a real browser on fake data (saved-cards-walk's way:
 // the app's own SavedSource + SavedView + the bar's BarProvider bundled by esbuild; every request answered here,
 // anything else refused — no database, no network). A Studio-shaped page: the bar on the left (a fake place that takes
-// everything), the source pane on the right. Checked: it opens on the kept folder, its cards (Generations first, SL3),
+// everything), the source pane on the right. Checked: it opens on the kept folder, its cards (by name — SL7: no Generations folder),
 // the folder pane sticky beside the grid while the pane scrolls, Kind narrowing, the query kept and never in the URL,
 // paging by the pane's scroll (no runaway), a picture and a reel dragged into the bar, Select mode's "Put N in the bar",
 // the lightbox's "Put in the bar", the phone's + — light, dark, 390, no error.
@@ -87,22 +87,22 @@ const SHAPE = `html,body,#root{height:100%;margin:0}#root{display:flex;flex-dire
 @media (max-width:700px){.fake-studio{flex-direction:column}.fake-bar{width:auto;flex:1;min-height:160px;box-shadow:inset 0 1px 0 var(--m-edge)}}`;
 const HTML = (theme: string) => `<!doctype html><html class="${theme}" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/a.css"><style>${SHAPE}</style></head><body><div id="root"></div><script src="/a.js"></script></body></html>`;
 
-// ── the fake data: Elena › Generations (4 picture outputs, 2 video outputs) · Biker girl (5 reels) · Gym (150 reels —
+// ── the fake data: Elena › Outdoor lifestyle (4 picture outputs, 2 video outputs) · Biker girl (5 reels) · Gym (150 reels —
 //    the paging), and 2 reels saved in Elena herself ──
 const uid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const ELENA = uid(9001), BIKER = uid(9002), GENS = uid(9003), GYM = uid(9004);
+const ELENA = uid(9001), BIKER = uid(9002), OUT = uid(9003), GYM = uid(9004);
 const E = uid(8001);
 const FOLDERS = [
   { id: ELENA, name: "Elena", parent: null as string | null, character_id: E as string | null },
   { id: BIKER, name: "Biker girl", parent: ELENA as string | null, character_id: null },
-  { id: GENS, name: "Generations", parent: ELENA as string | null, character_id: null },
+  { id: OUT, name: "Outdoor lifestyle", parent: ELENA as string | null, character_id: null },
   { id: GYM, name: "Gym", parent: ELENA as string | null, character_id: null },
 ];
 type Save = { folder: string; kind: "item" | "gen"; n: number; video?: boolean };
 const SAVES: Save[] = [
   ...[1, 2, 3, 4, 5].map((n): Save => ({ folder: BIKER, kind: "item", n })),
-  ...[1, 2, 3, 4].map((n): Save => ({ folder: GENS, kind: "gen", n })),
-  ...[5, 6].map((n): Save => ({ folder: GENS, kind: "gen", n, video: true })),
+  ...[1, 2, 3, 4].map((n): Save => ({ folder: OUT, kind: "gen", n })),
+  ...[5, 6].map((n): Save => ({ folder: OUT, kind: "gen", n, video: true })),
   ...Array.from({ length: 150 }, (_, i): Save => ({ folder: GYM, kind: "item", n: 100 + i })),
   ...[9, 10].map((n): Save => ({ folder: ELENA, kind: "item", n })),
 ];
@@ -218,9 +218,9 @@ const dragTo = async (sel: string, p = page) => {
   await wait(700, p);
 };
 
-// 1 · a view kept on Elena's folder (before SL2: the folder alone) opens on her folder — the page's cards, Generations first
+// 1 · a view kept on Elena's folder (before SL2: the folder alone) opens on her folder — the page's cards
 await open({ svq: "", folder: ELENA });
-check("1 it opens on the kept folder: the Saved page's cards, Generations first (SL3)", await cards(), ["Generations", "Biker girl", "Gym"]);
+check("1 it opens on the kept folder: the Saved page's cards, by name (SL7: no folder leads)", await cards(), ["Biker girl", "Gym", "Outdoor lifestyle"]);
 check("1 the page's own parts are there: the folder pane, the title row, Kind · From, the sort", [
   await page.locator(".sts .svd-tree").count(), await page.locator(".sts .tr-heads").count(), await page.locator('.sts .tr-h2 [data-seg="Kind"]').count(), await page.locator('.sts .tr-h2 [data-seg="From"]').count(),
 ], [1, 1, 1, 1]);
@@ -236,35 +236,35 @@ check("1 the folder pane sits in the source pane, under the title rows, as tall 
 }
 await shot("6-studio-saved-elena-dark-1440");
 
-// 1b · All saved, then Elena picked in the folder pane: her branch opens there too, Generations first (SL3)
+// 1b · All saved, then Elena picked in the folder pane: her branch opens there too, by name
 await open(null);
 check("1b no kept view: All saved (the top folders in the pane, no folder open), nothing kept yet", [await page.locator(".sts .svd-tree .svd-frow .n").allTextContents(), await page.locator(".sts .svd-frow.on").count(), await kept()], [["Elena"], 0, []]);
 await page.locator('.sts .svd-tree [data-folder="' + ELENA + '"] .svd-pick').click();
 await wait(800);
-check("1b Elena picked in the pane: her subfolders open under her, Generations first; the cards the same", [
+check("1b Elena picked in the pane: her subfolders open under her, by name; the cards the same", [
   await page.locator(".sts .svd-tree .svd-frow .n").allTextContents(), await cards(), (await lastKept()).get("folder"),
-], [["Elena", "Generations", "Biker girl", "Gym"], ["Generations", "Biker girl", "Gym"], ELENA]);
+], [["Elena", "Biker girl", "Gym", "Outdoor lifestyle"], ["Biker girl", "Gym", "Outdoor lifestyle"], ELENA]);
 
 // 2 · a card opens its folder inside the Studio; the query is kept (the Studio's view), not put in the URL
-await page.locator(".sts [data-saved-folders] .svd-card", { hasText: "Generations" }).click();
+await page.locator(".sts [data-saved-folders] .svd-card", { hasText: "Outdoor lifestyle" }).click();
 await wait(800);
-check("2 the Generations card opens it here: its six outputs, no cards; kept as the Studio's Saved query", [
+check("2 the Outdoor lifestyle card opens it here: its six outputs, no cards; kept as the Studio's Saved query", [
   await page.locator(".sts .fd-tile").count(), await page.locator(".sts [data-saved-folders]").count(), (await lastKept()).get("folder"), new URL(page.url()).searchParams.get("folder"),
-], [6, 0, GENS, null]);
+], [6, 0, OUT, null]);
 // 2b · SL5: the saved tag says it is saved (one person: "Saved"), never where; pressed, it shows every folder it is in,
 // and a folder there opens here, in the Studio
 check("2b the outputs' saved tags say Saved, no folder names", [...new Set(await page.locator(".sts .fd-tile .fd-svd .nm").allTextContents())], ["Saved"]);
 await page.locator(".sts .fd-tile .fd-svd").first().click();
 await page.waitForSelector(".svd-where [data-saved-where]");
 await wait(300);
-check("2b pressed: Saved in Elena / Generations and Elena / Gym", await page.locator(".svd-where [data-saved-where] .p").allTextContents(), ["Elena / Generations", "Elena / Gym"]);
+check("2b pressed: Saved in Elena / Outdoor lifestyle and Elena / Gym", await page.locator(".svd-where [data-saved-where] .p").allTextContents(), ["Elena / Outdoor lifestyle", "Elena / Gym"]);
 await page.locator(`.svd-where [data-saved-where="${GYM}"]`).click();
 await wait(800);
 check("2b Gym picked there: it opens in the Studio (kept as the Studio's query, not in the URL)", [await page.locator(".svd-where").count(), (await lastKept()).get("folder"), new URL(page.url()).searchParams.get("folder")], [0, GYM, null]);
 await open(null);
 await page.locator('.sts .svd-tree [data-folder="' + ELENA + '"] .svd-pick').click();
 await wait(600);
-await page.locator(".sts [data-saved-folders] .svd-card", { hasText: "Generations" }).click();
+await page.locator(".sts [data-saved-folders] .svd-card", { hasText: "Outdoor lifestyle" }).click();
 await wait(800);
 
 // 3 · a picture output dragged into the bar lands at once; a reel is brought over (the Studio's clip) and lands
@@ -343,7 +343,7 @@ await wait(1200);
 check("6 Put 2 in the bar: both brought over and in the bar, in the grid's order", [clips, (await puts()).length], [["-100:1", "-100:3"], 2]);
 await page.keyboard.press("Escape");
 await wait(300);
-await open({ svq: `folder=${GENS}`, folder: "" });
+await open({ svq: `folder=${OUT}`, folder: "" });
 await page.locator(".sts .fd-tile").nth(1).click();
 await wait(700);
 const lbPut = page.locator(".sts-lbput, .lb-btn.sts-lbput");
@@ -355,14 +355,14 @@ await page.keyboard.press("Escape");
 
 // 7 · light, the phone (+ on each tile), and nothing written
 await open({ svq: "", folder: ELENA }, "light");
-check("7 light: the same cards", await cards(), ["Generations", "Biker girl", "Gym"]);
+check("7 light: the same cards", await cards(), ["Biker girl", "Gym", "Outdoor lifestyle"]);
 await shot("6-studio-saved-elena-light-1440");
 const ph = await pageAt(390, 844, true);
 await open({ svq: "", folder: ELENA }, "dark", ph);
-check("7 the phone: the same cards, inside the screen", [await cards(ph), await ph.locator(".sts [data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Generations", "Biker girl", "Gym"], true]);
+check("7 the phone: the same cards, inside the screen", [await cards(ph), await ph.locator(".sts [data-saved-folders] .svd-card").evaluateAll((cs: Element[]) => cs.every((c) => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 0.5; }))], [["Biker girl", "Gym", "Outdoor lifestyle"], true]);
 check("7 the phone: the folder menu row is as wide as the pane", await ph.evaluate(() => { const r = document.querySelector(".sts .tr-sub")!.getBoundingClientRect(); const p = document.querySelector(".src-pane")!.getBoundingClientRect(); return Math.round(r.width - p.width); }), 0);
 await shot("6-studio-saved-elena-phone-dark", ph);
-await open({ svq: `folder=${GENS}`, folder: "" }, "dark", ph);
+await open({ svq: `folder=${OUT}`, folder: "" }, "dark", ph);
 check("7 the phone: + on every output (no drag there)", [await ph.locator(".sts .fd-tile .sts-use").count(), await ph.locator(".sts .fd-tile").count()], [6, 6]);
 await ph.locator(".sts .fd-tile .sts-use").first().click();
 await wait(500);
