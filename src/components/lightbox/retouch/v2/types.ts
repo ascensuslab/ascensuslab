@@ -42,6 +42,9 @@ export type MeshCage = {
   y1: number;
   cols: number; // e.g. 4 (5x5 nodes; outer ring pinned, inner 3x3 draggable)
   rows: number;
+  /** MF1: where the points stand on her (meshCage.ts), x per row and column, y per row, rising; absent = the even grid */
+  xs?: number[][];
+  ys?: number[];
   /** Per-node displacement [dx, dy] in normalized image coords, length = (cols+1)*(rows+1) */
   offsets: Array<[number, number]>;
 };

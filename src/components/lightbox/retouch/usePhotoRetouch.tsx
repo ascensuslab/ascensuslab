@@ -9,11 +9,12 @@ import { buildAiCleanPlate, type AiPlate, type AiPlateStage } from "./v2/aiInpai
 import { mapOnMatte, partMapAtHand, segmentBodyParts, type PartMap } from "./v2/partMap";
 import { zonesFromPartMap, type PartFit } from "./v2/partZones";
 import { detectedView, paintView, placeLabels, VIEW_PARTS, type DetectedView } from "./v2/partView";
+import { cageRest, carryCage, fitCage, fitDrawn, makeCage, type CagePart } from "./v2/meshCage";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { BodyPartIcon } from "./BodyPartIcon";
 import { sliderFill } from "./sliderFill";
 import { V2GLCompositor } from "./v2/glCompositor";
-import { buildDisplacementField } from "./v2/warpEngine";
+import { buildDisplacementField, shownFrom } from "./v2/warpEngine";
 import {
   createEmptyRecipe,
   EMPTY_BODY,
@@ -61,25 +62,6 @@ function cloneRecipe(r: V2Recipe): V2Recipe {
     cages: r.cages.map((c) => ({ ...c, offsets: c.offsets.map(([dx, dy]) => [dx, dy]) })),
     pins: r.pins.map((p) => ({ ...p })),
     strokes: r.strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [x, y]) })),
-  };
-}
-
-function makeCage(label: string, x0: number, y0: number, x1: number, y1: number, cols = 4, rows = 4): MeshCage {
-  const cx0 = Math.max(0.02, Math.min(0.88, Math.min(x0, x1)));
-  const cy0 = Math.max(0.02, Math.min(0.88, Math.min(y0, y1)));
-  const cx1 = Math.max(cx0 + 0.1, Math.min(0.98, Math.max(x0, x1)));
-  const cy1 = Math.max(cy0 + 0.1, Math.min(0.98, Math.max(y0, y1)));
-  const count = (cols + 1) * (rows + 1);
-  return {
-    id: `cage-${Math.random().toString(36).slice(2, 8)}`,
-    label,
-    x0: cx0,
-    y0: cy0,
-    x1: cx1,
-    y1: cy1,
-    cols,
-    rows,
-    offsets: Array.from({ length: count }, () => [0, 0] as [number, number]),
   };
 }
 
@@ -173,7 +155,7 @@ function describeStep(prev: V2Recipe, next: V2Recipe, custom?: { label?: string;
       id: uid("step"),
       kind: "mesh",
       label: `Added ${added.label} grid`,
-      detail: `${added.cols}×${added.rows} Set-of-Mark mesh cage`,
+      detail: `${(added.cols - 1) * (added.rows - 1)} points${added.xs ? " on her outline" : ""}`,
       cageId: added.id,
       recipe: snap,
     };
@@ -403,6 +385,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [detectedOn, setDetectedOn] = useState(false);
   const [view, setView] = useState<DetectedView | null>(null);
   const [partsMissing, setPartsMissing] = useState(false);
+  const [waitingCage, setWaitingCage] = useState<CagePart | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [spaceDown, setSpaceDown] = useState(false);
@@ -563,6 +546,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setPartFit(null);
     setView(null);
     setPartsMissing(false);
+    setWaitingCage(null);
     setScaledNote(null);
     setZoom(1);
     setPan({ x: 0, y: 0 });
@@ -837,11 +821,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     return () => clearTimeout(t);
   }, [aiBgStatus, hasWarp, recipe, effectiveAnalysis, useAiBg, liveDragging, sharpen]);
 
-  // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs (and "Show detected") needs her body-part map, which fits those
-  // zones to her outline (hand-dragged masks still win: editedZones sits on top of partFit in effectiveAnalysis)
+  // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs (and "Show detected", and the Mesh tab: MF1)
+  // needs her body-part map, which fits those zones to her outline (hand-dragged masks still win: editedZones sits on top of partFit in effectiveAnalysis)
   const needParts = Boolean(
     analysis?.hasPose &&
-      (detectedOn || recipe.body.head !== 0 || recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
+      (detectedOn || tab === "mesh" || recipe.body.head !== 0 || recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
   );
   useEffect(() => {
     if (needParts && imgRef.current && analysis) startParts(imgRef.current, Promise.resolve(analysis));
@@ -998,11 +982,21 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     return [u, v];
   }, []);
 
+  /** the untouched picture's place shown at a point now: a mesh laid after other edits stands on her as she looks */
+  const shownNow = useCallback(
+    () => shownFrom(buildDisplacementField(recipeRef.current, effectiveAnalysisRef.current, imgSize.w, imgSize.h, 144)),
+    [imgSize],
+  );
+
   // Quick-drop a localized Mesh Cage over a detected body zone (or center fallback)
   const dropZoneCage = useCallback(
-    (zone: "head" | "breasts" | "waist" | "buttHips") => {
+    (zone: CagePart) => {
+      // MF1: its points on her outline where her part map shows it; else the even box over the zone
+      const map = partMapRef.current;
+      const onHer = effectiveAnalysis && map ? fitCage(zone, effectiveAnalysis, map) : null;
       let cage: MeshCage;
-      if (zone === "head" && effectiveAnalysis?.head) {
+      if (onHer) cage = carryCage(onHer, shownNow());
+      else if (zone === "head" && effectiveAnalysis?.head) {
         const h = effectiveAnalysis.head;
         cage = makeCage("Head", h.boxLeft, h.boxTop, h.boxRight, h.neckEnd);
       } else if (zone === "breasts" && effectiveAnalysis?.chest) {
@@ -1018,12 +1012,25 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         cage = makeCage("Custom", 0.25, 0.25, 0.75, 0.75);
       }
       const next = cloneRecipe(recipeRef.current);
+      // the same part again before a point of it moved: one box, not two on top of each other
+      next.cages = next.cages.filter((c) => c.label !== cage.label || c.offsets.some(([dx, dy]) => dx !== 0 || dy !== 0));
       next.cages.push(cage);
       commitChange(next);
       setShowMeshLines(true);
     },
-    [effectiveAnalysis, commitChange],
+    [effectiveAnalysis, commitChange, shownNow],
   );
+
+  // MF1: a box asked for while her outline is still being found is laid the moment it is there, on her
+  const askCage = (zone: CagePart) => (partsStatus === "running" ? setWaitingCage(waitingCage === zone ? null : zone) : dropZoneCage(zone));
+  useEffect(() => {
+    if (!waitingCage || partsStatus === "running") return;
+    const t = setTimeout(() => {
+      setWaitingCage(null);
+      dropZoneCage(waitingCage);
+    });
+    return () => clearTimeout(t);
+  }, [waitingCage, partsStatus, dropZoneCage]);
 
   // Stage pointer interaction (Mesh Grid / Pins / Push / Skin Heal)
   const onStagePointerDown = useCallback(
@@ -1280,8 +1287,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           const stride = cage.cols + 1;
           const r = Math.floor(drag.idx / stride);
           const c = drag.idx % stride;
-          const restX = cage.x0 + (c / cage.cols) * (cage.x1 - cage.x0);
-          const restY = cage.y0 + (r / cage.rows) * (cage.y1 - cage.y0);
+          const [restX, restY] = cageRest(cage, c, r);
           // Clamp displacement inside the box to keep mesh smooth
           const maxDx = (cage.x1 - cage.x0) * 0.45;
           const maxDy = (cage.y1 - cage.y0) * 0.45;
@@ -1343,7 +1349,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setDrawBox(null);
         if (Math.abs(u - drag.x0) > 0.05 && Math.abs(v - drag.y0) > 0.05) {
           const next = cloneRecipe(recipeRef.current);
-          next.cages.push(makeCage("Region", drag.x0, drag.y0, u, v, 4, 4));
+          next.cages.push(fitDrawn(drag.x0, drag.y0, u, v, effectiveAnalysisRef.current, partMapRef.current, shownNow()));
           commitChange(next);
           setShowMeshLines(true);
         }
@@ -1352,7 +1358,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
       endLiveEdit();
     },
-    [toNorm, commitChange, endLiveEdit],
+    [toNorm, commitChange, endLiveEdit, shownNow],
   );
 
   // Undo / Redo / Reset / Load Agent Demo / Save / Download
@@ -2056,8 +2062,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                   for (let c = 1; c < cage.cols; c++) {
                     const idx = r * stride + c;
                     const [dx, dy] = cage.offsets[idx] ?? [0, 0];
-                    const rx = (cage.x0 + (c / cage.cols) * (cage.x1 - cage.x0)) * W;
-                    const ry = (cage.y0 + (r / cage.rows) * (cage.y1 - cage.y0)) * H;
+                    const [ru, rv] = cageRest(cage, c, r);
+                    const rx = ru * W;
+                    const ry = rv * H;
                     const tx = rx + dx * W;
                     const ty = ry + dy * H;
                     const moved = Math.hypot(dx * W, dy * H) > 1.5;
@@ -2089,9 +2096,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               const nodePos = (c: number, r: number): [number, number] => {
                 const idx = r * stride + c;
                 const [dx, dy] = cage.offsets[idx] ?? [0, 0];
-                const u = cage.x0 + (c / cage.cols) * (cage.x1 - cage.x0) + dx;
-                const v = cage.y0 + (r / cage.rows) * (cage.y1 - cage.y0) + dy;
-                return [u * displaySize.w, v * displaySize.h];
+                const [u, v] = cageRest(cage, c, r);
+                return [(u + dx) * displaySize.w, (v + dy) * displaySize.h];
               };
 
               const lines: Array<[number, number, number, number]> = [];
@@ -2574,23 +2580,21 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
           {meshMode === "grid" && (
             <>
-              <p className="v2-help">
-                Drop a mesh box on any area (or drag directly on the photo to draw one), then pull the white dots to sculpt. Outer edges stay pinned.
-              </p>
-              <span className="v2-sec-label">Quick-drop mesh grid on:</span>
+              <p className="v2-help">Pull a dot to shape her. Drag on the photo for a box of your own.</p>
               <div className="v2-chip-row">
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("head")}>
-                  + Head
-                </button>
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("breasts")}>
-                  + Breasts
-                </button>
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("waist")}>
-                  + Waist
-                </button>
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("buttHips")}>
-                  + Butt / Hips
-                </button>
+                {(
+                  [
+                    ["head", "Head"],
+                    ["breasts", "Breasts"],
+                    ["waist", "Waist"],
+                    ["buttHips", "Butt / Hips"],
+                    ["thighs", "Thighs"],
+                  ] as const
+                ).map(([zone, lbl]) => (
+                  <button key={zone} type="button" className={`v2-chip${waitingCage === zone ? " on" : ""}`} aria-busy={waitingCage === zone} onClick={() => askCage(zone)}>
+                    + {lbl}
+                  </button>
+                ))}
               </div>
               {recipe.cages.length > 0 && (
                 <>

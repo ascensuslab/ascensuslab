@@ -35,7 +35,7 @@ const TORSO = VIEW_PARTS.length + 1;
 const IDS = TORSO + 1;
 
 /** the breasts as the detector boxed them (an oval in each box), or the sliders' circles where it found none */
-function breastOvals(a: BodyAnalysis): { cx: number; cy: number; rx: number; ry: number }[] {
+export function breastOvals(a: BodyAnalysis): { cx: number; cy: number; rx: number; ry: number }[] {
   const c = a.chest;
   if (!c) return [];
   const boxes = (a.parts ?? [])

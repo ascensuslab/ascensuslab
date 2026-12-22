@@ -391,5 +391,50 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("a slider's ink runs from its rest to its knob", [sliderFill(-60), sliderFill(50), sliderFill(0), sliderFill(30, 0), sliderFill(5, 5, 40)], [{ "--a": "20%", "--b": "50%" }, { "--a": "50%", "--b": "75%" }, { "--a": "50%", "--b": "50%" }, { "--a": "0%", "--b": "30%" }, { "--a": "0%", "--b": "0%" }]);
 }
 
+// ── MF1 (2026-12-22): the mesh's points on her outline, and a point carries the picture under it ──
+{
+  const { cageMover, cageRest, carryCage, fitCage, fitDrawn, makeCage } = await import("@/components/lightbox/retouch/v2/meshCage");
+  const { buildDisplacementField, shownFrom } = await import("@/components/lightbox/retouch/v2/warpEngine");
+  const { createEmptyRecipe } = await import("@/components/lightbox/retouch/v2/types");
+  const { PART } = await import("@/components/lightbox/retouch/v2/partMap");
+  type Analysis = NonNullable<Parameters<typeof fitCage>[1]>;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  // her trunk is an hourglass: 0.6 wide at the top and the bottom, 0.4 at the waist (v = 0.5)
+  const w = 200;
+  const h = 400;
+  const data = new Uint8Array(w * h);
+  const half = (v: number) => 0.2 + 0.1 * Math.min(1, Math.abs(v - 0.5) / 0.15);
+  for (let y = 40; y < 380; y++) for (let x = 0; x < w; x++) if (Math.abs((x + 0.5) / w - 0.5) < half((y + 0.5) / h)) data[y * w + x] = PART.torso;
+  const map = { w, h, data };
+  const a = { width: 1000, height: 2000, maskW: 0, maskH: 0, alpha: null, waist: { cx: 0.5, cy: 0.52, rx: 0.2, ry: 0.08 }, chest: null, hips: null, head: null, thighs: { left: null, right: null }, shoulders: null, neckBand: null } as unknown as Analysis;
+  const waist = fitCage("waist", a, map)!;
+  const at = (c: number, r: number, cage = waist) => cageRest(cage, c, r).map(r2);
+  // half a step of the row search
+  const within = (got: number[], want: number[]) => got.every((g, i) => Math.abs(g - want[i]) < 0.015);
+  check("the waist's middle points stand on her edges at its narrowest line", [within(at(1, 2), [0.3, 0.5]), within(at(2, 2), [0.5, 0.5]), within(at(3, 2), [0.7, 0.5])], [true, true, true]);
+  check("the rows above and below follow her outline out", [at(1, 1)[0] < 0.27, at(3, 3)[0] > 0.73, waist.x0 < 0.2, waist.x1 > 0.8], [true, true, true, true]);
+  check("a part her map does not show has no fitted box", [fitCage("head", a, map), fitCage("thighs", a, map)], [null, null]);
+
+  const rec = createEmptyRecipe();
+  const pull = structuredClone(waist);
+  pull.offsets[2 * 5 + 1] = [0.05, 0]; // her left edge in by 5 % of the picture
+  rec.cages = [pull];
+  const near = (got: [number, number], want: [number, number]) => Math.hypot(got[0] - want[0], got[1] - want[1]) < 0.004;
+  const field = buildDisplacementField(rec, a, 1000, 2000, 201);
+  const from = shownFrom(field);
+  const [lx, ly] = cageRest(waist, 1, 2);
+  check("a pulled point carries what lay under it; the points beside it hold; nothing moves at the box's border", [near(from(lx + 0.05, ly), [lx, ly]), near(from(...cageRest(waist, 2, 2)), cageRest(waist, 2, 2)), near(from(...cageRest(waist, 1, 1)), cageRest(waist, 1, 1)), cageMover(pull)(waist.x0 + 1e-9, ly)[0] < 1e-6], [true, true, true, true]);
+  const even = makeCage("Region", 0.2, 0.2, 0.8, 0.8);
+  even.offsets[2 * 5 + 2] = [0.04, -0.03];
+  const move = cageMover(even);
+  check("the same in an even box", [move(0.5, 0.5).map(r2), move(0.65, 0.5).map(r2), move(0.5, 0.35).map(r2)], [[0.04, -0.03], [0, 0], [0, 0]]);
+
+  const again = carryCage(waist, from);
+  check("a box laid after an edit stands on her as she looks now", [within([cageRest(again, 1, 2)[0]], [0.35]), within([cageRest(again, 3, 2)[0]], [0.7])], [true, true]);
+  const drawn = fitDrawn(0.55, 0.3, 0.95, 0.7, a, map);
+  const inside = fitDrawn(0.35, 0.4, 0.65, 0.6, a, map);
+  check("a drawn box puts its middle points on the edge that runs through it, and is named by what it covers; inside her it stays even", [r2(cageRest(drawn, 2, 2)[0]), drawn.label, inside.xs === undefined, inside.label], [0.7, "Waist", true, "Waist"]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

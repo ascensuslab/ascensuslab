@@ -1,4 +1,5 @@
-import type { BodyAnalysis, MeshCage, PushStroke, V2Recipe, WarpPin } from "./types";
+import { cageMover } from "./meshCage";
+import type { BodyAnalysis, PushStroke, V2Recipe, WarpPin } from "./types";
 
 export type FieldGrid = {
   w: number;
@@ -47,56 +48,12 @@ function sampleField(data: Float32Array, w: number, h: number, u: number, v: num
   ];
 }
 
-/**
- * Evaluate a localized MeshCage's forward offset (dx, dy) at normalized point (u, v)
- * using smooth cubic-weighted Catmull/bilinear interpolation over the cage grid.
- * Outer boundary nodes are pinned to (0, 0), guaranteeing C1 continuity outside the box.
- */
-function evalCageOffset(cage: MeshCage, u: number, v: number): [number, number] {
-  if (u <= cage.x0 || u >= cage.x1 || v <= cage.y0 || v >= cage.y1) return [0, 0];
-  const nx = ((u - cage.x0) / (cage.x1 - cage.x0)) * cage.cols;
-  const ny = ((v - cage.y0) / (cage.y1 - cage.y0)) * cage.rows;
-  const stride = cage.cols + 1;
-
-  // Smooth B-spline-like basis across neighboring nodes (radius 2 cells) for buttery organic warps
-  const ix0 = Math.max(0, Math.floor(nx) - 1);
-  const ix1 = Math.min(cage.cols, Math.ceil(nx) + 1);
-  const iy0 = Math.max(0, Math.floor(ny) - 1);
-  const iy1 = Math.min(cage.rows, Math.ceil(ny) + 1);
-
-  let dx = 0;
-  let dy = 0;
-  let wSum = 0;
-
-  const bspline = (d: number) => {
-    const a = Math.abs(d);
-    if (a >= 2) return 0;
-    if (a < 1) return (4 - 6 * a * a + 3 * a * a * a) / 6;
-    const t = 2 - a;
-    return (t * t * t) / 6;
+/** The untouched picture's place shown at (u, v) once a field is on it. */
+export function shownFrom(f: FieldGrid): (u: number, v: number) => [number, number] {
+  return (u, v) => {
+    const [du, dv] = sampleField(f.data, f.w, f.h, u, v);
+    return [u + du, v + dv];
   };
-
-  for (let r = iy0; r <= iy1; r++) {
-    const wy = bspline(ny - r);
-    if (wy <= 0) continue;
-    for (let c = ix0; c <= ix1; c++) {
-      const wx = bspline(nx - c);
-      if (wx <= 0) continue;
-      const w = wx * wy;
-      const off = cage.offsets[r * stride + c];
-      if (off) {
-        dx += off[0] * w;
-        dy += off[1] * w;
-      }
-      wSum += w;
-    }
-  }
-  if (wSum <= 1e-6) return [0, 0];
-  // Smooth taper to zero right at the outer box border so no seam is ever visible
-  const bx = Math.min((u - cage.x0) / (cage.x1 - cage.x0), (cage.x1 - u) / (cage.x1 - cage.x0));
-  const by = Math.min((v - cage.y0) / (cage.y1 - cage.y0), (cage.y1 - v) / (cage.y1 - cage.y0));
-  const edge = smoothstep(0, 0.16, Math.min(bx, by));
-  return [(dx / wSum) * edge, (dy / wSum) * edge];
 }
 
 /**
@@ -579,20 +536,28 @@ export function buildDisplacementField(
   }
 
   // ── 2) Localized Mesh Cages (Grid Mode) ──
-  if (recipe.cages.length > 0) {
-    for (let y = 0; y < h; y++) {
+  for (const cage of recipe.cages) {
+    if (!cage.offsets.some(([dx, dy]) => dx !== 0 || dy !== 0)) continue;
+    const move = cageMover(cage);
+    for (let y = Math.max(0, Math.floor(cage.y0 * (h - 1))); y <= Math.min(h - 1, Math.ceil(cage.y1 * (h - 1))); y++) {
       const v = y / (h - 1);
-      for (let x = 0; x < w; x++) {
+      for (let x = Math.max(0, Math.floor(cage.x0 * (w - 1))); x <= Math.min(w - 1, Math.ceil(cage.x1 * (w - 1))); x++) {
         const u = x / (w - 1);
-        for (const cage of recipe.cages) {
-          // Backward approximation: subtract forward cage offset (with 1 fixed-point refinement step)
-          const [ox1, oy1] = evalCageOffset(cage, u, v);
-          if (ox1 === 0 && oy1 === 0) continue;
-          const [ox2, oy2] = evalCageOffset(cage, u - ox1, v - oy1);
-          const idx = (y * w + x) * 2;
-          data[idx] -= ox2;
-          data[idx + 1] -= oy2;
+        // backwards: the place p that the box carries here, p + move(p) = (u, v), found by going back step by step
+        let [ox, oy] = move(u, v);
+        for (let k = 0; k < 6; k++) {
+          const [nx, ny] = move(u - ox, v - oy);
+          // half a step: a hard pull must not swing between two answers
+          const ax = ox + (nx - ox) * 0.7;
+          const ay = oy + (ny - oy) * 0.7;
+          const done = Math.abs(ax - ox) + Math.abs(ay - oy) < 1e-4;
+          ox = ax;
+          oy = ay;
+          if (done) break;
         }
+        const idx = (y * w + x) * 2;
+        data[idx] -= ox;
+        data[idx + 1] -= oy;
       }
     }
   }

@@ -38,6 +38,6 @@ change.
 
 ## Checked
 
-`edit-tool:golden` 61/61 (7 new), tsc, lint, `wan:golden`, build. In Chromium on the six test pictures, light and dark at 1440 and
-at 390: no console errors, 60 fps while dragging with the colours on; memory as in SF1 (1.56 GB at most, 0.4 GB at rest).
+`edit-tool:golden` 61/61 (7 new), tsc, lint, `wan:golden`, build. The colours were drawn for all six test pictures and looked at. In
+Chromium on one of them, light and dark at 1440 and at 390: no console errors, 60 fps while dragging with the colours on; memory as in SF1 (1.56 GB at most, 0.4 GB at rest).
 Not checked: a logged-in walk in the app itself (no keys in this container).
