@@ -30,6 +30,7 @@ uniform sampler2D uField;
 uniform vec2 uImgSize;
 uniform vec2 uFieldSize;
 uniform float uBgLock;      // 0.0 = single-layer warp, 1.0 = full two-layer foreground-only warp
+uniform float uPlateWhole;  // 1.0 = uBgClean is good right up to the picture's own pixels, so it is the background wherever she moved
 uniform float uCompare;     // 1.0 = show untouched original
 uniform float uInspect;     // 0 = normal, 1 = mask overlay, 2 = clean plate preview
 uniform float uFastPreview; // 1.0 = 1-tap hardware bilinear during live drag, 0.0 = full 16-tap Catmull-Rom
@@ -113,6 +114,8 @@ vec3 sampleBase(vec2 uv) {
   vec4 fg;
   if (uFastPreview > 0.5) {
     fg = texture(uFgMatte, fgUv);
+  } else if (uPlateWhole > 0.5) {
+    fg = sampleSharp(uFgMatte, fgUv);
   } else {
     // Check a resolution-scaled 2-ring neighborhood (~0.68% of long side, ~14px at 2K) of the original
     // matte so wispy flyaway hair strands sticking out past the crown are cleanly erased to uBgClean!
@@ -144,7 +147,9 @@ vec3 sampleBase(vec2 uv) {
 
   // Only reveal uBgClean inside the original silhouette (+ tight 2.5px hair fringe) with a smooth transition
   float moveWeight = smoothstep(0.0001, 0.0022, dLen);
-  float useClean = smoothstep(0.01, 0.32, origANear) * moveWeight;
+  // BP5: LaMa's plate is the picture itself outside its hole and carries on from there, so it is used as it is: stopping
+  // short of the hole's edge left a thin line of her old outline, and half a fence post
+  float useClean = uPlateWhole > 0.5 ? moveWeight : smoothstep(0.01, 0.32, origANear) * moveWeight;
   vec3 bg = mix(origCol, cleanBg, useClean);
 
   // Smoothly blend warped foreground over the locked background, keeping untouched zones crisp
@@ -302,6 +307,7 @@ export class V2GLCompositor {
   private fieldW = 2;
   private fieldH = 2;
   private hasLayers = false;
+  private plateWhole = false;
 
   private uLoc: Record<string, WebGLUniformLocation | null> = {};
 
@@ -347,6 +353,7 @@ export class V2GLCompositor {
       "uImgSize",
       "uFieldSize",
       "uBgLock",
+      "uPlateWhole",
       "uCompare",
       "uInspect",
       "uFastPreview",
@@ -415,11 +422,14 @@ export class V2GLCompositor {
     upload(this.texBgClean, layers.bgCleanCanvas);
     upload(this.texFgMatte, layers.fgCanvas);
     upload(this.texSkin, layers.skinCanvas);
+    this.plateWhole = false;
     this.hasLayers = true;
   }
 
-  uploadBgClean(canvas: HTMLCanvasElement): void {
+  /** `whole`: the plate needs no original pixels round her old outline (LaMa's); see uPlateWhole */
+  uploadBgClean(canvas: HTMLCanvasElement, whole = false): void {
     const gl = this.gl;
+    this.plateWhole = whole;
     gl.bindTexture(gl.TEXTURE_2D, this.texBgClean);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, 0);
@@ -462,6 +472,7 @@ export class V2GLCompositor {
     gl.uniform2f(this.uLoc.uImgSize, this.imgW, this.imgH);
     gl.uniform2f(this.uLoc.uFieldSize, this.fieldW, this.fieldH);
     gl.uniform1f(this.uLoc.uBgLock, this.hasLayers ? params.bgLock : 0);
+    gl.uniform1f(this.uLoc.uPlateWhole, this.plateWhole ? 1 : 0);
     gl.uniform1f(this.uLoc.uCompare, params.compare ? 1 : 0);
     gl.uniform1f(this.uLoc.uInspect, this.hasLayers ? params.inspect : 0);
     gl.uniform1f(this.uLoc.uFastPreview, params.fast ? 1 : 0);

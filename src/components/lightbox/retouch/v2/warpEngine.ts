@@ -328,6 +328,29 @@ function relaxFoldovers(data: Float32Array, w: number, h: number, iters = 6): vo
   }
 }
 
+/** Does the picture's top edge cut her head? One that only comes near it (cutTop false) scales freely over the locked
+ *  background (BP4). */
+const isCut = (hd: NonNullable<BodyAnalysis["head"]>, lockBackground: boolean) => (lockBackground && hd.cutTop !== undefined ? hd.cutTop : hd.boxTop <= 0.015);
+
+/**
+ * BP6 (2026-12-22, Bartolic: "when her head is like cropped a little on the top and then we try to make it smaller … it kinda
+ * pulls down"): a head the picture cuts has no crown to bring down. Shrinking it towards the chin, pinned to the top edge,
+ * made it narrow and long. It shrinks towards the top edge instead, the same in both directions: the cut stays at the edge,
+ * the chin comes up, and her body follows, evenly longer from the chin to the bottom edge (head −50 on a head a quarter of
+ * the picture high: 4 %). Returns how far above its source a row lands (both 0..1), or null when the head is whole, bigger
+ * or untouched.
+ */
+export function cutHeadLift(amount: number, head: BodyAnalysis["head"], lockBackground: boolean): ((v: number) => number) | null {
+  if (amount >= 0 || !head || !isCut(head, lockBackground)) return null;
+  const s = headScale(amount);
+  const chin = Math.min(0.95, head.chinY);
+  const chinNow = chin * s;
+  return (v) => (v <= chinNow ? v * (1 / s - 1) : ((chin - chinNow) * (1 - v)) / (1 - chinNow));
+}
+
+/** the Head slider's scale: ±27 % at ±100 */
+const headScale = (amount: number) => 1 + (amount / 100) * 0.27;
+
 /**
  * Computes the complete backward displacement field from Body sliders + Mesh Cages + Free Pins + Push Strokes.
  * Runs in ~2-5 ms on CPU at 180px long side for 60 FPS interactive sculpting.
@@ -364,8 +387,12 @@ export function buildDisplacementField(
 
   // ── 1) Automatic Body Proportion Warps (all consistent polarity: - smaller/slimmer, + bigger/fuller) ──
   if (hasBody && analysis?.hasPose) {
+    const lift = cutHeadLift(b.head, analysis.head, recipe.lockBackground);
     for (let y = 0; y < h; y++) {
-      const v = y / (h - 1);
+      const vOut = y / (h - 1);
+      // everything below reads the picture where the lift takes this row from, so each zone stays on its part of her
+      const up = lift ? lift(vOut) : 0;
+      const v = vOut + up;
       for (let x = 0; x < w; x++) {
         const u = x / (w - 1);
         let du = 0;
@@ -403,19 +430,12 @@ export function buildDisplacementField(
 
           const wHead = vWeight * hWeight * topWeight;
           if (wHead > 0.001) {
-            const s = 1 + (b.head / 100) * 0.27;
+            const s = headScale(b.head);
             const k = (1 / s - 1) * wHead;
             const yExtra = v > pivotY ? smoothstep(neckEnd, pivotY, v) : 1.0;
             du += (u - pivotX) * k;
-            let dvHead = (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
-            // a head the picture cuts stays joined to its top edge; one that only comes near it (cutTop false) scales freely
-            // over the locked background (BP4)
-            const cut = recipe.lockBackground && hd.cutTop !== undefined ? hd.cutTop : topEdge <= 0.015;
-            if (cut && dvHead < 0 && v < pivotY) {
-              const borderPin = smoothstep(0.0, Math.max(0.08, boxH * 0.36), v);
-              dvHead *= borderPin;
-            }
-            dv += dvHead;
+            // BP6: a head the picture cuts gets its height from the lift
+            if (!lift || v > pivotY) dv += (v - pivotY) * k * (v > pivotY ? 0.35 + 0.65 * yExtra : 1.0);
           }
         }
 
@@ -553,7 +573,7 @@ export function buildDisplacementField(
 
         const idx = (y * w + x) * 2;
         data[idx] = du;
-        data[idx + 1] = dv;
+        data[idx + 1] = dv + up;
       }
     }
   }

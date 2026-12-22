@@ -249,5 +249,61 @@ check("the file's name from its address (decoded, no query); a bare one gets a d
   check("a plain gap's own background goes on beside it; at her open side and deep behind her MI-GAN's fill stays", [at(108), at(256), at(180)], [[110, 112, 108], [20, 90, 140], [20, 90, 140]]);
 }
 
+// ── BP5 + SP1 (2026-12-22): the squares LaMa fills her place from, and whether a map from the graphics chip lies on her ──
+{
+  const { boxOf, fillTiles } = await import("@/components/lightbox/retouch/v2/fillTiles");
+  const { mapOnMatte, PART } = await import("@/components/lightbox/retouch/v2/partMap");
+  const mark = new Uint8Array(20 * 10);
+  mark[3 * 20 + 4] = 1;
+  mark[7 * 20 + 15] = 1;
+  check("the hole's box; nothing marked is no box", [boxOf(mark, 20, 10), boxOf(new Uint8Array(200), 20, 10)], [{ x0: 4, y0: 3, x1: 16, y1: 8 }, null]);
+
+  const W = 896;
+  const H = 1600;
+  const holes = [
+    { x0: 100, y0: 200, x1: 800, y1: 1600 }, // standing, cut at the knees
+    { x0: 0, y0: 0, x1: 896, y1: 1600 }, // the whole picture
+    { x0: 400, y0: 300, x1: 520, y1: 420 }, // far away
+  ];
+  const covers = holes.map((b) => {
+    const tiles = fillTiles(b, W, H);
+    const inside = tiles.every((t) => t.x >= 0 && t.y >= 0 && t.x + t.side <= W && t.y + t.side <= H);
+    let all = true;
+    for (let y = b.y0; y < b.y1; y += 20) for (let x = b.x0; x < b.x1; x += 20) if (!tiles.some((t) => x >= t.x && x < t.x + t.side && y >= t.y && y < t.y + t.side)) all = false;
+    return [tiles.length, inside, all, tiles.every((t, i) => !i || t.y >= tiles[i - 1].y)];
+  });
+  check("at most three squares, inside the picture, over the whole hole, from her head down", covers, [[2, true, true, true], [3, true, true, true], [1, true, true, true]]);
+  check("she is small: the square stays close to her, so the fill stays sharp", fillTiles(holes[2], W, H)[0].side, 493);
+
+  const map = { w: 10, h: 10, data: new Uint8Array(100) };
+  const alpha = new Float32Array(20 * 20);
+  for (let y = 0; y < 10; y++) for (let x = 2; x < 6; x++) map.data[y * 10 + x] = PART.torso;
+  for (let y = 0; y < 20; y++) for (let x = 4; x < 12; x++) alpha[y * 20 + x] = 1;
+  const off = { ...map, data: new Uint8Array(100).fill(PART.torso) };
+  check("a map on her matte scores 1; one that calls everything her scores her share of the picture", [mapOnMatte(map, alpha, 20, 20), mapOnMatte(off, alpha, 20, 20)], [1, 0.4]);
+}
+
+// ── BP6 (2026-12-22): a head the picture's top cuts shrinks towards that edge, in proportion ──
+{
+  const { buildDisplacementField, cutHeadLift } = await import("@/components/lightbox/retouch/v2/warpEngine");
+  const { createEmptyRecipe } = await import("@/components/lightbox/retouch/v2/types");
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const head = { cx: 0.5, cy: 0.12, rx: 0.1, ry: 0.12, chinY: 0.25, boxLeft: 0.38, boxRight: 0.62, boxTop: 0, neckEnd: 0.32, hairMinX: 0.4, hairMaxX: 0.6, hairMinY: 0, hairMaxY: 0.28, cutTop: true };
+  const lift = cutHeadLift(-50, head, true)!;
+  const s = 1 - 0.27 / 2;
+  check("Cut head: the cut stays at the edge, the chin comes up to s times its height, the bottom edge stays", [lift(0), r3(0.25 * s + lift(0.25 * s)), r3(lift(1))], [0, 0.25, 0]);
+  check("only a cut head that gets smaller: whole, bigger, untouched and headless are left alone", [cutHeadLift(-50, { ...head, cutTop: false }, true), cutHeadLift(50, head, true), cutHeadLift(0, head, true), cutHeadLift(-50, null, true)], [null, null, null, null]);
+  const rec = createEmptyRecipe();
+  rec.body.head = -50;
+  const f = buildDisplacementField(rec, { hasPose: true, head } as unknown as Parameters<typeof buildDisplacementField>[1], 1000, 1000, 201);
+  const at = (u: number, v: number) => {
+    const i = (Math.round(v * 200) * f.w + Math.round(u * 200)) * 2;
+    return [f.data[i], f.data[i + 1]];
+  };
+  const [du] = at(0.58, 0.1);
+  const [, dv] = at(0.5, 0.1);
+  check("in her head it is as much narrower as it is shorter", [r3(du / 0.08), r3(dv / 0.1)], [r3(1 / s - 1), r3(1 / s - 1)]);
+}
+
 console.log(`edit-tool golden: ${pass}/${pass + fail}`);
 if (fail) process.exit(1);

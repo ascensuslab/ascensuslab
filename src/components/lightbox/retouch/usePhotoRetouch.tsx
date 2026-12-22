@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RetouchOpts, RetouchSession, UseRetouch } from "@/components/lightbox/retouch/types";
 import { saveEditedMedia, type SavedEdit } from "@/lib/editedMedia";
-import { analyzePhotoSubject } from "./v2/detectSubject";
+import { analyzePhotoSubject, warmPhotoAnalysis } from "./v2/detectSubject";
 import { buildTwoLayers, type TwoLayerTextures } from "./v2/cleanPlate";
-import { buildAiCleanPlate, type AiPlateStage } from "./v2/aiInpaint";
-import { segmentBodyParts } from "./v2/partMap";
+import { buildAiCleanPlate, type AiPlate, type AiPlateStage } from "./v2/aiInpaint";
+import { gpuReady } from "./v2/modelWorker";
+import { mapOnMatte, partMapAtHand, segmentBodyParts, type PartMap } from "./v2/partMap";
 import { zonesFromPartMap, type PartFit } from "./v2/partZones";
 import { BodyPartIcon } from "./BodyPartIcon";
 import { V2GLCompositor } from "./v2/glCompositor";
@@ -381,11 +382,14 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [aiBgInfo, setAiBgInfo] = useState<string | null>(null);
   const [useAiBg, setUseAiBg] = useState(true);
   const [bgVersion, setBgVersion] = useState(0);
-  const aiBgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const aiPlateRef = useRef<AiPlate | null>(null);
   const aiBgStartedRef = useRef(false);
-  // BP2: her body-part map (FASHN + SCHP, in their own workers), made the first time Breasts, Arms, Waist, Butt / Hips or Thighs moves
+  // BP2: her body-part map (FASHN + SCHP, off the page's thread). SP1: made as the picture opens; on a phone the first time
+  // Head, Breasts, Arms, Waist, Butt / Hips or Thighs moves (134 MB of models the first time ever)
   const [partsStatus, setPartsStatus] = useState<"idle" | "running" | "done">("idle");
   const partsStartedRef = useRef(false);
+  const partMapRef = useRef<PartMap | null>(null);
+  const partsRunRef = useRef<Promise<void> | null>(null);
   const partsGenRef = useRef(0);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
@@ -404,6 +408,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const dragStartRecipe = useRef<V2Recipe | null>(null);
 
   const recipeRef = useRef(recipe);
+  const phoneRef = useRef(Boolean(opts?.phone));
   const useAiBgRef = useRef(useAiBg);
   // BP2: Head, Breasts, Arms, Waist, Thighs and Hips fitted to her body-part map (null until it ran); kept apart from `analysis` so the AI
   // fill that may be running at the same time is not restarted
@@ -573,16 +578,42 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     }
   }, [glCanvas]);
 
+  // Her part map, once per picture: read beside the analysis, used when both are there. A map that does not lie on her
+  // (a graphics driver that gets the numbers wrong) is read again on the processor.
+  const startParts = useCallback((img: HTMLImageElement, analysed: Promise<BodyAnalysis | null>) => {
+    if (partsStartedRef.current) return;
+    partsStartedRef.current = true;
+    // runs to the end even if the slider goes back to 0 meanwhile; only a new picture drops it
+    const gen = partsGenRef.current;
+    partsRunRef.current = (async () => {
+      await Promise.resolve();
+      if (gen !== partsGenRef.current) return;
+      setPartsStatus("running");
+      const map = await segmentBodyParts(img, async (m) => {
+        const d = await analysed;
+        return !d || mapOnMatte(m, d.alpha, d.maskW, d.maskH) > 0.4;
+      });
+      const det = await analysed;
+      if (gen !== partsGenRef.current) return;
+      partMapRef.current = map;
+      if (map && det?.hasPose) setPartFit(zonesFromPartMap(det, map));
+      setPartsStatus(det?.hasPose ? "done" : "idle");
+    })().catch(() => undefined);
+  }, []);
+
   // Load image + run MediaPipe subject detection + build two-layer clean plate
   useEffect(() => {
     if (!src) return;
     let gone = false;
+    warmPhotoAnalysis(); // SP1: beside the picture's download, not after it
     imgRef.current = null;
     layersRef.current = null;
-    aiBgCanvasRef.current = null;
+    aiPlateRef.current = null;
     aiBgStartedRef.current = false;
     partsStartedRef.current = false;
     partsGenRef.current++;
+    partMapRef.current = null;
+    partsRunRef.current = null;
 
     (async () => {
       try {
@@ -591,10 +622,13 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setError(null);
         setAnalyzeErr(null);
         setScaledNote(null);
-        const res = await fetch(`${src}${src.includes("?") ? "&" : "?"}cors=${Date.now()}`, {
+        // our storage files never change under their name: one address per site keeps the picture for the next opening (SP1),
+        // apart from the copies the page's own <img> fetched without CORS; a retry asks for a fresh one
+        const cors = attempt ? String(Date.now()) : `edit-${window.location.host}`;
+        const res = await fetch(`${src}${src.includes("?") ? "&" : "?"}cors=${cors}`, {
           mode: "cors",
           credentials: "omit",
-          cache: "reload",
+          cache: attempt ? "reload" : "default",
         });
         if (!res.ok) throw new Error(`Could not load photo (HTTP ${res.status})`);
         const blob = await res.blob();
@@ -628,7 +662,10 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         // Heavy MI-GAN AI clean plate (28 MB) is loaded lazily only once the user actually warps with Lock BG ON.
         setAnalyzing(true);
         try {
-          const det = await analyzePhotoSubject(img);
+          const reading = analyzePhotoSubject(img);
+          // the chip and its files at hand: the part map runs beside the analysis; else right after it
+          if (!phoneRef.current) void partMapAtHand().then((now) => now && !gone && startParts(img, reading.catch(() => null)));
+          const det = await reading;
           if (gone) return;
           const layers = buildTwoLayers(img, det.alpha, det.skin, det.maskW, det.maskH);
           if (gone) return;
@@ -636,6 +673,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           compRef.current?.uploadLayers(layers);
           setAnalysis(det);
           setAnalyzing(false);
+          if (!phoneRef.current && det.hasPose) startParts(img, Promise.resolve(det));
         } catch (e) {
           console.error("[v2] Subject analysis failed:", e);
           if (!gone) {
@@ -651,7 +689,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     return () => {
       gone = true;
     };
-  }, [src, attempt]);
+  }, [src, attempt, startParts]);
 
   // Fitted display dimensions inside stage box
   const displaySize = useMemo(() => {
@@ -668,14 +706,14 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     return { w: Math.round(w), h: Math.round(h) };
   }, [boxSize, imgSize]);
 
-  // Lazily upgrade the clean plate with MI-GAN ONNX (from our own R2 bucket) ONLY once the user actually
-  // warps the body/mesh with Lock background ON, or explicitly opens the BG plate preview.
+  // Upgrade the clean plate with LaMa on the graphics chip, else MI-GAN (aiInpaint.ts, from our own bucket): once her part map is read (SP1), so it is there before
+  // the first slider moves; on a phone only when the body / mesh warps with Lock background ON, or the BG plate is opened.
   const hasWarp =
     Object.values(recipe.body).some((v) => v !== 0) ||
     recipe.cages.some((c) => c.offsets.some(([dx, dy]) => Math.hypot(dx, dy) > 1e-4)) ||
     recipe.pins.some((p) => !p.locked && Math.hypot(p.tx - p.x, p.ty - p.y) > 1e-4) ||
     recipe.strokes.length > 0;
-  const needAiBg = Boolean(analysis && !liveDragging && ((recipe.lockBackground && hasWarp) || inspectMode === 2));
+  const needAiBg = Boolean(analysis && !liveDragging && ((recipe.lockBackground && hasWarp) || inspectMode === 2 || (!opts?.phone && partsStatus === "done")));
 
   useEffect(() => {
     if (!needAiBg || aiBgStartedRef.current) return;
@@ -683,69 +721,62 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     const det = analysis;
     if (!img || !det || !layersRef.current) return;
     aiBgStartedRef.current = true;
-    let gone = false;
+    // only a new picture drops it: a slider moved while it runs used to throw the fill away for good (SP1)
+    const gen = partsGenRef.current;
+    const gone = () => gen !== partsGenRef.current;
     (async () => {
       await Promise.resolve();
-      if (gone) return;
+      // on the graphics chip her part map takes a moment and shapes the hole (BP5); on the processor don't wait for it
+      if (await gpuReady()) await partsRunRef.current;
+      if (gone()) return;
       setAiBgStatus("running");
       try {
-        const aiRes = await buildAiCleanPlate(img, det.alpha, det.maskW, det.maskH, (st) => {
-          if (!gone) setAiBgStage(st);
-        });
-        if (gone) return;
-        aiBgCanvasRef.current = aiRes.canvas;
+        const aiRes = await buildAiCleanPlate(
+          img,
+          det.alpha,
+          det.maskW,
+          det.maskH,
+          (st) => {
+            if (!gone()) setAiBgStage(st);
+          },
+          partMapRef.current,
+        );
+        if (gone()) return;
+        aiPlateRef.current = aiRes;
         setAiBgStatus("ready");
         setAiBgStage(null);
         setAiBgInfo(`AI BG (${aiRes.backend.toUpperCase()} · ${aiRes.ms}ms)`);
         if (useAiBgRef.current) {
-          compRef.current?.uploadBgClean(aiRes.canvas);
+          compRef.current?.uploadBgClean(aiRes.canvas, aiRes.whole);
           setBgVersion((v) => v + 1);
         }
       } catch (e) {
         console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
-        if (!gone) {
+        if (!gone()) {
           setAiBgStatus("error");
           setAiBgStage(null);
           setAiBgInfo("Fast BG");
         }
       }
     })();
-    return () => {
-      gone = true;
-    };
   }, [needAiBg, analysis]);
 
-  // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs reads her body-part map once and fits those zones to her outline (hand-dragged
-  // masks still win: editedZones sits on top of partFit in effectiveAnalysis)
+  // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs needs her body-part map, which fits those
+  // zones to her outline (hand-dragged masks still win: editedZones sits on top of partFit in effectiveAnalysis)
   const needParts = Boolean(
     analysis?.hasPose &&
       (recipe.body.head !== 0 || recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
   );
   useEffect(() => {
-    if (!needParts || partsStartedRef.current) return;
-    const img = imgRef.current;
-    const det = analysis;
-    if (!img || !det) return;
-    partsStartedRef.current = true;
-    // runs to the end even if the slider goes back to 0 meanwhile; only a new picture drops it
-    const gen = partsGenRef.current;
-    (async () => {
-      await Promise.resolve();
-      if (gen !== partsGenRef.current) return;
-      setPartsStatus("running");
-      const map = await segmentBodyParts(img);
-      if (gen !== partsGenRef.current) return;
-      if (map) setPartFit(zonesFromPartMap(det, map));
-      setPartsStatus("done");
-    })();
-  }, [needParts, analysis]);
+    if (needParts && imgRef.current && analysis) startParts(imgRef.current, Promise.resolve(analysis));
+  }, [needParts, analysis, startParts]);
 
   // Swap between MI-GAN AI clean plate and Fast math clean plate when toggled
   useEffect(() => {
     const comp = compRef.current;
     if (!comp || !layersRef.current) return;
-    if (useAiBg && aiBgCanvasRef.current) {
-      comp.uploadBgClean(aiBgCanvasRef.current);
+    if (useAiBg && aiPlateRef.current) {
+      comp.uploadBgClean(aiPlateRef.current.canvas, aiPlateRef.current.whole);
       setBgVersion((v) => v + 1);
     } else {
       comp.uploadBgClean(layersRef.current.bgCleanCanvas);
@@ -1244,6 +1275,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   // Sync refs outside render for React Compiler / react-hooks/refs safety
   useEffect(() => {
     fromRef.current = opts?.from;
+    phoneRef.current = Boolean(opts?.phone);
     recipeRef.current = recipe;
     useAiBgRef.current = useAiBg;
     effectiveAnalysisRef.current = effectiveAnalysis;

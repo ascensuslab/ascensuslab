@@ -1,5 +1,5 @@
 import type { BodyAnalysis, Pt } from "./types";
-import { detectBodyParts, type PartBox } from "./bodyParts";
+import { detectBodyParts, warmBodyParts, type PartBox } from "./bodyParts";
 
 const MP_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.0";
 const POSE_MODEL =
@@ -71,6 +71,12 @@ async function loadMediaPipe(): Promise<MpBundle> {
     });
   }
   return mpPromise;
+}
+
+/** Gets the finders ready while the picture still loads (SP1): nothing here waits for the other. */
+export function warmPhotoAnalysis(): void {
+  loadMediaPipe().catch(() => {});
+  warmBodyParts();
 }
 
 function clamp01(v: number): number {

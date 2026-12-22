@@ -7,17 +7,18 @@
  * of Elena's pictures this model boxed each breast on target, turned or not (edit-tool-ed1/nudenet-vs-today-12-pictures.jpg).
  *
  * Model on our own storage (`${storageBase()}/vendor/edit-v2/nudenet-320n.onnx`, 12,150,158 B, sha256 c15d8273…, the
- * same file as the `nudenet` 3.4.2 package's 320n.onnx), run once per picture by the editor's onnxruntime-web (WASM),
- * in parallel with MediaPipe. Any failure → null, and the editor keeps its pose-only zones.
+ * same file as the `nudenet` 3.4.2 package's 320n.onnx), run once per picture on the processor in its own worker
+ * (modelWorker.ts, ~0.1 s), in parallel with MediaPipe. Any failure → null, and the editor keeps its pose-only zones.
  *
  * Tensor contract: images float32 [1, 3, 320, 320] (RGB 0..1, the picture top-left on black, long side 320);
  * output0 float32 [1, 22, N]: per anchor cx, cy, w, h (input pixels) then 18 class scores.
  */
 
 import { storageBase } from "@/lib/brand";
-import { getOrt, type OrtSession } from "./aiInpaint";
+import { runModel, type ModelInput } from "./modelWorker";
 
 const MODEL_PATH = "vendor/edit-v2/nudenet-320n.onnx";
+const MODEL_BYTES = 12_150_158;
 const SIZE = 320;
 
 /** NudeNet 3.4's classes, in its output order */
@@ -71,26 +72,11 @@ export type PartBox = { kind: BodyPartKind; score: number; x0: number; y0: numbe
 const MIN_SCORE = 0.25;
 const NMS_IOU = 0.45;
 
-let sessionPromise: Promise<OrtSession> | null = null;
+const run = (inputs?: ModelInput[]) => runModel({ lane: "boxes", url: `${storageBase()}/${MODEL_PATH}`, size: MODEL_BYTES, inputs });
 
-function getSession(): Promise<OrtSession> {
-  if (!sessionPromise) {
-    sessionPromise = (async () => {
-      const [ort, bytes] = await Promise.all([
-        getOrt(),
-        fetch(`${storageBase()}/${MODEL_PATH}`, { mode: "cors", credentials: "omit" }).then(async (r) => {
-          if (!r.ok) throw new Error(`Could not fetch the body-part detector (HTTP ${r.status}).`);
-          return new Uint8Array(await r.arrayBuffer());
-        }),
-      ]);
-      // WASM: the model is small (≈ 10 ms of work), so a WebGPU session's set-up would cost more than it saves
-      return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"], graphOptimizationLevel: "all" });
-    })().catch((e) => {
-      sessionPromise = null;
-      throw e;
-    });
-  }
-  return sessionPromise;
+/** Gets the detector ready while the picture still loads. */
+export function warmBodyParts(): void {
+  run().catch(() => {});
 }
 
 const iou = (a: PartBox, b: PartBox): number => {
@@ -104,8 +90,6 @@ const iou = (a: PartBox, b: PartBox): number => {
 /** Boxes the body parts on a picture (any size; the detector sees it at 320 px on its long side). null = no detector. */
 export async function detectBodyParts(img: HTMLCanvasElement | HTMLImageElement): Promise<PartBox[] | null> {
   try {
-    const session = await getSession();
-    const ort = await getOrt();
     const W = "naturalWidth" in img ? img.naturalWidth : img.width;
     const H = "naturalHeight" in img ? img.naturalHeight : img.height;
     if (!W || !H) return null;
@@ -127,8 +111,7 @@ export async function detectBodyParts(img: HTMLCanvasElement | HTMLImageElement)
       input[plane + i] = rgba[i * 4 + 1] / 255;
       input[2 * plane + i] = rgba[i * 4 + 2] / 255;
     }
-    const feeds = { [session.inputNames[0]]: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) };
-    const out = (await session.run(feeds))[session.outputNames[0]];
+    const out = await run([{ type: "float32", data: input, dims: [1, 3, SIZE, SIZE] }]);
     const data = out.data as Float32Array;
     const [, rows, n] = out.dims;
     const found: PartBox[] = [];
@@ -158,7 +141,6 @@ export async function detectBodyParts(img: HTMLCanvasElement | HTMLImageElement)
         y1: Math.min(1, (cy + bh / 2) / ch),
       });
     }
-    out.dispose();
     // one box per part: highest score first, a box that overlaps a kept one of the same kind is the same part
     found.sort((a, b) => b.score - a.score);
     const kept: PartBox[] = [];
