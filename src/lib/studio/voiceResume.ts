@@ -66,6 +66,18 @@ export function resumeUsd(lip: LipModel, seconds: readonly (number | null)[]): n
   return each.length && each.every((x) => x !== null) ? Math.round(each.reduce<number>((t, x) => t + (x ?? 0), 0) * 10000) / 10000 : null;
 }
 
+/** ELS2 (2026-12-22, Adam: "en crédit également, et pas seulement en dollars"): the lip-syncs' ElevenLabs credits, beside
+ *  their dollars on the buttons; null = the model uses none, or a length is not known */
+export function resumeCredits(lip: LipModel, seconds: readonly (number | null)[]): number | null {
+  const each = seconds.map((s) => lipCreditsOf(lip, s));
+  return each.length && each.every((x) => x !== null) ? each.reduce<number>((t, x) => t + (x ?? 0), 0) : null;
+}
+
+/** the price on a lip-sync button: "≈ 10,388 credits · $1.89" when it uses ElevenLabs credits, "≈ $0.343" when not;
+ *  null = the length is not known. `fmt` = the Studio's money formatter */
+export const resumePriceText = (usd: number | null, credits: number | null, fmt: (usd: number) => string): string | null =>
+  usd === null ? null : `≈ ${credits !== null ? `${dubCreditsText(credits)} credits · ` : ""}${fmt(usd)}`;
+
 /** ELS1: what a resume uses, for the buttons' hovers: Eleven Lipsync's credits, or none (LatentSync) */
 export function resumeCreditsWords(lip: LipModel, seconds: number | null): string {
   const rate = lipInfo(lip).creditsPerSecond;

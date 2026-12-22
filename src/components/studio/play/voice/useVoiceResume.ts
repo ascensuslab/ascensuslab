@@ -10,7 +10,7 @@ import { createClient } from "@/lib/supabase/client";
 import type { TryView } from "@/components/blueprints/triesView";
 import { VOICE_ENGINE, isVoiceEngine, launchLock } from "@/lib/studio/voiceEngine";
 import { openSession } from "@/lib/studio/session";
-import { relipOf, resumableOf, resumeLipOf, resumeCreditsWords, resumeUsd, resumedBy, voiceResumeBodies, type Relipable, type Resumable, type ResumeRow, type ResumeRun } from "@/lib/studio/voiceResume";
+import { relipOf, resumableOf, resumeLipOf, resumeCredits, resumeCreditsWords, resumeUsd, resumedBy, voiceResumeBodies, type Relipable, type Resumable, type ResumeRow, type ResumeRun } from "@/lib/studio/voiceResume";
 import { VOICE_STEP, type LipModel } from "@/lib/voiceEngine/model";
 import type { NewTry, StudioTry } from "../useStudioRuns";
 import { useMediaSize } from "../useMediaSize";
@@ -126,7 +126,7 @@ export function useVoiceResume(o: {
     const r = allowed && views[id]?.status === "failed" ? read.get(id) : null;
     if (!r) return null;
     const lip = picks[id] ?? resumeLipOf(r);
-    return { ...r, lip, resumedBy: by.get(id) ?? null, usd: resumeUsd(lip, [secondsOf(r)]), uses: resumeCreditsWords(lip, secondsOf(r)), all: open.length > 1 ? { ids: open.map((x) => x.id), usd: resumeUsd(lip, open.map(secondsOf)) } : null };
+    return { ...r, lip, resumedBy: by.get(id) ?? null, usd: resumeUsd(lip, [secondsOf(r)]), credits: resumeCredits(lip, [secondsOf(r)]), uses: resumeCreditsWords(lip, secondsOf(r)), all: open.length > 1 ? { ids: open.map((x) => x.id), usd: resumeUsd(lip, open.map(secondsOf)), credits: resumeCredits(lip, open.map(secondsOf)) } : null };
   };
   const pick = (id: string, lip: LipModel) => setPicks((m) => ({ ...m, [id]: lip }));
   return { of, pick, resume, sending };
@@ -144,5 +144,5 @@ export function useVoiceRelip(id: string) {
   if (!r) return null;
   const lip = picked ?? r.made;
   const seconds = r.reel ? (sizes.get(r.reel)?.seconds ?? null) : null;
-  return { ...r, lip, pick, usd: resumeUsd(lip, [seconds]), uses: resumeCreditsWords(lip, seconds) };
+  return { ...r, lip, pick, usd: resumeUsd(lip, [seconds]), credits: resumeCredits(lip, [seconds]), uses: resumeCreditsWords(lip, seconds) };
 }
