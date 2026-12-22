@@ -3,7 +3,7 @@
 Bartolic, 12-22: "there must also be a way to make her shorter like somehow maybe even we like cut the image dimensions idk like
 there must be a way to make her look shorter like select a zone and just kinda shorten it idk?"
 
-The picture editor's Body tab (Lightbox and Studio) has a **Height** slider, first in the list. `v2/heightMap.ts` (pure).
+The picture editor's Body tab (Lightbox and Studio) has a **Height** slider, last in the list (his word). `v2/heightMap.ts` (pure).
 
 ## What it does
 

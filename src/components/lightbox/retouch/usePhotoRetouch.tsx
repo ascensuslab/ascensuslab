@@ -42,7 +42,6 @@ type SliderDef = {
 };
 
 const BODY_SLIDERS: SliderDef[] = [
-  { key: "height", label: "Height", left: "Shorter", right: "Taller" },
   { key: "head", label: "Head", left: "Smaller", right: "Bigger" },
   { key: "neck", label: "Neck", left: "Shorter", right: "Longer" },
   { key: "shoulders", label: "Shoulders", left: "Narrower", right: "Broader" },
@@ -52,6 +51,7 @@ const BODY_SLIDERS: SliderDef[] = [
   { key: "arms", label: "Arms", left: "Slimmer", right: "Fuller" },
   { key: "thighs", label: "Thighs", left: "Slimmer", right: "Fuller" },
   { key: "legs", label: "Legs", left: "Shorter", right: "Longer" },
+  { key: "height", label: "Height", left: "Shorter", right: "Taller" },
 ];
 
 function cloneRecipe(r: V2Recipe): V2Recipe {
