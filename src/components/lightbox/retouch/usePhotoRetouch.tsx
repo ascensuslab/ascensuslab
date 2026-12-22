@@ -659,7 +659,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setReady(true);
 
         // Background MediaPipe subject matte + pose landmarks + instant local harmonic clean plate.
-        // Heavy MI-GAN AI clean plate (28 MB) is loaded lazily only once the user actually warps with Lock BG ON.
+        // The AI clean plate comes after (needAiBg): once her part map is read, on a phone once she is warped with Lock BG on.
         setAnalyzing(true);
         try {
           const reading = analyzePhotoSubject(img);
@@ -771,7 +771,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     if (needParts && imgRef.current && analysis) startParts(imgRef.current, Promise.resolve(analysis));
   }, [needParts, analysis, startParts]);
 
-  // Swap between MI-GAN AI clean plate and Fast math clean plate when toggled
+  // Swap between the AI clean plate and the fast math one when toggled
   useEffect(() => {
     const comp = compRef.current;
     if (!comp || !layersRef.current) return;
@@ -2204,12 +2204,12 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       {aiBgStatus === "ready" && (
         <div className="v2-view-row">
           <span className="v2-status-pill">Clean plate fill</span>
-          <div className="v2-mini-seg" title="Compare Fast math fill vs AI (MI-GAN) inpainting">
+          <div className="v2-mini-seg" title="The quick math fill, or the AI one">
             <button type="button" className={!useAiBg ? "on" : ""} onClick={() => setUseAiBg(false)}>
               Fast
             </button>
             <button type="button" className={useAiBg ? "on" : ""} onClick={() => setUseAiBg(true)}>
-              AI (MI-GAN)
+              AI
             </button>
           </div>
         </div>
