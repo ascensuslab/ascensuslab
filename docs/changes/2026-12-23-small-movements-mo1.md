@@ -11,6 +11,8 @@ change menu". Four, everywhere, from one place; no component was changed for the
 3. **Menus and windows.** A menu comes out of the button that opened it, a window fades and grows a little; both leave
    softly. Hover tips stay immediate.
 4. **Feedback.** A button gives under the click, a message slides in from the bottom.
+   A button's edges never move more than 1 px (`pressScale`): with 4 % at every width, a wide button drew back from under
+   the cursor and the browser dropped the clicks made near its edges (fixed 2026-12-23, Bartolic's word on Adam's message).
 
 "Everything needs to be instant" stands: the state changes at once and the movement only accompanies it, nothing lasts
 over 300 ms, nothing waits for it, nothing moves when a page opens. Nothing at all under "reduce motion".
