@@ -2,6 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage } from "@/lib/apiRoute";
 import { API_TOKENS_MIGRATION, checkToken, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
+import { isCostsTokenName } from "@/lib/mcp/machineKey";
 import { OWNER_IDS_UNREAD, OwnerIdsUnread } from "@/lib/storageOwners";
 import { R2_PUBLIC, headR2, putBytesToR2 } from "@/lib/r2";
 import { actorOf } from "@/lib/team";
@@ -28,7 +29,7 @@ import {
 //         { image: "<base64 JPEG / PNG / WebP ≤ 15 MB>", name?: ≤ 120, source_url?: http(s), note?: ≤ 500, character?: name }
 //      → 200 { ok: true, id, url, width, height, already, linked: null | { character_id, name }, warning? }
 //   The data are the token's ACCOUNT's (profiles.account_id of the token's person); uploaded_by = the person.
-//   Errors: { ok: false, error, code } — 401 bad_token (malformed / unknown / revoked: one answer) · 403 account_inactive ·
+//   Errors: { ok: false, error, code } — 401 bad_token (malformed / unknown / revoked: one answer) · 403 account_inactive / wrong_key (the costs' key) ·
 //   400 bad_body / bad_image · 413 too_big · 503 not_set_up (the tokens' table, the owner ids unread) · 500 server_error.
 // It never stamps api_tokens.last_used_at: the Studio's "Claude connected" badge reads that column, and this pipeline is
 // not Claude. The middleware lets the path through without a session (crossSite.isMachineApiPath).
@@ -68,6 +69,8 @@ export async function POST(req: NextRequest) {
     return no(r.status, r.code, r.error);
   }
   const t = check.token;
+  // CC1: the characters' costs key reads costs and nothing else
+  if (isCostsTokenName(t.tokenName)) return no(403, "wrong_key", "this key only reads the characters' costs");
   const account = t.userId;
 
   const declared = Number(req.headers.get("content-length") ?? "");
