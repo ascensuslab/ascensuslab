@@ -1,4 +1,5 @@
 import type { BodyAnalysis, Pt } from "./types";
+import { detectBodyParts, warmBodyParts, type PartBox } from "./bodyParts";
 
 const MP_CDN = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.1.0";
 const POSE_MODEL =
@@ -72,6 +73,12 @@ async function loadMediaPipe(): Promise<MpBundle> {
   return mpPromise;
 }
 
+/** Gets the finders ready while the picture still loads (SP1): nothing here waits for the other. */
+export function warmPhotoAnalysis(): void {
+  loadMediaPipe().catch(() => {});
+  warmBodyParts();
+}
+
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
@@ -100,7 +107,7 @@ function resampleBilinear(src: Float32Array, sw: number, sh: number, dw: number,
 }
 
 /** Fast separable box blur for RGB guided filter */
-function boxFilter(src: Float32Array, w: number, h: number, r: number, tmp: Float32Array, dst: Float32Array): void {
+export function boxFilter(src: Float32Array, w: number, h: number, r: number, tmp: Float32Array, dst: Float32Array): void {
   const inv = 1 / (2 * r + 1);
   // horizontal
   for (let y = 0; y < h; y++) {
@@ -208,6 +215,68 @@ function measureSpanAtY(alpha: Float32Array, w: number, h: number, yn: number, c
   return { left, right, cx: (left + right) * 0.5, rx: Math.max(0.03, (right - left) * 0.5) };
 }
 
+/** BP1 (2026-12-21): the breast circles from the detector's breast boxes, when it found them where a chest can be (inside
+ *  her outline, below the shoulders, above the hips). Each circle sits on its breast; the size is the boxes' × 1.5, the
+ *  pose zones' own size on front-facing pictures (median of 12 of Elena's), so a slider moves as much as it did. One box
+ *  (a turned or covered side): the other circle one box-width toward her shoulders' middle. null → the pose guess. */
+export function chestFromParts(
+  parts: readonly PartBox[] | null,
+  alpha: Float32Array,
+  maskW: number,
+  maskH: number,
+  shCx: number,
+  shCy: number,
+  hipCy: number | null,
+  facingSide: number,
+): BodyAnalysis["chest"] {
+  if (!parts) return null;
+  const inside = (b: PartBox): boolean => {
+    const x = Math.min(maskW - 1, Math.max(0, Math.round(((b.x0 + b.x1) / 2) * (maskW - 1))));
+    const y = Math.min(maskH - 1, Math.max(0, Math.round(((b.y0 + b.y1) / 2) * (maskH - 1))));
+    return alpha[y * maskW + x] > 0.3;
+  };
+  const breasts = parts
+    .filter((b) => b.kind === "breast" && b.score >= 0.3 && inside(b))
+    .filter((b) => (b.y0 + b.y1) / 2 > shCy - 0.02 && (hipCy === null || (b.y0 + b.y1) / 2 < hipCy));
+  if (!breasts.length) return null;
+  const [a] = breasts;
+  const ah = a.y1 - a.y0;
+  const b = breasts.find((o) => o !== a && Math.abs((o.y0 + o.y1) / 2 - (a.y0 + a.y1) / 2) < Math.max(ah, o.y1 - o.y0) * 0.8);
+  const pair = b ? ([a, b].sort((p, q) => p.x0 + p.x1 - (q.x0 + q.x1)) as [PartBox, PartBox]) : null;
+  const K = 1.5;
+  if (pair) {
+    const [l, r] = pair;
+    const halfW = (l.x1 - l.x0 + r.x1 - r.x0) / 4;
+    const halfH = (l.y1 - l.y0 + r.y1 - r.y0) / 4;
+    const leftCx = (l.x0 + l.x1) / 2;
+    const rightCx = (r.x0 + r.x1) / 2;
+    return {
+      cx: (leftCx + rightCx) / 2,
+      cy: (l.y0 + l.y1 + r.y0 + r.y1) / 4,
+      // warpEngine: a circle's radius = rx * 0.72 wide, ry * 0.92 high
+      rx: (halfW * K) / 0.72,
+      ry: (halfH * K) / 0.92,
+      leftCx,
+      rightCx,
+      facingSide,
+    };
+  }
+  const acx = (a.x0 + a.x1) / 2;
+  const w = a.x1 - a.x0;
+  const other = acx + (shCx >= acx ? w : -w);
+  const leftCx = Math.min(acx, other);
+  const rightCx = Math.max(acx, other);
+  return {
+    cx: (leftCx + rightCx) / 2,
+    cy: (a.y0 + a.y1) / 2,
+    rx: ((w / 2) * K) / 0.72,
+    ry: ((ah / 2) * K) / 0.92,
+    leftCx,
+    rightCx,
+    facingSide,
+  };
+}
+
 export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElement): Promise<BodyAnalysis> {
   const width = "naturalWidth" in img ? img.naturalWidth : img.width;
   const height = "naturalHeight" in img ? img.naturalHeight : img.height;
@@ -232,6 +301,8 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
   mpCanvas.height = Math.max(64, Math.round(maskH * mpScale));
   mpCanvas.getContext("2d")!.drawImage(work, 0, 0, mpCanvas.width, mpCanvas.height);
 
+  // BP1: the body-part detector runs beside MediaPipe (its own runtime); null when it can't load
+  const partsPromise = detectBodyParts(work);
   const { pose, seg } = await loadMediaPipe();
   const poseRes = pose.detect(mpCanvas);
   const segRes = seg ? seg.segment(mpCanvas) : null;
@@ -295,6 +366,7 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
 
   const lms = poseRes.landmarks?.[0] ?? null;
   const hasPose = Boolean(lms && lms.length >= 25);
+  const parts = await partsPromise;
 
   const pt = (i: number): Pt => {
     const p = lms?.[i];
@@ -458,7 +530,7 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
     const ry = Math.max(0.07, rx * aspect * 0.82);
     const spread = Math.max(0.035, shW * 0.24);
     const facingSide = view === "side" ? (nose.x >= shCx ? 1 : -1) : 0;
-    chest = {
+    chest = chestFromParts(parts, alpha, maskW, maskH, shCx, shCy, hipValid ? hipCy : null, facingSide) ?? {
       cx: chestCx,
       cy: chestY,
       rx,
@@ -571,6 +643,7 @@ export async function analyzePhotoSubject(img: HTMLImageElement | HTMLCanvasElem
     skin,
     hair,
     view,
+    parts: parts ?? undefined,
     hasPose,
     head,
     chest,

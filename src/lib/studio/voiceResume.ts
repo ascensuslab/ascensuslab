@@ -2,8 +2,10 @@
 // whose lip-sync failed: what its step rows say (the dub kept, why the lip-sync failed), the model offered, the price,
 // the press's body. The server reads the run again and decides (lib/voiceEngine/resume.ts). PURE.
 // VE9 (docs/changes/2026-12-14-lip-sync-again-ve9.md): a finished try lip-synced again too, with the model picked.
-// VX1 (2026-12-17): VEED removed — LatentSync is the one model; a try made with VEED before is not offered again.
-import { DEFAULT_LIP, LIP_MODELS, VOICE_STEP, lipInfo, lipUsdOf, type LipModel } from "@/lib/voiceEngine/model";
+// VX1 (2026-12-17): VEED removed; a try made with VEED before is not offered again.
+// ELS1 (2026-12-22): LatentSync or Eleven Lipsync, the one the try was meant for offered first.
+import { dubCreditsText } from "@/lib/dubbing/price";
+import { DEFAULT_LIP, LIP_MODELS, VOICE_STEP, lipCreditsOf, lipInfo, lipUsdOf, type LipModel } from "@/lib/voiceEngine/model";
 
 /** an ended try's run and steps, as the Studio reads them (components/studio/play/voice/useVoiceResume.ts). `given` = the
  *  audio a resumed run was made with */
@@ -62,6 +64,26 @@ export const spentHint = (r: Pick<Resumable, "meant" | "spent">, lip: LipModel):
 export function resumeUsd(lip: LipModel, seconds: readonly (number | null)[]): number | null {
   const each = seconds.map((s) => lipUsdOf(lip, s));
   return each.length && each.every((x) => x !== null) ? Math.round(each.reduce<number>((t, x) => t + (x ?? 0), 0) * 10000) / 10000 : null;
+}
+
+/** ELS2 (2026-12-22, Adam: "en crédit également, et pas seulement en dollars"): the lip-syncs' ElevenLabs credits, beside
+ *  their dollars on the buttons; null = the model uses none, or a length is not known */
+export function resumeCredits(lip: LipModel, seconds: readonly (number | null)[]): number | null {
+  const each = seconds.map((s) => lipCreditsOf(lip, s));
+  return each.length && each.every((x) => x !== null) ? each.reduce<number>((t, x) => t + (x ?? 0), 0) : null;
+}
+
+/** the price on a lip-sync button: "≈ 10,388 credits · $1.89" when it uses ElevenLabs credits, "≈ $0.343" when not;
+ *  null = the length is not known. `fmt` = the Studio's money formatter */
+export const resumePriceText = (usd: number | null, credits: number | null, fmt: (usd: number) => string): string | null =>
+  usd === null ? null : `≈ ${credits !== null ? `${dubCreditsText(credits)} credits · ` : ""}${fmt(usd)}`;
+
+/** ELS1: what a resume uses, for the buttons' hovers: Eleven Lipsync's credits, or none (LatentSync) */
+export function resumeCreditsWords(lip: LipModel, seconds: number | null): string {
+  const rate = lipInfo(lip).creditsPerSecond;
+  if (rate === null) return "No ElevenLabs credits.";
+  const credits = lipCreditsOf(lip, seconds);
+  return credits === null ? `${rate} ElevenLabs credits a second of video.` : `≈ ${dubCreditsText(credits)} ElevenLabs credits.`;
 }
 
 /** each try's latest resume in the strip: the failed try's id → the one that resumed it. `lost` = tries whose press

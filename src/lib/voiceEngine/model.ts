@@ -7,10 +7,13 @@
 //            → her CRM voice (RealVoice, lib/voice/sayServer — any agency voice may be picked)
 //   lipsync  that audio onto the reel: LatentSync on WaveSpeed (TEMPORARY, lib/voiceEngine/wavespeed.ts). The
 //            lip-synced video is the try's output.
+//   lipsyncEleven  ELS1 (2026-12-22, docs/changes/2026-12-22-eleven-lipsync-els1.md; Adam: "the native lip sync of
+//            ElevenLabs … as a new lip-sync model"): the same with Eleven Lipsync (elevenLipsync.ts), when picked.
 // VX1 (2026-12-17, docs/changes/2026-12-17-veed-removed-vx1.md): VEED is gone (Adam: "please completely remove veed");
-// LatentSync is the one lip-sync. Runs made before keep their `lipsyncVeed` step rows and their videos.
+// LatentSync is the default lip-sync. Runs made before keep their `lipsyncVeed` step rows and their videos.
 // The owner (12-12): "you're just adding an engine" — nothing of the Output side is the engine's own.
 import { isDubLanguage } from "@/lib/dubbing/languages";
+import { DUB_CREDIT_USD, EL_LIPSYNC_CREDITS_PER_SEC } from "@/lib/dubbing/price";
 import { ownerSegment } from "@/lib/voice/keys";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
@@ -23,36 +26,67 @@ export const MODE_WORDS: Record<VoiceMode, { name: string; out: string }> = {
 };
 
 // ── the lip-sync models ──
-export type LipModel = "latentsync";
+export type LipModel = "latentsync" | "eleven";
 export type LipModelInfo = {
   id: LipModel;
   name: string;
   /** who runs it */
-  via: "WaveSpeed" | "Atlas";
+  via: "WaveSpeed" | "Atlas" | "ElevenLabs";
+  /** its id on the generations row */
+  model: string;
   /** the Atlas catalog id (via Atlas only) */
   atlas: string | null;
   /** list price per second of video */
   usdPerSecond: number;
+  /** ElevenLabs credits a second (the agency's plan pays); null = dollars on a key */
+  creditsPerSecond: number | null;
+  /** the seconds it bills: the voice's or the reel's (the same for a dub, not for a line shorter than its reel) */
+  bills: "audio" | "video";
   /** TEMPORARY: on WaveSpeed until it is on Atlas (then this row becomes an Atlas one and the WaveSpeed client goes) */
   temporary: boolean;
   note: string;
 };
-/** the lip-sync models offered (VX1: LatentSync alone) */
+/** the lip-sync models offered. A run is made for ONE of them, its outline holds that one's step alone: a model never
+ *  stands in for the one picked (VX1). The first = the default */
 export const LIP_MODELS: readonly LipModelInfo[] = [
   {
     id: "latentsync",
     name: "LatentSync",
     via: "WaveSpeed",
+    model: "wavespeed-ai/latentsync",
     atlas: null,
     usdPerSecond: 0.01,
+    creditsPerSecond: null,
+    bills: "audio",
     temporary: true,
     note: "Temporary: on WaveSpeed until LatentSync is on Atlas. Slow (a 37 s video took 18 min) and gives 25 fps back.",
   },
+  {
+    id: "eleven",
+    name: "Eleven Lipsync",
+    via: "ElevenLabs",
+    model: "elevenlabs/eleven_lipsync_v1",
+    atlas: null,
+    usdPerSecond: Math.round(EL_LIPSYNC_CREDITS_PER_SEC * DUB_CREDIT_USD * 10000) / 10000,
+    creditsPerSecond: EL_LIPSYNC_CREDITS_PER_SEC,
+    bills: "video",
+    temporary: false,
+    note: "ElevenLabs' own lip-sync, on the agency's ElevenLabs plan. Only the mouth and the lower face change; the reel keeps its size and length.",
+  },
 ];
 export const DEFAULT_LIP: LipModel = "latentsync";
-export const LATENTSYNC_MODEL = "wavespeed-ai/latentsync";
 export const lipInfo = (id: LipModel): LipModelInfo => LIP_MODELS.find((m) => m.id === id) ?? LIP_MODELS[0];
+/** the model and who runs it, as errors and the row name it: "LatentSync · WaveSpeed" */
+export const lipNameOf = (id: LipModel): string => `${lipInfo(id).name} · ${lipInfo(id).via}`;
 export const isLipModel = (v: unknown): v is LipModel => LIP_MODELS.some((m) => m.id === v);
+export const LATENTSYNC_MODEL = lipInfo("latentsync").model;
+/** the lip-sync's ElevenLabs credits for a video of `seconds` (null: not one that uses credits, or the length is not known) */
+export function lipCreditsOf(id: LipModel, seconds: number | null): number | null {
+  const rate = lipInfo(id).creditsPerSecond;
+  return rate !== null && seconds !== null && seconds > 0 ? Math.round(rate * seconds) : null;
+}
+/** the seconds the model bills: a line said on a reel is as long as the line for one that bills the voice */
+export const lipSecondsOf = (id: LipModel, video: number | null, line: number | null): number | null => (line !== null && line > 0 && lipInfo(id).bills === "audio" ? line : video);
 /** the lip-sync's price for a video of `seconds` (null: the length is not known) */
 export const lipUsdOf = (id: LipModel, seconds: number | null): number | null =>
   seconds !== null && seconds > 0 ? Math.round(lipInfo(id).usdPerSecond * seconds * 10000) / 10000 : null;
@@ -119,7 +153,8 @@ export function similarityOf(v: unknown): number {
 
 // ── the system workflow ──
 export const VOICE_SLUG = "voice-engine";
-export const VOICE_STEP = { voice: "voice", latentsync: "lipsync" } as const;
+/** each lip-sync model has its own step, so a run's rows say which one made its video */
+export const VOICE_STEP = { voice: "voice", latentsync: "lipsync", eleven: "lipsyncEleven" } as const satisfies Record<"voice" | LipModel, string>;
 export const voiceDefinition: WorkflowDefinition = {
   name: "Dubbing + Lip-sync", // VE5: display only — runs and recipes find it by slug ("voice-engine")
   slug: VOICE_SLUG,
@@ -174,6 +209,25 @@ export const voiceResumeDefinition: WorkflowDefinition = {
     ...voiceDefinition.steps.filter((x) => x.key !== VOICE_STEP.voice),
   ],
 };
+
+// ── ELS1 (2026-12-22): the same two outlines for a run whose lip-sync is Eleven Lipsync ──
+/** An outline of its own, ON PURPOSE, not a switch inside LatentSync's: the app deploys before the worker, and a worker
+ *  that does not know Eleven Lipsync asks for the `lipsync` step, which this outline has not. It stops there and the run
+ *  is taken up again by the new worker (its voice kept); it never lip-syncs with LatentSync instead. */
+const elevenOutline = (d: WorkflowDefinition): WorkflowDefinition => ({
+  ...d,
+  description: d.description?.replace("LatentSync on WaveSpeed", "Eleven Lipsync"),
+  inputs: [...d.inputs, { key: "lip", type: "text", widget: "text", label: "Lip-sync", required: true, maxLength: 12, note: "eleven = Eleven Lipsync" }],
+  steps: d.steps.map((x) =>
+    x.key === VOICE_STEP.latentsync ? { ...x, key: VOICE_STEP.eleven, title: "Lip-sync · Eleven Lipsync", with: { ...x.with, lip: "$inputs.lip" } } : x,
+  ),
+  outputs: [{ key: "video", from: `$steps.${VOICE_STEP.eleven}.outputs.video` }],
+});
+export const voiceElevenDefinition: WorkflowDefinition = elevenOutline(voiceDefinition);
+export const voiceElevenResumeDefinition: WorkflowDefinition = elevenOutline(voiceResumeDefinition);
+/** the outline of a run made for this lip-sync model (`resumed` = its voice is kept) */
+export const voiceDefinitionOf = (lip: LipModel, resumed = false): WorkflowDefinition =>
+  lip === "eleven" ? (resumed ? voiceElevenResumeDefinition : voiceElevenDefinition) : resumed ? voiceResumeDefinition : voiceDefinition;
 
 /** the voice step's ask, read from the run's inputs (the worker trusts nothing it is handed) */
 export type VoiceAsk = {

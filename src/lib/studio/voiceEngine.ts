@@ -1,7 +1,7 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine in the Video Studio's Engine menu —
 // its id, words, the bar's settings (kept in the draft as primitives, draft.settings[VOICE_ENGINE]) and the run's inputs.
 // PURE. A press = one run of the system workflow "Dubbing + Lip-sync" (lib/voiceEngine/model.ts), a Studio try like any engine's.
-import { DEFAULT_DUB, DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, WS_DUB_USD_PER_MIN, dubInfo, dubModelOf, isWsDub, wsDubUsdOf, wsTargetOf, isLipModel, lipInfo, lipUsdOf, modeOf, similarityOf, type DubModel, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
+import { DEFAULT_DUB, DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, WS_DUB_USD_PER_MIN, dubInfo, dubModelOf, isWsDub, wsDubUsdOf, wsTargetOf, isLipModel, lipCreditsOf, lipInfo, lipSecondsOf, lipUsdOf, modeOf, similarityOf, type DubModel, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { dubLanguageName, isDubLanguage } from "@/lib/dubbing/languages";
 import type { SettingRow } from "@/lib/models/settingRows";
 import { DUB_CREDIT_USD, DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
@@ -55,8 +55,8 @@ export const voiceSettingsValue = (s: VoiceSettings): Record<string, StudioValue
 /** VX2 (2026-12-17, Adam: "why is there veed written here"): a try's Lightbox Info rows, worded here instead of the
  *  run's raw inputs — an older run sent `veed: false` (VEED was the other lip-sync, removed in VX1), which read "Veed: Off"
  *  although LatentSync made it. Dub: the dub model (none = v2), the language, the similarity (a line is the try's Prompt
- *  row). Then the lip-sync: LatentSync, the one model since VX1; VEED only on the old runs it really made
- *  (`veed: true`, the last on 12-14). The character, the reel and the kept audio are not settings. Pure. */
+ *  row). Then the lip-sync that made it: the run's `lip` (ELS1: Eleven Lipsync; none = LatentSync); VEED only on the old
+ *  runs it really made (`veed: true`, the last on 12-14). The character, the reel and the kept audio are not settings. Pure. */
 export function voiceTryRows(inputs: unknown): SettingRow[] {
   const r = inputs && typeof inputs === "object" && !Array.isArray(inputs) ? (inputs as Record<string, unknown>) : {};
   const rows: SettingRow[] = [];
@@ -67,7 +67,7 @@ export function voiceTryRows(inputs: unknown): SettingRow[] {
     rows.push({ label: "Dub into", value: dubLanguageName(r.target) });
     if (!isWsDub(r.dubModel)) rows.push({ label: "Speaker similarity", value: String(similarityOf(r.similarity)) });
   } else if (!text && typeof r.audio === "string" && r.audio) rows.push({ label: "Dub", value: "Kept from the try it resumed" });
-  rows.push({ label: "Lip-sync", value: r.veed === true ? "VEED" : lipInfo(DEFAULT_LIP).name });
+  rows.push({ label: "Lip-sync", value: r.veed === true ? "VEED" : lipInfo(isLipModel(r.lip) ? r.lip : DEFAULT_LIP).name });
   return rows;
 }
 
@@ -85,12 +85,14 @@ export function voiceBlocked(o: { mode: VoiceMode | null; characterId: string | 
   return null;
 }
 
-/** the run's inputs (the system workflow "Dubbing + Lip-sync" — lib/voiceEngine/model.ts voiceDefinition) */
+/** the run's inputs (the system workflow "Dubbing + Lip-sync" — lib/voiceEngine/model.ts voiceDefinitionOf). ELS1: `lip` goes
+ *  only when it is not LatentSync, whose runs stay what they were */
 export function voiceRunInputs(o: { video: string; characterId: string | null; s: VoiceSettings; herVoiceId: string | null }): Record<string, unknown> {
   const text = o.s.text.trim();
   return {
     video: o.video,
     ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : { target: o.s.target, similarity: similarityOf(o.s.similarity), ...(o.s.dubModel !== DEFAULT_DUB ? { dubModel: o.s.dubModel } : {}) }),
+    ...(o.s.lip !== DEFAULT_LIP ? { lip: o.s.lip } : {}),
     ...(o.characterId ? { characterId: o.characterId } : {}),
   };
 }
@@ -107,35 +109,47 @@ export function voiceMenuPrice(fmt: (usd: number) => string = dubMoney): { chip:
   };
 }
 
+/** ELS1: a lip-sync's price in the hovers: dollars and who made it, its ElevenLabs credits when it uses them */
+const lipWords = (lip: LipModel, usd: number | null, credits: number | null, fmt: (usd: number) => string): string =>
+  usd === null ? "" : credits === null ? `${fmt(usd)} (${lipInfo(lip).name})` : `≈ ${dubCreditsText(credits)} credits (${fmt(usd)}, ${lipInfo(lip).name})`;
+const lipRateWords = (lip: LipModel, fmt: (usd: number) => string): string => {
+  const { creditsPerSecond, usdPerSecond } = lipInfo(lip);
+  return creditsPerSecond === null ? fmt(usdPerSecond) : `${creditsPerSecond} ElevenLabs credits (${fmt(usdPerSecond)})`;
+};
+
 /** VE4 · what Generate shows (Adam 12-12: the true cost): in dub mode the TOTAL in dollars — the dub's ElevenLabs credits
  *  at the plan's credit value (lib/dubbing/price.ts, the ONE place the rate lives) + the lip-sync — and the credits the
  *  run will use (`credits`, shown next to the button). A line said in her voice (sayOn) has no credits rate in RealVoice:
- *  only the lip-sync is priced, as before. Unknown length: no number, the per-second rates in the tip. `fmt` = the
+ *  only the lip-sync is priced, as before. ELS1: Eleven Lipsync's own credits are added to the run's (dub or line). Unknown length: no number, the per-second rates in the tip. `fmt` = the
  *  Studio's money formatter (the button's). */
 export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds: number | null, fmt: (usd: number) => string = dubMoney, lineSeconds?: number | null, dubModel: DubModel = DEFAULT_DUB): { usd: number | null; credits: number | null; tip: string } {
   if (!mode) return { usd: null, credits: null, tip: "" };
   // PB1: a line said in her voice is lip-synced on ITS audio (LatentSync bills the audio's seconds — WaveSpeed's page),
   // not on the reel's; a press that knows her line's length (lineSecondsGuess) prices that
-  const lipUsd = lipUsdOf(lip, mode === "sayOn" && typeof lineSeconds === "number" && lineSeconds > 0 ? lineSeconds : videoSeconds);
+  // (ELS1: Eleven Lipsync bills the reel's seconds, whatever the line's)
+  const lipSeconds = mode === "sayOn" ? lipSecondsOf(lip, videoSeconds, lineSeconds ?? null) : videoSeconds;
+  const lipUsd = lipUsdOf(lip, lipSeconds);
+  const lipCredits = lipCreditsOf(lip, lipSeconds);
   const info = lipInfo(lip);
+  const lipSays = lipWords(lip, lipUsd, lipCredits, fmt);
   if (mode === "sayOn") {
     const voice = "Her line is on the agency's ElevenLabs plan";
-    return { usd: lipUsd, credits: null, tip: lipUsd === null ? `${voice}; the lip-sync is priced per second of video.` : `≈ $${lipUsd.toFixed(2)} for the lip-sync. ${voice}.` };
+    return { usd: lipUsd, credits: lipCredits, tip: lipUsd === null ? `${voice}; the lip-sync is priced per second of video.` : `≈ $${lipUsd.toFixed(2)} for the lip-sync${lipCredits !== null ? ` (${info.name}, ≈ ${dubCreditsText(lipCredits)} ElevenLabs credits)` : ""}. ${voice}.` };
   }
   // VX3: WaveSpeed's translator: dollars on the app's WaveSpeed key, a started minute each, no ElevenLabs credits
   if (isWsDub(dubModel)) {
     const ws = wsDubUsdOf(videoSeconds);
-    if (lipUsd === null || ws === null) return { usd: null, credits: null, tip: `The dub (WaveSpeed Video Translator) is ${fmt(WS_DUB_USD_PER_MIN)} a started minute of video; the lip-sync (${info.name}) ${fmt(info.usdPerSecond)} a second.` };
+    if (lipUsd === null || ws === null) return { usd: null, credits: null, tip: `The dub (WaveSpeed Video Translator) is ${fmt(WS_DUB_USD_PER_MIN)} a started minute of video; the lip-sync (${info.name}) ${lipRateWords(lip, fmt)} a second.` };
     const usd = Math.round((ws + lipUsd) * 10000) / 10000;
-    return { usd, credits: null, tip: `Dub ${fmt(ws)} (WaveSpeed Video Translator, ${ws / WS_DUB_USD_PER_MIN} started minute${ws / WS_DUB_USD_PER_MIN === 1 ? "" : "s"}) + lip-sync ${fmt(lipUsd)} (${info.name}) = ≈ ${fmt(usd)}.` };
+    return { usd, credits: lipCredits, tip: `Dub ${fmt(ws)} (WaveSpeed Video Translator, ${ws / WS_DUB_USD_PER_MIN} started minute${ws / WS_DUB_USD_PER_MIN === 1 ? "" : "s"}) + lip-sync ${lipSays} = ≈ ${fmt(usd)}.` };
   }
   if (lipUsd === null || videoSeconds === null) {
     const perSec = dubPriceOf(1);
-    return { usd: null, credits: null, tip: `The dub uses ${dubCreditsText(DUB_V2_CREDITS_PER_SEC)} ElevenLabs credits (${fmt(perSec.usd)}) a second; the lip-sync (${info.name}) ${fmt(info.usdPerSecond)} a second of video.` };
+    return { usd: null, credits: null, tip: `The dub uses ${dubCreditsText(DUB_V2_CREDITS_PER_SEC)} ElevenLabs credits (${fmt(perSec.usd)}) a second; the lip-sync (${info.name}) ${lipRateWords(lip, fmt)} a second of video.` };
   }
   const dub = dubPriceOf(videoSeconds);
   const usd = Math.round((dub.usd + lipUsd) * 10000) / 10000;
-  return { usd, credits: dub.credits, tip: `Dub ≈ ${dubCreditsText(dub.credits)} credits (${fmt(dub.usd)}) + lip-sync ${fmt(lipUsd)} (${info.name}) = ≈ ${fmt(usd)}.` };
+  return { usd, credits: dub.credits + (lipCredits ?? 0), tip: `Dub ≈ ${dubCreditsText(dub.credits)} credits (${fmt(dub.usd)}) + lip-sync ${lipSays} = ≈ ${fmt(usd)}.` };
 }
 
 // ── VE7 (2026-12-14, the owner: several reels, one Generate): the reels in the bar, one run each ─────────────────────
@@ -166,17 +180,21 @@ export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: r
   const unknown = each.filter((p) => p.usd === null).length;
   if (!mode || unknown) return { usd: null, credits: null, tip: mode ? `${voicePriceOf(mode, lip, null, fmt, undefined, dubModel).tip} The length of ${unknown === n ? `the ${n} reels` : `${unknown} of the ${n} reels`} is not known yet, so no total.` : "" };
   const usd = Math.round(each.reduce((t, p) => t + (p.usd ?? 0), 0) * 10000) / 10000;
-  if (mode === "sayOn") return { usd, credits: null, tip: `${n} reels: ≈ ${fmt(usd)} for the lip-syncs. Her lines are on the agency's ElevenLabs plan.` };
+  // ELS1: the lip-syncs' own ElevenLabs credits (null: the model uses none)
+  const lipEach = seconds.map((s) => lipCreditsOf(lip, mode === "sayOn" ? lipSecondsOf(lip, s, lineSeconds ?? null) : s));
+  const lipCredits = lipEach.some((c) => c !== null) ? lipEach.reduce<number>((t, c) => t + (c ?? 0), 0) : null;
+  if (mode === "sayOn") return { usd, credits: lipCredits, tip: `${n} reels: ≈ ${fmt(usd)} for the lip-syncs${lipCredits !== null ? ` (${lipInfo(lip).name}, ≈ ${dubCreditsText(lipCredits)} ElevenLabs credits)` : ""}. Her lines are on the agency's ElevenLabs plan.` };
   const credits = each.reduce((t, p) => t + (p.credits ?? 0), 0);
   const lipUsd = seconds.reduce<number>((t, s) => t + (lipUsdOf(lip, s) ?? 0), 0);
-  if (isWsDub(dubModel)) return { usd, credits: null, tip: `${n} reels: dubs ${fmt(usd - lipUsd)} (WaveSpeed Video Translator, a started minute each at ${fmt(WS_DUB_USD_PER_MIN)}) + lip-syncs ${fmt(lipUsd)} (${lipInfo(lip).name}) = ≈ ${fmt(usd)}.` };
-  return { usd, credits, tip: `${n} reels: dubs ≈ ${dubCreditsText(credits)} credits (${fmt(usd - lipUsd)}) + lip-syncs ${fmt(lipUsd)} (${lipInfo(lip).name}) = ≈ ${fmt(usd)}.` };
+  const lipSays = lipWords(lip, lipUsd, lipCredits, fmt);
+  if (isWsDub(dubModel)) return { usd, credits: lipCredits, tip: `${n} reels: dubs ${fmt(usd - lipUsd)} (WaveSpeed Video Translator, a started minute each at ${fmt(WS_DUB_USD_PER_MIN)}) + lip-syncs ${lipSays} = ≈ ${fmt(usd)}.` };
+  return { usd, credits, tip: `${n} reels: dubs ≈ ${dubCreditsText(credits - (lipCredits ?? 0))} credits (${fmt(usd - lipUsd)}) + lip-syncs ${lipSays} = ≈ ${fmt(usd)}.` };
 }
 
 /** PB1: a press step by step (Generate's hover; its total = voiceBulkPrice's): the dub on the agency's ElevenLabs plan
  *  (its credits at the plan's credit value) per reel, then the lip-sync per reel — LatentSync on the app's WaveSpeed key
  *  — on the reel's seconds, or on her line's when she says one (her line's speech is on
- *  the agency's plan and has no price here). Pure. */
+ *  the agency's plan and has no price here). ELS1: Eleven Lipsync is on the agency's plan, always on the reel's seconds. Pure. */
 export function voicePriceLines(mode: VoiceMode | null, lip: LipModel, seconds: readonly (number | null)[], lineSeconds?: number | null, dubModel: DubModel = DEFAULT_DUB): PriceLine[] {
   if (!mode || !seconds.length) return [];
   const n = seconds.length;
@@ -184,9 +202,10 @@ export function voicePriceLines(mode: VoiceMode | null, lip: LipModel, seconds: 
   const total = seconds.reduce<number>((t, x) => t + (x ?? 0), 0);
   const secs = (v: number) => `${Math.round(v * 10) / 10} s`;
   const info = lipInfo(lip);
-  const say = mode === "sayOn" && typeof lineSeconds === "number" && lineSeconds > 0;
+  const say = mode === "sayOn" && typeof lineSeconds === "number" && lineSeconds > 0 && info.bills === "audio";
   const lipSecs = say ? lineSeconds! * n : total;
   const lipUsd = say || known ? Math.round(seconds.reduce<number>((t, x) => t + (lipUsdOf(lip, say ? lineSeconds! : x) ?? 0), 0) * 10000) / 10000 : null;
+  const lipCredits = info.creditsPerSecond !== null && known ? seconds.reduce<number>((t, x) => t + (lipCreditsOf(lip, x) ?? 0), 0) : null;
   const lines: PriceLine[] = [];
   if (mode === "dub" && isWsDub(dubModel)) {
     // VX3: WaveSpeed's translator on the app's key: $0.25 a started minute of each reel
@@ -197,7 +216,7 @@ export function voicePriceLines(mode: VoiceMode | null, lip: LipModel, seconds: 
     const dub = known ? seconds.reduce<{ credits: number; usd: number }>((t, x) => { const d = dubPriceOf(x!); return { credits: t.credits + d.credits, usd: t.usd + d.usd }; }, { credits: 0, usd: 0 }) : null;
     lines.push({ name: "Dub", ...(n > 1 ? { times: n } : {}), model: `ElevenLabs Dubbing${dub ? ` · ${dubCreditsText(dub.credits)} credits` : ""}`, usd: dub ? Math.round(dub.usd * 10000) / 10000 : null, approx: true, payer: "agency" });
   }
-  lines.push({ name: "Lip-sync", ...(n > 1 ? { times: n } : {}), model: `${info.name}${say || known ? ` · ${secs(lipSecs)}` : ""}`, usd: lipUsd, ...(say ? { approx: true } : {}), payer: info.atlas ? "atlas" : "app" });
+  lines.push({ name: "Lip-sync", ...(n > 1 ? { times: n } : {}), model: `${info.name}${say || known ? ` · ${secs(lipSecs)}` : ""}${lipCredits !== null ? ` · ${dubCreditsText(lipCredits)} credits` : ""}`, usd: lipUsd, ...(say || info.creditsPerSecond !== null ? { approx: true } : {}), payer: info.via === "ElevenLabs" ? "agency" : info.atlas ? "atlas" : "app" });
   return lines;
 }
 

@@ -7,7 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isOwnStorageUrl } from "@/lib/media";
 import { VOICE_ENGINE, VOICE_NAME } from "@/lib/studio/voiceEngine";
 import { isSessionId } from "@/lib/studio/session";
-import { VOICE_SLUG, VOICE_STEP, isLipModel, lipInfo, type LipModel } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, LIP_MODELS, VOICE_SLUG, VOICE_STEP, isLipModel, lipInfo, type LipModel } from "@/lib/voiceEngine/model";
 import { isTerminalRun, type WorkflowRunRow, type WorkflowStepRow } from "@/lib/workflows/types";
 
 type Obj = Record<string, unknown>;
@@ -15,10 +15,10 @@ const isObj = (v: unknown): v is Obj => !!v && typeof v === "object" && !Array.i
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 
 export const RESUME_WORDS = {
-  ask: "Send { resume: <the try's id>, lip: \"latentsync\" }. Nothing was run.",
+  ask: `Send { resume: <the try's id>, lip: ${LIP_MODELS.map((m) => `"${m.id}"`).join(" or ")} }. Nothing was run.`,
   none: "No such try. Nothing was run.",
   /** VX1 (2026-12-17): a tab opened before VEED was removed still offers it */
-  gone: "VEED was removed: reload the page to lip-sync with LatentSync. Nothing was run.",
+  gone: "VEED was removed: reload the page and pick another lip-sync. Nothing was run.",
   other: "This is not a Dubbing + Lip-sync try. Nothing was run.",
   going: "This try is still going. Nothing was run.",
   noDub: "This try has no finished dub to reuse. Press Use again, then Generate. Nothing was run.",
@@ -53,7 +53,7 @@ export function resumeBodyOf(run: WorkflowRunRow, steps: readonly WorkflowStepRo
   const stamp: Obj = isObj(params.studio) ? params.studio : { v: 1, model: VOICE_ENGINE, prompt: "", pictures: [{ url: video, kind: "video", label: "Reel" }], settings: {}, characterId, template: null, edited: false };
   return {
     ...(o.id === undefined ? {} : { id: o.id }),
-    inputs: { video, audio, ...(characterId ? { characterId } : {}) },
+    inputs: { video, audio, ...(characterId ? { characterId } : {}), ...(o.lip !== DEFAULT_LIP ? { lip: o.lip } : {}) },
     ...(characterId ? { characterId } : {}),
     note: `Studio · ${VOICE_NAME}`,
     studio: { ...stamp, settings: { ...(isObj(stamp.settings) ? stamp.settings : {}), lip: o.lip }, ...(isSessionId(o.session) ? { session: o.session.toLowerCase() } : {}), resumeOf: run.id },

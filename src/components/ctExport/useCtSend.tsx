@@ -3,8 +3,8 @@
 // CT2a — `useCtSend({ characters })` → { send(targets, opts?), busy, ui }: the whole "Send to Content Tracker" flow with
 // the app's own dialogs and toasts. Render `ui` once anywhere (it is portalled). The rule (Adam, 2026-12-05): only
 // content SAVED in a model's folder goes; anything else gets the "Not saved for a model yet" dialog, which saves it
-// first — the Studio's Save path (POST /api/saved/items on the account's rows, from "<her folder>/Generations",
-// feed/useSavedMarks quickSaveHomeOf) — then sends it.
+// first — the Studio's Save path (POST /api/saved/items on the account's rows, from her own folder (SL7: no Generations
+// folder), feed/useSavedMarks quickSaveHomeOf) — then sends it.
 //   0. CT4: every file already in the CT (the page's states) → "Already in the Content Tracker", nothing asked (CT7: only
 //      "done" is in it; queued / running are "Already being sent…", never sent twice nor counted as there)
 //   1. a dry check first (CT4: one file too) so nothing goes before the questions:
@@ -48,8 +48,8 @@ import { useIsPhone } from "@/lib/useIsPhone";
 export type CtSendOpts = { characterId?: string | null; confirm?: boolean; nativeExport?: NativeExportRequest | null; /** CT10 */ replace?: boolean };
 export type CtSend = { send: (targets: readonly CtSendTarget[], opts?: CtSendOpts) => Promise<void>; busy: boolean; ui: ReactNode };
 
-/** the folder "Save for her" saves into: "<her folder>/Generations" when it is there, else her folder; null = neither
- *  (the picker opens instead — SP3: a folder is never made here) */
+/** the folder "Save for her" saves into: her own folder; null = she has none (the picker opens instead — SP3: a folder is
+ *  never made here) */
 export function ctHomeFolderOf(c: CtCharacter, characters: readonly CtCharacter[], tree: readonly SavedFolderNode[]): { id: string | null; home: string } {
   const home = quickSaveHomeOf({ characterId: c.id, params: undefined }, characters, tree);
   const at = homeAtOf(tree, home);

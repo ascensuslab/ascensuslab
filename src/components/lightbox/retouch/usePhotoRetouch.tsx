@@ -3,11 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { RetouchOpts, RetouchSession, UseRetouch } from "@/components/lightbox/retouch/types";
 import { saveEditedMedia, type SavedEdit } from "@/lib/editedMedia";
-import { analyzePhotoSubject } from "./v2/detectSubject";
+import { analyzePhotoSubject, warmPhotoAnalysis } from "./v2/detectSubject";
 import { buildTwoLayers, type TwoLayerTextures } from "./v2/cleanPlate";
-import { buildAiCleanPlate } from "./v2/aiInpaint";
+import { buildAiCleanPlate, type AiPlate, type AiPlateStage } from "./v2/aiInpaint";
+import { mapOnMatte, partMapAtHand, segmentBodyParts, type PartMap } from "./v2/partMap";
+import { zonesFromPartMap, type PartFit } from "./v2/partZones";
+import { detectedView, paintView, placeLabels, rowsThrough, VIEW_PARTS, type DetectedView } from "./v2/partView";
+import { cageRest, carryCage, fitCage, fitDrawn, makeCage, type CagePart } from "./v2/meshCage";
+import { ProgressBar } from "@/components/ui/ProgressBar";
+import { BodyPartIcon } from "./BodyPartIcon";
+import { dragBand, heightBand, heightMap, moveBand, zonesThrough } from "./v2/heightMap";
+import { sliderFill } from "./sliderFill";
 import { V2GLCompositor } from "./v2/glCompositor";
-import { buildDisplacementField } from "./v2/warpEngine";
+import { buildDisplacementField, shownFrom } from "./v2/warpEngine";
 import {
   createEmptyRecipe,
   EMPTY_BODY,
@@ -31,11 +39,11 @@ type SliderDef = {
   label: string;
   left: string;
   right: string;
-  extra?: boolean;
 };
 
 const BODY_SLIDERS: SliderDef[] = [
   { key: "head", label: "Head", left: "Smaller", right: "Bigger" },
+  { key: "neck", label: "Neck", left: "Shorter", right: "Longer" },
   { key: "shoulders", label: "Shoulders", left: "Narrower", right: "Broader" },
   { key: "breasts", label: "Breasts", left: "Smaller", right: "Bigger" },
   { key: "waist", label: "Waist", left: "Slimmer", right: "Wider" },
@@ -43,7 +51,7 @@ const BODY_SLIDERS: SliderDef[] = [
   { key: "arms", label: "Arms", left: "Slimmer", right: "Fuller" },
   { key: "thighs", label: "Thighs", left: "Slimmer", right: "Fuller" },
   { key: "legs", label: "Legs", left: "Shorter", right: "Longer" },
-  { key: "neck", label: "Neck", left: "Shorter", right: "Longer", extra: true },
+  { key: "height", label: "Height", left: "Shorter", right: "Taller" },
 ];
 
 function cloneRecipe(r: V2Recipe): V2Recipe {
@@ -51,30 +59,12 @@ function cloneRecipe(r: V2Recipe): V2Recipe {
     lockBackground: r.lockBackground,
     bgLockStrength: r.bgLockStrength,
     body: { ...r.body },
+    ...(r.heightBand ? { heightBand: [...r.heightBand] as [number, number] } : {}),
     skin: { ...r.skin },
     heals: r.heals.map((h) => ({ ...h })),
     cages: r.cages.map((c) => ({ ...c, offsets: c.offsets.map(([dx, dy]) => [dx, dy]) })),
     pins: r.pins.map((p) => ({ ...p })),
     strokes: r.strokes.map((s) => ({ ...s, points: s.points.map(([x, y]) => [x, y]) })),
-  };
-}
-
-function makeCage(label: string, x0: number, y0: number, x1: number, y1: number, cols = 4, rows = 4): MeshCage {
-  const cx0 = Math.max(0.02, Math.min(0.88, Math.min(x0, x1)));
-  const cy0 = Math.max(0.02, Math.min(0.88, Math.min(y0, y1)));
-  const cx1 = Math.max(cx0 + 0.1, Math.min(0.98, Math.max(x0, x1)));
-  const cy1 = Math.max(cy0 + 0.1, Math.min(0.98, Math.max(y0, y1)));
-  const count = (cols + 1) * (rows + 1);
-  return {
-    id: `cage-${Math.random().toString(36).slice(2, 8)}`,
-    label,
-    x0: cx0,
-    y0: cy0,
-    x1: cx1,
-    y1: cy1,
-    cols,
-    rows,
-    offsets: Array.from({ length: count }, () => [0, 0] as [number, number]),
   };
 }
 
@@ -150,6 +140,9 @@ function describeStep(prev: V2Recipe, next: V2Recipe, custom?: { label?: string;
       recipe: snap,
     };
   }
+  if (!bodyChanged.length && String(prev.heightBand) !== String(next.heightBand)) {
+    return { id: uid("step"), kind: "body", label: "Height zone", detail: next.heightBand ? "Moved" : "Back to her legs", bodyZone: "height", recipe: snap };
+  }
   if (bodyChanged.length > 1) {
     return {
       id: uid("step"),
@@ -168,7 +161,7 @@ function describeStep(prev: V2Recipe, next: V2Recipe, custom?: { label?: string;
       id: uid("step"),
       kind: "mesh",
       label: `Added ${added.label} grid`,
-      detail: `${added.cols}×${added.rows} Set-of-Mark mesh cage`,
+      detail: `${(added.cols - 1) * (added.rows - 1)} points${added.xs ? " on her outline" : ""}`,
       cageId: added.id,
       recipe: snap,
     };
@@ -330,6 +323,14 @@ type ZoneDrag =
     }
   | {
       kind: "zone";
+      zone: "height";
+      handle: "top" | "bottom" | "move";
+      startU: number;
+      startV: number;
+      init: readonly [number, number];
+    }
+  | {
+      kind: "zone";
       zone: "neck";
       handle: "top" | "bottom" | "rx";
       startU: number;
@@ -365,7 +366,6 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [brushSize, setBrushSize] = useState(14); // 4..35 (% of short side)
   const [brushStrength, setBrushStrength] = useState(65); // 10..100
   const [showMeshLines, setShowMeshLines] = useState(true);
-  const [showMoreParts, setShowMoreParts] = useState(false);
   const [showZones, setShowZones] = useState(false);
   const [activeZone, setActiveZone] = useState<keyof BodyValues | null>(null);
   const [editingZone, setEditingZone] = useState<keyof BodyValues | "all" | null>(null);
@@ -375,11 +375,31 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const [compareOn, setCompareOn] = useState(false);
   const [inspectMode, setInspectMode] = useState<0 | 1 | 2>(0); // 0=edit, 1=mask, 2=clean bg
   const [aiBgStatus, setAiBgStatus] = useState<"idle" | "running" | "ready" | "error">("idle");
+  /** ED3: where the AI clean plate is while it runs (the model's download %, its preparation, the fill) */
+  const [aiBgStage, setAiBgStage] = useState<AiPlateStage | null>(null);
   const [aiBgInfo, setAiBgInfo] = useState<string | null>(null);
   const [useAiBg, setUseAiBg] = useState(true);
   const [bgVersion, setBgVersion] = useState(0);
-  const aiBgCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const aiPlateRef = useRef<AiPlate | null>(null);
   const aiBgStartedRef = useRef(false);
+  // SF1: LaMa's sharper fill for the squares that show, one after the other
+  const [sharpStage, setSharpStage] = useState<(AiPlateStage & { left: number }) | null>(null);
+  const sharpRunRef = useRef<Promise<void> | null>(null);
+  const sharpFailedRef = useRef(false);
+  /** stops this picture's models when it is left (another picture, the editor closed) */
+  const modelsStopRef = useRef<AbortController | null>(null);
+  // BP2: her body-part map (FASHN + SCHP, off the page's thread). SP1: made as the picture opens; on a phone the first time
+  // Head, Breasts, Arms, Waist, Butt / Hips or Thighs moves (134 MB of models the first time ever)
+  const [partsStatus, setPartsStatus] = useState<"idle" | "running" | "done">("idle");
+  const partsStartedRef = useRef(false);
+  const partMapRef = useRef<PartMap | null>(null);
+  const partsRunRef = useRef<Promise<void> | null>(null);
+  const partsGenRef = useRef(0);
+  // DV1: "Show detected" — her parts in colours, drawn when asked (`view`), and whether the outline could not be read
+  const [detectedOn, setDetectedOn] = useState(false);
+  const [view, setView] = useState<DetectedView | null>(null);
+  const [partsMissing, setPartsMissing] = useState(false);
+  const [waitingCage, setWaitingCage] = useState<CagePart | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [spaceDown, setSpaceDown] = useState(false);
@@ -397,10 +417,14 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const dragStartRecipe = useRef<V2Recipe | null>(null);
 
   const recipeRef = useRef(recipe);
+  const phoneRef = useRef(Boolean(opts?.phone));
   const useAiBgRef = useRef(useAiBg);
+  // BP2: Head, Breasts, Arms, Waist, Thighs and Hips fitted to her body-part map (null until it ran); kept apart from `analysis` so the AI
+  // fill that may be running at the same time is not restarted
+  const [partFit, setPartFit] = useState<PartFit | null>(null);
   const effectiveAnalysis = useMemo<BodyAnalysis | null>(
-    () => (analysis ? { ...analysis, ...editedZones } : null),
-    [analysis, editedZones],
+    () => (analysis ? { ...analysis, ...partFit, ...editedZones } : null),
+    [analysis, partFit, editedZones],
   );
   const effectiveAnalysisRef = useRef<BodyAnalysis | null>(null);
   const editedZonesRef = useRef<ZoneOverrides>({});
@@ -522,6 +546,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setLiveDragging(false);
     setAnalyzeErr(null);
     setBusy(null);
+    setSharpStage(null);
     setError(null);
     setRecipe(createEmptyRecipe());
     setHistory({ steps: [makeBaseStep()], idx: 0 });
@@ -532,6 +557,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     setHealActive(false);
     setAiBgStatus("idle");
     setAiBgInfo(null);
+    setPartsStatus("idle");
+    setPartFit(null);
+    setView(null);
+    setPartsMissing(false);
+    setWaitingCage(null);
     setScaledNote(null);
     setZoom(1);
     setPan({ x: 0, y: 0 });
@@ -562,14 +592,48 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     }
   }, [glCanvas]);
 
+  // Her part map, once per picture: read beside the analysis, used when both are there. A map that does not lie on her
+  // (a graphics driver that gets the numbers wrong) is read again on the processor.
+  const startParts = useCallback((img: HTMLImageElement, analysed: Promise<BodyAnalysis | null>) => {
+    if (partsStartedRef.current) return;
+    partsStartedRef.current = true;
+    // runs to the end even if the slider goes back to 0 meanwhile; only a new picture drops it
+    const gen = partsGenRef.current;
+    const signal = modelsStopRef.current?.signal;
+    partsRunRef.current = (async () => {
+      await Promise.resolve();
+      if (gen !== partsGenRef.current) return;
+      setPartsStatus("running");
+      const map = await segmentBodyParts(img, async (m) => {
+        const d = await analysed;
+        return !d || mapOnMatte(m, d.alpha, d.maskW, d.maskH) > 0.4;
+      }, signal);
+      const det = await analysed;
+      if (gen !== partsGenRef.current) return;
+      partMapRef.current = map;
+      setPartsMissing(!map);
+      if (map && det?.hasPose) setPartFit(zonesFromPartMap(det, map));
+      setPartsStatus(det?.hasPose ? "done" : "idle");
+    })().catch(() => undefined);
+  }, []);
+
   // Load image + run MediaPipe subject detection + build two-layer clean plate
   useEffect(() => {
     if (!src) return;
     let gone = false;
+    warmPhotoAnalysis(); // SP1: beside the picture's download, not after it
     imgRef.current = null;
     layersRef.current = null;
-    aiBgCanvasRef.current = null;
+    aiPlateRef.current = null;
     aiBgStartedRef.current = false;
+    partsStartedRef.current = false;
+    partsGenRef.current++;
+    partMapRef.current = null;
+    partsRunRef.current = null;
+    sharpRunRef.current = null;
+    sharpFailedRef.current = false;
+    const models = new AbortController();
+    modelsStopRef.current = models;
 
     (async () => {
       try {
@@ -578,10 +642,13 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setError(null);
         setAnalyzeErr(null);
         setScaledNote(null);
-        const res = await fetch(`${src}${src.includes("?") ? "&" : "?"}cors=${Date.now()}`, {
+        // our storage files never change under their name: one address per site keeps the picture for the next opening (SP1),
+        // apart from the copies the page's own <img> fetched without CORS; a retry asks for a fresh one
+        const cors = attempt ? String(Date.now()) : `edit-${window.location.host}`;
+        const res = await fetch(`${src}${src.includes("?") ? "&" : "?"}cors=${cors}`, {
           mode: "cors",
           credentials: "omit",
-          cache: "reload",
+          cache: attempt ? "reload" : "default",
         });
         if (!res.ok) throw new Error(`Could not load photo (HTTP ${res.status})`);
         const blob = await res.blob();
@@ -612,10 +679,13 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setReady(true);
 
         // Background MediaPipe subject matte + pose landmarks + instant local harmonic clean plate.
-        // Heavy MI-GAN AI clean plate (28 MB) is loaded lazily only once the user actually warps with Lock BG ON.
+        // The AI clean plate comes after (needAiBg): once her part map is read, on a phone once she is warped with Lock BG on.
         setAnalyzing(true);
         try {
-          const det = await analyzePhotoSubject(img);
+          const reading = analyzePhotoSubject(img);
+          // the chip and its files at hand: the part map runs beside the analysis; else right after it
+          if (!phoneRef.current) void partMapAtHand().then((now) => now && !gone && startParts(img, reading.catch(() => null)));
+          const det = await reading;
           if (gone) return;
           const layers = buildTwoLayers(img, det.alpha, det.skin, det.maskW, det.maskH);
           if (gone) return;
@@ -623,6 +693,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           compRef.current?.uploadLayers(layers);
           setAnalysis(det);
           setAnalyzing(false);
+          if (!phoneRef.current && det.hasPose) startParts(img, Promise.resolve(det));
         } catch (e) {
           console.error("[v2] Subject analysis failed:", e);
           if (!gone) {
@@ -637,8 +708,13 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
     return () => {
       gone = true;
+      models.abort();
     };
-  }, [src, attempt]);
+  }, [src, attempt, startParts]);
+
+  // HT1: the picture's rows with Height on them; the edits, zones and points all keep to the untouched rows (`from`), and are
+  // drawn where those are seen (`seen`). Holding "before" shows the picture as it was, at its own height.
+  const tall = useMemo(() => (compareOn ? null : heightMap(recipe, effectiveAnalysis, imgSize.h)), [recipe, effectiveAnalysis, imgSize, compareOn]);
 
   // Fitted display dimensions inside stage box
   const displaySize = useMemo(() => {
@@ -652,17 +728,21 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       h = ah;
       w = h * ar;
     }
-    return { w: Math.round(w), h: Math.round(h) };
-  }, [boxSize, imgSize]);
+    // a shorter picture keeps its width, a taller one steps back to fit
+    const size = tall?.size ?? 1;
+    const fit = Math.min(1, ah / (h * size));
+    return { w: Math.round(w * fit), h: Math.round(h * size * fit) };
+  }, [boxSize, imgSize, tall]);
 
-  // Lazily upgrade the clean plate with MI-GAN ONNX (from our own R2 bucket) ONLY once the user actually
-  // warps the body/mesh with Lock background ON, or explicitly opens the BG plate preview.
+  // Upgrade the clean plate with the AI fill (aiInpaint.ts, from our own bucket): once her part map is read (SP1), so it is
+  // there before the first slider moves; on a phone only when the body / mesh warps with Lock background ON, or the BG
+  // plate is opened.
   const hasWarp =
-    Object.values(recipe.body).some((v) => v !== 0) ||
+    Object.entries(recipe.body).some(([k, v]) => k !== "height" && v !== 0) ||
     recipe.cages.some((c) => c.offsets.some(([dx, dy]) => Math.hypot(dx, dy) > 1e-4)) ||
     recipe.pins.some((p) => !p.locked && Math.hypot(p.tx - p.x, p.ty - p.y) > 1e-4) ||
     recipe.strokes.length > 0;
-  const needAiBg = Boolean(analysis && !liveDragging && ((recipe.lockBackground && hasWarp) || inspectMode === 2));
+  const needAiBg = Boolean(analysis && !liveDragging && ((recipe.lockBackground && hasWarp) || inspectMode === 2 || (!opts?.phone && partsStatus === "done")));
 
   useEffect(() => {
     if (!needAiBg || aiBgStartedRef.current) return;
@@ -670,46 +750,153 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     const det = analysis;
     if (!img || !det || !layersRef.current) return;
     aiBgStartedRef.current = true;
-    let gone = false;
+    // only a new picture drops it: a slider moved while it runs used to throw the fill away for good (SP1)
+    const gen = partsGenRef.current;
+    const gone = () => gen !== partsGenRef.current;
+    const signal = modelsStopRef.current?.signal;
     (async () => {
       await Promise.resolve();
-      if (gone) return;
+      // her part map shapes the hole (BP5), and the models take turns anyway (SF1)
+      await partsRunRef.current;
+      if (gone()) return;
       setAiBgStatus("running");
       try {
-        const aiRes = await buildAiCleanPlate(img, det.alpha, det.maskW, det.maskH);
-        if (gone) return;
-        aiBgCanvasRef.current = aiRes.canvas;
+        const aiRes = await buildAiCleanPlate(
+          img,
+          det.alpha,
+          det.maskW,
+          det.maskH,
+          (st) => {
+            if (!gone()) setAiBgStage(st);
+          },
+          partMapRef.current,
+          signal,
+        );
+        if (gone()) return;
+        aiPlateRef.current = aiRes;
         setAiBgStatus("ready");
+        setAiBgStage(null);
         setAiBgInfo(`AI BG (${aiRes.backend.toUpperCase()} · ${aiRes.ms}ms)`);
         if (useAiBgRef.current) {
-          compRef.current?.uploadBgClean(aiRes.canvas);
+          compRef.current?.uploadBgClean(aiRes.canvas, aiRes.whole);
           setBgVersion((v) => v + 1);
         }
       } catch (e) {
-        console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
-        if (!gone) {
+        if (!gone()) {
+          console.warn("[retouch] AI clean plate unavailable, staying on local fill:", e);
           setAiBgStatus("error");
+          setAiBgStage(null);
           setAiBgInfo("Fast BG");
         }
       }
     })();
-    return () => {
-      gone = true;
-    };
   }, [needAiBg, analysis]);
 
-  // Swap between MI-GAN AI clean plate and Fast math clean plate when toggled
+  // SF1: the sharp fill where her new shape really uncovers the background, square by square, her head first. The quick
+  // fill stands there until then. Runs until nothing that shows is left; only a new picture stops it.
+  const sharpen = useCallback((): Promise<void> => {
+    if (sharpRunRef.current) return sharpRunRef.current;
+    const gen = partsGenRef.current;
+    const gone = () => gen !== partsGenRef.current;
+    const wanted = (): number[] => {
+      const r = recipeRef.current;
+      const img = imgRef.current;
+      const lama = aiPlateRef.current?.sharpen;
+      if (gone() || !img || !lama || !r.lockBackground || !useAiBgRef.current || sharpFailedRef.current) return [];
+      return lama.wanted(buildDisplacementField(r, effectiveAnalysisRef.current, img.naturalWidth, img.naturalHeight, 180));
+    };
+    if (!wanted().length) return Promise.resolve();
+    const run = (async () => {
+      try {
+        for (let next = wanted(); next.length; next = wanted()) {
+          const plate = aiPlateRef.current!;
+          const left = next.length;
+          setSharpStage({ step: "prepare", left });
+          await plate.sharpen!.fill(next[0], (st) => {
+            if (!gone()) setSharpStage({ ...st, left });
+          });
+          if (gone()) return;
+          aiPlateRef.current = { ...plate, whole: true };
+          if (useAiBgRef.current) {
+            compRef.current?.uploadBgClean(plate.canvas, true);
+            setBgVersion((v) => v + 1);
+          }
+        }
+      } catch (e) {
+        if (gone()) return;
+        console.warn("[retouch] the sharp fill is unavailable, keeping the quick one:", e);
+        sharpFailedRef.current = true;
+      } finally {
+        if (!gone()) {
+          sharpRunRef.current = null;
+          setSharpStage(null);
+        }
+      }
+    })();
+    sharpRunRef.current = run;
+    return run;
+  }, []);
+  useEffect(() => {
+    if (aiBgStatus !== "ready" || !hasWarp || !recipe.lockBackground || !useAiBg || liveDragging) return;
+    // not for a slider that is still being tried out
+    const t = setTimeout(() => void sharpen(), 700);
+    return () => clearTimeout(t);
+  }, [aiBgStatus, hasWarp, recipe, effectiveAnalysis, useAiBg, liveDragging, sharpen]);
+
+  // BP2: the first move of Head (BP4), Breasts, Arms, Waist, Butt / Hips or Thighs (and "Show detected", and the Mesh tab: MF1)
+  // needs her body-part map, which fits those zones to her outline (hand-dragged masks still win: editedZones sits on top of partFit in effectiveAnalysis)
+  const needParts = Boolean(
+    analysis?.hasPose &&
+      (detectedOn || tab === "mesh" || recipe.body.head !== 0 || recipe.body.arms !== 0 || recipe.body.waist !== 0 || recipe.body.thighs !== 0 || recipe.body.buttHips !== 0 || recipe.body.breasts !== 0),
+  );
+  useEffect(() => {
+    if (needParts && imgRef.current && analysis) startParts(imgRef.current, Promise.resolve(analysis));
+  }, [needParts, analysis, startParts]);
+
+  // Swap between the AI clean plate and the fast math one when toggled
   useEffect(() => {
     const comp = compRef.current;
     if (!comp || !layersRef.current) return;
-    if (useAiBg && aiBgCanvasRef.current) {
-      comp.uploadBgClean(aiBgCanvasRef.current);
+    if (useAiBg && aiPlateRef.current) {
+      comp.uploadBgClean(aiPlateRef.current.canvas, aiPlateRef.current.whole);
       setBgVersion((v) => v + 1);
     } else {
       comp.uploadBgClean(layersRef.current.bgCleanCanvas);
       setBgVersion((v) => v + 1);
     }
   }, [useAiBg]);
+
+  // DV1: her parts in colours, from the same map and zones the sliders use; drawn again when a mask was moved by hand
+  const detectedShown = detectedOn && inspectMode === 0 && Boolean(view);
+  useEffect(() => {
+    const map = partMapRef.current;
+    if (!detectedOn || partsStatus !== "done" || !map || !effectiveAnalysis || liveDragging) return;
+    const t = window.setTimeout(() => setView(detectedView(effectiveAnalysis, map)), 0);
+    return () => window.clearTimeout(t);
+  }, [detectedOn, partsStatus, effectiveAnalysis, liveDragging]);
+  // the part whose slider is under the pointer stands out
+  const litPart = tab === "body" && activeZone !== "height" ? activeZone : null;
+  useEffect(() => {
+    if (detectedShown && view) compRef.current?.uploadParts(paintView(view, litPart), view.w, view.h);
+  }, [detectedShown, view, litPart]);
+  // the colours come down the picture once, as the button is pressed
+  useEffect(() => {
+    if (!detectedShown) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      compRef.current?.revealParts(1);
+      return;
+    }
+    const t0 = performance.now();
+    let raf = window.requestAnimationFrame(function step(now) {
+      const t = Math.max(0, Math.min(1, (now - t0) / 620));
+      compRef.current?.revealParts(1 - (1 - t) ** 2);
+      if (t < 1) raf = window.requestAnimationFrame(step);
+    });
+    return () => {
+      window.cancelAnimationFrame(raf);
+      compRef.current?.revealParts(1);
+    };
+  }, [detectedShown]);
 
   // Recompute displacement field + render WebGL2 coalesced via requestAnimationFrame for 60 FPS live editing
   useEffect(() => {
@@ -721,12 +908,13 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       const fieldRes = liveDragging ? 80 : 144;
       const field = buildDisplacementField(recipe, effectiveAnalysis, imgSize.w, imgSize.h, fieldRes);
       c.uploadField(field);
+      c.uploadRows(tall);
       const dpr = liveDragging ? 1 : Math.min(1.5, window.devicePixelRatio || 1);
       c.render(
         {
           bgLock: recipe.lockBackground ? recipe.bgLockStrength / 100 : 0,
           compare: compareOn,
-          inspect: inspectMode,
+          inspect: detectedShown ? 3 : inspectMode,
           fast: liveDragging,
           skin: recipe.skin,
           heals: recipe.heals,
@@ -736,7 +924,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       );
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [ready, recipe, effectiveAnalysis, imgSize, displaySize, compareOn, inspectMode, bgVersion, liveDragging]);
+  }, [ready, recipe, effectiveAnalysis, imgSize, tall, displaySize, compareOn, inspectMode, bgVersion, liveDragging, detectedShown, view, litPart]);
 
   // Hold "\" key for Before/After compare, Space to pan when zoomed, "0" to reset zoom
   useEffect(() => {
@@ -809,19 +997,32 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     panDragRef.current = null;
   }, []);
 
-  // Convert pointer event to normalized [0..1, 0..1] coords on the image
-  const toNorm = useCallback((e: React.PointerEvent<SVGSVGElement>): [number, number] => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
-    const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
-    return [u, v];
-  }, []);
+  // Convert pointer event to normalized [0..1, 0..1] coords on the image: on the untouched picture, or (seen) on the one shown
+  const toNorm = useCallback(
+    (e: React.PointerEvent<SVGSVGElement>, seen = false): [number, number] => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(1, rect.width)));
+      const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(1, rect.height)));
+      return [u, !seen && tall ? tall.from(v) : v];
+    },
+    [tall],
+  );
+
+  /** the untouched picture's place shown at a point now: a mesh laid after other edits stands on her as she looks */
+  const shownNow = useCallback(
+    () => shownFrom(buildDisplacementField(recipeRef.current, effectiveAnalysisRef.current, imgSize.w, imgSize.h, 144)),
+    [imgSize],
+  );
 
   // Quick-drop a localized Mesh Cage over a detected body zone (or center fallback)
   const dropZoneCage = useCallback(
-    (zone: "head" | "breasts" | "waist" | "buttHips") => {
+    (zone: CagePart) => {
+      // MF1: its points on her outline where her part map shows it; else the even box over the zone
+      const map = partMapRef.current;
+      const onHer = effectiveAnalysis && map ? fitCage(zone, effectiveAnalysis, map) : null;
       let cage: MeshCage;
-      if (zone === "head" && effectiveAnalysis?.head) {
+      if (onHer) cage = carryCage(onHer, shownNow());
+      else if (zone === "head" && effectiveAnalysis?.head) {
         const h = effectiveAnalysis.head;
         cage = makeCage("Head", h.boxLeft, h.boxTop, h.boxRight, h.neckEnd);
       } else if (zone === "breasts" && effectiveAnalysis?.chest) {
@@ -837,12 +1038,25 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         cage = makeCage("Custom", 0.25, 0.25, 0.75, 0.75);
       }
       const next = cloneRecipe(recipeRef.current);
+      // the same part again before a point of it moved: one box, not two on top of each other
+      next.cages = next.cages.filter((c) => c.label !== cage.label || c.offsets.some(([dx, dy]) => dx !== 0 || dy !== 0));
       next.cages.push(cage);
       commitChange(next);
       setShowMeshLines(true);
     },
-    [effectiveAnalysis, commitChange],
+    [effectiveAnalysis, commitChange, shownNow],
   );
+
+  // MF1: a box asked for while her outline is still being found is laid the moment it is there, on her
+  const askCage = (zone: CagePart) => (partsStatus === "running" ? setWaitingCage(waitingCage === zone ? null : zone) : dropZoneCage(zone));
+  useEffect(() => {
+    if (!waitingCage || partsStatus === "running") return;
+    const t = setTimeout(() => {
+      setWaitingCage(null);
+      dropZoneCage(waitingCage);
+    });
+    return () => clearTimeout(t);
+  }, [waitingCage, partsStatus, dropZoneCage]);
 
   // Stage pointer interaction (Mesh Grid / Pins / Push / Skin Heal)
   const onStagePointerDown = useCallback(
@@ -919,9 +1133,17 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       const drag = activeDrag.current;
       const needHover = tab === "mesh" && meshMode === "push";
       if (!drag && !needHover) return;
-      const [u, v] = toNorm(e);
+      // the zones are drawn and dragged where they are seen; Height's own band on the untouched rows, which it changes
+      const [u, v] = toNorm(e, drag?.kind === "zone" && drag.zone !== "height");
       if (needHover) setHoverPos([u, v]);
       if (!drag) return;
+      const back = <T extends ZoneOverrides>(z: T): T => (tall ? zonesThrough(z, tall.from) : z);
+
+      if (drag.kind === "zone" && drag.zone === "height") {
+        const { init, handle, startV } = drag;
+        setRecipe((prev) => ({ ...prev, heightBand: handle === "move" ? moveBand(init, v - startV) : dragBand(init, handle === "top" ? 0 : 1, v) }));
+        return;
+      }
 
       if (drag.kind === "zone") {
         const du = u - drag.startU;
@@ -966,7 +1188,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           next.rx = Math.max(0.03, (next.boxRight - next.boxLeft) * 0.45);
           next.ry = Math.max(0.03, (next.chinY - next.boxTop) * 0.5);
           next.cy = (next.boxTop + next.chinY) * 0.5;
-          setEditedZones((prev) => ({ ...prev, head: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ head: next }) }));
           return;
         }
         if (drag.zone === "breasts") {
@@ -985,7 +1207,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else if (drag.handle === "ry") {
             next.ry = Math.max(0.04, Math.min(0.4, Math.abs(v - init.cy) / 0.85));
           }
-          setEditedZones((prev) => ({ ...prev, chest: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ chest: next }) }));
           return;
         }
         if (drag.zone === "waist") {
@@ -999,7 +1221,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else if (drag.handle === "ry") {
             next.ry = Math.max(0.04, Math.min(0.35, Math.abs(v - init.cy) / 1.25));
           }
-          setEditedZones((prev) => ({ ...prev, waist: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ waist: next }) }));
           return;
         }
         if (drag.zone === "buttHips") {
@@ -1013,7 +1235,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else if (drag.handle === "ry") {
             next.ry = Math.max(0.05, Math.min(0.4, Math.abs(v - init.cy) / 1.15));
           }
-          setEditedZones((prev) => ({ ...prev, hips: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ hips: next }) }));
           return;
         }
         if (drag.zone === "thighs") {
@@ -1029,7 +1251,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           }
           setEditedZones((prev) => {
             const curThighs = prev.thighs ?? effectiveAnalysisRef.current?.thighs ?? { left: null, right: null };
-            return { ...prev, thighs: { ...curThighs, [drag.side]: next } };
+            return { ...prev, thighs: { ...curThighs, [drag.side]: back({ thighs: { left: next, right: null } }).thighs.left } };
           });
           return;
         }
@@ -1045,7 +1267,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           }
           setEditedZones((prev) => {
             const curArms = prev.arms ?? effectiveAnalysisRef.current?.arms ?? { left: null, right: null };
-            return { ...prev, arms: { ...curArms, [drag.side]: next } };
+            return { ...prev, arms: { ...curArms, [drag.side]: back({ arms: { left: next, right: null } }).arms.left } };
           });
           return;
         }
@@ -1060,7 +1282,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             next.y = clamp01(v);
           }
           next.width = Math.max(0.04, next.rightX - next.leftX);
-          setEditedZones((prev) => ({ ...prev, shoulders: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ shoulders: next }) }));
           return;
         }
         if (drag.zone === "legs") {
@@ -1071,7 +1293,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           } else {
             next.footY = Math.min(0.99, Math.max(init.hipY + 0.08, v));
           }
-          setEditedZones((prev) => ({ ...prev, legsBand: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ legsBand: next }) }));
           return;
         }
         if (drag.zone === "neck") {
@@ -1080,7 +1302,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           if (drag.handle === "top") next.chinY = Math.max(0.02, Math.min(init.shoulderY - 0.02, v));
           else if (drag.handle === "bottom") next.shoulderY = Math.min(0.95, Math.max(init.chinY + 0.02, v));
           else next.rx = Math.max(0.025, Math.min(0.25, Math.abs(u - init.cx) / 1.4));
-          setEditedZones((prev) => ({ ...prev, neckBand: next }));
+          setEditedZones((prev) => ({ ...prev, ...back({ neckBand: next }) }));
           return;
         }
         return;
@@ -1099,8 +1321,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           const stride = cage.cols + 1;
           const r = Math.floor(drag.idx / stride);
           const c = drag.idx % stride;
-          const restX = cage.x0 + (c / cage.cols) * (cage.x1 - cage.x0);
-          const restY = cage.y0 + (r / cage.rows) * (cage.y1 - cage.y0);
+          const [restX, restY] = cageRest(cage, c, r);
           // Clamp displacement inside the box to keep mesh smooth
           const maxDx = (cage.x1 - cage.x0) * 0.45;
           const maxDy = (cage.y1 - cage.y0) * 0.45;
@@ -1138,7 +1359,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         });
       }
     },
-    [toNorm, tab, meshMode],
+    [toNorm, tab, meshMode, tall],
   );
 
   const onStagePointerUp = useCallback(
@@ -1152,7 +1373,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         // ignore
       }
 
-      if (drag.kind === "zone") {
+      if (drag.kind === "zone" && drag.zone !== "height") {
         setLiveDragging(false);
         return;
       }
@@ -1162,7 +1383,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         setDrawBox(null);
         if (Math.abs(u - drag.x0) > 0.05 && Math.abs(v - drag.y0) > 0.05) {
           const next = cloneRecipe(recipeRef.current);
-          next.cages.push(makeCage("Region", drag.x0, drag.y0, u, v, 4, 4));
+          next.cages.push(fitDrawn(drag.x0, drag.y0, u, v, effectiveAnalysisRef.current, partMapRef.current, shownNow()));
           commitChange(next);
           setShowMeshLines(true);
         }
@@ -1171,7 +1392,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
       endLiveEdit();
     },
-    [toNorm, commitChange, endLiveEdit],
+    [toNorm, commitChange, endLiveEdit, shownNow],
   );
 
   // Undo / Redo / Reset / Load Agent Demo / Save / Download
@@ -1202,6 +1423,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   // Sync refs outside render for React Compiler / react-hooks/refs safety
   useEffect(() => {
     fromRef.current = opts?.from;
+    phoneRef.current = Boolean(opts?.phone);
     recipeRef.current = recipe;
     useAiBgRef.current = useAiBg;
     effectiveAnalysisRef.current = effectiveAnalysis;
@@ -1209,11 +1431,18 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   });
 
   const exportBlob = useCallback(async () => {
+    // what is saved has the sharp background, not the quick fill it stands on meanwhile
+    const sharp = sharpen();
+    if (sharpRunRef.current) setBusy("Finishing the background…");
+    await sharp;
+    setBusy("Rendering…");
     const comp = compRef.current;
     if (!comp) throw new Error("Renderer not ready");
     // Re-upload high-res 180px displacement field right before full-resolution export
     const hiField = buildDisplacementField(recipeRef.current, effectiveAnalysisRef.current, imgSize.w, imgSize.h, 180);
     comp.uploadField(hiField);
+    const tallNow = heightMap(recipeRef.current, effectiveAnalysisRef.current, imgSize.h);
+    comp.uploadRows(tallNow);
     return comp.exportFullRes(
       {
         bgLock: recipeRef.current.lockBackground ? recipeRef.current.bgLockStrength / 100 : 0,
@@ -1224,8 +1453,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         heals: recipeRef.current.heals,
       },
       mime,
+      tallNow?.size,
     );
-  }, [mime, imgSize.w, imgSize.h]);
+  }, [mime, imgSize.w, imgSize.h, sharpen]);
 
   const save = useCallback(async (): Promise<SavedEdit> => {
     setError(null);
@@ -1288,6 +1518,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   const isZoneDetected = (k: keyof BodyValues): boolean => {
     const a = effectiveAnalysis;
     if (!a?.hasPose) return false;
+    if (k === "height") return true;
     if (k === "head") return Boolean(a.head);
     if (k === "breasts") return Boolean(a.chest);
     if (k === "waist") return Boolean(a.waist);
@@ -1301,6 +1532,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   };
 
   const isZoneEdited = (k: keyof BodyValues): boolean => {
+    if (k === "height") return Boolean(recipe.heightBand);
     if (k === "head") return Boolean(editedZones.head);
     if (k === "breasts") return Boolean(editedZones.chest);
     if (k === "waist") return Boolean(editedZones.waist);
@@ -1317,7 +1549,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     ev.stopPropagation();
     ev.preventDefault();
     ev.currentTarget.ownerSVGElement?.setPointerCapture(ev.pointerId);
-    setLiveDragging(true);
+    if (spec.zone === "height") beginLiveEdit();
+    else setLiveDragging(true);
     activeDrag.current = spec;
   };
 
@@ -1344,6 +1577,62 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           ? "crosshair"
           : "default";
 
+  // ── ED3: every loading step on the stage (Bartolic, 2026-12-21: "i wanna see every loading … when i make the head smaller so
+  // it fixes the background"): opening the picture, finding the body, her outline, the background behind her (a model's
+  // download with its percent, the fill), and a save in progress. Shown only while one of them runs. DV1: the site's own
+  // tray (the running jobs': the popup glass, the status dots, the 2 px bar), a real number on the bar or its shimmer. ──
+  type LoadRow = { key: string; label: string; state: "wait" | "active" | "done"; pct?: number | null; note?: string };
+  const filling = aiBgStatus === "running" ? aiBgStage : null;
+  const openRows: LoadRow[] = [
+    { key: "open", label: "Opening the picture", state: ready ? "done" : "active" },
+    { key: "body", label: "Finding her body", state: !ready ? "wait" : analyzing ? "active" : "done" },
+    ...(partsStatus !== "idle" ? [{ key: "parts", label: "Finding each part", state: partsStatus === "running" ? "active" : "done" } satisfies LoadRow] : []),
+    ...(aiBgStatus !== "idle"
+      ? [
+          {
+            key: "fill",
+            label: filling?.step === "download" ? "Downloading the AI model" : "Filling the background behind her",
+            pct: filling?.step === "download" ? filling.pct : null,
+            state: aiBgStatus === "running" ? "active" : "done",
+          } satisfies LoadRow,
+        ]
+      : []),
+  ];
+  const editRows: LoadRow[] = [
+    ...(sharpStage
+      ? [
+          {
+            key: "sharp",
+            label: sharpStage.step === "download" ? "Downloading the AI model" : "Sharpening the background",
+            pct: sharpStage.step === "download" ? sharpStage.pct : null,
+            note: sharpStage.step !== "download" && sharpStage.left > 1 ? `${sharpStage.left} left` : undefined,
+            state: "active",
+          } satisfies LoadRow,
+        ]
+      : []),
+    ...(busy ? [{ key: "busy", label: busy, state: "active" } satisfies LoadRow] : []),
+  ];
+  // while the picture opens, all its steps; later, only what an edit or a save started
+  const opening = openRows.some((r) => r.state === "active");
+  // the steps stay through the short gap between two of them, and a moment longer with every one green
+  const [openStays, setOpenStays] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setOpenStays(opening), opening ? 0 : 700);
+    return () => window.clearTimeout(t);
+  }, [opening]);
+  const loadRows = error || !src ? [] : [...(opening || openStays ? openRows : []), ...editRows];
+  const loadNow = loadRows.filter((r) => r.state === "active").at(-1);
+
+  /** a row of the untouched picture, in the shown one's pixels; and the untouched picture's height at this size */
+  const shownY = (v: number) => (tall ? tall.seen(v) : v) * displaySize.h;
+  const wholeH = displaySize.h / (tall?.size ?? 1);
+
+  // DV1: the names beside her, while her parts are shown
+  const partLabels = useMemo(
+    () => (detectedShown && view ? placeLabels(tall ? rowsThrough(view, tall) : view, displaySize.w, displaySize.h) : []),
+    [detectedShown, view, displaySize, tall],
+  );
+
   // ── STAGE JSX ──
   const stage = (
     <div
@@ -1362,28 +1651,35 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       {!compareOn && inspectMode === 1 && (
         <div className="v2-tag">
           <span className="v2-tag-dot" />
-          <span>Foreground mask preview</span>
+          <span>Her cut-out</span>
         </div>
       )}
       {!compareOn && inspectMode === 2 && (
         <div className="v2-tag">
           <span className="v2-tag-dot" />
-          <span>Clean background plate</span>
-        </div>
-      )}
-      {!compareOn && inspectMode === 0 && analyzing && (
-        <div className="v2-tag">
-          <span className="v2-tag-dot busy" />
-          <span>Detecting body & locking background…</span>
+          <span>The background without her</span>
         </div>
       )}
       {!compareOn && inspectMode === 0 && !analyzing && tab === "body" && editingZone && (
         <div className="v2-tag interactive">
           <span className="v2-tag-dot" />
           <span>
-            Editing {editingZone === "all" ? "zone masks" : `${BODY_SLIDERS.find((s) => s.key === editingZone)?.label ?? editingZone} mask`} · drag edges or handles
+            Editing {editingZone === "all" ? "zone masks" : editingZone === "height" ? "the height zone" : `${BODY_SLIDERS.find((s) => s.key === editingZone)?.label ?? editingZone} mask`} · drag edges or handles
           </span>
-          {hasZoneEdits && (
+          {editingZone === "height" && recipe.heightBand && (
+            <button
+              type="button"
+              className="v2-tag-btn"
+              onClick={() => {
+                const next = cloneRecipe(recipeRef.current);
+                delete next.heightBand;
+                commitChange(next);
+              }}
+            >
+              Reset
+            </button>
+          )}
+          {editingZone !== "height" && hasZoneEdits && (
             <button type="button" className="v2-tag-btn" onClick={() => setEditedZones({})}>
               Reset
             </button>
@@ -1394,6 +1690,27 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
         </div>
       )}
 
+      {loadRows.length > 0 && (
+        <div className="v2-load" role="status" aria-live="polite">
+          {loadRows.map((r) => (
+            <div key={r.key} className={`v2-load-row ${r.state}`} data-step={r.key}>
+              <span className="v2-load-mark" aria-hidden />
+              <span className="t">{r.label}</span>
+              {r.state === "active" && (r.pct != null || r.note) && <span className="n">{r.pct != null ? `${r.pct} %` : r.note}</span>}
+            </div>
+          ))}
+          {/* Bartolic, 12-22: "add a note that like i can keep editing": from the moment her sliders work, not while a save runs */}
+          {analysis && !busy && <div className="v2-load-note">You can keep editing</div>}
+          {loadNow && <ProgressBar pct={loadNow.pct ?? null} sweep={loadNow.pct == null} label={loadNow.label} />}
+        </div>
+      )}
+
+      {/* the picture itself while the editor opens it: never an empty box */}
+      {!ready && !error && src && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="v2-wait" src={src} alt="" draggable={false} />
+      )}
+
       <div
         className="v2-canvas-wrap"
         style={{
@@ -1401,6 +1718,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           height: displaySize.h,
           transform: zoom > 1 ? `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` : undefined,
           transformOrigin: "center center",
+          visibility: ready ? undefined : "hidden",
         }}
       >
         <canvas ref={setGlCanvas} className="v2-gl" />
@@ -1432,16 +1750,53 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
               const W = displaySize.w;
               const H = displaySize.h;
+              const Y = (v: number) => (tall ? tall.seen(v) : v) * H;
+              const zones = tall ? zonesThrough(effectiveAnalysis, tall.seen) : effectiveAnalysis;
               const show = (k: keyof BodyValues) =>
                 tab === "steps"
                   ? stepBodyZone === k
-                  : showZones || editingZone === "all" || editingZone === k || activeZone === k;
+                  : showZones || editingZone === "all" || editingZone === k || (activeZone === k && !detectedShown);
               const canEdit = (k: keyof BodyValues) =>
                 tab === "body" && (editingZone === "all" || editingZone === k || showZones);
               const els: React.ReactNode[] = [];
 
-              if (show("head") && effectiveAnalysis.head) {
-                const hd = effectiveAnalysis.head;
+              // HT1: Height's band, on the picture as it is seen; not among "all masks", where it would cover them
+              if (tab === "steps" ? stepBodyZone === "height" : editingZone === "height" || (activeZone === "height" && !detectedShown)) {
+                const band = recipe.heightBand ?? heightBand(effectiveAnalysis);
+                const [y0, y1] = band.map((v) => Math.max(1, Math.min(H - 1, Y(v))));
+                const startBand = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom" | "move") => {
+                  const [su, sv] = normFromSvg(ev);
+                  startZoneDrag(ev, { kind: "zone", zone: "height", handle, startU: su, startV: tall ? tall.from(sv) : sv, init: band });
+                };
+                const editable = editingZone === "height" && tab === "body";
+                els.push(
+                  <g key="z-height" data-rt-band="">
+                    <rect
+                      x={1}
+                      y={y0}
+                      width={W - 2}
+                      height={y1 - y0}
+                      fill="rgba(64,156,255,0.12)"
+                      stroke="#409cff"
+                      strokeWidth={1.4}
+                      strokeDasharray="5 4"
+                      style={editable ? { cursor: "grab" } : { pointerEvents: "none" }}
+                      onPointerDown={(ev) => startBand(ev, "move")}
+                    />
+                    {editable &&
+                      ([["top", y0], ["bottom", y1]] as const).map(([handle, y]) => (
+                        <g key={handle} style={{ cursor: "ns-resize" }} onPointerDown={(ev) => startBand(ev, handle)}>
+                          <rect x={0} y={y - 11} width={W} height={22} fill="transparent" />
+                          <line x1={1} x2={W - 1} y1={y} y2={y} stroke="#409cff" strokeWidth={2} />
+                          <rect x={W * 0.5 - 18} y={Math.max(1, Math.min(H - 9, y - 4))} width={36} height={8} rx={3} fill="#fff" stroke="#409cff" strokeWidth={1.6} />
+                        </g>
+                      ))}
+                  </g>,
+                );
+              }
+
+              if (show("head") && zones.head) {
+                const hd = zones.head;
                 const left = hd.boxLeft * W;
                 const right = hd.boxRight * W;
                 const top = hd.boxTop * H;
@@ -1541,8 +1896,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("breasts") && effectiveAnalysis.chest) {
-                const ch = effectiveAnalysis.chest;
+              if (show("breasts") && zones.chest) {
+                const ch = zones.chest;
                 const editable = canEdit("breasts");
                 const startB = (
                   ev: React.PointerEvent<SVGElement>,
@@ -1567,8 +1922,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("waist") && effectiveAnalysis.waist) {
-                const ws = effectiveAnalysis.waist;
+              if (show("waist") && zones.waist) {
+                const ws = zones.waist;
                 const editable = canEdit("waist");
                 const startW = (
                   ev: React.PointerEvent<SVGElement>,
@@ -1602,8 +1957,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("buttHips") && effectiveAnalysis.hips) {
-                const hp = effectiveAnalysis.hips;
+              if (show("buttHips") && zones.hips) {
+                const hp = zones.hips;
                 const editable = canEdit("buttHips");
                 const startHp = (
                   ev: React.PointerEvent<SVGElement>,
@@ -1639,7 +1994,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
               if (show("arms")) {
                 const editable = canEdit("arms");
-                for (const [side, arm] of [["left", effectiveAnalysis.arms.left], ["right", effectiveAnalysis.arms.right]] as const) {
+                for (const [side, arm] of [["left", zones.arms.left], ["right", zones.arms.right]] as const) {
                   if (!arm) continue;
                   const startArm = (ev: React.PointerEvent<SVGElement>, handle: "start" | "end") => {
                     const [su, sv] = normFromSvg(ev);
@@ -1670,7 +2025,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
               if (show("thighs")) {
                 const editable = canEdit("thighs");
-                for (const [side, th] of [["left", effectiveAnalysis.thighs.left], ["right", effectiveAnalysis.thighs.right]] as const) {
+                for (const [side, th] of [["left", zones.thighs.left], ["right", zones.thighs.right]] as const) {
                   if (!th) continue;
                   const startTh = (ev: React.PointerEvent<SVGElement>, handle: "move" | "rx" | "ry") => {
                     const [su, sv] = normFromSvg(ev);
@@ -1702,8 +2057,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 }
               }
 
-              if (show("shoulders") && effectiveAnalysis.shoulders) {
-                const sh = effectiveAnalysis.shoulders;
+              if (show("shoulders") && zones.shoulders) {
+                const sh = zones.shoulders;
                 const editable = canEdit("shoulders");
                 const startSh = (ev: React.PointerEvent<SVGElement>, handle: "left" | "right") => {
                   const [su, sv] = normFromSvg(ev);
@@ -1718,8 +2073,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("legs") && effectiveAnalysis.legsBand) {
-                const lg = effectiveAnalysis.legsBand;
+              if (show("legs") && zones.legsBand) {
+                const lg = zones.legsBand;
                 const editable = canEdit("legs");
                 const startLg = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom") => {
                   const [su, sv] = normFromSvg(ev);
@@ -1738,8 +2093,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                 );
               }
 
-              if (show("neck") && effectiveAnalysis.neckBand) {
-                const nk = effectiveAnalysis.neckBand;
+              if (show("neck") && zones.neckBand) {
+                const nk = zones.neckBand;
                 const editable = canEdit("neck");
                 const startNk = (ev: React.PointerEvent<SVGElement>, handle: "top" | "bottom" | "rx") => {
                   const [su, sv] = normFromSvg(ev);
@@ -1786,6 +2141,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               if (!targetCages.length) return null;
               const W = displaySize.w;
               const H = displaySize.h;
+              const Y = (v: number) => (tall ? tall.seen(v) : v) * H;
               return targetCages.map((cage) => {
                 const stride = cage.cols + 1;
                 const items: React.ReactNode[] = [];
@@ -1793,9 +2149,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                   <rect
                     key={`${cage.id}-box`}
                     x={cage.x0 * W}
-                    y={cage.y0 * H}
+                    y={Y(cage.y0)}
                     width={(cage.x1 - cage.x0) * W}
-                    height={(cage.y1 - cage.y0) * H}
+                    height={Y(cage.y1) - Y(cage.y0)}
                     fill="rgba(48,209,88,0.06)"
                     stroke="rgba(48,209,88,0.65)"
                     strokeWidth={1.4}
@@ -1807,10 +2163,11 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                   for (let c = 1; c < cage.cols; c++) {
                     const idx = r * stride + c;
                     const [dx, dy] = cage.offsets[idx] ?? [0, 0];
-                    const rx = (cage.x0 + (c / cage.cols) * (cage.x1 - cage.x0)) * W;
-                    const ry = (cage.y0 + (r / cage.rows) * (cage.y1 - cage.y0)) * H;
+                    const [ru, rv] = cageRest(cage, c, r);
+                    const rx = ru * W;
+                    const ry = Y(rv);
                     const tx = rx + dx * W;
-                    const ty = ry + dy * H;
+                    const ty = Y(rv + dy);
                     const moved = Math.hypot(dx * W, dy * H) > 1.5;
                     const lbl = interiorNodeLabel(c, r);
                     if (moved) {
@@ -1840,9 +2197,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               const nodePos = (c: number, r: number): [number, number] => {
                 const idx = r * stride + c;
                 const [dx, dy] = cage.offsets[idx] ?? [0, 0];
-                const u = cage.x0 + (c / cage.cols) * (cage.x1 - cage.x0) + dx;
-                const v = cage.y0 + (r / cage.rows) * (cage.y1 - cage.y0) + dy;
-                return [u * displaySize.w, v * displaySize.h];
+                const [u, v] = cageRest(cage, c, r);
+                return [(u + dx) * displaySize.w, shownY(v + dy)];
               };
 
               const lines: Array<[number, number, number, number]> = [];
@@ -1936,9 +2292,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           {drawBox && (
             <rect
               x={Math.min(drawBox.x0, drawBox.x1) * displaySize.w}
-              y={Math.min(drawBox.y0, drawBox.y1) * displaySize.h}
+              y={shownY(Math.min(drawBox.y0, drawBox.y1))}
               width={Math.abs(drawBox.x1 - drawBox.x0) * displaySize.w}
-              height={Math.abs(drawBox.y1 - drawBox.y0) * displaySize.h}
+              height={Math.abs(shownY(drawBox.y1) - shownY(drawBox.y0))}
               fill="rgba(64,156,255,0.14)"
               stroke="#409cff"
               strokeWidth={1.5}
@@ -1952,9 +2308,9 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
             showMeshLines &&
             recipe.pins.map((pin) => {
               const rx = pin.x * displaySize.w;
-              const ry = pin.y * displaySize.h;
+              const ry = shownY(pin.y);
               const tx = (pin.locked ? pin.x : pin.tx) * displaySize.w;
-              const ty = (pin.locked ? pin.y : pin.ty) * displaySize.h;
+              const ty = shownY(pin.locked ? pin.y : pin.ty);
               return (
                 <g key={pin.id}>
                   {!pin.locked && (
@@ -1999,8 +2355,8 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           {!compareOn && tab === "mesh" && meshMode === "push" && hoverPos && (
             <circle
               cx={hoverPos[0] * displaySize.w}
-              cy={hoverPos[1] * displaySize.h}
-              r={(brushSize / 100) * 0.45 * displaySize.h}
+              cy={shownY(hoverPos[1])}
+              r={(brushSize / 100) * 0.45 * wholeH}
               fill="none"
               stroke="rgba(255,255,255,0.9)"
               strokeWidth={1.4}
@@ -2016,18 +2372,65 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               <circle
                 key={h.id}
                 cx={h.x * displaySize.w}
-                cy={h.y * displaySize.h}
-                r={h.r * displaySize.h}
+                cy={shownY(h.y)}
+                r={h.r * wholeH}
                 fill="rgba(48,209,88,0.12)"
                 stroke="#30d158"
                 strokeWidth={1.2}
                 style={{ pointerEvents: "none" }}
               />
             ))}
+
+          {/* DV1: a thin line from each name to its part */}
+          {!compareOn &&
+            partLabels.map((l) => (
+              <g key={l.key} className="v2-part-line" style={{ opacity: litPart && litPart !== l.key ? 0.15 : 1 }}>
+                <line x1={l.x} y1={l.y} x2={l.toX} y2={l.toY} strokeWidth={1 / zoom} />
+                <circle cx={l.toX} cy={l.toY} r={2.5 / zoom} />
+              </g>
+            ))}
         </svg>
+        {!compareOn &&
+          partLabels.map((l) => (
+            <span
+              key={l.key}
+              className="v2-part"
+              data-part={l.key}
+              style={{
+                left: l.x,
+                top: l.y,
+                opacity: litPart && litPart !== l.key ? 0.3 : 1,
+                transformOrigin: l.side === "left" ? "100% 50%" : "0 50%",
+                transform: `translate(${l.side === "left" ? "-100%" : "0"}, -50%) scale(${1 / zoom})`,
+              }}
+            >
+              <i style={{ background: `rgb(${VIEW_PARTS.find((p) => p.key === l.key)?.rgb.join(" ")})` }} />
+              {l.label}
+            </span>
+          ))}
       </div>
       {ready && (
-        <div className="v2-zoom-bar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <div className="v2-bar" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={`v2-show${detectedOn ? " on" : ""}`}
+            aria-pressed={detectedOn}
+            disabled={!analysis?.hasPose || partsMissing}
+            title={partsMissing ? "Her outline could not be read on this picture" : "Every part of her the editor found, in its own colour"}
+            onClick={() => {
+              setInspectMode(0);
+              setDetectedOn((v) => !v);
+            }}
+            data-rt-detected
+          >
+            <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
+              <circle cx="12" cy="9.2" r="2.2" />
+              <path d="M7.8 16.6c.5-2.4 2.1-3.7 4.2-3.7s3.7 1.3 4.2 3.7" />
+            </svg>
+            {detectedOn ? "Hide detected" : "Show detected"}
+          </button>
+          <div className="v2-zoom-bar">
           <button type="button" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => stepZoom(zoom / 1.25)}>
             −
           </button>
@@ -2042,31 +2445,25 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               Fit
             </button>
           )}
+          </div>
         </div>
       )}
     </div>
   );
 
   // ── CLEAN PANEL JSX (Zero presets, crystal-clear labels) ──
-  const statusText = analyzing
-    ? "Detecting body…"
-    : analyzeErr
-      ? `Detection failed: ${analyzeErr.slice(0, 48)}`
-      : analysis?.hasPose
-        ? `Ready · ${analysis.view === "closeup" ? "close-up" : `${analysis.view} view`}`
-        : "No body detected — use Mesh";
+  // the loading tray says what runs; here only what is wrong
+  const trouble = analyzeErr ? `Her body could not be read: ${analyzeErr.slice(0, 48)}` : analysis && !analysis.hasPose ? "No body found: use Mesh" : null;
 
   const lockCard = (
     <div className="v2-lock-card">
-      <div className="v2-lock-row">
-        <div className="v2-lock-title">
-          <b>Lock background</b>
-          <small>Warps only the person so walls & objects stay straight</small>
-        </div>
+      <div className="v2-lock-row" title="Only she moves: walls and objects stay straight">
+        <b>Lock background</b>
         <button
           type="button"
           role="switch"
           aria-checked={recipe.lockBackground}
+          aria-label="Lock background"
           className={`v2-switch${recipe.lockBackground ? " on" : ""}`}
           onClick={() => {
             const next = cloneRecipe(recipeRef.current);
@@ -2077,40 +2474,34 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           <span />
         </button>
       </div>
-      <div className="v2-view-row">
-        <span className="v2-status-pill" title={aiBgInfo ?? statusText}>
-          <span className={`v2-tag-dot${analyzing || aiBgStatus === "running" ? " busy" : ""}`} />
-          {aiBgStatus === "running"
-            ? "Building AI background…"
-            : aiBgStatus === "ready" && useAiBg
-              ? aiBgInfo ?? statusText
-              : statusText}
-        </span>
-        <div className="v2-mini-seg" title="Inspect background separation">
+      <div className="v2-lock-row" title="What the picture shows: your edit, her cut-out, or the background without her">
+        <span>View</span>
+        <div className="v2-mini-seg">
           <button type="button" className={inspectMode === 0 ? "on" : ""} onClick={() => setInspectMode(0)}>
-            Edit
+            Picture
           </button>
           <button type="button" className={inspectMode === 1 ? "on" : ""} onClick={() => setInspectMode(1)} disabled={!analysis}>
-            Mask
+            Cut-out
           </button>
           <button type="button" className={inspectMode === 2 ? "on" : ""} onClick={() => setInspectMode(2)} disabled={!analysis}>
-            BG
+            Background
           </button>
         </div>
       </div>
       {aiBgStatus === "ready" && (
-        <div className="v2-view-row">
-          <span className="v2-status-pill">Clean plate fill</span>
-          <div className="v2-mini-seg" title="Compare Fast math fill vs AI (MI-GAN) inpainting">
+        <div className="v2-lock-row" title={aiBgInfo ?? "How the background behind her is filled"}>
+          <span>Background fill</span>
+          <div className="v2-mini-seg">
             <button type="button" className={!useAiBg ? "on" : ""} onClick={() => setUseAiBg(false)}>
-              Fast
+              Quick
             </button>
             <button type="button" className={useAiBg ? "on" : ""} onClick={() => setUseAiBg(true)}>
-              AI (MI-GAN)
+              AI
             </button>
           </div>
         </div>
       )}
+      {trouble && <p className="v2-trouble">{trouble}</p>}
     </div>
   );
 
@@ -2129,19 +2520,20 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       >
         <div className="v2-slider-head">
           <span className="v2-slider-name">
+            <BodyPartIcon part={def.key} />
             {def.label}
             {active && <span className="v2-dot" />}
             {detected && (
               <button
                 type="button"
-                className={`v2-mask-btn${isEditing ? " on" : ""}${wasEdited ? " edited" : ""}`}
+                className={`v2-mask-btn${isEditing ? " on" : ""}${wasEdited ? " edited" : ""}${def.key === "height" ? " keep" : ""}`}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   setEditingZone((cur) => (cur === def.key ? null : def.key));
                 }}
-                title={`Edit ${def.label} mask box directly on the photo`}
+                title={def.key === "height" ? "Pick the part of the picture that gets shorter or taller" : `Edit ${def.label} mask box directly on the photo`}
               >
-                {isEditing ? "Done" : "Mask"}
+                {isEditing ? "Done" : def.key === "height" ? "Zone" : "Mask"}
               </button>
             )}
           </span>
@@ -2169,6 +2561,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
           max={100}
           step={1}
           value={val}
+          style={sliderFill(val)}
           disabled={!detected}
           onPointerDown={beginLiveEdit}
           onPointerUp={endLiveEdit}
@@ -2229,13 +2622,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       {/* BODY TAB — all key proportion sliders visible at once, zero presets */}
       {tab === "body" && (
         <div className="v2-scroll">
-          {BODY_SLIDERS.filter((s) => !s.extra).map(renderBodySlider)}
-
-          <button type="button" className="v2-disclosure" onClick={() => setShowMoreParts((v) => !v)}>
-            <span>More parts (Neck)</span>
-            <span>{showMoreParts ? "▾" : "▸"}</span>
-          </button>
-          {showMoreParts && BODY_SLIDERS.filter((s) => s.extra).map(renderBodySlider)}
+          {BODY_SLIDERS.map(renderBodySlider)}
 
           <div className="v2-action-row">
             <button
@@ -2294,23 +2681,21 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
           {meshMode === "grid" && (
             <>
-              <p className="v2-help">
-                Drop a mesh box on any area (or drag directly on the photo to draw one), then pull the white dots to sculpt. Outer edges stay pinned.
-              </p>
-              <span className="v2-sec-label">Quick-drop mesh grid on:</span>
+              <p className="v2-help">Pull a dot to shape her. Drag on the photo for a box of your own.</p>
               <div className="v2-chip-row">
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("head")}>
-                  + Head
-                </button>
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("breasts")}>
-                  + Breasts
-                </button>
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("waist")}>
-                  + Waist
-                </button>
-                <button type="button" className="v2-chip" onClick={() => dropZoneCage("buttHips")}>
-                  + Butt / Hips
-                </button>
+                {(
+                  [
+                    ["head", "Head"],
+                    ["breasts", "Breasts"],
+                    ["waist", "Waist"],
+                    ["buttHips", "Butt / Hips"],
+                    ["thighs", "Thighs"],
+                  ] as const
+                ).map(([zone, lbl]) => (
+                  <button key={zone} type="button" className={`v2-chip${waitingCage === zone ? " on" : ""}`} aria-busy={waitingCage === zone} onClick={() => askCage(zone)}>
+                    + {lbl}
+                  </button>
+                ))}
               </div>
               {recipe.cages.length > 0 && (
                 <>
@@ -2382,7 +2767,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                     <span>{brushSize}</span>
                   </span>
                 </div>
-                <input type="range" min={5} max={40} value={brushSize} onChange={(e) => setBrushSize(Number(e.target.value))} />
+                <input type="range" min={5} max={40} value={brushSize} style={sliderFill(brushSize, 5, 40)} onChange={(e) => setBrushSize(Number(e.target.value))} />
               </div>
               <div className="v2-slider">
                 <div className="v2-slider-head">
@@ -2391,7 +2776,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
                     <span>{brushStrength}%</span>
                   </span>
                 </div>
-                <input type="range" min={10} max={100} value={brushStrength} onChange={(e) => setBrushStrength(Number(e.target.value))} />
+                <input type="range" min={10} max={100} value={brushStrength} style={sliderFill(brushStrength, 10, 100)} onChange={(e) => setBrushStrength(Number(e.target.value))} />
               </div>
             </>
           )}
@@ -2451,6 +2836,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               max={100}
               step={1}
               value={recipe.skin.tone}
+              style={sliderFill(recipe.skin.tone)}
               disabled={!analysis}
               onPointerDown={beginLiveEdit}
               onPointerUp={endLiveEdit}
@@ -2493,6 +2879,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               max={100}
               step={1}
               value={recipe.skin.warmth}
+              style={sliderFill(recipe.skin.warmth)}
               disabled={!analysis}
               onPointerDown={beginLiveEdit}
               onPointerUp={endLiveEdit}
@@ -2517,6 +2904,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               min={0}
               max={100}
               value={recipe.skin.smooth}
+              style={sliderFill(recipe.skin.smooth, 0)}
               disabled={!analysis}
               onPointerDown={beginLiveEdit}
               onPointerUp={endLiveEdit}
@@ -2540,6 +2928,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
               min={0}
               max={100}
               value={recipe.skin.glow}
+              style={sliderFill(recipe.skin.glow, 0)}
               disabled={!analysis}
               onPointerDown={beginLiveEdit}
               onPointerUp={endLiveEdit}

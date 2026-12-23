@@ -1,7 +1,7 @@
 // SG1 (2026-12-13, docs/changes/2026-12-13-sg1-save-guard.md): the save guard — content made for one character saved
 // into ANOTHER character's folder asks first.
 //   P  the pure rule (lib/saved/saveGuard.ts): match · mismatch · unknown / gone origin · free folder · multi-pick ·
-//      several origins · "instead" (her Generations, else her folder; only when every item is hers) · a move inside her
+//      several origins · "instead" (her own folder; only when every item is hers) · a move inside her
 //      own folder · the dialog's words
 //   E  SG2 (2026-12-14, docs/changes/2026-12-14-sg2-each-model-folder.md): "Each model's folder" (lib/saved/saveSplit.ts):
 //      the groups, what stays out, the words
@@ -34,8 +34,8 @@ const names = new Map([
 ]);
 const node = (id: string, name: string, character_id: string | null, children: GuardFolder[] = []): GuardFolder => ({ id, name, character_id, children });
 const tree: GuardFolder[] = [
-  node("f-elena", "Elena", ELENA, [node("f-elena-gen", "Generations", null), node("f-elena-best", "best", null, [node("f-elena-best-2", "deep", null)])]),
-  node("f-katzu", "Katzu", KATZU, [node("f-katzu-gen", "Generations", null)]),
+  node("f-elena", "Elena", ELENA, [node("f-elena-sub", "Walking reels", null), node("f-elena-best", "best", null, [node("f-elena-best-2", "deep", null)])]),
+  node("f-katzu", "Katzu", KATZU, [node("f-katzu-sub", "Walking reels", null)]),
   node("f-isa", "Isa", ISA),
   node("f-free", "Mood board", null, [node("f-free-sub", "sub", null)]),
 ];
@@ -50,16 +50,16 @@ ok("folderCharacterOf: her folder, her subfolders at any depth, a free folder, a
   assert.equal(folderCharacterOf(tree, null), null);
 });
 ok("match: made for Elena, saved in Elena's folder → no question", () => {
-  assert.equal(saveGuardOf({ op: "save", folderId: "f-elena-gen", tree, items: [out("a", ELENA)], names }), null);
+  assert.equal(saveGuardOf({ op: "save", folderId: "f-elena-sub", tree, items: [out("a", ELENA)], names }), null);
 });
-ok("mismatch: made for Katzu, saved in Elena's folder → the question, Katzu instead offered (her Generations)", () => {
+ok("mismatch: made for Katzu, saved in Elena's folder → the question, Katzu instead offered (her own folder)", () => {
   const g = saveGuardOf({ op: "save", folderId: "f-elena-best", tree, items: [out("a", KATZU)], names })!;
   assert.ok(g);
   assert.deepEqual(g.target, { id: ELENA, name: "Elena" });
   assert.deepEqual(g.origins, [{ id: KATZU, name: "Katzu" }]);
   assert.equal(g.off, 1);
   assert.equal(g.total, 1);
-  assert.deepEqual(g.instead, { folderId: "f-katzu-gen", character: { id: KATZU, name: "Katzu" } });
+  assert.deepEqual(g.instead, { folderId: "f-katzu", character: { id: KATZU, name: "Katzu" } });
   assert.equal(saveGuardText(g), "This was made for Katzu. Save it to Elena’s folder anyway?");
   assert.equal(W.anyway(g), "Save to Elena anyway");
   assert.equal(W.instead(g), "Save to Katzu instead");
@@ -91,7 +91,7 @@ ok("multi-pick: all made for Katzu → 'These 4', instead offered; duplicates co
   const g = saveGuardOf({ op: "save", folderId: "f-isa", tree, items: [out("a", KATZU), out("b", KATZU), out("c", KATZU), out("d", KATZU), out("d", KATZU)], names })!;
   assert.equal(g.total, 4);
   assert.equal(saveGuardText(g), "These 4 were made for Katzu. Save them to Isa’s folder anyway?");
-  assert.equal(g.instead?.folderId, "f-katzu-gen");
+  assert.equal(g.instead?.folderId, "f-katzu");
 });
 ok("several origins: the most items first, named together; no instead", () => {
   const g = saveGuardOf({ op: "save", folderId: "f-elena", tree, items: [out("a", ISA), out("b", KATZU), out("c", KATZU)], names })!;
@@ -100,20 +100,20 @@ ok("several origins: the most items first, named together; no instead", () => {
   assert.equal(g.instead, null);
   assert.equal(namesLine(["A", "B", "C"]), "A, B and C");
 });
-ok("instead: her folder itself when she has no Generations; none when she has no folder", () => {
+ok("instead: her own folder (SL7 2026-12-21: no Generations folder to prefer); none when she has no folder", () => {
   assert.equal(herSaveFolderOf(tree, ISA), "f-isa");
-  assert.equal(herSaveFolderOf(tree, KATZU), "f-katzu-gen");
+  assert.equal(herSaveFolderOf(tree, KATZU), "f-katzu"); // SL7: her own folder even when it holds subfolders
   const noFolder = new Map([...names, ["55555555-5555-4555-8555-555555555555", "Mia"]]);
   const g = saveGuardOf({ op: "save", folderId: "f-elena", tree, items: [out("a", "55555555-5555-4555-8555-555555555555")], names: noFolder })!;
   assert.equal(g.instead, null);
   assert.equal(saveGuardText(g), "This was made for Mia. Save it to Elena’s folder anyway?");
 });
 ok("move: out of Katzu's folder into Elena's → 'Move' words; inside Elena's own folder → no question", () => {
-  const g = saveGuardOf({ op: "move", folderId: "f-elena-best", tree, items: [out("a", KATZU, "f-katzu-gen")], names })!;
+  const g = saveGuardOf({ op: "move", folderId: "f-elena-best", tree, items: [out("a", KATZU, "f-katzu-sub")], names })!;
   assert.equal(saveGuardText(g), "This was made for Katzu. Move it to Elena’s folder anyway?");
   assert.equal(W.anyway(g), "Move to Elena anyway");
   assert.equal(W.instead(g), "Move to Katzu instead");
-  assert.equal(saveGuardOf({ op: "move", folderId: "f-elena-best", tree, items: [out("a", KATZU, "f-elena-gen")], names }), null);
+  assert.equal(saveGuardOf({ op: "move", folderId: "f-elena-best", tree, items: [out("a", KATZU, "f-elena-sub")], names }), null);
 });
 ok("the target's name falls back to her folder's name", () => {
   const g = saveGuardOf({ op: "save", folderId: "f-elena", tree, items: [out("a", KATZU)], names: new Map([[KATZU, "Katzu"]]) })!;
@@ -132,10 +132,10 @@ ok("originOfGuardRow = rowCharacterOf's three places, in order", () => {
 
 console.log("E · each model's folder");
 const split = (items: GuardItem[], t = tree, nm = names) => saveSplitOf({ tree: t, items, names: nm });
-ok("2 models → 2 groups, each to her own folder: Generations first, else her folder itself", () => {
+ok("2 models → 2 groups, each to her own folder (SL7: no Generations folder to prefer)", () => {
   assert.deepEqual(split([out("a", ISA), out("b", KATZU), out("c", KATZU)]), {
     groups: [
-      { character: { id: KATZU, name: "Katzu" }, folderId: "f-katzu-gen", ids: ["b", "c"] },
+      { character: { id: KATZU, name: "Katzu" }, folderId: "f-katzu", ids: ["b", "c"] },
       { character: { id: ISA, name: "Isa" }, folderId: "f-isa", ids: ["a"] },
     ],
     left: [],

@@ -187,6 +187,7 @@
     "edit-local:pack": "node scripts/ops/edit-local/build.mjs --zip",
     "tutorials:golden": "tsx scripts/tutorials-golden.mts",
     "progress:golden": "tsx scripts/progress-golden.mts",
+    "motion:golden": "tsx scripts/motion-golden.mts",
     "hardening:golden": "tsx scripts/hardening-golden.mts",
     "team:golden": "tsx scripts/team-golden.mts",
     "invites:golden": "tsx scripts/invites-golden.mts",

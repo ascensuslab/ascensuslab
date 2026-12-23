@@ -15,13 +15,14 @@
 //            or her line said (her CRM voice) → audio (an MP3 on our storage). Instant, free here (the agency's plan).
 //   lipsync  LatentSync on WaveSpeed (TEMPORARY, until it is on Atlas): the audio onto the reel → the video, copied to our
 //            storage and written as the step's generations row (completed), so the try reads like any model's.
+//            ELS1 (2026-12-22): or Eleven Lipsync (ElevenLabs, the agency's plan) when the run was made for it (`lip`).
 //   depth    (HW2, 2026-12-12) Motion control's depth map: Depth Anything V3 video on WaveSpeed (TEMPORARY like
 //            LatentSync: no video depth model on Atlas; the app's key, $0.005/s) — the clip as a grey depth video,
 //            copied to our storage. An in-between step: its outputs only, no generations row.
 import { isOwnStorageUrl } from "@/lib/media";
 import { NO_ESTIMATE, RUN_MODE, type RunParams } from "@/lib/models/types";
 import { dubLanguageName } from "@/lib/dubbing/languages";
-import { DUB_V2_NAME, LATENTSYNC_MODEL, dubInfo, lipInfo, readVoiceAsk, stepError, type VoiceAsk } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, DUB_V2_NAME, dubInfo, isLipModel, lipInfo, lipNameOf, readVoiceAsk, stepError, type LipModel, type VoiceAsk } from "@/lib/voiceEngine/model";
 import { StepCallError, callStep } from "@/lib/voiceEngine/stepCall";
 import { SETTLED_MS, TURN_MAX_MS, againOf, turnDelayMs, turnOf, turnValue, type Turn } from "@/lib/voiceEngine/turn";
 import { DEPTH_NAME } from "@/lib/voiceEngine/wavespeed";
@@ -212,15 +213,17 @@ async function startDub(ctx: NodeCtx, ask: VoiceAsk, turn: Turn | null): Promise
   return followDub(ctx, job, ask);
 }
 
-const LIP = lipInfo("latentsync");
-const LIP_NAME = `${LIP.name} · ${LIP.via}`;
-const LIP_RATE = `≈ $${LIP.usdPerSecond}/s of video`;
+/** the step's lip-sync model (ELS1): its `lip` field, none = LatentSync (every run before, and LatentSync's own outline) */
+const lipOf = (w: Record<string, unknown>): LipModel => (isLipModel(w.lip) ? w.lip : DEFAULT_LIP);
+const lipRate = (lip: LipModel) => `≈ $${lipInfo(lip).usdPerSecond}/s of video`;
+/** the field sent to the app: none for LatentSync, so its calls are what they always were */
+const lipField = (lip: LipModel): { lip?: LipModel } => (lip === DEFAULT_LIP ? {} : { lip });
 
 export const lipsyncNode: NodeDef = {
   kind: "lipsync",
-  title: "Lip-sync · LatentSync",
+  title: "Lip-sync",
   // the host stays out of the product's words (it is in this file's header): the nodes golden's provider gate
-  description: "LatentSync: the voice onto the reel, the lips moved to it.",
+  description: "The voice onto the reel, the lips moved to it (LatentSync, or Eleven Lipsync when picked).",
   paid: true,
   timeoutS: 5400,
   maxTimeoutS: 5400,
@@ -229,59 +232,64 @@ export const lipsyncNode: NodeDef = {
     F("video", "upload", "The reel", { required: true, accept: "video" }),
     F("audio", "upload", "The voice", { required: true, accept: "audio" }),
     F("characterId", "text", "Character", { nullable: true }),
+    F("lip", "text", "Model", { nullable: true }),
   ],
   outputs: [
     { key: "video", type: "video", description: "the lip-synced reel" },
     { key: "url", type: "text", description: "the same" },
   ],
-  estimate: () => ({ usd: 0, estimated: true, text: LIP_RATE, paidBy: "app" }),
+  estimate: (w) => ({ usd: 0, estimated: true, text: lipRate(lipOf(w)), paidBy: "app" }),
   start: async (ctx, w): Promise<NodeStartResult> => {
     const video = typeof w.video === "string" ? w.video : "";
     const audio = typeof w.audio === "string" ? w.audio : "";
-    if (!isOwnStorageUrl(video) || !isOwnStorageUrl(audio)) return failed(stepError("Lip-sync", LIP_NAME, "the reel and the voice must be on our storage"));
+    if (!isOwnStorageUrl(video) || !isOwnStorageUrl(audio)) return failed(stepError("Lip-sync", lipNameOf(lipOf(w)), "the reel and the voice must be on our storage"));
     return startLip(ctx, w, video, audio, null);
   },
-  // a task that stopped while LatentSync ran: the same job looked at again (paid once); VE7: while it waited its turn:
+  // a task that stopped while the lip-sync ran: the same job looked at again (paid once); VE7: while it waited its turn:
   // it waits on (nothing was started); while it was asking: never a second one
   resume: async (ctx, w, saved): Promise<NodeStartResult> => {
     const job = lipJobOf(saved);
     const turn = job ? null : turnOf(saved);
     if (turn?.state === "waiting") return startLip(ctx, w, str(w.video), str(w.audio), turn);
-    if (turn) return failed(stepError("Lip-sync", LIP_NAME, MAYBE_STARTED));
-    if (!job) return failed(stepError("Lip-sync", LIP_NAME, "the job it started could not be found again"));
+    if (turn) return failed(stepError("Lip-sync", lipNameOf(lipOf(w)), MAYBE_STARTED));
+    if (!job) return failed(stepError("Lip-sync", lipNameOf(lipOf(w)), "the job it started could not be found again"));
     return followLip(ctx, w, typeof w.video === "string" ? w.video : "", typeof w.audio === "string" ? w.audio : "", job);
   },
   onSettle: (rows) => {
     const r = rows[0];
     const url = r?.image_urls?.[0] ?? null;
     if (r?.status === "completed" && url) return { ok: true, outputs: { video: url, url } };
-    return { ok: false, error: r?.error ?? stepError("Lip-sync", LIP_NAME, "it gave no video") };
+    return { ok: false, error: r?.error ?? "Lip-sync: it gave no video" };
   },
 };
 
-/** LatentSync started (VE7: in its turn), then followed */
+/** the lip-sync started (VE7: in its turn), then followed */
 async function startLip(ctx: NodeCtx, w: Record<string, unknown>, video: string, audio: string, turn: Turn | null): Promise<NodeStartResult> {
+  const lip = lipOf(w);
   let job: string;
   try {
-    job = (await inTurn(ctx, () => callStep<{ job: string }>({ op: "lipStart", userId: ctx.userId, video, audio }), turn)).job;
+    job = (await inTurn(ctx, () => callStep<{ job: string }>({ op: "lipStart", userId: ctx.userId, video, audio, ...lipField(lip), ...(lip === DEFAULT_LIP ? {} : { runId: ctx.runId }) }), turn)).job;
   } catch (e) {
     if (isTaskStop(e)) throw e;
-    return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
+    return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", lipNameOf(lip), why(e)), e instanceof StepCallError && e.transient);
   }
   await keep(ctx, { job });
   return followLip(ctx, w, video, audio, job);
 }
 
-/** LatentSync looked at until it is done, then the step's row (the lip-synced reel, completed) → its id */
+/** the lip-sync looked at until it is done, then the step's row (the lip-synced reel, completed) → its id */
 async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string, audio: string, job: string): Promise<NodeStartResult> {
+  const lip = lipOf(w);
+  const info = lipInfo(lip);
+  const name = lipNameOf(lip);
   let url: string;
   try {
-    const done = await until(ctx, () => callStep<Look & { url?: string }>({ op: "lipStatus", userId: ctx.userId, job, runId: ctx.runId }), LIP_POLL_MS, LIP_MAX_MS);
-    if (done.state !== "done" || !done.url) return failed(stepError("Lip-sync", LIP_NAME, done.error ?? "it failed"));
+    const done = await until(ctx, () => callStep<Look & { url?: string }>({ op: "lipStatus", userId: ctx.userId, job, runId: ctx.runId, ...lipField(lip) }), LIP_POLL_MS, LIP_MAX_MS);
+    if (done.state !== "done" || !done.url) return failed(stepError("Lip-sync", name, done.error ?? "it failed"));
     url = done.url;
   } catch (e) {
     if (isTaskStop(e)) throw e;
-    return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", LIP_NAME, why(e)), e instanceof StepCallError && e.transient);
+    return failed(e instanceof StepCallError ? e.message : stepError("Lip-sync", name, why(e)), e instanceof StepCallError && e.transient);
   }
   // the step's row: the lip-synced reel, completed — the try, the Feed and the Lightbox read it like any model's
   const id = ctx.generationId(0);
@@ -290,14 +298,14 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
   // SV9: the whole shape models/run.ts writes (without its endpoint and estimate the Feed and Saved left the video out); the
   // reel's length is not measured here, so the estimate gives the rate and no figure
   const run: RunParams = {
-    model: LATENTSYNC_MODEL,
-    name: LIP_NAME,
+    model: info.model,
+    name,
     kind: "video",
     task: "lipsync",
     endpoint: "generateVideo",
     resultPath: "prediction",
     inputs: { video, audio },
-    estimate: { ...NO_ESTIMATE, unit: "/s", text: LIP_RATE },
+    estimate: { ...NO_ESTIMATE, unit: "/s", text: lipRate(lip) },
     note: null,
     characterId,
     vertical: [],
@@ -306,11 +314,11 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
     id,
     user_id: ctx.userId,
     status: "completed",
-    endpoint: "wavespeed",
-    model: LATENTSYNC_MODEL,
+    endpoint: info.via.toLowerCase(),
+    model: info.model,
     mode: RUN_MODE,
-    sampler_backend: "wavespeed",
-    prompt: "Dubbing + Lip-sync · LatentSync",
+    sampler_backend: info.via.toLowerCase(),
+    prompt: `Dubbing + Lip-sync · ${info.name}`,
     params: {
       ...ctx.extraParams,
       run,
@@ -320,7 +328,7 @@ async function followLip(ctx: NodeCtx, w: Record<string, unknown>, video: string
     completed_at: at,
     ...(characterId ? { character_id: characterId } : {}),
   });
-  if (error && error.code !== "23505") return failed(stepError("Lip-sync", LIP_NAME, `the video was made but could not be saved (${error.message})`), true);
+  if (error && error.code !== "23505") return failed(stepError("Lip-sync", name, `the video was made but could not be saved (${error.message})`), true);
   return { ok: true, generationId: id };
 }
 

@@ -1570,7 +1570,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
       window.removeEventListener("keydown", onKey);
     };
   }, [picking]);
-  // SS3: Save takes the same files into Saved (each into its character's Generations folder)
+  // SS3: Save takes the same files into Saved (starting on its character's content folder, else her own)
   const saving = useSaveTries();
   /** one file as itself, several as one zip named `base` */
   const downloadFiles = async (files: { url: string; name: string }[], base: string) => {
@@ -1666,6 +1666,11 @@ function StudioPage({ studio, videoModels }: StudioProps) {
   // in the outputs") or the open session in full; a tap on a try in the session puts it on show (the tile's own tap)
   // and goes to the output
   const sessFull = sessView.on && side.on === "output";
+  // ES1 (Bartolic: "dont make a seperate UI just mke it able to hide sessions"): while the editor is up the strip under it is
+  // away until its Show sessions is pressed, so the picture has the whole height (the phone stacks them: always there)
+  const [edSess, setEdSess] = useState(false);
+  const edStage = tools.edit.stageUp && !sessFull;
+  const edAlone = edStage && !edSess && !phone;
   // KS1 (Bartolic 12-17: "we scroll down, select the picture … and then go back. The session tab … jumps back up"): the
   // session in full keeps its place per session (and template filter) and gets it back each time it opens — after a try
   // was put on show, another page, a reload. Off, the same box is the strip under the output: nothing kept from it.
@@ -2310,9 +2315,9 @@ function StudioPage({ studio, videoModels }: StudioProps) {
           <MediaDrags pics={shownPics}>
           <SavedFilesContext.Provider value={savedFiles}>
           <div className="bp-out">
-            {tools.edit.stageUp && !sessFull ? (
+            {edStage ? (
               // ED1: the Edit tool's stage, while a file is in its bar and no try is picked over it
-              <EditStage e={tools.edit} />
+              <EditStage e={tools.edit} sessions={!phone && (list.length || sessions.list?.length) ? { on: edSess, set: setEdSess } : null} />
             ) : shown && shown.tool ? (
               <ToolTry
                 key={shown.key}
@@ -2547,7 +2552,7 @@ function StudioPage({ studio, videoModels }: StudioProps) {
               </>
             )}
           </div>
-          {list.length || sessions.list?.length ? (
+          {(list.length || sessions.list?.length) && !edAlone ? (
             // SS3: one header row — the sessions (chips, +, ⋯), the template filter as one menu; on the right the count,
             // Select and All in History, or while picking the Feed's set bar
             <div className="bp-runs" aria-label="Your tries">

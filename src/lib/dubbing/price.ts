@@ -11,6 +11,9 @@
 
 export const DUB_V2_CREDITS_PER_SEC = 225;
 export const DUB_CREDIT_USD = 22 / 121_000;
+/** ELS1 (2026-12-22): Eleven Lipsync's rate — 18,150 credits a minute of video (elevenlabs.io's own figure) = 302.5 a
+ *  second, ≈ $0.055 at the plan's credit value (the API's list price up to 1080p: $3.30 a minute) */
+export const EL_LIPSYNC_CREDITS_PER_SEC = 18_150 / 60;
 
 /** The seconds dubbed: the part From / To of a video `durationSec` long (null bounds = its start / its end). Null when
  *  it can't be known yet (no duration and no closed part) or the part is empty. */

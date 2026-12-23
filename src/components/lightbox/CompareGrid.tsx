@@ -8,14 +8,13 @@
 //   - Videos play muted and looped, all at once; only the ones on screen decode (an IntersectionObserver pauses the rest).
 //     `playing` false pauses them all; `restart` bumping starts them all at 0, together.
 //   - Pictures: the 400 px variant while a cell is small, the original once it is wider than that.
-//   - PZ2: a pinch (ctrl + wheel, Safari's gesture) over any tile zooms every tile the same, toward the pointer; zoomed
-//     in, a drag moves them all (that click does not open the tile); pinching out gives them back whole.
+//   - PZ3: a pinch over a tile zooms that one alone, out of its cell and over its neighbours; a drag moves it (that click
+//     does not open the tile); another tile zoomed, a double click or pinching out sends it home (ZoomBox `grid`).
 //     The plain wheel still scrolls the grid.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { LbItem } from "@/components/lightbox/lightboxModel";
 import ZoomBox from "@/components/lightbox/ZoomBox";
-import { ZOOM_WHOLE, type Zoom } from "@/components/lightbox/zoomModel";
 import { CMP_COPY, CMP_GAP, CMP_MAX_COLS, boxArOf, clampCols, fitColsOf, tileHeightOf } from "@/components/lightbox/compareModel";
 import { displayStillOf } from "@/lib/poster";
 import { releaseWhenGone } from "@/components/lightbox/stageVideo";
@@ -28,7 +27,7 @@ function boxOf(ar: number, w: number, h: number): { w: number; h: number } {
   return { w: Math.round(bw), h: Math.round(bw / a) };
 }
 
-function Tile({ item, no, ar, cellW, cellH, on, zoom, onZoom, onOpen, onPick, onVideo, onShape }: {
+function Tile({ item, no, ar, cellW, cellH, on, onOpen, onPick, onVideo, onShape }: {
   item: LbItem;
   no: number;
   /** its shape (the item's, the one read from the file, or the grid's common one until then) */
@@ -36,9 +35,6 @@ function Tile({ item, no, ar, cellW, cellH, on, zoom, onZoom, onOpen, onPick, on
   cellW: number;
   cellH: number;
   on: boolean;
-  /** PZ2: the grid's one zoom, shared by every tile */
-  zoom: Zoom;
-  onZoom: (z: Zoom) => void;
   onOpen: () => void;
   onPick: () => void;
   onVideo: (key: string, v: HTMLVideoElement | null) => void;
@@ -58,7 +54,8 @@ function Tile({ item, no, ar, cellW, cellH, on, zoom, onZoom, onOpen, onPick, on
   const box = boxOf(ar, cellW, cellH);
   const dpr = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
   // zoomed in, the picture is drawn bigger than its tile: the display variant, not the small one
-  const small = box.w * dpr * zoom.s <= 400;
+  const [zoomed, setZoomed] = useState(false);
+  const small = !zoomed && box.w * dpr <= 400;
   const rawPoster = item.poster ?? displayStillOf(item.url);
   const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
   return (
@@ -73,7 +70,7 @@ function Tile({ item, no, ar, cellW, cellH, on, zoom, onZoom, onOpen, onPick, on
         onFocus={onPick}
         data-compare-tile={key}
       >
-        <ZoomBox zoom={zoom} onZoom={onZoom} wheel="page" className="soft">
+        <ZoomBox grid onZoomed={setZoomed} className="soft">
           {video ? (
             <video ref={ref} src={item.url} poster={poster} muted loop playsInline preload="metadata" onLoadedMetadata={item.ar > 0 ? undefined : (e) => onShape(key, e.currentTarget.videoWidth / e.currentTarget.videoHeight)} />
           ) : (
@@ -124,8 +121,6 @@ export default function CompareGrid({ items, current, cols, playing, restart, on
   }, []);
 
   const ar = useMemo(() => boxArOf(items), [items]);
-  // PZ2: one zoom for every tile — a pinch (or ctrl + wheel) over one zooms all of them toward the same spot, a drag moves all
-  const [zoom, setZoom] = useState<Zoom>(ZOOM_WHOLE);
   const per = cols === null ? fitColsOf(n, space.w, space.h, ar) : clampCols(cols, n);
   const max = Math.max(1, Math.min(n, CMP_MAX_COLS));
   const rows = Math.ceil(n / per);
@@ -198,10 +193,11 @@ export default function CompareGrid({ items, current, cols, playing, restart, on
       style={{ gridTemplateColumns: `repeat(${per}, minmax(0, 1fr))`, gap: CMP_GAP }}
       onClick={(e) => e.stopPropagation()}
       data-compare-grid
+      data-zoom-room
     >
       {space.w > 0 &&
         items.map((x, i) => (
-          <Tile key={x.key} item={x} no={i + 1} ar={x.ar > 0 ? x.ar : ar} cellW={cellW} cellH={cellH} on={x.key === current} zoom={zoom} onZoom={setZoom} onOpen={() => onOpen(x.key)} onPick={() => onPick(x.key)} onVideo={onVideo} onShape={onShape} />
+          <Tile key={x.key} item={x} no={i + 1} ar={x.ar > 0 ? x.ar : ar} cellW={cellW} cellH={cellH} on={x.key === current} onOpen={() => onOpen(x.key)} onPick={() => onPick(x.key)} onVideo={onVideo} onShape={onShape} />
         ))}
     </div>
   );

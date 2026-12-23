@@ -3,7 +3,7 @@
 import { NextResponse } from "next/server";
 import { runSystemFor, runSystemRoute } from "@/app/api/workflows/_lib/handlers";
 import { VOICE_ENGINE } from "@/lib/studio/voiceEngine";
-import { voiceDefinition, voiceResumeDefinition } from "@/lib/voiceEngine/model";
+import { DEFAULT_LIP, isLipModel, voiceDefinition, voiceDefinitionOf } from "@/lib/voiceEngine/model";
 import { isRefusal, resumeOfPress, resumesOf, type ResumeReads } from "@/lib/voiceEngine/resume";
 import { getRun, getSteps } from "@/lib/workflows/store";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -24,7 +24,7 @@ export async function voicePress(req: Request, userId: string, given: Given, rea
     try {
       const made = await resumeOfPress(reads ?? (await dbReads()), userId, body);
       if (isRefusal(made)) return NextResponse.json({ error: made.error }, { status: made.status });
-      return await runSystemFor(systemWorkflow(voiceResumeDefinition), VOICE_ENGINE, made, {}, given);
+      return await runSystemFor(systemWorkflow(voiceDefinitionOf(isLipModel(body.lip) ? body.lip : DEFAULT_LIP, true)), VOICE_ENGINE, made, {}, given);
     } catch (e) {
       console.error(`voice resume: ${e instanceof Error ? e.message : String(e)}`);
       return NextResponse.json({ error: "The try could not be read. Nothing was run. Try again in a minute." }, { status: 500 });
@@ -33,11 +33,14 @@ export async function voicePress(req: Request, userId: string, given: Given, rea
   // an audio sent with a plain press is never used: only the server picks the one a run keeps. VX1 (2026-12-17): a tab
   // opened before VEED was removed still sends `veed` (its lip-sync pick); VEED is gone, so it is dropped and the run is
   // LatentSync's, rather than refused as an input the workflow no longer has
-  if (isObj(body) && isObj(body.inputs) && (body.inputs.audio !== undefined || body.inputs.veed !== undefined)) {
-    const { audio: _audio, veed: _veed, ...inputs } = body.inputs;
+  // ELS1 (2026-12-22): `lip` = the lip-sync picked, which decides the run's outline (none = LatentSync, whose runs carry no
+  // `lip`); one this app does not have is refused, never made with another
+  if (isObj(body) && isObj(body.inputs) && (body.inputs.audio !== undefined || body.inputs.veed !== undefined || body.inputs.lip !== undefined)) {
+    const { audio: _audio, veed: _veed, lip: picked = DEFAULT_LIP, ...inputs } = body.inputs;
     void _audio;
     void _veed;
-    return runSystemFor(systemWorkflow(voiceDefinition), VOICE_ENGINE, { ...body, inputs }, {}, given);
+    if (!isLipModel(picked)) return NextResponse.json({ error: "This lip-sync model isn't in the Lab: reload the page and pick one again. Nothing was run." }, { status: 400 });
+    return runSystemFor(systemWorkflow(voiceDefinitionOf(picked)), VOICE_ENGINE, { ...body, inputs: picked === DEFAULT_LIP ? inputs : { ...inputs, lip: picked } }, {}, given);
   }
   return runSystemRoute(req, systemWorkflow(voiceDefinition), VOICE_ENGINE, given);
 }

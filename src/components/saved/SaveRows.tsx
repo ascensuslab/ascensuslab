@@ -16,6 +16,7 @@ import SavePicker, { Glyph, type PickerDone } from "@/components/saved/SavePicke
 import { TEAM_COPY } from "@/lib/team";
 import { onOutputsChanged } from "@/components/saved/useSaved";
 import { UNSAVE_COPY, UnsaveGlyph, postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsave";
+import { COUNT_AS_COPY, type UploadClass } from "@/lib/saved/upload";
 
 /** what a page tells the lightbox about Saved (absent = no Saved rows at all) */
 export type LbSaved = {
@@ -42,7 +43,13 @@ export type LbSaved = {
   removeLabel?: string;
   /** who saved the open reel / output and when — "Daniel · 4 Nov" (team mode only — null / absent = no row) */
   byOf?: (itemId: string) => string | null;
+  /** UA1 the Saved tab: what the open output counts as when it is an uploaded file (null = not an upload — no row) */
+  countsAsOf?: (rowId: string) => UploadClass | null;
+  /** UA1: count the open upload as Generated / Original / back to Imported (the page re-reads) */
+  onCountAs?: (rowId: string, as: UploadClass) => Promise<void> | void;
 };
+/** UA1: the other two categories an upload can be counted as, in the menu's order */
+export const countAsChoices = (now: UploadClass): UploadClass[] => (["generated", "original", "imported"] as const).filter((c) => c !== now);
 
 export const savedHref = (folderId: string | null) => (folderId ? `/saved?folder=${encodeURIComponent(folderId)}` : "/saved");
 
@@ -137,12 +144,45 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, onUnsav
 export function SavedInRows({ itemId, ctx, phone = false }: { itemId: string; ctx: LbSaved; phone?: boolean }) {
   const at = ctx.inOf?.(itemId) ?? null;
   const by = ctx.byOf?.(itemId) ?? null;
+  const counts = ctx.countsAsOf?.(itemId) ?? null;
   const [anchor, setAnchor] = useState<DOMRect | null | undefined>(undefined);
   const [moved, setMoved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [counting, setCounting] = useState(false);
   if (!at && !moved) return null;
   return (
     <>
+      {/* UA1 (12-21, Bartolic: "we can move it to other category with right click on in lightbox if that item … is in
+          imported"): an uploaded file's category, and the two others it can be counted as */}
+      {counts && (
+        <>
+          <div className={phone ? "kv mk svd-in svd-as" : "kv svd-in svd-as"} data-saved-counts-as={counts}>
+            <span className="l">{COUNT_AS_COPY.row}</span>
+            <span className="v">{COUNT_AS_COPY.of[counts]}</span>
+          </div>
+          {countAsChoices(counts).map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={phone ? "ol big svd-count" : "dl ol svd-count"}
+              title={COUNT_AS_COPY.tip[c]}
+              aria-disabled={counting || undefined}
+              onClick={async () => {
+                if (counting) return;
+                setCounting(true);
+                try {
+                  await ctx.onCountAs?.(itemId, c);
+                } finally {
+                  setCounting(false);
+                }
+              }}
+              data-saved-count-as={c}
+            >
+              {COUNT_AS_COPY.to[c]}
+            </button>
+          ))}
+        </>
+      )}
       <div className={phone ? "kv mk svd-in" : "kv svd-in"} data-saved-in>
         <span className="l">{SAVED_COPY.inFolder}</span>
         <span className="v" title={moved ?? at?.path}>

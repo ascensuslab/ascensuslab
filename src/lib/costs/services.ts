@@ -50,7 +50,7 @@ export const SERVICES: readonly ServiceFact[] = [
   { id: "vercel", name: "Vercel", plan: "Pro", price: { kind: "monthly", usd: 20, plus: "usage" }, purpose: "Hosts the app", note: "Usage inside the $20 credit so far · ≈ $1.51 a day", billingUrl: "https://vercel.com/dashboard", live: null, asOf: COSTS_AS_OF },
   // the plan from lib/dubbing/price.ts (DUB_CREDIT_USD: "Creator, 121,000 credits a month for $22", ElevenLabs › Subscription,
   // read 2026-12-12); the audit of 2026-12-14 lists it as a subscription. Its usage is live (lib/dubbing/subscription.ts).
-  { id: "elevenlabs", name: "ElevenLabs", plan: "Creator", price: { kind: "monthly", usd: 22 }, purpose: "Dubbing and Her voice", note: null, billingUrl: "https://elevenlabs.io/app/subscription", live: "elevenlabs", asOf: COSTS_AS_OF },
+  { id: "elevenlabs", name: "ElevenLabs", plan: "Creator", price: { kind: "monthly", usd: 22 }, purpose: "Dubbing, Her voice and Eleven Lipsync", note: null, billingUrl: "https://elevenlabs.io/app/subscription", live: "elevenlabs", asOf: COSTS_AS_OF },
   // audit 2026-12-14: the domains (ascensuslab.com, ascensusapp.com, realstagram.ai on Cloudflare Registrar) ≈ $8 a month
   { id: "domains", name: "Domains", plan: "Cloudflare Registrar", price: { kind: "monthly", usd: 8, approx: true }, purpose: "The app's web addresses", note: null, billingUrl: "https://dash.cloudflare.com/?to=/:account/domains", live: null, asOf: COSTS_AS_OF },
   // audit 2026-12-14: the organisation is on GitHub Free — Actions 2,000 minutes a month; December's limit was hit on

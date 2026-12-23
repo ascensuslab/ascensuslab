@@ -89,6 +89,11 @@ ok("Dubbing + Lip-sync: the dub on the agency's plan + the lip-sync; her line is
   const say = voicePriceLines("sayOn", "latentsync", [15, 15], 5);
   assert.deepEqual(say.map((l) => [l.name, l.times, l.model]), [["Lip-sync", 2, "LatentSync · 10 s"]]);
   near(linesTotal(say), voiceBulkPrice("sayOn", "latentsync", [15, 15], undefined, 5).usd!);
+  // ELS1 (2026-12-22): Eleven Lipsync on the agency's ElevenLabs plan, on the reel's seconds whatever the line's
+  const el = voicePriceLines("dub", "eleven", [10, 20]);
+  assert.deepEqual(el.map((l) => [l.name, l.payer, l.model]), [["Dub", "agency", "ElevenLabs Dubbing · 6,750 credits"], ["Lip-sync", "agency", "Eleven Lipsync · 30 s · 9,075 credits"]]);
+  near(linesTotal(el), voiceBulkPrice("dub", "eleven", [10, 20]).usd!);
+  near(linesTotal(voicePriceLines("sayOn", "eleven", [15, 15], 5)), voiceBulkPrice("sayOn", "eleven", [15, 15], undefined, 5).usd!);
   assert.equal(linesTotal(voicePriceLines("dub", "latentsync", [null])), null, "a reel's length not read: no total");
 });
 

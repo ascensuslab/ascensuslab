@@ -544,8 +544,8 @@ function xdeps(o: { raw?: { id: string; url: string } | null; runs: { id: string
     ]);
     check("I OP1 the Lightbox: the stage and the preload read the one rule; the preload never names a neighbour's original, is keyed by its URLs and stands down when the browser saves data", [
       /const pic = stagePictureOf\(item, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\);/.test(lbSrc), /preloadRequestOf\(stagePictureOf\(adj, \{ feed: feedLb, raw: rawWanted, original: origWanted \}\), isOriginalLoaded\)/.test(lbSrc), // OP12 REPIN: the preload's rule is stagePictureOf + preloadRequestOf (a neighbour's original only when this page already loaded it)
-      // OP12 REPIN: a video neighbour's still is derived from its url (displayStillOf: the store's still or ours), never the file
-      /(?<!displayStillOf\()adj\.url|adj\.reference/.test(lbSrc), /\}, \[ahead\]\);/.test(lbSrc), /connection\?\.saveData\) return;/.test(lbSrc),
+      // OP12 REPIN: a video neighbour's still is derived from its url (displayStillOf: the store's still or ours), never the file; PZ3 REPIN: + noteShape (a stable callback: the neighbour's shape, read as it loads)
+      /(?<!displayStillOf\()adj\.url|adj\.reference/.test(lbSrc), /\}, \[ahead, noteShape\]\);/.test(lbSrc), /connection\?\.saveData\) return;/.test(lbSrc),
     ], [true, true, false, true, true]);
   }
   {
