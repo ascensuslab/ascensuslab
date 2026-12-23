@@ -7,7 +7,7 @@
 //   E  what gives under the pointer
 //                                                                          npm run motion:golden   (exit 0 = N/N OK)
 import { readFileSync } from "node:fs";
-import { MAX_MS, MS, growFrom, leavingOf, pillMove, pressable } from "../src/lib/ui/motion";
+import { MAX_MS, MS, growFrom, leavingOf, pillMove, pressScale, pressable } from "../src/lib/ui/motion";
 
 let ok = 0;
 let bad = 0;
@@ -62,6 +62,8 @@ is("E a tab", pressable({ ...b, tab: true }), false);
 is("E off", pressable({ ...b, disabled: true }), false);
 is("E a picture", pressable({ ...b, width: 260, height: 460 }), false);
 is("E a full-width row", pressable({ ...b, width: 900 }), false);
+is("E an icon button gives 4 %", pressScale(34), 0.96);
+is("E no edge moves more than 1 px, whatever the width", [34, 50, 120, 178, 232, 380].filter((w) => (w * (1 - pressScale(w))) / 2 > 1.0001), []);
 
 console.log(`motion golden: ${ok}/${ok + bad} OK`);
 process.exit(bad ? 1 : 0);

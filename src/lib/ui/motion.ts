@@ -53,3 +53,7 @@ export function growFrom(menu: Box, at: { x: number; y: number } | null): { ox: 
  *  its bar; never on what opens a menu (the menu is the answer) nor on a tab (the pill is). */
 export const pressable = (b: { width: number; height: number; opens: boolean; tab: boolean; disabled: boolean }): boolean =>
   !b.opens && !b.tab && !b.disabled && b.width > 0 && b.width <= 380 && b.height > 0 && b.height <= 56;
+
+/** How far a pressed button draws in: 4 %, but never more than 1 px a side. The browser drops a click whose release falls
+ *  outside the button, so on a wide one 4 % (up to 7 px a side) lost the clicks made near its edges. */
+export const pressScale = (width: number): number => Math.max(0.96, 1 - 2 / width);

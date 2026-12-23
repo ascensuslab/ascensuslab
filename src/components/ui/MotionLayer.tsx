@@ -11,7 +11,7 @@
 // No component knows about it, no state waits for it. Nothing runs under prefers-reduced-motion. The entries: motion.css;
 // the numbers and the decisions: lib/ui/motion.ts.
 import { useEffect } from "react";
-import { EASE, MS, SEGS, growFrom, leavingOf, pillMove, pressable, type Leaving } from "@/lib/ui/motion";
+import { EASE, MS, SEGS, growFrom, leavingOf, pillMove, pressScale, pressable, type Leaving } from "@/lib/ui/motion";
 
 const TILES = ".tr-tile,.fd-tile,.lib-tile,.bp-try";
 const TICKED = ".tr-chk.on,.manage.on .box";
@@ -188,7 +188,7 @@ export default function MotionLayer() {
         tab: !!b.closest(SEGS) || !!b.closest(".hl-pop[role='menu']") || b.matches(TILES),
         disabled: b.matches(":disabled,[aria-disabled='true']"),
       });
-      if (ok) down = b.animate([{ scale: "1" }, { scale: "0.96" }], { duration: MS.press, easing: "ease-out", fill: "forwards" });
+      if (ok) down = b.animate([{ scale: "1" }, { scale: String(pressScale(r.width)) }], { duration: MS.press, easing: "ease-out", fill: "forwards" });
     };
     const release = () => {
       const d = down;
@@ -198,7 +198,7 @@ export default function MotionLayer() {
       // a quick click still shows: the way back starts once the way in is over
       d.finished.then(
         () => {
-          el.animate([{ scale: "0.96" }, { scale: "1" }], { duration: MS.release, easing: EASE.expo });
+          el.animate([{ scale: getComputedStyle(el).scale }, { scale: "1" }], { duration: MS.release, easing: EASE.expo });
           d.cancel();
         },
         () => {},
