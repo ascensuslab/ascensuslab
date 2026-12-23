@@ -15,7 +15,7 @@ Pictures only (JPEG, PNG, WebP). Video retouch is not in this package yet.
 
 - **Google Chrome** (Edge or Chromium work too).
 - **Node.js 18 or newer** (https://nodejs.org, the LTS one). Nothing else to install: the one library it uses is inside this folder.
-- The internet **the first time** (the AI files, about 60 MB, are saved in `cache/` and used offline after that).
+- The internet **the first time** (the AI files, about 230 MB, are saved in `cache/` and used offline after that).
 
 ## By hand
 

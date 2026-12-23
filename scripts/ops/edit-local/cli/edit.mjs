@@ -2,7 +2,7 @@
 // Ascensus Lab — the local editor, for Claude (or a person at a terminal).
 //
 //   node edit.mjs <picture> <result.png|jpg> [--body waist=-30,hips=10] [--skin smooth=40,tone=5] [--settings file.json|'{…}']
-//                 [--preview before-after.jpg] [--guides guides.jpg] [--lock-bg 0|1] [--ai-bg auto|on|off]
+//                 [--preview before-after.jpg] [--guides guides.jpg] [--lock-bg 0|1] [--ai-bg auto|on|quick|off]
 //   node edit.mjs analyze <picture> [--guides guides.jpg]     what the editor sees: zones (fractions of the picture) + a grid picture
 //   node edit.mjs batch jobs.json                             many pictures / settings in one go (one load per picture)
 //   node edit.mjs doctor [--warm]                             is Chrome found, does WebGL2 work; --warm downloads the AI models once
@@ -351,7 +351,8 @@ options for a retouch
   --preview before-after.jpg    a before | after picture small enough to look at
   --guides guides.jpg           the picture with a 10 % grid, the zones and the mesh drawn on it
   --lock-bg 0|1                 keep the background still while the body moves (default 1)
-  --ai-bg auto|on|off           the AI background fill (default auto: used when something moves)
+  --ai-bg auto|on|quick|off     the AI background fill (default auto: used when something moves, sharpened where it shows;
+                                quick = without the sharpening, for trying amounts out)
   --format png|jpeg             default: from the result's name (png = lossless)
   --software                    use Chrome's software renderer (no graphics card)
   --verbose                     show the page's messages
@@ -378,7 +379,7 @@ async function main() {
     out.chromeVersion = s.browser.version();
     if (opt.warm) {
       // a blank picture through the whole pipeline once: the AI files land in cache/
-      err("edit: downloading the AI models once (about 60 MB) …");
+      err("edit: downloading the AI models once (about 230 MB) …");
       out.warm = await s.page.evaluate(async () => {
         const c = document.createElement("canvas");
         c.width = 256;

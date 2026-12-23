@@ -46,3 +46,12 @@ Claude makes; this tool is for the fixes he asks for).
 `npm run edit-local:golden` (25: the settings parser), `edit-tool:golden`, `wan:golden`, tsc, eslint. Walks: analyze + retouch
 + mesh + batch on a 1050 × 1400 and a 2160 × 2880 picture; the page driven with a slider, the Mesh and Skin tabs, Download,
 Copy settings (0 console errors served; the CORS error when opened as a file is the expected fast-fill fallback).
+
+## 2026-12-23: the live editor's new detection and fill
+After PR 541 the package was rebuilt on it: `src/engine.ts` now follows `usePhotoRetouch` again: her body-part map
+(`segmentBodyParts` → `zonesFromPartMap`) fits head, breasts, waist, hips, thighs and arms, the map shapes the hole behind her
+(`buildAiCleanPlate(…, parts)`), LaMa sharpens the squares her new shape uncovers before the export, and Height changes the
+picture's own height. New `aiBackground: "quick"` / `--ai-bg quick` = without the sharpening, for trying amounts out. A batch
+draws every picture in one renderer (a browser keeps about 16 WebGL contexts, so coming back to an early picture of a long
+batch could find its context gone). The AI files are about 230 MB now (`cache/`, downloaded once). On a cloud processor a
+picture takes about 25 s to read and about 20 s per sharpened square.
