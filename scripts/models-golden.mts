@@ -215,7 +215,12 @@ for (const [id, want] of Object.entries(EXPECT)) {
   const el = modelOf("elevenlabs/v3/text-to-speech");
   const lc = el.fields.find((f) => f.name === "language_code");
   check("A ElevenLabs language_code: anyOf [string, null] → text, nullable, default null", lc?.kind === "text" && lc.nullable === true && lc.default === null, show(lc));
-  check("A ElevenLabs voice: labels from x-enum-options (Bella)", el.fields.find((f) => f.name === "voice")?.options?.[0].label === "Bella");
+  // VG1: against the saved schema, not a voice's name — the provider replaces its voices
+  const voice = el.fields.find((f) => f.name === "voice");
+  const rawVoice = (fixture("schemas", el.id) as { components: { schemas: { Input: { properties: { voice: { enum: string[]; "x-enum-options": Record<string, { name: string }> } } } } } }).components.schemas.Input.properties.voice;
+  check("A ElevenLabs voice: a select, the schema's voices in order, every label from x-enum-options",
+    voice?.kind === "select" && !!voice.options?.length && eq(voice.options.map((o) => o.value), rawVoice.enum)
+      && voice.options.every((o) => o.label === rawVoice["x-enum-options"][String(o.value)]?.name && o.label !== o.value), show(voice?.options));
   const flux = modelOf("black-forest-labs/flux-2-pro/edit");
   check("A Flux 2 Pro size (x-hidden) stays a visible input", flux.fields.some((f) => f.name === "size" && !f.hidden && f.kind === "text"));
   const gpt = modelOf("openai/gpt-image-2-developer/edit");
