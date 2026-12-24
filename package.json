@@ -143,6 +143,7 @@
     "feed-light:golden": "tsx scripts/feed-light-golden.mts",
     "faststart:golden": "tsx scripts/faststart-golden.mts",
     "raw-intake:golden": "tsx scripts/raw-intake-golden.mts",
+    "character-costs:golden": "tsx scripts/character-costs-golden.mts",
     "made-from:backfill": "tsx scripts/wardrobe-made-from-backfill.mts",
     "handoff:golden": "tsx scripts/library-handoff-golden.mts",
     "clean-batch:golden": "tsx scripts/clean-batch-golden.mts",

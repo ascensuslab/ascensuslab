@@ -43,7 +43,7 @@ export const RAW_INTAKE_VIA = "raw-intake";
 export const RAW_INTAKE_LINK_PATH = "raw";
 
 /** the answer's error codes (the route's HTTP status beside each) */
-export type RawIntakeCode = "bad_token" | "account_inactive" | "not_set_up" | "bad_body" | "bad_image" | "too_big" | "server_error";
+export type RawIntakeCode = "bad_token" | "account_inactive" | "wrong_key" | "not_set_up" | "bad_body" | "bad_image" | "too_big" | "server_error";
 export type RawIntakeRefusal = { error: string; code: RawIntakeCode; status: 400 | 401 | 403 | 413 | 500 | 503 };
 
 export const RAW_INTAKE_ERR = {

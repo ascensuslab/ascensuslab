@@ -12,6 +12,9 @@ CSV (and the dev-only credits view). The boxes it carried moved, unchanged, to *
 Keys (`/settings#keys`), the Claude connector (`/settings#connect`), Trend Hub (`/settings#hub`) and Members (`/settings#members`).
 The account menu: "This week" and Costs → `/credits`; Settings → `/settings`; Connect → `/settings#connect`.
 
+**The same money, for the CRM (CC1, 2026-12-23):** `GET /api/agency/character-costs?from=YYYY-MM&to=YYYY-MM` answers each character's
+cost by month (Paris months) with this ledger's rule, on its own machine key — `docs/changes/2026-12-23-character-costs-cc1.md`.
+
 ## The anchor
 
 **1 credit ≈ $0.000264 of GPU cost.** Derivation: a worst-case generation runs 60s on a GPU billed at

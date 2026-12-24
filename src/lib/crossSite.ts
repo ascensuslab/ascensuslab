@@ -39,6 +39,7 @@ export function isMachineApiPath(pathname: string): boolean {
     pathname === "/api/mcp" ||
     pathname.startsWith("/api/mcp/") ||
     pathname === "/api/agency/raw-outfits" ||
+    pathname === "/api/agency/character-costs" ||
     pathname.startsWith("/api/cron") ||
     pathname === "/api/workflows/tick"
   );
