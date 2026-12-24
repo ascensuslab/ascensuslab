@@ -83,7 +83,7 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
 - **One-click Unsave** (UN1 2026-12-17, `docs/changes/2026-12-17-unsave-un1.md`): `components/saved/unsave.tsx` —
   `unsaveNow` (out of every folder, Undo in the toast), `UnsaveMark` (the hover square on Feed / Studio / Trending tiles),
   `savedCountOf`; the Lightbox's Unsave = `SaveRows.tsx SaveToRow`; the right-click row = `contentModel.ts` `unsave`.
-- **The Lightbox's zoom** (PZ3 2026-12-22, `docs/changes/2026-12-22-lightbox-zoom-pz3.md`): `components/lightbox/ZoomBox.tsx`
+- **The Lightbox's zoom** (PZ3 2026-12-22, `docs/changes/2026-12-22-lightbox-zoom-pz3.md`; Side by side's two linked again, ZL1 2026-12-24): `components/lightbox/ZoomBox.tsx`
   (one per picture or video; the stage it moves on = the `data-zoom-room` element), `zoomModel.ts` (pure: the reach, the
   wheel's kinds), `zoomMotion.ts` (frames outside React); CSS `.lb-zoom`; in a browser: `scripts/lightbox-zoom-walk.mts`.
 - **The Lightbox's ids** (MI1 2026-12-14, `docs/changes/2026-12-14-lightbox-ids-mi1.md`): every item's top-bar id and Copy id =
