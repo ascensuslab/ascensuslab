@@ -42,6 +42,9 @@ had to stay low, and "Background protection" only made it lower still.
   finished build (`next build` + `next start`).
 - Memory of the page: 1.1 to 1.2 GB while reading, flat over the 8 s, up to 1.6 GB while the backgrounds and part maps are
   made, about 0.8 GB after. The photo editor's own peak is 1.56 GB.
+- 12-24, on the try-out page: a 1080 × 1920 clip and a clip with a cut in it (each about 1 s): read, four sliders moved, saved at
+  their own size with every frame. The cut starts a new shot and each side keeps its own background. Closing a clip leaves about
+  0.7 GB with the page (it does not grow from clip to clip); closing the tab gives it back.
 - The page's own thread during the first 42 s of reading: no pause longer than 71 ms.
 - tsc, lint, `wan:golden` 7/7, `edit-tool:golden` 76/76, build. `video-editor:test`: 652 of 654; the failing one (« journal
   identique : transition-glitch », old engine) fails the same on `main` without this.
@@ -50,7 +53,7 @@ had to stay low, and "Background protection" only made it lower still.
 
 - **Speed on a real Mac.** In the cloud the 8 s clip took 9 minutes, 6 of them reading, nearly all of it because the graphics
   chip is imitated there. That says nothing about a real one.
-- A clip with a cut in it, 1080p, a phone, Body together with Face or Skin, a logged-in look in the app.
+- A long 1080p clip, a phone, Body together with Face or Skin, a logged-in look in the app.
 - Known weak spots: fast busy leaves right beside her can look soft, a thin dark strap on her outline can get lighter, a faint
   line can show in a plain sky above her head.
 
