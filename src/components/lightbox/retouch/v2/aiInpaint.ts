@@ -22,6 +22,7 @@
  */
 
 import { storageBase } from "@/lib/brand";
+import { newCanvas } from "./canvas";
 import { boxOf, fillTiles, pasteBox, squaresFor, uncovered } from "./fillTiles";
 import { gpuReady, runModel, smallDevice, type ModelStage } from "./modelWorker";
 import type { PartMap } from "./partMap";
@@ -77,7 +78,7 @@ export async function buildAiCleanPlate(
   const W = Math.max(64, Math.round(fullW * scale));
   const H = Math.max(64, Math.round(fullH * scale));
 
-  const work = document.createElement("canvas");
+  const work = newCanvas();
   work.width = W;
   work.height = H;
   const wctx = work.getContext("2d", { willReadFrequently: true })!;
@@ -109,7 +110,7 @@ export async function buildAiCleanPlate(
 
   if (await gpuReady()) {
     try {
-      const canvas = document.createElement("canvas");
+      const canvas = newCanvas();
       canvas.width = fullW;
       canvas.height = fullH;
       canvas.getContext("2d")!.drawImage(img, 0, 0, fullW, fullH);
@@ -151,7 +152,7 @@ export async function buildAiCleanPlate(
   const outHW = outW * outH;
 
   // Put MI-GAN's generated pixels into a canvas, masked strictly to the dilated subject interior
-  const aiLow = document.createElement("canvas");
+  const aiLow = newCanvas();
   aiLow.width = outW;
   aiLow.height = outH;
   const actx = aiLow.getContext("2d")!;
@@ -165,7 +166,7 @@ export async function buildAiCleanPlate(
   actx.putImageData(outImg, 0, 0);
 
   // Composite onto full-resolution untouched original background
-  const bgCleanCanvas = document.createElement("canvas");
+  const bgCleanCanvas = newCanvas();
   bgCleanCanvas.width = fullW;
   bgCleanCanvas.height = fullH;
   const bctx = bgCleanCanvas.getContext("2d")!;
@@ -199,7 +200,7 @@ function lamaOn(plate: HTMLCanvasElement, hole: Uint8Array, w: number, h: number
   const done = new Set<number>();
 
   // what is still to fill, at the hole's size
-  const left = document.createElement("canvas");
+  const left = newCanvas();
   left.width = w;
   left.height = h;
   const lctx = left.getContext("2d")!;
@@ -211,7 +212,7 @@ function lamaOn(plate: HTMLCanvasElement, hole: Uint8Array, w: number, h: number
   const fill = async (at: number, onStage?: (s: AiPlateStage) => void): Promise<void> => {
     const t = tiles[at];
     if (done.has(at)) return;
-    const cut = document.createElement("canvas");
+    const cut = newCanvas();
     cut.width = N;
     cut.height = N;
     const cctx = cut.getContext("2d", { willReadFrequently: true })!;
@@ -273,7 +274,7 @@ function lamaOn(plate: HTMLCanvasElement, hole: Uint8Array, w: number, h: number
       }
     }
     // enlarged first, cut out after: enlarging a cut-out overshoots along its edge, a bright line on a white wall
-    const big = document.createElement("canvas");
+    const big = newCanvas();
     big.width = Math.round(t.side);
     big.height = Math.round(t.side);
     const gctx = big.getContext("2d")!;
@@ -306,7 +307,7 @@ export function rimOnto(
   fullW: number,
   fullH: number,
 ): void {
-  const src = document.createElement("canvas");
+  const src = newCanvas();
   src.width = fullW;
   src.height = fullH;
   const sctx = src.getContext("2d", { willReadFrequently: true })!;

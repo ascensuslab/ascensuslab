@@ -97,7 +97,9 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
   retouch on `public/vendor/photo-editor.js` — the agency CRM's editor, the Lab's copy patched with `mount`) +
   `components/videoEditor/useVideoRetouch.tsx` (the video's: `stage.tsx` the Player's canvas + the `.lb-ctl` controls,
   `retouch/panel.tsx` Body · Face · Skin, `fx-host.ts` the engine's host, `retouch.css`; the engine is the CRM's
-  `lib/videoEditor/v2`, export = `export.ts` `exportProject`); saving = `lib/editedMedia.ts` `saveEditedMedia` → `/api/edits`
+  `lib/videoEditor/v2`, export = `export.ts` `exportProject`; Body is the Lab's own since VB1, `components/videoEditor/body/`:
+  `read-worker.ts` reads the clip, `clipBody.ts` the page's side, `bodyGl.ts` draws, `hooks.ts` preview + export; the rest is
+  pure — `npm run video-editor:test`); saving = `lib/editedMedia.ts` `saveEditedMedia` → `/api/edits`
   (`lib/editedMediaModel.ts`: a new completed `generations` row, endpoint "edit").
 - **Dropping pictures on an area** (DD1): `components/ui/useMediaDrop.tsx` (`useMediaDrop`, `DropHint`, `uploadPics`) +
   `lib/mediaDrop.ts` (`readDrop`, `PIC_DRAG_TYPE`, `dragPicProps`). Use it for any new area that takes pictures.

@@ -9,12 +9,10 @@ import { addMedia, findItem, setFx } from "@/lib/videoEditor/v2/ops";
 import { Player } from "@/lib/videoEditor/v2/player";
 import {
   exportFx,
-  fxCancelAnalysis,
   fxClipTooLong,
   fxDisposeSession,
   fxEnsureAnalysis,
   fxMediaStatus,
-  fxRetryAnalysis,
   fxSetCompare,
   fxSubscribe,
   fxSyncProject,
@@ -25,6 +23,9 @@ import type { ClipFx, ClipFxPatch, FxBodyKey, FxFaceKey } from "@/lib/videoEdito
 import type { ExportResult } from "@/lib/videoEditor/v2/export";
 import { releaseEditorFxEngine, retouchFxHost } from "@/components/videoEditor/fx-host";
 import { RetouchStage, StageClock } from "@/components/videoEditor/stage";
+import { hasBody } from "@/components/videoEditor/body/amounts";
+import { ClipBody, type BodyStatus } from "@/components/videoEditor/body/clipBody";
+import { exportHooks, previewHook, projectWithoutBody } from "@/components/videoEditor/body/hooks";
 import { BodyPartIcon } from "@/components/lightbox/retouch/BodyPartIcon";
 import { sliderFill } from "@/components/lightbox/retouch/sliderFill";
 
@@ -87,6 +88,30 @@ type VideoStep = {
 
 const MAX_STEPS = 40;
 const RATES = [12, 15, 16, 20, 23.976, 24, 25, 29.97, 30, 48, 50, 59.94, 60] as const;
+
+const WAITING: BodyStatus = { stage: "wait", p: 0, read: false };
+
+/** what the Body tab says about her body on this clip (VB1) */
+function bodyText(s: BodyStatus): string {
+  switch (s.stage) {
+    case "wait":
+      return "Getting ready…";
+    case "read":
+      return s.read ? "Ready" : `Reading her body ${pctOf(s.p)}%`;
+    case "background":
+      return `Filling the background ${pctOf(s.p)}%`;
+    case "fill":
+      return `Sharpening the background ${pctOf(s.p)}%`;
+    case "parts":
+      return "Fitting each body part…";
+    case "nobody":
+      return "No person found in this clip";
+    case "failed":
+      return "Her body could not be read";
+    case "done":
+      return "Ready";
+  }
+}
 
 const pctOf = (f: number) => Math.round(Math.min(1, Math.max(0, f)) * 100);
 
@@ -265,6 +290,30 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     };
   }, [src, name, attempt]);
 
+  // VB1: her body on this clip, read by its own worker (body/clipBody.ts)
+  const [clipBody, setClipBody] = useState<ClipBody | null>(null);
+  const clipBodyRef = useRef<ClipBody | null>(null);
+  const compareRef = useRef(false);
+  useEffect(() => {
+    if (!data) return;
+    const b = new ClipBody(data.blob, () => {
+      const pl = playerRef.current;
+      if (pl && !pl.isPlaying) pl.redraw();
+    });
+    clipBodyRef.current = b;
+    setClipBody(b);
+    return () => {
+      b.close();
+      if (clipBodyRef.current === b) clipBodyRef.current = null;
+      setClipBody(null);
+    };
+  }, [data]);
+  const bodyStatus = useSyncExternalStore(
+    useCallback((fn: () => void) => clipBody?.subscribe(fn) ?? (() => undefined), [clipBody]),
+    useCallback(() => clipBody?.status() ?? WAITING, [clipBody]),
+    () => WAITING,
+  );
+
   // Free fx engine on unmount
   const active = !!src;
   useEffect(() => {
@@ -290,7 +339,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     const first = previewRef.current ?? data.project;
     const coarseTouch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
     const host = retouchFxHost({
-      project: () => previewRef.current ?? data.project,
+      project: () => projectWithoutBody(previewRef.current ?? data.project),
       mediaBlob: async () => data.blob,
       redraw: () => playerRef.current?.redraw(),
       // Desktop keeps full source resolution + Catmull-Rom sharpness while playing (prevents 480p -> 240p blur),
@@ -302,7 +351,11 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
       canvas,
       resolveUrl: () => data.url,
       maxVideos: 2,
-      fx: previewFx(host),
+      fx: previewHook(previewFx(host), {
+        body: () => clipBodyRef.current,
+        original: () => compareRef.current,
+        playing: () => playerRef.current?.isPlaying ?? false,
+      }),
       onFirstFrame: () => setShown(true),
       onTime: (t) => clock.set({ t }),
       onState: (s) => clock.set({ playing: s.playing, t: s.time, duration: s.duration }),
@@ -332,7 +385,7 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
   useEffect(() => {
     if (!preview) return;
     playerRef.current?.setProject(preview);
-    fxSyncProject(preview);
+    fxSyncProject(projectWithoutBody(preview));
   }, [preview]);
 
   const getPlayer = useCallback(() => playerRef.current, []);
@@ -342,17 +395,33 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
 
   // Subscribe to MediaPipe analysis status for the video
   const mediaId = project && data ? clipOf(project, data.itemId)?.mediaId ?? null : null;
-  const analysisLevel = tab === "face" || tab === "skin" ? "face" : "body";
   const fxSnap = useCallback(() => (mediaId ? fxMediaStatus(mediaId) : null), [mediaId]);
   const mediaStatus = useSyncExternalStore(fxSubscribe, fxSnap, fxSnap);
 
   useEffect(() => {
-    if (mediaId && tab !== "steps") fxEnsureAnalysis(mediaId, analysisLevel, "high");
-  }, [mediaId, tab, analysisLevel]);
+    if (mediaId && (tab === "face" || tab === "skin")) fxEnsureAnalysis(mediaId, "face", "high");
+  }, [mediaId, tab]);
+
+  // the Body tab reads the clip; the first amount asks for the backgrounds behind her. A clip that is still being read
+  // stands still, so the slider shows at once and nothing plays over the reading.
+  const bodyOn = Boolean(project && data && hasBody(readFx(clipOf(project, data.itemId) ?? null)));
+  useEffect(() => {
+    if (tab === "body") clipBody?.open();
+  }, [clipBody, tab]);
+  useEffect(() => {
+    if (!bodyOn || !clipBody) return;
+    clipBody.want();
+    const pl = playerRef.current;
+    if (!clipBody.status().read && pl) {
+      pl.pause();
+      if (!clipBody.has(pl.time)) pl.seek(0);
+    }
+  }, [bodyOn, clipBody]);
 
   // ── Compare (Before) & keyboard shortcuts ──
   const setCompare = useCallback((on: boolean) => {
     setCompareOn(on);
+    compareRef.current = on;
     fxSetCompare(on);
     playerRef.current?.redraw();
   }, []);
@@ -531,17 +600,18 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     const show = () => setWork(stage ? stage.replace(/…$/, "") : `Rendering H.264 ${pct} %`);
     const result = (async () => {
       const host = retouchFxHost({
-        project: () => snap,
+        project: () => projectWithoutBody(snap),
         mediaBlob: async () => data.blob,
         redraw: () => undefined,
         isPlaying: () => false,
       });
-      const fxHooks = await exportFx(host, snap, {
-        onStage: (s) => {
-          stage = s;
-          show();
-        },
-      });
+      const onStage = (s: string | null) => {
+        stage = s;
+        show();
+      };
+      const clip = clipBodyRef.current;
+      const engine = await exportFx(host, projectWithoutBody(snap), { onStage });
+      const fxHooks = clip && hasBody(readFx(clipOf(snap, data.itemId) ?? null)) ? exportHooks(engine, clip, onStage, bodyText) : engine;
       const { exportProject } = await import("@/lib/videoEditor/v2/export");
       const sourceBitrate = Math.min(24_000_000, Math.max(1_500_000, Math.round((data.blob.size * 8) / Math.max(0.5, data.probe.duration))));
       const baseName = (name || "video").replace(/\.[a-z0-9]{2,5}$/i, "") || "video";
@@ -657,73 +727,23 @@ export const useVideoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     skinTone.warmth !== 0 ||
     Boolean(fx?.skin && ((fx.skin.smooth ?? 0) > 0 || (fx.skin.conceal ?? 0) > 0 || (fx.skin.even ?? 0) > 0 || (fx.skin.glow ?? 0) !== 0));
 
-  const protectVal = fx?.body?.protect ?? 0;
-
-  // Analysis status badge matching Photo v2's clean status card
-  const stState = mediaStatus?.state ?? "idle";
-  const isAnalyzing = stState === "queued" || stState === "models" || stState === "analyzing";
-  const analysisPct = Math.round(Math.min(1, Math.max(0, mediaStatus?.progress ?? 0)) * 100);
-  const noFace = stState === "no-face" || stState === "no-person";
-  const analysisText =
-    tooLong
-      ? "Clip too long (>3 min)"
-      : stState === "models"
-        ? "Loading tracking models…"
-        : stState === "analyzing"
-          ? `Tracking ${analysisLevel} ${analysisPct}%`
-          : stState === "queued"
-            ? "Starting tracker…"
-            : stState === "error"
-              ? mediaStatus?.message || "Tracking failed"
-              : stState === "no-person"
-                ? "No person detected"
-                : stState === "no-face"
-                  ? "Body tracked (side/profile view)"
-                  : stState === "ready" || stState === "local-only"
-                    ? "Body & face tracked"
-                    : "Preparing tracker…";
+  const noFace = mediaStatus?.state === "no-face" || mediaStatus?.state === "no-person";
+  const reading = !tooLong && ["wait", "read", "background", "fill", "parts"].includes(bodyStatus.stage) && !(bodyStatus.stage === "read" && bodyStatus.read);
 
   const statusCard = (
     <div className="v2-lock-card">
-      <div className="v2-lock-row" title="Keeps background lines and edges steadier while she moves">
-        <b>Background protection</b>
-        <span className="v2-slider-val" style={{ fontWeight: 600 }}>
-          {protectVal}
-        </span>
-      </div>
-      <div className="v2-slider" style={{ marginTop: -2 }}>
-        <input
-          type="range"
-          min={0}
-          max={100}
-          step={1}
-          value={protectVal}
-          style={sliderFill(protectVal, 0)}
-          disabled={tooLong}
-          onPointerDown={() => beginSlider("body", "Background protection", `${protectVal}%`)}
-          onPointerUp={() => commitSlider("body", `BG protect ${protectVal}`, "Video background guard")}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            patchLiveFx({ body: { protect: v } });
-          }}
-        />
-      </div>
       <div className="v2-lock-row">
-        <span className="v2-status-pill">
-          <span className={`v2-tag-dot${isAnalyzing ? " busy" : ""}`} />
-          {analysisText}
+        <span className="v2-status-pill" title={bodyStatus.stage === "failed" ? bodyStatus.message : undefined}>
+          <span className={`v2-tag-dot${reading ? " busy" : ""}`} />
+          {tooLong ? "Clip too long (>3 min)" : bodyText(bodyStatus)}
         </span>
-        {isAnalyzing && mediaId && (
-          <button type="button" className="v2-reset-one" onClick={() => fxCancelAnalysis(mediaId)}>
-            Cancel
-          </button>
-        )}
-        {stState === "error" && mediaId && (
-          <button type="button" className="v2-reset-one" onClick={() => fxRetryAnalysis(mediaId)}>
+        {bodyStatus.stage === "failed" && (
+          <button type="button" className="v2-reset-one" onClick={() => clipBody?.retry()}>
             Retry
           </button>
         )}
       </div>
+      {reading && bodyOn && <p className="v2-help">You can keep editing.</p>}
     </div>
   );
 
