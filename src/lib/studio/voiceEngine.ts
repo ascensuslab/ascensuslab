@@ -1,7 +1,7 @@
 // VE1 (2026-12-12, docs/changes/2026-12-12-voice-engine-ve1.md): the Voice engine in the Video Studio's Engine menu —
 // its id, words, the bar's settings (kept in the draft as primitives, draft.settings[VOICE_ENGINE]) and the run's inputs.
 // PURE. A press = one run of the system workflow "Dubbing + Lip-sync" (lib/voiceEngine/model.ts), a Studio try like any engine's.
-import { DEFAULT_DUB, DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, WS_DUB_USD_PER_MIN, dubInfo, dubModelOf, isWsDub, wsDubUsdOf, wsTargetOf, isLipModel, lipCreditsOf, lipInfo, lipSecondsOf, lipUsdOf, modeOf, similarityOf, type DubModel, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
+import { DEFAULT_DUB, DEFAULT_LIP, LIP_MODELS, SIMILARITY_DEFAULT, WS_DUB_USD_PER_MIN, dubInfo, dubModelOf, isWsDub, wsDubUsdOf, wsTargetOf, isLipModel, isReelSound, lipCreditsOf, lipInfo, lipSecondsOf, lipUsdOf, modeOf, similarityOf, type DubModel, type LipModel, type VoiceMode } from "@/lib/voiceEngine/model";
 import { dubLanguageName, isDubLanguage } from "@/lib/dubbing/languages";
 import type { SettingRow } from "@/lib/models/settingRows";
 import { DUB_CREDIT_USD, DUB_V2_CREDITS_PER_SEC, dubCreditsText, dubMoney, dubPriceOf } from "@/lib/dubbing/price";
@@ -33,8 +33,10 @@ export type VoiceSettings = {
   /** VX2: which ElevenLabs Dubbing model dubs (v2 = what it always was) */
   dubModel: DubModel;
   lip: LipModel;
+  /** KS1: no dub, the reel keeps its own sound and only the lips move (a line typed wins) */
+  keepSound: boolean;
 };
-export const VOICE_DEFAULTS: VoiceSettings = { text: "", voiceId: "", spoken: true, place: "auto", target: "en", similarity: SIMILARITY_DEFAULT, dubModel: DEFAULT_DUB, lip: DEFAULT_LIP };
+export const VOICE_DEFAULTS: VoiceSettings = { text: "", voiceId: "", spoken: true, place: "auto", target: "en", similarity: SIMILARITY_DEFAULT, dubModel: DEFAULT_DUB, lip: DEFAULT_LIP, keepSound: false };
 
 const str = (v: unknown, d: string) => (typeof v === "string" ? v : d);
 export function readVoiceSettings(raw: Record<string, StudioValue> | undefined): VoiceSettings {
@@ -48,6 +50,7 @@ export function readVoiceSettings(raw: Record<string, StudioValue> | undefined):
     similarity: similarityOf(r.similarity),
     dubModel: dubModelOf(r.dubModel),
     lip: isLipModel(r.lip) ? r.lip : DEFAULT_LIP,
+    keepSound: r.keepSound === true,
   };
 }
 export const voiceSettingsValue = (s: VoiceSettings): Record<string, StudioValue> => ({ ...s });
@@ -66,13 +69,14 @@ export function voiceTryRows(inputs: unknown): SettingRow[] {
     rows.push({ label: "Dub model", value: dubInfo(r.dubModel).short });
     rows.push({ label: "Dub into", value: dubLanguageName(r.target) });
     if (!isWsDub(r.dubModel)) rows.push({ label: "Speaker similarity", value: String(similarityOf(r.similarity)) });
-  } else if (!text && typeof r.audio === "string" && r.audio) rows.push({ label: "Dub", value: "Kept from the try it resumed" });
+  } else if (!text && isReelSound(r.audio)) rows.push({ label: "Sound", value: "The reel's own" });
+  else if (!text && typeof r.audio === "string" && r.audio) rows.push({ label: "Dub", value: "Kept from the try it resumed" });
   rows.push({ label: "Lip-sync", value: r.veed === true ? "VEED" : lipInfo(isLipModel(r.lip) ? r.lip : DEFAULT_LIP).name });
   return rows;
 }
 
 /** the press's mode, from the bar: the reel in it, a line typed */
-export const voiceModeOf = (video: string | null, s: VoiceSettings): VoiceMode | null => modeOf(!!video, !!s.text.trim());
+export const voiceModeOf = (video: string | null, s: VoiceSettings): VoiceMode | null => modeOf(!!video, !!s.text.trim(), s.keepSound);
 
 /** why Generate can't go (null: it can) */
 export function voiceBlocked(o: { mode: VoiceMode | null; characterId: string | null; hasVoice: boolean; reels?: number; s?: VoiceSettings }): string | null {
@@ -91,7 +95,7 @@ export function voiceRunInputs(o: { video: string; characterId: string | null; s
   const text = o.s.text.trim();
   return {
     video: o.video,
-    ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : { target: o.s.target, similarity: similarityOf(o.s.similarity), ...(o.s.dubModel !== DEFAULT_DUB ? { dubModel: o.s.dubModel } : {}) }),
+    ...(text ? { text, voiceId: o.s.voiceId || o.herVoiceId, spoken: o.s.spoken, place: o.s.place, preset: "video" } : o.s.keepSound ? { keepSound: true } : { target: o.s.target, similarity: similarityOf(o.s.similarity), ...(o.s.dubModel !== DEFAULT_DUB ? { dubModel: o.s.dubModel } : {}) }),
     ...(o.s.lip !== DEFAULT_LIP ? { lip: o.s.lip } : {}),
     ...(o.characterId ? { characterId: o.characterId } : {}),
   };
@@ -132,6 +136,7 @@ export function voicePriceOf(mode: VoiceMode | null, lip: LipModel, videoSeconds
   const lipCredits = lipCreditsOf(lip, lipSeconds);
   const info = lipInfo(lip);
   const lipSays = lipWords(lip, lipUsd, lipCredits, fmt);
+  if (mode === "keep") return { usd: lipUsd, credits: lipCredits, tip: lipUsd === null ? `The reel keeps its own sound; the lip-sync (${info.name}) is ${lipRateWords(lip, fmt)} a second of video.` : `Lip-sync ${lipSays}. The reel keeps its own sound.` };
   if (mode === "sayOn") {
     const voice = "Her line is on the agency's ElevenLabs plan";
     return { usd: lipUsd, credits: lipCredits, tip: lipUsd === null ? `${voice}; the lip-sync is priced per second of video.` : `≈ $${lipUsd.toFixed(2)} for the lip-sync${lipCredits !== null ? ` (${info.name}, ≈ ${dubCreditsText(lipCredits)} ElevenLabs credits)` : ""}. ${voice}.` };
@@ -184,6 +189,7 @@ export function voiceBulkPrice(mode: VoiceMode | null, lip: LipModel, seconds: r
   const lipEach = seconds.map((s) => lipCreditsOf(lip, mode === "sayOn" ? lipSecondsOf(lip, s, lineSeconds ?? null) : s));
   const lipCredits = lipEach.some((c) => c !== null) ? lipEach.reduce<number>((t, c) => t + (c ?? 0), 0) : null;
   if (mode === "sayOn") return { usd, credits: lipCredits, tip: `${n} reels: ≈ ${fmt(usd)} for the lip-syncs${lipCredits !== null ? ` (${lipInfo(lip).name}, ≈ ${dubCreditsText(lipCredits)} ElevenLabs credits)` : ""}. Her lines are on the agency's ElevenLabs plan.` };
+  if (mode === "keep") return { usd, credits: lipCredits, tip: `${n} reels: lip-syncs ${lipWords(lip, usd, lipCredits, fmt)}. Each keeps its own sound.` };
   const credits = each.reduce((t, p) => t + (p.credits ?? 0), 0);
   const lipUsd = seconds.reduce<number>((t, s) => t + (lipUsdOf(lip, s) ?? 0), 0);
   const lipSays = lipWords(lip, lipUsd, lipCredits, fmt);

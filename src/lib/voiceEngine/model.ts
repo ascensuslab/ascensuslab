@@ -18,10 +18,12 @@ import { ownerSegment } from "@/lib/voice/keys";
 import type { WorkflowDefinition } from "@/lib/workflows/types";
 
 /** what a try makes: the reel alone is dubbed; the reel + a line = her line on the reel */
-export type VoiceMode = "dub" | "sayOn";
-export const modeOf = (hasVideo: boolean, hasText: boolean): VoiceMode | null => (hasVideo ? (hasText ? "sayOn" : "dub") : null);
+/** "keep" (KS1 2026-12-27): the reel's own sound stays as it is, only the lips are moved to it */
+export type VoiceMode = "dub" | "sayOn" | "keep";
+export const modeOf = (hasVideo: boolean, hasText: boolean, keepSound = false): VoiceMode | null => (hasVideo ? (hasText ? "sayOn" : keepSound ? "keep" : "dub") : null);
 export const MODE_WORDS: Record<VoiceMode, { name: string; out: string }> = {
   dub: { name: "Dub, then lip-sync", out: "The speech in another language, in the speaker's own voice, the lips moved to it" },
+  keep: { name: "Lip-sync only", out: "The reel's own sound, the lips moved to it" },
   sayOn: { name: "Her line on the reel", out: "Your line in her voice, her lips moved to it" },
 };
 
@@ -263,6 +265,9 @@ export function readVoiceAsk(raw: Record<string, unknown>, isOwnUrl: (u: unknown
 export const voiceEnginePrefix = (ownerId: string): string => `generations/${ownerSegment(ownerId)}/voice-engine`;
 const safe = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80) || "x";
 export const dubAudioKey = (ownerId: string, runId: string, dubId: string): string => `${voiceEnginePrefix(ownerId)}/${safe(runId)}/dub-${safe(dubId)}.mp3`;
+/** KS1: a reel's own sound, taken out for the lip-sync (`id` = its address hashed: the same reel, the same file) */
+export const reelSoundKey = (ownerId: string, id: string): string => `${voiceEnginePrefix(ownerId)}/reel-sound/${safe(id)}.mp3`;
+export const isReelSound = (url: unknown): boolean => typeof url === "string" && /\/voice-engine\/reel-sound\/[A-Za-z0-9_-]+\.mp3$/.test(url);
 export const lipFileKey = (ownerId: string, runId: string, job: string): string => `${voiceEnginePrefix(ownerId)}/${safe(runId)}/lipsync-${safe(job)}.mp4`;
 
 /** an error that names the step and the model */
