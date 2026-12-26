@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { runSystemFor, runSystemRoute } from "@/app/api/workflows/_lib/handlers";
 import { VOICE_ENGINE } from "@/lib/studio/voiceEngine";
 import { DEFAULT_LIP, isLipModel, voiceDefinition, voiceDefinitionOf } from "@/lib/voiceEngine/model";
+import { isOwnStorageUrl } from "@/lib/media";
 import { isRefusal, resumeOfPress, resumesOf, type ResumeReads } from "@/lib/voiceEngine/resume";
 import { getRun, getSteps } from "@/lib/workflows/store";
 import { createAdminClient } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ async function dbReads(): Promise<ResumeReads> {
   return { run: (userId, id) => getRun(admin, userId, id), steps: (id) => getSteps(admin, id), resumes: (userId, id) => resumesOf(admin, userId, id) };
 }
 
-export async function voicePress(req: Request, userId: string, given: Given, reads?: ResumeReads): Promise<Response> {
+export async function voicePress(req: Request, userId: string, given: Given, reads?: ResumeReads, soundOf?: (userId: string, video: string) => Promise<string>): Promise<Response> {
   const body: unknown = await req.clone().json().catch(() => null);
   if (isObj(body) && body.resume !== undefined) {
     try {
@@ -29,6 +30,21 @@ export async function voicePress(req: Request, userId: string, given: Given, rea
       console.error(`voice resume: ${e instanceof Error ? e.message : String(e)}`);
       return NextResponse.json({ error: "The try could not be read. Nothing was run. Try again in a minute." }, { status: 500 });
     }
+  }
+  // KS1 (2026-12-27): the reel's own sound kept, only the lips moved. The server takes the sound out of the reel and runs
+  // VE8's outline (a voice already made → the lip-sync): no dub, and the worker already knows it
+  if (isObj(body) && isObj(body.inputs) && body.inputs.keepSound === true) {
+    const { video, characterId, lip = DEFAULT_LIP } = body.inputs;
+    if (!isLipModel(lip)) return NextResponse.json({ error: "This lip-sync model isn't in the Lab: reload the page and pick one again. Nothing was run." }, { status: 400 });
+    if (!isOwnStorageUrl(video)) return NextResponse.json({ error: "The reel must be one of your own files. Nothing was run." }, { status: 400 });
+    let audio: string;
+    try {
+      audio = await (soundOf ?? (await import("@/lib/voiceEngine/server")).reelSoundOf)(userId, video);
+    } catch (e) {
+      console.error(`voice keep sound: ${e instanceof Error ? e.message : String(e)}`);
+      return NextResponse.json({ error: "The reel's sound could not be taken out (does it have one?). Nothing was run." }, { status: 422 });
+    }
+    return runSystemFor(systemWorkflow(voiceDefinitionOf(lip, true)), VOICE_ENGINE, { ...body, inputs: { video, audio, ...(characterId ? { characterId } : {}), ...(lip !== DEFAULT_LIP ? { lip } : {}) } }, {}, given);
   }
   // an audio sent with a plain press is never used: only the server picks the one a run keeps. VX1 (2026-12-17): a tab
   // opened before VEED was removed still sends `veed` (its lip-sync pick); VEED is gone, so it is dropped and the run is
