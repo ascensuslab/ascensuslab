@@ -16,10 +16,12 @@
 // + `gridSize` the grid — one call's fields from lib/carousel/makers.ts carouselCallFields (Nano Banana 2 → today's
 // fields; the default sizes → today's bytes). A run with none of them sends every request as before. The cut slides are
 // the run's outputs now (the split writes a $0 row per panel): finals "edit" + "split" — the 4K grid is a step on the way.
+// CT1 (2026-12-18, each position its own model): the optional `slideModels` ({ <position key>: { maker, makerSpec?,
+// makerName?, size? } }) — a slide of a position it names goes on that model (slideCallOf), the rest on `maker` as before.
 import { GRID_ASPECT, GRID_MODEL, GRID_RESOLUTION } from "@/lib/carousel/grid";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
 import { MODELS } from "@/lib/llm-models";
-import { carouselCallFields, carouselReaderOf } from "@/lib/carousel/makers";
+import { carouselCallFields, carouselReaderOf, slideCallOf, slideModelsOf } from "@/lib/carousel/makers";
 import { getLlmModel } from "@/lib/workflows/llmCatalog";
 import gridPrompt from "@/lib/workflows/builtins/scripts/carousel/grid-prompt.js";
 import gridReading from "@/lib/workflows/builtins/scripts/carousel/grid-reading.js";
@@ -72,6 +74,8 @@ export const carousel: Recipe = {
     // CM1: the reader of both readings (one pick), the slides' and the grid's makers
     const reader = carouselReaderOf(input("reader"), getLlmModel);
     const slideMaker = { maker: input("maker"), makerSpec: input("makerSpec"), size: input("size"), characterId: input("characterId") };
+    // CT1: the positions on their own model
+    const positionModels = slideModelsOf(input("slideModels"));
     const gridMaker = { maker: input("gridMaker"), makerSpec: input("gridMakerSpec"), size: input("gridSize"), characterId: input("characterId") };
 
     const who = await node("who", { characters: [{ characterId: input("characterId"), refAssets: { face: input("faceAssetId") } }] });
@@ -90,7 +94,7 @@ export const carousel: Recipe = {
       });
 
       const edit = await map<Obj>("edit", plan.slides, (slide) =>
-        carouselCallFields("slide", { ...slideMaker, prompt: get(slide, "prompt"), images: get(slide, "images"), analysisUsd: get(slide, "analysisUsd") }));
+        carouselCallFields("slide", { ...slideCallOf(get(slide, "style"), positionModels, slideMaker), prompt: get(slide, "prompt"), images: get(slide, "images"), analysisUsd: get(slide, "analysisUsd") }));
       slides = edit.image ?? null;
     } else for (const k of ["reading", "read", "plan", "edit"]) await skip(k);
 

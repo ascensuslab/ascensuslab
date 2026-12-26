@@ -12,7 +12,7 @@ import { withTrashReceipt } from "@/lib/trash/receipt";
 // service-role writes scoped to it. Never cached. The built-ins (Now, Big, Moment, Pro, Grid) are code
 // (CAROUSEL_BUILTINS) and are not listed here; a row with `builtin` replaces one.
 //   GET                → { templates: CarouselTemplate[] } (last edited first)
-//   POST { id?, builtin?, name, line?, ask, prompt, promptNoFace? } → { template } (no id = a new position of the
+//   POST { id?, builtin?, name, line?, ask, prompt, promptNoFace?, model? } → { template } (no id = a new position of the
 //                        account's own, or its copy of `builtin`; id = that one updated)
 //   DELETE ?id=<uuid>  → { id, deleted: true } | 404 (a built-in's copy going = back to the original)
 //   DELETE ?builtin=<key> → { builtin, hidden: true } — a built-in deleted for the account (its copy kept, hidden)
@@ -38,8 +38,9 @@ export async function POST(req: NextRequest) {
     if (!user) return refusal;
     const body = (await req.json().catch(() => null)) as CarouselTemplateInput | null;
     if (!body || typeof body !== "object") return bad("Send { name, ask, prompt, promptNoFace } (and id to change one).");
-    const { id, builtin, name, line, ask, prompt, promptNoFace } = body;
-    return NextResponse.json({ template: await saveCarouselTemplate(createAdminClient(), user.id, { id, builtin, name, line, ask, prompt, promptNoFace }) }, { headers: NO_STORE });
+    // CT1: `model` = the template's model { id, name, quality } (absent = the one it had)
+    const { id, builtin, name, line, ask, prompt, promptNoFace, model } = body;
+    return NextResponse.json({ template: await saveCarouselTemplate(createAdminClient(), user.id, { id, builtin, name, line, ask, prompt, promptNoFace, model }) }, { headers: NO_STORE });
   } catch (err) {
     if (err instanceof CarouselTemplateRefusal) return bad(err.message, err.status);
     return failed(err);
