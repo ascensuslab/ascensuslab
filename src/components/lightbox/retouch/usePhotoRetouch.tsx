@@ -427,6 +427,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     [analysis, partFit, editedZones],
   );
   const effectiveAnalysisRef = useRef<BodyAnalysis | null>(null);
+  const editedZonesRef = useRef<ZoneOverrides>({});
   const hasZoneEdits = Object.keys(editedZones).length > 0;
 
   // Refs for WebGL canvas & stage container sizing
@@ -1426,6 +1427,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     recipeRef.current = recipe;
     useAiBgRef.current = useAiBg;
     effectiveAnalysisRef.current = effectiveAnalysis;
+    editedZonesRef.current = editedZones;
   });
 
   const exportBlob = useCallback(async () => {
@@ -3059,5 +3061,7 @@ export const usePhotoRetouch: UseRetouch = (opts: RetouchOpts | null): RetouchSe
     reset: resetAll,
     save,
     download,
+    // the recipe as it stands (+ the zones the user moved): the local editor's `--settings` file
+    settings: () => ({ ...cloneRecipe(recipeRef.current), zones: editedZonesRef.current }),
   };
 };

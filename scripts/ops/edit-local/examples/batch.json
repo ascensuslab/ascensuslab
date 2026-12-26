@@ -1,0 +1,4 @@
+[
+  { "in": "a.jpg", "out": "a-edited.png", "settings": { "skin": { "smooth": 30 } }, "preview": "a-before-after.jpg" },
+  { "in": "b.jpg", "out": "b-edited.png", "settings": "jaw-mesh.json", "guides": "b-guides.jpg" }
+]
