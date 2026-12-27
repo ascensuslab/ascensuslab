@@ -54,10 +54,16 @@ Something made outside the app (a model called straight on the provider, your ow
 \`add_generation\` (and \`upload_file\` first for a file on your own machine), so it shows in History and All
 generations with its model and its request.
 
+## Saving
+\`save_to_folder\` puts the account's own generations (a run's results, an upscale) into a Saved folder, as the app's Save
+does: \`folder_name\` (e.g. "Isa / real uni girl") or \`folder\` = its id, and \`files\` = their URLs or ids. It is free and
+copies nothing. The folder must be there already. If something was made for another character than the folder's, the
+tool gives you the question to ask the person first.
+
 ## Sending to the Content Tracker
 Finished pictures and videos go to the agency's Content Tracker with \`send_to_content_tracker\`, as the app's "Send to the
 Content Tracker" does. Name a Saved folder (\`folder_name\`, e.g. "Elena / outdoor carousel picks", or \`folder\` = its id)
-or the files. Only files saved in a character's Saved folder go. **Native Export is on** by default: each file is
+or the files. Only files saved in a character's Saved folder go (\`save_to_folder\` first if they are not). **Native Export is on** by default: each file is
 re-encoded on a copy with an iPhone's look and metadata (her saved settings: the phone, the country or city, the size);
 the original stays as it is. First \`dry_run: true\` (free, nothing sent): show the person the files, the character, her
 Content Tracker model and the Native Export settings, and wait for their yes. Then call it again with the same request

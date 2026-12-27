@@ -53,7 +53,7 @@ import {
 } from "@/lib/nativeExport/profiles";
 import { CONFIRM_TTL_MIN, checkConfirm, confirmCodeOf, type ConfirmSend } from "@/lib/mcp/confirm";
 import { CHARACTER_ARG, characterRef, jsonText } from "@/lib/mcp/appMedia";
-import { flatFolders, foldersNamed } from "@/lib/mcp/appRead";
+import { flatFolders, foldersNamed, type FolderNode } from "@/lib/mcp/appRead";
 import { McpRefusal, type McpCtx } from "@/lib/mcp/types";
 
 /** the most files one call takes (the CRM's status call holds as many) */
@@ -69,9 +69,9 @@ export const CT_TOOL_WORDS = {
   nothing: "There is nothing to send: none of these files is one of the account's own generations. Nothing was sent.",
   nothingToRead: "None of these files is one of the account's own generations: only those go to the Content Tracker.",
   tooMany: (n: number) => `That is ${n} files; at most ${CT_TOOL_MAX} go in one call: send a subfolder, or the files in parts. Nothing was sent.`,
-  noFolder: "No Saved folder of the account has that id (find_media source saved lists them). Nothing was sent.",
+  noFolder: "No Saved folder of the account has that id (find_media source saved lists them).",
   ref: "not a file of the account's: give its URL (find_media, get_run), its generation id, or <generation id>#<n> (the app's Copy ID).",
-  notGeneration: "not one of the account's own generations (only those go to the Content Tracker).",
+  notGeneration: "not one of the account's own generations.",
   noRow: "no generation of the account has that id.",
   noFile: (n: number, has: number) => `that generation has ${has} file${has === 1 ? "" : "s"}, not a #${n}.`,
   ctModelOne: "ct_model is her Content Tracker model: send one character's files at a time to set it. Nothing was sent.",
@@ -144,8 +144,9 @@ async function rowsById(ctx: McpCtx, ids: readonly string[]): Promise<GenRow[]> 
   return out;
 }
 
-/** files named by URL or id → the account's generation files (what can't be found, in words) */
-async function filesPicked(ctx: McpCtx, refs: readonly string[]): Promise<{ items: CtPicked[]; missing: CtMissing[] }> {
+/** files named by URL or id → the account's generation files (what can't be found, in words; `noFiles` = a generation
+ *  that shows no file). AO6: save_to_folder reads its files here too. */
+export async function filesPicked(ctx: McpCtx, refs: readonly string[], noFiles: string = CT_REASON_WORDS.not_an_output): Promise<{ items: CtPicked[]; missing: CtMissing[] }> {
   const asked = [...new Set(refs.map((r) => r.trim()).filter(Boolean))].map(readFileRef);
   const missing: CtMissing[] = [];
   const urls = asked.flatMap((a) => ("url" in a ? [a.url] : []));
@@ -184,7 +185,7 @@ async function filesPicked(ctx: McpCtx, refs: readonly string[]): Promise<{ item
     }
     if (a.n === null) {
       const shown = shownFilesOf(r);
-      if (!shown.length) missing.push({ file: a.ref, why: CT_REASON_WORDS.not_an_output });
+      if (!shown.length) missing.push({ file: a.ref, why: noFiles });
       for (const f of shown) items.push(pickedOfRow(r, f));
       continue;
     }
@@ -196,28 +197,31 @@ async function filesPicked(ctx: McpCtx, refs: readonly string[]): Promise<{ item
   return { items: uniquePicked(items), missing };
 }
 
+/** the Saved folder meant, by id or by its name or path as find_media takes it; none or several → refused with the list
+ *  (`nothing` = the refusal's last words) */
+export function savedFolderOf(all: readonly FolderNode[], folder: string | undefined, name: string | undefined, nothing: string): FolderNode {
+  if (folder || !name) {
+    const here = all.find((f) => f.id === folder?.toLowerCase());
+    if (!here) throw new McpRefusal(`${CT_TOOL_WORDS.noFolder} ${nothing}`);
+    return here;
+  }
+  const hits = foldersNamed(all, name);
+  if (hits.length === 1) return hits[0];
+  const list = (hits.length ? hits : all).slice(0, 12).map((f) => `"${f.path}" (${f.id})`).join(", ");
+  throw new McpRefusal(
+    hits.length
+      ? `${hits.length} Saved folders match "${name}": ${list}. Call again with folder = the id of the one meant. ${nothing}`
+      : `No Saved folder is called "${name}". Some folders: ${list}. ${nothing}`,
+  );
+}
+
 /** a Saved folder (by id, or by its name or path as find_media takes it) → every output saved in it and its subfolders,
  *  in the Saved page's order, each as the files it shows */
 async function folderPicked(ctx: McpCtx, folder: string | undefined, name: string | undefined): Promise<{ items: CtPicked[]; path: string }> {
   const { dbSaved, listSaved, tree } = await import("@/lib/saved/store");
   const db = dbSaved(ctx.admin, { columns: !!ctx.actorColumns });
-  const all = flatFolders((await tree(db, ctx.userId)).folders);
-  let id = folder?.toLowerCase() ?? null;
-  if (!id && name) {
-    const hits = foldersNamed(all, name);
-    if (hits.length !== 1) {
-      const list = (hits.length ? hits : all).slice(0, 12).map((f) => `"${f.path}" (${f.id})`).join(", ");
-      throw new McpRefusal(
-        hits.length
-          ? `${hits.length} Saved folders match "${name}": ${list}. Call again with folder = the id of the one meant. Nothing was sent.`
-          : `No Saved folder is called "${name}". Some folders: ${list}. Nothing was sent.`,
-      );
-    }
-    id = hits[0].id;
-  }
-  const here = all.find((f) => f.id === id);
-  if (!id || !here) throw new McpRefusal(CT_TOOL_WORDS.noFolder);
-  const list = await listSaved(db, ctx.userId, id, { recursive: true, limit: CT_TOOL_MAX + 1 });
+  const here = savedFolderOf(flatFolders((await tree(db, ctx.userId)).folders), folder, name, "Nothing was sent.");
+  const list = await listSaved(db, ctx.userId, here.id, { recursive: true, limit: CT_TOOL_MAX + 1 });
   if (list.outputs.length > CT_TOOL_MAX) throw new McpRefusal(CT_TOOL_WORDS.tooMany(list.output_total || list.outputs.length));
   return { items: uniquePicked(list.outputs.flatMap((o) => shownFilesOf(o.row).map((f) => pickedOfRow(o.row, f)))), path: here.path };
 }

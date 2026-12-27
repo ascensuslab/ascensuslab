@@ -22,6 +22,8 @@
 // AO5 (2026-12-19, Bartolic: "can we also send them to content tracker via mcp? … with native export on"): the Content
 // Tracker tools (src/lib/mcp/appTracker.ts: send_to_content_tracker — a dry check, then the send on its confirm code, Native
 // Export on by default; content_tracker_status). 2.7.0.
+// AO6 (2026-12-27, Bartolic: "make sure the connector has that ability"): save_to_folder (src/lib/mcp/appSave.ts — the
+// account's own generations into a Saved folder, the app's Save). 2.8.0.
 // logToolCalls is the account event log's one MCP choke point (src/lib/accountEvents.ts): it wraps registerTool before the
 // tools register, and every tool that is not read-only by its annotations (annotations.readOnlyHint) logs one row per
 // call (account, person, tool name, uuid-shaped argument values, 200 / 400 refusal / 500 threw) after the answer.
@@ -31,6 +33,7 @@ import { registerStudio } from "@/lib/mcp/studio";
 import { registerAppRead } from "@/lib/mcp/appRead";
 import { registerAppRun } from "@/lib/mcp/appRun";
 import { registerAppAdd } from "@/lib/mcp/appAdd";
+import { registerAppSave } from "@/lib/mcp/appSave";
 import { registerAppTracker } from "@/lib/mcp/appTracker";
 import { registerGuide } from "@/lib/mcp/guide";
 import { MCP_INSTRUCTIONS, type McpCtx } from "@/lib/mcp/types";
@@ -38,7 +41,7 @@ import { mcpEventOf, recordEvent } from "@/lib/accountEvents";
 
 /** the server's name a client shows: the brand's slug */
 export const MCP_SERVER_NAME = BRAND.slug;
-export const MCP_SERVER_VERSION = "2.7.0";
+export const MCP_SERVER_VERSION = "2.8.0";
 
 /** One server per request (the HTTP route). */
 export function buildServer(ctx: McpCtx): McpServer {
@@ -52,6 +55,7 @@ export function buildServer(ctx: McpCtx): McpServer {
   registerAppRead(server, ctx);
   registerAppRun(server, ctx);
   registerAppAdd(server, ctx);
+  registerAppSave(server, ctx);
   registerAppTracker(server, ctx);
   return server;
 }
