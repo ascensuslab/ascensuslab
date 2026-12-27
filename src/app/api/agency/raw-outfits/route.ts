@@ -2,7 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage } from "@/lib/apiRoute";
 import { API_TOKENS_MIGRATION, checkToken, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
-import { isCostsTokenName } from "@/lib/mcp/machineKey";
+import { isCostsTokenName, isSavedTokenName } from "@/lib/mcp/machineKey";
 import { OWNER_IDS_UNREAD, OwnerIdsUnread } from "@/lib/storageOwners";
 import { R2_PUBLIC, headR2, putBytesToR2 } from "@/lib/r2";
 import { actorOf } from "@/lib/team";
@@ -71,6 +71,8 @@ export async function POST(req: NextRequest) {
   const t = check.token;
   // CC1: the characters' costs key reads costs and nothing else
   if (isCostsTokenName(t.tokenName)) return no(403, "wrong_key", "this key only reads the characters' costs");
+  // SR1: nor does the Saved reels' key write anything
+  if (isSavedTokenName(t.tokenName)) return no(403, "wrong_key", "this key only reads the reels in Saved");
   const account = t.userId;
 
   const declared = Number(req.headers.get("content-length") ?? "");
