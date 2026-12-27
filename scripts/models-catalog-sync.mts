@@ -89,7 +89,8 @@ async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Prom
 }
 
 // ── 1. the two lists ─────────────────────────────────────────────────────────────────────────────────────────
-const [catRes, priceRes] = await Promise.all([getJson(`${API}/models`), getJson(PRICING_LIST_URL)]);
+// the pricing list takes ≈ 26 s to answer (measured 2026-12-27; the 20 s default had failed every run since 12-25)
+const [catRes, priceRes] = await Promise.all([getJson(`${API}/models`), getJson(PRICING_LIST_URL, 90_000)]);
 if (!catRes.ok || !priceRes.ok) {
   console.error(`models:sync — a list could not be read: catalog ${catRes.ok ? "ok" : catRes.why} · pricing ${priceRes.ok ? "ok" : priceRes.why}. Nothing written.`);
   process.exit(1);
