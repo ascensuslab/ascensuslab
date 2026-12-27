@@ -57,35 +57,41 @@ export async function madeContextOf(admin: SupabaseClient, accountId: string, no
   return ctx;
 }
 
-/** the items of `items` made from (made.ts MadeById, only the made ones). `ctx` = madeContextOf's answer (or its read). */
-export async function madeOf(
+/** the items of `items` made from (made.ts MadeById, only the made ones). `ctx` = madeContextOf's answer (or its read).
+ *  THROWS on a failed read: for a reader that must not take "not read" for "not made" (saved/savedReels.ts). */
+export async function readMadeOf(
   admin: SupabaseClient,
   source: Pick<TrendingSource, "getMany">,
   accountId: string,
   items: readonly Pick<TrendingItem, "id" | "original_url">[],
   ctx?: Promise<MadeCache>,
 ): Promise<Record<string, string[]>> {
+  const c = await (ctx ?? madeContextOf(admin, accountId));
+  if (!c.rows.length || !items.length) return {};
+  // UB1: the posts of the used ids that carry none — the list's own items first, then a lookup of the rest
+  for (const it of items) if (!postKeyOfId(it.id) && !c.posts.has(segId(it.id))) c.posts.set(segId(it.id), postKeyOfItem(it));
+  const missing = idsWithoutPost(c.rows, c.posts).slice(0, POST_LOOKUP_MAX);
+  if (missing.length) {
+    const found = new Map((await originalItems(source, admin, missing)).map((it) => [segId(it.id), it] as const));
+    for (const id of missing) {
+      const it = found.get(segId(id));
+      c.posts.set(segId(id), it ? postKeyOfItem(it) : null);
+    }
+  }
+  const uses = usesOf(c.rows, c.posts);
+  const want = runsOfItems(items, uses).filter((r) => !c.outputs.has(r));
+  for (let i = 0; i < want.length; i += COUNT_MAX_RUNS) {
+    const part = want.slice(i, i + COUNT_MAX_RUNS);
+    const { outputs } = await countOutputs(admin, accountId, part);
+    for (const r of part) c.outputs.set(r, outputs[r] ?? 0);
+  }
+  return madeOfItems(items, uses, c.outputs);
+}
+
+/** the same, for a view: a failed read answers nothing made, never a failed view */
+export async function madeOf(...args: Parameters<typeof readMadeOf>): Promise<Record<string, string[]>> {
   try {
-    const c = await (ctx ?? madeContextOf(admin, accountId));
-    if (!c.rows.length || !items.length) return {};
-    // UB1: the posts of the used ids that carry none — the list's own items first, then a lookup of the rest
-    for (const it of items) if (!postKeyOfId(it.id) && !c.posts.has(segId(it.id))) c.posts.set(segId(it.id), postKeyOfItem(it));
-    const missing = idsWithoutPost(c.rows, c.posts).slice(0, POST_LOOKUP_MAX);
-    if (missing.length) {
-      const found = new Map((await originalItems(source, admin, missing)).map((it) => [segId(it.id), it] as const));
-      for (const id of missing) {
-        const it = found.get(segId(id));
-        c.posts.set(segId(id), it ? postKeyOfItem(it) : null);
-      }
-    }
-    const uses = usesOf(c.rows, c.posts);
-    const want = runsOfItems(items, uses).filter((r) => !c.outputs.has(r));
-    for (let i = 0; i < want.length; i += COUNT_MAX_RUNS) {
-      const part = want.slice(i, i + COUNT_MAX_RUNS);
-      const { outputs } = await countOutputs(admin, accountId, part);
-      for (const r of part) c.outputs.set(r, outputs[r] ?? 0);
-    }
-    return madeOfItems(items, uses, c.outputs);
+    return await readMadeOf(...args);
   } catch (e) {
     console.warn("trending: what was made could not be read", e instanceof Error ? e.message : e);
     return {};
