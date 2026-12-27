@@ -245,12 +245,30 @@ const pair = async (name: "pair" | "vpair") => {
   const l = await rect(p, ".lb-one", 0), r = await rect(p, ".lb-one", 1);
   check(`${name}: each at its file's own shape`, [l, r].map((b) => +(b.w / b.h).toFixed(1)), name === "pair" ? [0.6, 0.8] : [0.8, 0.6]);
   await pinch(p, l.x + l.w / 2, l.y + l.h / 2, 2.2);
-  check(`${name}: only the one under the pointer zooms`, [near((await pic(p, 0)).w / l.w, 2.2, 0.03), same(await pic(p, 1), r)], [true, true]);
-  check(`${name}: it takes its half of the stage and never covers the other`, [await hit(p, l.x - 40, l.y + l.h / 2, 0), await hit(p, r.x + 10, r.y + r.h / 2, 1)], [true, true]);
-  await shot(p, `4-${name}-one-zoomed`);
-  await pinch(p, r.x + r.w / 2, r.y + r.h / 2, 1.8);
-  check(`${name}: then the other, on its own; the first keeps its zoom`, [near((await pic(p, 1)).w / r.w, 1.8, 0.03), near((await pic(p, 0)).w / l.w, 2.2, 0.03)], [true, true]);
-  await shot(p, `5-${name}-both-zoomed`);
+  // ZL1: the same scale, the same spot, both sides
+  const at = async () => {
+    const [a, b] = [await pic(p, 0), await pic(p, 1)];
+    return { s: [a.w / l.w, b.w / r.w], x: [(a.x - l.x) / l.w, (b.x - r.x) / r.w], y: [(a.y - l.y) / l.h, (b.y - r.y) / r.h] };
+  };
+  const alike = (z: Awaited<ReturnType<typeof at>>) => [z.s, z.x, z.y].every(([a, b]) => near(a, b, 0.01));
+  const one = await at();
+  check(`${name}: a pinch on one side zooms both the same`, [near(one.s[0], 2.2, 0.03), alike(one)], [true, true]);
+  check(`${name}: each takes its half of the stage and never covers the other`, [await hit(p, l.x - 40, l.y + l.h / 2, 0), await hit(p, r.x + 10, r.y + r.h / 2, 1)], [true, true]);
+  await shot(p, `4-${name}-zoomed`);
+  await pinch(p, r.x + r.w * 0.3, r.y + r.h * 0.3, 1.4);
+  const two = await at();
+  check(`${name}: a pinch on the other side carries on from there, both again`, [near(two.s[1], 2.2 * 1.4, 0.06), alike(two)], [true, true]);
+  await dragBy(p, r.x + r.w / 2, r.y + r.h / 2, -60, 50);
+  const moved = await at();
+  check(`${name}: a drag on one moves both`, [near((moved.x[1] - two.x[1]) * r.w, -60), near((moved.y[1] - two.y[1]) * r.h, 50), alike(moved)], [true, true, true]);
+  await dragBy(p, l.x + l.w / 2, l.y + l.h / 2, -3000, 0);
+  const thrown = await at();
+  check(`${name}: thrown to a side, both stay in sight`, [alike(thrown), thrown.x.every((x, i) => x + thrown.s[i] > 0.3)], [true, true]);
+  await p.mouse.dblclick(l.x + 20, l.y + l.h / 2);
+  await still(p);
+  check(`${name}: a double click on one brings both home`, [same(await pic(p, 0), l), same(await pic(p, 1), r)], [true, true]);
+  await pinch(p, l.x + l.w / 2, l.y + l.h / 2, 2.2);
+  await shot(p, `5-${name}-zoomed-again`);
   await p.locator("[data-swap]").click();
   await p.waitForTimeout(200);
   const l2 = await rect(p, ".lb-one", 0);

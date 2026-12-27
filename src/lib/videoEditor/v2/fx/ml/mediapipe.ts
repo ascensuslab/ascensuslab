@@ -44,7 +44,7 @@ const visionCache = new Map<string, Promise<{ mod: MpModule; fileset: unknown }>
 /** Dans un Worker MODULE : importScripts existe mais lève toujours (TypeError) ; dans un Worker
  *  classique (ce que next build produit), importScripts() sans argument ne fait rien et la variante
  *  ES-module du WebAssembly (« export default ») y échouerait — il faut alors la variante classique. */
-function inModuleWorker(): boolean {
+export function inModuleWorker(): boolean {
   const g = globalThis as { importScripts?: (...urls: string[]) => void; document?: unknown };
   if (typeof g.importScripts !== "function" || typeof g.document !== "undefined") return false;
   try { g.importScripts(); return false; } catch { return true; }

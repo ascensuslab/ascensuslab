@@ -34,6 +34,12 @@ export const VOICE_PLACE = "voice-video";
 /** VX2 · the dub's models: v2 (what it always was) and v2.5, its tag as the menu's note, the details in the hover tip */
 const DUB_MODEL_OPTIONS = DUB_MODELS.map((m) => ({ value: m.id, label: m.short, note: m.tag, tip: { name: m.name, say: m.say } }));
 
+/** KS1 (2026-12-27) · dub the reel, or keep its own sound and only move the lips */
+const SOUND_OPTIONS = [
+  { value: "dub", label: "Dubbed", tip: { name: "Dubbed", say: "The speech in another language, then the lips moved to it." } },
+  { value: "own", label: "The reel's own", tip: { name: "The reel's own", say: "The sound stays as it is, only the lips are moved to it. No dub is made or paid." } },
+];
+
 /** DB3 · ElevenLabs' own order (their Dubbing page), one flat list */
 const DUB_LANG_OPTIONS = DUB_TARGET_LANGUAGES.map((l) => ({ value: l.code, label: l.name }));
 /** VX3 · WaveSpeed's translator's languages, in the same order (our tags it has a target for) */
@@ -63,7 +69,8 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
   const speaks = !!s.text.trim();
   // VE7: several reels, a tile each; the empty tile takes the next ones until the place is full
   const slots = placeSlots({ video: true, items: v.reels, incoming, seconds: v.seconds, max: VOICE_BULK_MAX, what: "reel", onAdd, onOpen, onRemove: v.removeReel, onFrame: () => null }).filter((x) => !x.add || n < VOICE_BULK_MAX);
-  const note = !n ? "the video to dub" : n > 1 ? (speaks ? "the same line goes on each reel" : "each dubbed, then lip-synced") : speaks ? "her line goes on it" : "dubbed, then lip-synced";
+  const keeps = s.keepSound && !speaks;
+  const note = keeps && n ? "its own sound kept, the lips moved to it" : !n ? "the video to dub" : n > 1 ? (speaks ? "the same line goes on each reel" : "each dubbed, then lip-synced") : speaks ? "her line goes on it" : "dubbed, then lip-synced";
   const groups: SlotGroup[] = [
     { key: "video", title: n > 1 ? "Reels" : "Reel", note, place: VOICE_PLACE, slots },
   ];
@@ -82,7 +89,7 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
           {v.voice ? <PreviewOrb voice={v.voice} family={v.families[v.voice.voice_id]} size={24} /> : null}
           <span className="hv-t">
             <span className="t">What she says</span>
-            <span className="s">{speaks ? `In ${v.voice?.voice_name ?? "her voice"}` : n > 1 ? "Empty: each reel's own speech is dubbed" : "Empty: the reel's own speech is dubbed"}</span>
+            <span className="s">{speaks ? `In ${v.voice?.voice_name ?? "her voice"}` : keeps ? "Empty: the reel's own sound is kept" : n > 1 ? "Empty: each reel's own speech is dubbed" : "Empty: the reel's own speech is dubbed"}</span>
           </span>
           {speaks ? <Menu label="The voice" value={v.voice?.voice_id ?? null} placeholder="Pick a voice" options={voiceOpts} onPick={(id) => set({ voiceId: v.hers[0]?.voice_id === id ? "" : id })} /> : null}
         </div>
@@ -91,7 +98,7 @@ export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
             className="rv-ta hv-ta"
             value={s.text}
             maxLength={VOICE_TEXT_MAX}
-            placeholder="Leave empty to dub the reel"
+            placeholder={keeps ? "Leave empty to keep the reel's own sound" : "Leave empty to dub the reel"}
             aria-label="What she says"
             onChange={(e) => set({ text: e.target.value.slice(0, VOICE_TEXT_MAX) })}
           />
@@ -121,21 +128,29 @@ export function VoiceFoot({ v, phone, onGenerate }: { v: VoiceEngineApi; phone: 
   const n = v.reels.length;
   const set = (p: Partial<typeof s>) => v.setSettings((x) => ({ ...x, ...p }));
   const ws = isWsDub(s.dubModel);
+  const speaks = !!s.text.trim();
+  const dubs = !speaks && !s.keepSound;
   return (
     <div className="bp-foot st-foot st-s3 cs-foot csv-foot" aria-label="Settings and Generate">
-      {!s.text.trim() ? (
+      {!speaks ? (
+        <div className="cs-setr">
+          <span className="l">Sound</span>
+          <Menu label="The sound of the video" value={s.keepSound ? "own" : "dub"} options={SOUND_OPTIONS} onPick={(x) => set({ keepSound: x === "own" })} />
+        </div>
+      ) : null}
+      {dubs ? (
         <div className="cs-setr">
           <span className="l">Dub model</span>
           <Menu label="The dubbing model" value={s.dubModel} options={DUB_MODEL_OPTIONS} onPick={(x) => set({ dubModel: x as DubModel })} />
         </div>
       ) : null}
-      {!s.text.trim() ? (
+      {dubs ? (
         <div className="cs-setr">
           <span className="l">Dub into</span>
           <Menu label="The language to dub into" value={s.target} options={ws ? WS_LANG_OPTIONS : DUB_LANG_OPTIONS} onPick={(c) => set({ target: c })} />
         </div>
       ) : null}
-      {!s.text.trim() && !ws ? <Setting row={SIMILARITY_ROW} value={s.similarity} phone={phone} onValue={(x) => set({ similarity: similarityOf(x) })} /> : null}
+      {dubs && !ws ? <Setting row={SIMILARITY_ROW} value={s.similarity} phone={phone} onValue={(x) => set({ similarity: similarityOf(x) })} /> : null}
       <div className="cs-setr">
         <span className="l">Lip-sync</span>
         <Menu label="Lip-sync model" value={s.lip} options={LIP_OPTIONS} onPick={(x) => set({ lip: x as LipModel })} />

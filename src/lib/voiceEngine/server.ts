@@ -4,6 +4,7 @@
 // done: its FLAC turned into an MP3 on our storage for the lip-sync), LatentSync on WaveSpeed (started, then looked at:
 // the video copied to our storage — WaveSpeed's link expires); HW2: Motion control's depth map, the same way on
 // WaveSpeed (Depth Anything V3). SERVER ONLY.
+import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,7 @@ import { WaveSpeedError, readLatentSync, readWaveSpeed, startDepth, startLatentS
 import { hwDepthKey } from "@/lib/happywan/model";
 import { lookDubV2, startDubV2 } from "@/lib/voiceEngine/dubV2";
 import { readElevenLipsync, startElevenLipsync } from "@/lib/voiceEngine/elevenLipsync";
-import { WS_DUB_JOB, dubAudioKey, isWsDub, lipFileKey, wsTargetOf } from "@/lib/voiceEngine/model";
+import { WS_DUB_JOB, dubAudioKey, isWsDub, lipFileKey, reelSoundKey, wsTargetOf } from "@/lib/voiceEngine/model";
 import type { StepOp } from "@/lib/voiceEngine/stepCall";
 
 type Deps = { store: FileStore; admin: SupabaseClient };
@@ -102,13 +103,17 @@ export async function depthStatusStep(o: Op<"depthStatus">): Promise<StepState &
   return { state: "done", url: put.url };
 }
 
+/** KS1: the reel's own sound as an MP3 on our storage, for a run that only moves the lips. Free, nothing is started. */
+export const reelSoundOf = (userId: string, video: string): Promise<string> =>
+  audioOf(video, reelSoundKey(userId, createHash("sha256").update(video).digest("hex").slice(0, 32)), "mp4");
+
 /** a file's audio as an MP3 (fetched to a temp file first: ffmpeg only ever reads local files) */
 async function audioOf(fileUrl: string, key: string, ext: "flac" | "mp4"): Promise<string> {
   if (!ffmpegPath) throw new Error("ffmpeg binary unavailable");
   const dir = await mkdtemp(join(tmpdir(), "voice-dub-"));
   try {
     const res = await fetch(fileUrl, { cache: "no-store", signal: AbortSignal.timeout(120_000) });
-    if (!res.ok) throw new Error(`the dubbed audio could not be read (${res.status})`);
+    if (!res.ok) throw new Error(`the file could not be read (${res.status})`);
     const src = join(dir, `dub.${ext}`);
     const out = join(dir, "dub.mp3");
     await writeFile(src, Buffer.from(await res.arrayBuffer()));

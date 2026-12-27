@@ -8,11 +8,10 @@
 //   - the picture grows OUT of its frame, over the whole stage, and is moved anywhere on it (a drag, or two fingers); it is
 //     not cropped to the frame any more. A double click, or zooming back out, brings it home.
 //   - the stage is the element marked `data-zoom-room` round it. A pinch anywhere on the stage counts, not only on the
-//     picture. With two on a stage (Side by side) each has its own half: the one on the pointer's side zooms, the other
-//     stays, and neither covers the other.
+//     picture. With two on a stage (Side by side) each has its own half and neither covers the other.
 //   - `grid` (the Compare grid): the tile under the pointer alone, over its neighbours; a second one sends the first home.
 //     The plain wheel scrolls the grid until the tile is zoomed.
-//   - `link` = one motion given to several boxes: they zoom and move as one (PZ2's way, off since PZ3).
+//   - `link` = one motion given to several boxes: they zoom and move as one, each cut to its own half (Side by side, ZL1).
 //   - each frame is written straight to the element (zoomMotion), no React render; the layer is the compositor's while it
 //     moves and drawn sharp again once it rests.
 // Re-mount per item (key) = each opens whole. What lies over the picture (a video's controls, the tags, the arrows) stays
@@ -51,6 +50,11 @@ function paneOf(el: HTMLElement, room: HTMLElement | null, grid: boolean): Pane 
 const xOf = (p: Pane, x: number) => (x - p.box.left) / Math.max(1, p.box.width);
 const yOf = (p: Pane, y: number) => (y - p.box.top) / Math.max(1, p.box.height);
 const roomOf = (p: Pane): Room => ({ l: xOf(p, p.left), t: yOf(p, p.top), r: xOf(p, p.right), b: yOf(p, p.bottom) });
+/** the room two linked boxes share: what both have, so neither picture is moved out of its own half */
+function sharedRoomOf(el: HTMLElement, room: HTMLElement | null, p: Pane): Room {
+  const all = [...(room?.querySelectorAll<HTMLElement>(".lb-zoom") ?? [])].filter((o) => o !== el).map((o) => roomOf(paneOf(o, room, false)));
+  return all.reduce((a, b) => ({ l: Math.max(a.l, b.l), t: Math.max(a.t, b.t), r: Math.min(a.r, b.r), b: Math.min(a.b, b.b) }), roomOf(p));
+}
 const atOf = (p: Pane, e: { clientX: number; clientY: number }): At => ({ x: xOf(p, e.clientX), y: yOf(p, e.clientY) });
 
 export default function ZoomBox({
@@ -71,6 +75,7 @@ export default function ZoomBox({
   const layer = useRef<HTMLDivElement | null>(null);
   const [own] = useState(zoomMotion);
   const motion = link ?? own;
+  const linked = !!link;
   const onZoomedRef = useRef(onZoomed);
   // the zoomed picture is cut at its room's edges (the top bar, the strip, the panel, the other half)
   const cut = useRef(() => {});
@@ -78,7 +83,7 @@ export default function ZoomBox({
     onZoomedRef.current = onZoomed;
     cut.current();
   });
-  const drag = useRef<{ x: number; y: number; far: number; pane: Pane } | null>(null);
+  const drag = useRef<{ x: number; y: number; far: number; pane: Pane; reach: Room } | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -86,6 +91,7 @@ export default function ZoomBox({
     if (!el || !pic) return;
     const room = el.closest<HTMLElement>("[data-zoom-room]");
     const pane = () => paneOf(el, room, grid);
+    const reach = (p: Pane) => (linked ? sharedRoomOf(el, room, p) : roomOf(p));
 
     cut.current = () => {
       if (grid) return;
@@ -130,10 +136,10 @@ export default function ZoomBox({
       const kind = wheelKindOf(w);
       if (kind === "pinch" || (kind === "notch" && (!grid || z.s > 1))) {
         e.preventDefault();
-        motion.to(zoomAt(z, wheelFactorOf(w), atOf(p, e), roomOf(p)), kind === "notch" ? GLIDE_MS : 0);
+        motion.to(zoomAt(z, wheelFactorOf(w), atOf(p, e), reach(p)), kind === "notch" ? GLIDE_MS : 0);
       } else if (kind === "scroll" && z.s > 1) {
         e.preventDefault();
-        motion.to(panBy(z, -e.deltaX / Math.max(1, p.box.width), -e.deltaY / Math.max(1, p.box.height), roomOf(p)));
+        motion.to(panBy(z, -e.deltaX / Math.max(1, p.box.width), -e.deltaY / Math.max(1, p.box.height), reach(p)));
       }
     };
     // Safari (macOS): a pinch is a gesture, not a ctrl + wheel
@@ -143,7 +149,7 @@ export default function ZoomBox({
       const p = pane();
       if (!mine(p, g)) return;
       e.preventDefault();
-      if (e.type === "gesturechange") motion.to(zoomAt(motion.goal(), g.scale / last, atOf(p, g), roomOf(p)));
+      if (e.type === "gesturechange") motion.to(zoomAt(motion.goal(), g.scale / last, atOf(p, g), reach(p)));
       last = e.type === "gesturechange" ? g.scale : 1;
     };
     const opts = { passive: false } as AddEventListenerOptions;
@@ -158,12 +164,14 @@ export default function ZoomBox({
       field.removeEventListener("wheel", onWheel);
       gestures.forEach((g) => field.removeEventListener(g, onGesture));
     };
-  }, [motion, grid]);
+  }, [motion, grid, linked]);
 
   const down = (e: RPointerEvent<HTMLDivElement>) => {
     if (motion.goal().s <= 1 || e.button !== 0) return;
     const el = e.currentTarget;
-    drag.current = { x: e.clientX, y: e.clientY, far: 0, pane: paneOf(el, el.closest<HTMLElement>("[data-zoom-room]"), grid) };
+    const room = el.closest<HTMLElement>("[data-zoom-room]");
+    const pane = paneOf(el, room, grid);
+    drag.current = { x: e.clientX, y: e.clientY, far: 0, pane, reach: linked ? sharedRoomOf(el, room, pane) : roomOf(pane) };
   };
   const move = (e: RPointerEvent<HTMLDivElement>) => {
     const d = drag.current;
@@ -178,7 +186,7 @@ export default function ZoomBox({
     d.far += Math.abs(dx) + Math.abs(dy);
     // held from here on: the drag goes on outside the picture. Not on the press: a captured click never reaches the video
     if (was < CLICK_PX && d.far >= CLICK_PX) e.currentTarget.setPointerCapture(e.pointerId);
-    motion.to(panBy(motion.goal(), dx / Math.max(1, d.pane.box.width), dy / Math.max(1, d.pane.box.height), roomOf(d.pane)));
+    motion.to(panBy(motion.goal(), dx / Math.max(1, d.pane.box.width), dy / Math.max(1, d.pane.box.height), d.reach));
   };
   const up = () => {
     const d = drag.current;

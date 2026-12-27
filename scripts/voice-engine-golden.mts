@@ -10,7 +10,7 @@ import { DEFAULT_LIP, DUB_V2_MODEL, LIP_MODELS, SIMILARITY_DEFAULT, VOICE_SLUG, 
 import { PROJECT_FAILED, dubErrorOf, languageBodyOf, languageLookOf, projectFailureOf, projectFormOf } from "@/lib/voiceEngine/dubV2";
 import { jobOf } from "@/lib/voiceEngine/wavespeed";
 import { signStep, verifyStep } from "@/lib/voiceEngine/stepCall";
-import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, voiceTryRows, voicePriceLines, withReel, withoutReel } from "@/lib/studio/voiceEngine";
+import { VOICE_BULK_MAX, VOICE_ENGINE, isVoiceEngine, launchLock, notSentWords, readVoiceSettings, sendEach, voiceBlocked, voiceBulkPrice, voiceMenuPrice, voiceModeOf, voicePressBodies, voicePriceOf, voiceReels, voiceRunInputs, voiceTryRows, voicePriceLines, withReel, withoutReel } from "@/lib/studio/voiceEngine";
 import { studioKindOf, type StudioDraft, type StudioPic } from "@/lib/studio/play";
 import { TURN_MAX_MS, isBusyRefusal, turnDelayMs } from "@/lib/voiceEngine/turn";
 import { lipsyncNode, voiceNode } from "@/lib/workflows/nodes/voice";
@@ -453,6 +453,22 @@ ok("VE7 · only a refusal that started nothing is a wait: the providers' codes f
   }
 });
 
+// ═══ KS1 (2026-12-27): the reel's own sound kept, only the lips moved (docs/changes/2026-12-27-keep-reel-sound-ks1.md) ═══
+ok("KS1 · the reel's own sound: no dub sent or priced, a line typed wins, a bar from before still dubs", () => {
+  const s = readVoiceSettings({ keepSound: true, target: "es" });
+  assert.equal(voiceModeOf(VID, s), "keep");
+  assert.deepEqual(voiceRunInputs({ video: VID, characterId: HER, s, herVoiceId: null }), { video: VID, keepSound: true, characterId: HER });
+  const line = readVoiceSettings({ keepSound: true, text: "hi" });
+  assert.equal(voiceModeOf(VID, line), "sayOn");
+  assert.ok(!("keepSound" in voiceRunInputs({ video: VID, characterId: HER, s: line, herVoiceId: "v1" })));
+  assert.equal(voiceModeOf(VID, readVoiceSettings({})), "dub");
+  const p = voicePriceOf("keep", "latentsync", 8, money);
+  assert.deepEqual([p.usd, p.credits], [0.08, null]);
+  assert.equal(voicePriceOf("keep", "eleven", 8, money).credits, 2420);
+  assert.equal(voiceBulkPrice("keep", "latentsync", [8, 12], money).usd, 0.2);
+  assert.deepEqual(voicePriceLines("keep", "latentsync", [8]).map((x) => x.name), ["Lip-sync"]);
+  assert.deepEqual(voiceTryRows({ audio: "https://s.test/generations/u/voice-engine/reel-sound/ab12.mp3" }), [{ label: "Sound", value: "The reel's own" }, { label: "Lip-sync", value: "LatentSync" }]);
+});
 // ═══ ELS1 (2026-12-22): Eleven Lipsync, a second lip-sync (docs/changes/2026-12-22-eleven-lipsync-els1.md) ═══
 ok("ELS1 · the pick goes with the run only when it is Eleven Lipsync; the bar reads it back; the Lightbox names the one that made it", () => {
   const s = readVoiceSettings({ target: "es", lip: "eleven" });
@@ -1001,6 +1017,15 @@ ok("ELS1 · its request and its answers: done only with a video, a failure in wo
       assert.deepEqual([unknown.status, made.length], [400, 5]);
       await press({ ...ask, lip: "eleven" }, reads(runOf()));
       assert.deepEqual([keys(5), (made[5] as Made).inputs.lip, (made[5] as Made).inputs.audio, (made[5] as Made).workflow.definition.steps[0].kind], [["voice", "lipsyncEleven"], "eleven", DUB, "script"]);
+      // KS1: the reel's own sound: taken out by the server, never the client's audio, no dub step; one that fails = nothing run
+      const keep = (inputs: Row, sound: () => Promise<string> = async () => DUB) => voicePress(new Request("https://app.golden.test/api/studio/voice", { method: "POST", body: JSON.stringify({ inputs }) }), ME, given, undefined, sound);
+      await keep({ video: REEL, keepSound: true, audio: EVIL, target: "es" });
+      assert.deepEqual([(made[6] as Made).inputs, keys(6), (made[6] as Made).workflow.definition.steps[0].kind], [{ video: REEL, audio: DUB }, ["voice", "lipsync"], "script"]);
+      await keep({ video: REEL, keepSound: true, lip: "eleven" });
+      assert.deepEqual([(made[7] as Made).inputs, keys(7)], [{ video: REEL, audio: DUB, lip: "eleven" }, ["voice", "lipsyncEleven"]]);
+      const mute = await keep({ video: REEL, keepSound: true }, async () => { throw new Error("no sound"); });
+      const outside = await keep({ video: "https://elsewhere.test/a.mp4", keepSound: true });
+      assert.deepEqual([mute.status, outside.status, made.length], [422, 400, 8]);
     } finally {
       console.error = log;
     }

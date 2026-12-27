@@ -140,7 +140,12 @@ const KEEP_MS = 1500;
 
 /** What the models may hold together, in MB. A phone or a small computer gets room for one model at a time. */
 export function budgetMb(): number {
-  return smallDevice() ? 500 : 850;
+  return smallDevice() || single ? 500 : 850;
+}
+let single = false;
+/** One model at a time from now on (VB1: a video reads for longer than a picture, beside a playing preview). */
+export function oneModelAtATime(): void {
+  single = true;
 }
 
 /** A phone, or a computer with 4 GB or less. */

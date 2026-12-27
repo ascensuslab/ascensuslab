@@ -83,6 +83,8 @@ const nextConfig: NextConfig = {
     // the MP3 — every route under /api/voice (say spawns it; the others share its module graph).
     "/api/voice": ["./node_modules/ffmpeg-static/ffmpeg"],
     // VE1 (2026-12-12): a Voice run's step (the worker's signed call) says her line and takes a dub's audio out
+    // KS1 (2026-12-27): "The reel's own" sound is taken out of the reel by the press itself
+    "/api/studio/voice": ["./node_modules/ffmpeg-static/ffmpeg"],
     "/api/webhooks/voice-step": ["./node_modules/ffmpeg-static/ffmpeg"],
   },
   // H1 lockdown (2026-10-24, security audit S6): the non-breaking header set, on every path. No frames (the app is
