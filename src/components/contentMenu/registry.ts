@@ -7,6 +7,7 @@
 
 import { useEffect, useRef } from "react";
 import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
+import type { LbNote } from "@/components/saved/SavedNote";
 import type { BarItem } from "@/lib/studio/source";
 import { itemKeysOf, type ClipItem } from "./contentModel";
 
@@ -19,6 +20,12 @@ export type LbContent = {
   picked?: () => readonly ClipItem[] | null;
   /** UA1: the output rows Select mode holds (Saved: the menu's Count N selected as …); null = none */
   pickedRows?: () => readonly string[] | null;
+  /** SN1: the item's saves in this view, each with its note (Saved); absent = the menu reads them */
+  notesOf?: (item: LbItem) => readonly LbNote[];
+  /** SN1: the saves Select mode holds, one per picked item; null = the mode is off */
+  pickedNotes?: () => readonly LbNote[] | null;
+  /** SN1: after a note was written from the menu (the page re-reads) */
+  onNoted?: () => void;
 };
 
 export type ContentSource = LbContent & {
@@ -85,3 +92,15 @@ export function pickedRowsNow(): readonly string[] | null {
   }
   return null;
 }
+
+/** SN1: the saves a page's Select mode holds (the first source that has some); null = none */
+export function pickedNotesNow(): readonly LbNote[] | null {
+  for (const src of ordered()) {
+    const p = src.pickedNotes?.();
+    if (p && p.length) return p;
+  }
+  return null;
+}
+
+/** SN1: a note was written from the menu: every page that shows notes reads them again */
+export const notedNow = (): void => ordered().forEach((src) => src.onNoted?.());

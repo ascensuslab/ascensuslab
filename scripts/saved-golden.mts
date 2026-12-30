@@ -795,7 +795,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(l) the Saved page: the Outputs block (the heading, FeedGrid with a finished output pickable and the paint), its own lightbox (the feed variant, target output), one Select mode, Download in two runs (reels first)", [
     // SL6 REPIN: the outputs' block is the Generated shelf (the uploads have their own, under To copy)
     /<div className="svd-outs" data-saved-outputs data-shelf="generated">\s*<div className="fd-head svd-outh">/.test(page), /canPick=\{selectableItem\}\s*onPaint=\{embed && !selOn \? undefined : onOutPaint\}/.test(page) /* SL4 REPIN */,
-    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? \/>/.test(page), /target: "output",/.test(page),
+    /<Lightbox items=\{outLb\} openKey=\{selOn \? null : openKey\} onOpen=\{setOpenKey\} saved=\{lbOutSaved\}(?: actions=\{[^}]*\})? content=\{lbOutContent\} \/>/.test(page) /* SN1 REPIN: its notes for the right-click */, /target: "output",/.test(page),
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows", "Saved"\)/.test(page),
     // REPIN (SL1 2026-12-16): the retired Type's Outputs choice = From's "Our generations" (SAVED_COPY.fromOpts);
     // SL6 REPIN: the Generated shelf is drawn ABOVE the reels (the owner 12-17: generated content on top, To copy under)
@@ -1148,8 +1148,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /\.\.\.\(page\.offset \? \{ offset: String\(page\.offset\) \} : \{\}\)/.test(early) && /\.\.\.\(page\.limit \? \{ limit: String\(page\.limit\) \} : \{\}\)/.test(early) && /call<ListAnswer>\(savedListUrl\(folder, recursive, page\)\)/.test(hook),
     page.includes("readSavedFirst(url.folder, sub, { limit: Math.min(LIST_MAX, Math.max(LIST_PAGE, keep)) })"),
     page.includes("readSavedList(url.folder, sub, { offset: data.offset + data.limit, limit })") && page.includes("appendSavedPage(l.data, page)"),
-    // SL2 REPIN: the scroller is the view's own box on /saved, the Studio's pane when embedded (scrollerEl)
-    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scrollerEl\(\), rootMargin: "0px 0px 800px 0px" \}/.test(page) && /const scrollerEl = useCallback\(\(\): Element \| null => \(embedded \? \(scroller\.current\?\.closest\("\.src-pane"\) \?\? null\) : scroller\.current\), \[embedded\]\);/.test(page),
+    // SL2 REPIN: the scroller is the view's own box on /saved, the Studio's pane when embedded (scrollerEl); RG1 REPIN: 1600 px ahead (was 800)
+    /new IntersectionObserver\([\s\S]*?fetchPage\(LIST_PAGE\)[\s\S]*?\{ root: scrollerEl\(\), rootMargin: "0px 0px 1600px 0px" \}/.test(page) && /const scrollerEl = useCallback\(\(\): Element \| null => \(embedded \? \(scroller\.current\?\.closest\("\.src-pane"\) \?\? null\) : scroller\.current\), \[embedded\]\);/.test(page),
     /if \(filtering \|\| allPending\) fetchPage\(LIST_MAX\);/.test(page),
     // SL6 REPIN: one sentinel, under everything (the reels are the last shelf now)
     (page.match(/\{hasMore && sentinelEl\}/g) ?? []).length,

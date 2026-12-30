@@ -53,6 +53,7 @@
 // Pure markup from its props (the page holds the state); scripts/feed-ui-golden.mts renders it.
 
 import { memo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { loadAhead } from "@/lib/ui/loadAhead";
 import { dragAction, dragPressOf, holdAction, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import VideoStill from "@/components/ui/VideoStill";
 import TileTag, { type TileTagValue } from "@/components/ui/TileTag";
@@ -64,6 +65,8 @@ import { thumbFallback } from "@/lib/thumb";
 import { TYPE_ICON } from "@/components/playground/catalogView";
 import { Glyph } from "@/components/saved/SavePicker";
 import { CtMark, type CtTileMark } from "@/components/ctExport/CtMark";
+import { NoteTag } from "@/components/saved/SavedNote";
+import type { SavedNote } from "@/lib/saved/note";
 import { SAVED_MARK_COPY, savedTagOf, type SavedIn } from "@/components/feed/useSavedMarks";
 import { UNSAVE_COPY, UnsaveMark } from "@/components/saved/unsave";
 import { KEPT_TAG_COPY, type KeptTag } from "@/lib/outfitClean/keptTag";
@@ -89,7 +92,7 @@ export const TILE_COPY = { failed: "Failed", open: "Open", select: "Select", uns
 function Media({ src, video, playing, onDuration }: { src: string; video: boolean; playing: boolean; onDuration?: (s: number) => void }) {
   if (video) return <VideoStill src={src} playing={playing} onDuration={onDuration} className="fd-media" />;
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={tilePreviewOf(src)} alt="" className="fd-media" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
+  return <img ref={loadAhead} src={tilePreviewOf(src)} alt="" className="fd-media" loading="lazy" decoding="async" draggable={false} onError={thumbFallback} />;
 }
 
 const TICK = "M5 12.5l4.5 4.5L19 7.5";
@@ -122,6 +125,8 @@ export type FeedTileProps = {
   savedTag?: TileTagValue | null;
   /** SL5: the page's own press of that tag (outside Select mode; the phone too) — `el` = the tag */
   onSavedTag?: (key: string, el: HTMLElement) => void;
+  /** SN1: the note its save carries (Saved; compared by its fields) */
+  note?: SavedNote | null;
   /** UN1: a saved tile's one-click Unsave (desktop, outside Select mode; a stable handler) */
   onUnsave?: (key: string) => void;
   /** UN1: the Unsave mark's words (Saved: its Remove's); absent = Unsave (every folder). Compared by identity: stable */
@@ -158,10 +163,10 @@ export function sameItem(a: FeedItem, b: FeedItem): boolean {
 /** FeedTile's memo — every prop by identity, the item by what it holds (see the header) */
 export function sameTileProps(a: FeedTileProps, b: FeedTileProps): boolean {
   const ka = Object.keys(a) as (keyof FeedTileProps)[];
-  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" || k === "savedTag" ? sameEntry(a[k], b[k]) : Object.is(a[k], b[k])));
+  return ka.length === Object.keys(b).length && ka.every((k) => (k === "it" ? sameItem(a.it, b.it) : k === "savedIn" || k === "savedTag" || k === "note" ? sameEntry(a[k], b[k]) : Object.is(a[k], b[k])));
 }
 
-export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, savedTag, onSavedTag, onUnsave, unsaveWords, ct, keep, dim = false, wrapMedia }: FeedTileProps) {
+export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, select = false, selected = false, onToggle, onHold, canPick = selectableItem, hoverBox = false, paint = null, onDragStart, savedIn, onQuickSave, savedTag, onSavedTag, note, onUnsave, unsaveWords, ct, keep, dim = false, wrapMedia }: FeedTileProps) {
   const [hover, setHover] = useState(false);
   // an old row carries no length: the file's own, once the hover video (or a poster-less probe) reads it
   const [metaLen, setMetaLen] = useState(0);
@@ -279,6 +284,7 @@ export const FeedTile = memo(function FeedTile({ it, shape, h, open, onOpen, sel
       {done && keep && <TileTag tag={keptTagOf(keep)} className={`tr-sv fd-kept ${keep}${it.video && seconds > 0 ? " d" : ""}`} icon={KEPT_DOT} />}
       {unsave && <UnsaveMark className="fd-unsave" onPress={unsave} label={unsaveWords?.label ?? UNSAVE_COPY.unsave} tip={unsaveWords?.tip ?? UNSAVE_COPY.tip} />}
       {tag && <TileTag tag={tag} className="tr-sv fd-svd" icon={Glyph.bookmark(10, true)} onPress={tagPress} />}
+      {done && note && <NoteTag note={note} />}
       {!tag && quick && (
         <button
           type="button"
@@ -339,6 +345,8 @@ export type FeedGridProps = {
   onQuickSave?: (key: string, at: DOMRect) => void;
   /** SL5: row id → the saved tag's words, given by the page (FeedTile's savedTag) */
   savedTags?: ReadonlyMap<string, TileTagValue>;
+  /** SN1: row id → the note its save carries (Saved) */
+  notes?: ReadonlyMap<string, SavedNote>;
   /** SL5: the page's press of that tag (desktop and phone; a stable handler) */
   onSavedTag?: FeedTileProps["onSavedTag"];
   /** UN1: a saved tile's one-click Unsave (desktop only — the phone's is the Lightbox's; a stable handler) */
@@ -356,7 +364,7 @@ export type FeedGridProps = {
 /** the output under the pointer (its data-key) */
 const tileKeyOf = (el: Element): string | null => el.closest(".fd-tile[data-key]")?.getAttribute("data-key") ?? null;
 
-function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, savedTags, onSavedTag, onUnsave, unsaveWords, ctMarks, keptTags, wrapMedia }: FeedGridProps) {
+function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen, select = false, selectedRows, onToggle, onHold, canPick, onPaint, onDragStart, savedIn, onQuickSave, savedTags, notes, onSavedTag, onUnsave, unsaveWords, ctMarks, keptTags, wrapMedia }: FeedGridProps) {
   // the hover box on the desktop only (the phone enters Select mode by the hold)
   const hoverBox = !phone && !!onHold;
   // the paint — over this grid's outputs the page may pick
@@ -400,6 +408,7 @@ function FeedGrid({ sections, shape, size, phone = false, openKey = null, onOpen
                 savedIn={savedIn?.get(rowIdOf(it))}
                 onQuickSave={phone ? undefined : onQuickSave}
                 savedTag={savedTags?.get(rowIdOf(it))}
+                note={notes?.get(rowIdOf(it))}
                 onSavedTag={onSavedTag}
                 onUnsave={phone ? undefined : onUnsave}
                 unsaveWords={unsaveWords}

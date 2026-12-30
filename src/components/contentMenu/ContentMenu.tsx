@@ -38,11 +38,13 @@ import { studioHref } from "@/lib/studio/studioHref";
 import { createClient } from "@/lib/supabase/client";
 import { thumbUrl } from "@/lib/thumb";
 import { readRowsOfFiles, type RowsOfFilesClient } from "@/lib/saved/rowsOfFiles";
-import { postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsave";
+import { postTargetsOf, savesHeldOf, unsaveNow } from "@/components/saved/unsave";
+import { NoteEditor, toastNoted, type LbNote } from "@/components/saved/SavedNote";
+import { NOTE_COPY, hasNote, noteSaveOf, readNote } from "@/lib/saved/note";
 import { clipTargetNow, setClip } from "./clip";
 import { askEdit } from "./editAsk";
 import { STUDIO_INPUTS, inputCutOf } from "./inputCut";
-import { findItem, pickedNow, pickedRowsNow } from "./registry";
+import { findItem, notedNow, pickedNotesNow, pickedNow, pickedRowsNow } from "./registry";
 import { countUploadsAs } from "@/components/saved/useSaved";
 import { COUNT_AS_COPY, isUploadRow, uploadClassOfAs, type UploadClass } from "@/lib/saved/upload";
 import {
@@ -72,7 +74,7 @@ const UP = 6;
 
 type Media = HTMLImageElement | HTMLVideoElement;
 /** `cut`: VC1 — the Studio's cut editor on this video of its bar (null = not one) */
-type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; rows: readonly string[] | null; studio: boolean; cut: (() => void) | null; seq: number };
+type Open = { at: { x: number; y: number }; c: Content; picked: readonly ClipItem[] | null; rows: readonly string[] | null; notes: readonly LbNote[] | null; studio: boolean; cut: (() => void) | null; seq: number };
 let openSeq = 0;
 type Her = { id: string; name: string; avatar: string | null };
 
@@ -131,7 +133,8 @@ function contentAt(hit: Element, x: number, y: number, from: string): Content | 
     if (found) {
       const { src, item } = found;
       const shown = src.openKey === item.key;
-      return contentOfItem(item, { variant: src.variant, characterHint: src.characterHint, from, ...(src.barOf ? { barOf: src.barOf } : {}) }, () => src.onOpen(item.key), shown);
+      const c = contentOfItem(item, { variant: src.variant, characterHint: src.characterHint, from, ...(src.barOf ? { barOf: src.barOf } : {}) }, () => src.onOpen(item.key), shown);
+      return src.notesOf ? { ...c, notes: src.notesOf(item) } : c;
     }
   }
   const m = medias[0];
@@ -184,12 +187,14 @@ export default function ContentMenu() {
     path.current = pathname;
   }, [pathname]);
   const [open, setOpen] = useState<Open | null>(null);
-  const [saving, setSaving] = useState<{ mode: PickerMode; anchor: DOMRect } | null>(null);
+  const [saving, setSaving] = useState<{ mode: PickerMode; anchor: DOMRect; note?: boolean } | null>(null);
+  // SN1: the note being written (one save's, or the selection's)
+  const [noting, setNoting] = useState<{ targets: readonly LbNote[]; anchor: DOMRect } | null>(null);
   // the candid photos: the account's characters, and hers (the row that made the picture)
   const [hers, setHers] = useState<Her[] | null>(null);
   const [herOf, setHerOf] = useState<{ url: string; id: string | null } | null>(null);
   // UN1: is what was clicked saved — a post's pointers, our file's row's (read as the menu opens)
-  const [savedOf, setSavedOf] = useState<{ key: string; n: number; row: string | null; as: UploadClass | null } | null>(null);
+  const [savedOf, setSavedOf] = useState<{ key: string; saves: readonly LbNote[]; row: string | null; as: UploadClass | null } | null>(null);
   const touch = useRef(false);
 
   useEffect(() => {
@@ -208,7 +213,7 @@ export default function ContentMenu() {
       e.preventDefault();
       wantMediaIds([c.idItem]);
       const cut = c.kind === "video" && t.closest(STUDIO_INPUTS) ? inputCutOf(c.url) : null;
-      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), rows: pickedRowsNow(), studio: !!clipTargetNow(), cut, seq: ++openSeq });
+      setOpen({ at: { x: e.clientX, y: e.clientY }, c, picked: pickedNow(), rows: pickedRowsNow(), notes: pickedNotesNow(), studio: !!clipTargetNow(), cut, seq: ++openSeq });
     };
     window.addEventListener("pointerdown", down, true);
     window.addEventListener("contextmenu", onMenu);
@@ -244,23 +249,31 @@ export default function ContentMenu() {
     if (!savePost && !saveFile) return;
     let live = true;
     const key = savePost ? `p:${savePost}:${seq}` : `f:${saveFile}:${seq}`;
-    const read = async (): Promise<{ n: number; row: string | null; as: UploadClass | null }> => {
-      if (savePost) return { n: await savedCountOf({ kind: "post", id: savePost }), row: null, as: null };
+    const read = async (): Promise<{ saves: readonly LbNote[]; row: string | null; as: UploadClass | null }> => {
+      if (savePost) return { saves: await savesHeldOf({ kind: "post", id: savePost }), row: null, as: null };
       const rows = await readRowsOfFiles(createClient() as unknown as RowsOfFilesClient, [saveFile!]);
       const row = rows.get(saveFile!) ?? null;
-      if (!row) return { n: 0, row, as: null };
+      if (!row) return { saves: [], row, as: null };
       // UA1: an uploaded file's category beside its saved count (a failed read offers no Count rows)
-      const [n, as] = await Promise.all([savedCountOf({ kind: "output", id: row }), uploadClassOfRow(row).catch(() => null)]);
-      return { n, row, as };
+      const [saves, as] = await Promise.all([savesHeldOf({ kind: "output", id: row }), uploadClassOfRow(row).catch(() => null)]);
+      return { saves, row, as };
     };
     read()
       .then((r) => live && setSavedOf({ key, ...r }))
-      .catch(() => live && setSavedOf({ key, n: 0, row: null, as: null }));
+      .catch(() => live && setSavedOf({ key, saves: [], row: null, as: null }));
     return () => {
       live = false;
     };
   }, [savePost, saveFile, seq]);
-  const savedHere = !!saveKey && savedOf?.key === saveKey && savedOf.n > 0 ? savedOf : null;
+  const savedHere = !!saveKey && savedOf?.key === saveKey && savedOf.saves.length > 0 ? savedOf : null;
+  // SN1: whose note the menu's row writes: the selection's, else the clicked item's save (the page's view, or as read)
+  const notesOf = (o: Open): readonly LbNote[] => {
+    if (o.picked?.length) return o.notes ?? [];
+    const one = noteSaveOf(o.c.notes ?? savedHere?.saves ?? []);
+    return one ? [one] : [];
+  };
+  // SN1: a Trending post in no folder yet: its note goes with the save (in Select mode the page's bar has it)
+  const unsavedPost = (o: Open): boolean => !o.picked?.length && o.c.save?.kind === "post" && !!saveKey && savedOf?.key === saveKey && !savedOf.saves.length;
   // UA1: the clicked upload's category (null = not an upload, or not read yet)
   const countsHere = !!saveKey && savedOf?.key === saveKey && savedOf.row ? savedOf.as : null;
   const countAs = (o: Open, as: UploadClass) => {
@@ -290,13 +303,19 @@ export default function ContentMenu() {
     });
   };
 
-  const save = async (c: Content, at: { x: number; y: number }) => {
+  const note = async (targets: readonly LbNote[], at: { x: number; y: number }) => {
+    // the same stylesheet as the picker's
+    await import("@/components/saved/saved.css").catch(() => null);
+    setNoting({ targets, anchor: new DOMRect(at.x, at.y, 0, 0) });
+  };
+
+  const save = async (c: Content, at: { x: number; y: number }, withNote = false) => {
     const anchor = new DOMRect(at.x, at.y, 0, 0);
     // the picker's look is Saved's stylesheet (loaded per page: not every page has it)
     await import("@/components/saved/saved.css").catch(() => null);
     if (c.save?.kind === "post") {
       const { post, index } = c.save;
-      setSaving({ anchor, mode: index !== null ? { kind: "save", ids: [post], characterId: c.hint, slide: { post, index } } : { kind: "save", ids: [post], characterId: c.hint } });
+      setSaving({ anchor, note: withNote, mode: index !== null ? { kind: "save", ids: [post], characterId: c.hint, slide: { post, index } } : { kind: "save", ids: [post], characterId: c.hint } });
       return;
     }
     try {
@@ -339,7 +358,8 @@ export default function ContentMenu() {
     const { c, picked, studio } = o;
     const pickedN = picked?.length ?? 0;
     // in Select mode a right-click is about the selection: no Open / Edit there (the page's Lightbox is off)
-    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(o.cut ? { cut: true } : {}), ...(pickedN ? { open: false, edit: false, cut: false } : {}), ...(countsHere ? { countAs: countsHere } : {}) });
+    const notes = notesOf(o);
+    const plan = menuPlanOf({ ...factsOf(c, studio, pickedN, !!savedHere), ...(notes.length || unsavedPost(o) ? { note: true } : {}), ...(o.cut ? { cut: true } : {}), ...(pickedN ? { open: false, edit: false, cut: false } : {}), ...(countsHere ? { countAs: countsHere } : {}) });
     const one = clipItemOf(c);
     const out: ContextMenuItem[] = [];
     let seps = 0;
@@ -367,7 +387,11 @@ export default function ContentMenu() {
         out.push(row(W.put, { name: W.put, say: W.putTip }, () => clipTargetNow()?.([bar])));
       } else if (k === "copy" && one) out.push(row(W.copy, { name: W.copy, say: W.copyTip }, () => copy([one], studio, c.kind)));
       else if (k === "save") out.push(row(W.save, { name: W.save, say: W.saveTip }, () => void save(c, o.at)));
-      else if (k === "unsave") out.push(row(W.unsave, { name: W.unsave, say: W.unsaveTip }, () => unsave(c)));
+      else if (k === "note" && !notes.length) out.push(row(NOTE_COPY.saveWith, { name: NOTE_COPY.saveWith, say: NOTE_COPY.saveWithTip }, () => void save(c, o.at, true)));
+      else if (k === "note") {
+        const label = notes.length > 1 ? NOTE_COPY.addN(notes.length) : hasNote(readNote(notes[0].note)) ? NOTE_COPY.editOne : NOTE_COPY.add;
+        out.push(row(label, { name: label, say: NOTE_COPY.addTip }, () => void note(notes, o.at)));
+      } else if (k === "unsave") out.push(row(W.unsave, { name: W.unsave, say: W.unsaveTip }, () => unsave(c)));
       else if (k === COUNT_ROW.generated || k === COUNT_ROW.original || k === COUNT_ROW.imported) {
         const as: UploadClass = k === COUNT_ROW.generated ? "generated" : k === COUNT_ROW.original ? "original" : "imported";
         const n = o.rows?.length ?? 0;
@@ -450,7 +474,20 @@ export default function ContentMenu() {
   return (
     <>
       <ContextMenu at={open?.at ?? null} onClose={close} header={head} items={open ? rows(open) : []} label={W.label} className="cm-menu" />
-      {saving ? <SavePicker mode={saving.mode} anchor={saving.anchor} phone={false} onClose={() => setSaving(null)} onDone={saved} /> : null}
+      {noting ? (
+        <NoteEditor
+          targets={noting.targets}
+          anchor={noting.anchor}
+          phone={false}
+          onClose={() => setNoting(null)}
+          onSaved={(n, res) => {
+            setNoting(null);
+            toastNoted(n, res);
+            notedNow();
+          }}
+        />
+      ) : null}
+      {saving ? <SavePicker mode={saving.mode} anchor={saving.anchor} noteFirst={saving.note} phone={false} onClose={() => setSaving(null)} onDone={saved} /> : null}
     </>
   );
 }

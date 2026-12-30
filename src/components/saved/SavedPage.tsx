@@ -72,6 +72,8 @@ import { UploadGlyph } from "@/components/runTray/UploadRow";
 import { COUNT_AS_COPY, UPLOAD_COPY, isUploadRow, outputClassOf, uploadClassOf, type UploadClass } from "@/lib/saved/upload";
 import { type SaveRef, LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, appendSavedPage, ctPasses, entryIdOf, entryMedia, entryPasses, filterEntries, findNode, isRankSort, keepPassing, moreCount, outputPasses, popoverCount, readSavedUrl, savedSearch, signedSaveOf, sortEntries, usableMore, windowedList, type OutputKind, type SavedEntry, type SavedEntryFile, type SavedFrom, type SavedMore, type SavedMoreCtx, type SavedSort, type SavedUrl } from "@/lib/saved/model";
 import { pinnedOf } from "@/lib/saved/pinned";
+import { noteOfSaves, noteSaveOf } from "@/lib/saved/note";
+import { NoteEditor, toastNoted, type LbNote } from "@/components/saved/SavedNote";
 import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, withFromOf, type DragItems, type OutTile } from "@/components/saved/savedView";
 import FolderCards from "@/components/saved/FolderCards";
 import { unionOf } from "@/components/saved/savedRank";
@@ -688,6 +690,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     const next = keys.slice(i + 1).find((k) => !mine(k)) ?? keys.slice(0, Math.max(0, i)).reverse().find((k) => !mine(k)) ?? null;
     setOpenKey(next);
   };
+  const noteOfSave = (s: SaveRef): LbNote => ({ id: s.id, folder: s.folder, note: s.note, characterId: s.character_id });
   const lbSaved: LbSaved = {
     onSaved: () => reload(),
     inOf: (id) => {
@@ -701,6 +704,9 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       const s = signedOf(byId.get(id)?.saves);
       return saverRowOf(saverOf(s), s?.saved_at);
     },
+    // SN1: the note of each save in this view, newest first
+    notesOf: (id) => (byId.get(id)?.saves ?? []).map(noteOfSave),
+    onNoted: () => reload(),
     onChanged: (id) => {
       stepAway(id);
       reload();
@@ -747,6 +753,8 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       return o ? uploadClassOf(o.row) : null;
     },
     onCountAs: (rowId, as) => countAs([rowId], as),
+    notesOf: (rowId) => (outByRow.get(rowId)?.saves ?? []).map(noteOfSave),
+    onNoted: () => reload(),
     onChanged: (rowId) => {
       stepAway(rowId);
       reload();
@@ -797,6 +805,17 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   const setMove = (anchor: DOMRect | null) => {
     const m = movesOf(bar.rows.map((r) => r.item.id), outSet.rows);
     setPicker({ mode: { kind: "move", groups: m.groups }, anchor, notSent: sentOf(m.skipped).notSent });
+  };
+  // SN1: the note of what Select mode holds — one save per picked item (note.ts noteSaveOf)
+  const [noting, setNoting] = useState<{ targets: readonly LbNote[]; anchor: DOMRect } | null>(null);
+  const pickedNotes = (): LbNote[] =>
+    [...bar.rows.map((r) => byId.get(r.item.id)?.saves), ...outSet.rows.map((r) => outByRow.get(r)?.saves)].flatMap((saves) => {
+      const s = noteSaveOf(saves ?? []);
+      return s ? [noteOfSave(s)] : [];
+    });
+  const setNote = (anchor: DOMRect) => {
+    const targets = pickedNotes();
+    if (targets.length) setNoting({ targets, anchor });
   };
   // SV1 audit: one Remove at a time (a double click sends nothing twice); the list is read again whatever the answer
   const removing = useRef(false);
@@ -1021,6 +1040,13 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       } else {
         const a = plan.ids.length ? await saveToFolder(to, plan.ids, byId.get(plan.ids[0])?.saves[0]?.character_id ?? null) : null;
         const b = plan.outputs.length ? await saveOutputsToFolder(to, plan.outputs) : null;
+        // SN1: each reel's note comes with it into the new folder
+        const noted = new Map<string, string[]>();
+        for (const id of plan.ids) {
+          const note = byId.get(id)?.saves.find((s) => s.note)?.note;
+          if (note) noted.set(note, [...(noted.get(note) ?? []), id]);
+        }
+        for (const [note, ids] of noted) await saveToFolder(to, ids, byId.get(ids[0])?.saves[0]?.character_id ?? null, note);
         const left = plan.skipped + (a?.missing.length ?? 0) + (b?.missing.length ?? 0);
         toast({ kind: "ok", title: SAVED_COPY.savedTo((a ?? b)?.folder.path ?? path), ...(left ? { detail: SV_AUDIT_COPY.notHere(left) } : {}) });
       }
@@ -1057,7 +1083,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       id: r.item.id,
       // the top tag = the person who added the trend to the app (name only, no followed profiles); the bookmark tag = who
       // saved it and the day — SL5: never where (a press on it shows where: SavedWhere)
-      t: { ...tileOf(r, flt.remade ? withChar : char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: savedByTagOf(s0) },
+      t: { ...tileOf(r, flt.remade ? withChar : char, chars, { phone, slide: r.slide }), saved: 0, by: savedAddedTagOf(r.item), savedBy: savedByTagOf(s0), note: noteOfSaves(saves) },
       media: m ? { kind: m.kind, url: m.url, poster_url: m.poster_url } : null,
       pick: savedPick(r),
     };
@@ -1086,6 +1112,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // the outputs' walk (the finished ones, in the block's order), each with its folder as the second line
   // SL5: the outputs' saved tag = who saved it (the Feed tile's tag, words given here — never where; its press: SavedWhere)
   const outSavedTags = trashView ? undefined : new Map(known.outputs.flatMap((o) => { const t = savedByTagOf(signedOf(o.saves)); return t ? [[o.row.id, t] as const] : []; }));
+  const outNotes = trashView ? undefined : new Map(known.outputs.flatMap((o) => { const n = noteOfSaves(o.saves); return n ? [[o.row.id, n] as const] : []; }));
   // SL5: the popup's rows — one per folder still in the tree (the newest save there), who saved it there and the day
   const whereRows: WhereRow[] = [];
   for (const w of where?.saves ?? []) {
@@ -1257,7 +1284,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     },
     [data, listKey, url.folder, sub, fromList, nextRanked, onPage],
   );
-  // the grid's end in view (800 px ahead, in the scroller) → the next page; the observer is made again with every page,
+  // the grid's end in view (1 600 px ahead, in the scroller — SF1: further than loadAhead asks for pictures) → the next page; the observer is made again with every page,
   // so a sentinel still in view after one asks for the next
   const [sentinel, setSentinel] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -1266,7 +1293,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       (es) => {
         if (es.some((e) => e.isIntersecting)) fetchPage(LIST_PAGE);
       },
-      { root: scrollerEl(), rootMargin: "0px 0px 800px 0px" },
+      { root: scrollerEl(), rootMargin: "0px 0px 1600px 0px" },
     );
     io.observe(sentinel);
     return () => io.disconnect();
@@ -1402,7 +1429,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       onSelectAll={selectAll}
       onClear={clearSel}
       tools={
-        <ToolsSaved n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={removeLabel} removeSay={setRemoveSay} compare={compareTool} ct={ctTool(false)} />
+        <ToolsSaved n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={(a) => setMove(a)} onNote={setNote} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={removeLabel} removeSay={setRemoveSay} compare={compareTool} ct={ctTool(false)} />
       }
       canDo={!embed && reelIds.length > 0}
       onDo={openSwap}
@@ -1420,6 +1447,10 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     },
     // UA1: the output rows Select mode holds (the menu's Count N selected as …)
     pickedRows: () => (selOn && outSel.size ? [...outSel] : null),
+    // SN1: the notes, for the menu's row
+    notesOf: (it) => lbSaved.notesOf?.(entryOfLbKey(it.key)) ?? [],
+    pickedNotes: () => (selOn ? pickedNotes() : null),
+    onNoted: () => reload(),
     picked: () => {
       if (!selOn) return null;
       const es = bar.rows.flatMap((r) => byId.get(r.item.id) ?? []).flatMap((e) => {
@@ -1434,6 +1465,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       return [...es, ...os];
     },
   };
+  const lbOutContent: LbContent = { notesOf: (it) => lbOutSaved.notesOf?.(entryOfLbKey(it.key)) ?? [] };
   // SL2: the Studio's Select mode — the picked reels and outputs, in the grid's order, into its bar
   const putAll = embed?.putAll;
   const putPicked = () => {
@@ -1532,6 +1564,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       onDragStart={phone || embed ? undefined : onOutDrag}
       ctMarks={ct.connected ? ct.marks : undefined}
       savedTags={outSavedTags}
+      notes={outNotes}
       onSavedTag={onOutSavedTag}
       onUnsave={trashView ? undefined : onOutUnsave}
       unsaveWords={unsaveWords}
@@ -1740,12 +1773,25 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       {phone && selOn && (
         <PhoneActionBar
           tools={
-            <ToolsSaved phone n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={removeLabel} removeSay={setRemoveSay} compare={compareTool} ct={ctTool(true)} />
+            <ToolsSaved phone n={total} files={files} downloadSay={SAVED_COPY.downloadTip} ids={setIdsText(bar.rows)} idsN={bar.rows.length} onMove={() => setMove(null)} onNote={setNote} onDownload={setDownload} busy={dl.busy} onRemove={() => void setRemove()} removeLabel={removeLabel} removeSay={setRemoveSay} compare={compareTool} ct={ctTool(true)} />
           }
           canDo={!embed && reelIds.length > 0}
           onDo={openSwap}
           doLabel={SWAP_DO.label}
           doTip={SWAP_DO.tip}
+        />
+      )}
+      {noting && (
+        <NoteEditor
+          targets={noting.targets}
+          anchor={noting.anchor}
+          phone={phone}
+          onClose={() => setNoting(null)}
+          onSaved={(n, res) => {
+            setNoting(null);
+            toastNoted(n, res);
+            reload();
+          }}
         />
       )}
       {picker && (
@@ -1789,7 +1835,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       )}
       <Lightbox items={lbItems} openKey={selOn ? null : openKey} onOpen={setOpenKey} variant="trending" onDownload={(it) => download(it.post?.id ?? entryOfLbKey(it.key), it.post?.index ?? 0, pinnedUrlOfLb(it))} characterHint={lbHint} saved={lbSaved} actions={lbEntryAction} content={lbContent} />
       {/* the outputs' lightbox (the Feed's; one openKey — the keys never clash) */}
-      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={lbOutAction} />
+      <Lightbox items={outLb} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbOutSaved} actions={lbOutAction} content={lbOutContent} />
       {ct.ui}
       <SavedWhere anchor={whereAnchor} open={!!where} rows={whereRows} reading={!!where && !where.read} onOpen={goFolder} onClose={closeWhere} />
       {upload.overlay}

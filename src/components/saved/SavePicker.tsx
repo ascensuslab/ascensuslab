@@ -23,6 +23,8 @@
 // when it is there, until the user picks another row.
 // SU1 (2026-12-17): "upload" — files from the computer dropped where no folder is open (All saved, Trash): the picker
 // only picks the folder ("Upload to…" · Upload here); the caller sends the files there (savedUpload.ts).
+// SN1 (2026-12-30, Adam): a save of Trending content takes a note for whoever remakes it, and an outfit (SavedNote.tsx):
+// one row above the buttons, left empty = the save as before; the outfit is chosen in this popover, in the folders' place.
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
@@ -36,6 +38,8 @@ import { useGuardFacts, type GuardFacts } from "@/components/saved/useSaveGuard"
 import { moveGuardItems, saveGuardOf, type GuardItem, type SaveGuard } from "@/lib/saved/saveGuard";
 import { SAVE_SPLIT_COPY, saveSplitOf, splitNamed, type SaveSplit, type SplitDone } from "@/lib/saved/saveSplit";
 import { UPLOAD_COPY } from "@/lib/saved/upload";
+import { NoteField, OutfitPane, useNoteDraft } from "@/components/saved/SavedNote";
+import { NOTE_COPY, NO_NOTE } from "@/lib/saved/note";
 
 /** move: the reels grouped by the folder each leaves; `outputs` = the user's own generation rows (beside or instead of
 *  `ids`); `slide` = a save from a post's slide (post id + 0-based picture index) — the switch decides the ids (`ids` is
@@ -117,8 +121,10 @@ export const Glyph = {
   ),
 };
 
-export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
+export default function SavePicker({ mode, anchor, phone, noteFirst = false, onClose, onDone }: {
   mode: PickerMode;
+  /** SN1: opened to write the note (the cursor starts there) */
+  noteFirst?: boolean;
   /** the button that opened it (desktop placement); null = centred */
   anchor: DOMRect | null;
   phone: boolean;
@@ -142,6 +148,10 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const [held, setHeld] = useState<{ key: string; h: Record<string, number> }>({ key: "", h: {} });
   const holding = held.key === idsKey ? held.h : {};
   const [busy, setBusy] = useState(false);
+  // SN1: the note goes with Trending content only (our own outputs are already made)
+  const note = useNoteDraft(NO_NOTE);
+  const { picking, setPicking } = note;
+  const takesNote = mode.kind === "save" && ids.length > 0;
   const [error, setError] = useState<string | null>(null);
   // SG1: the outputs' characters, read as the picker opens; the question while it is asked
   const guardFacts = useGuardFacts(outs);
@@ -177,11 +187,12 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       if (e.key !== "Escape" || e.defaultPrevented || guard) return;
       e.preventDefault();
       e.stopPropagation();
-      onClose();
+      if (picking) setPicking(false);
+      else onClose();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose, guard]);
+  }, [onClose, guard, picking, setPicking]);
 
   // SS3: the start folder — `id` when it is there, else the deepest folder that is (`parent`) and the names below it.
   // CF1: her folder (the start folder's top) leads the tree
@@ -206,7 +217,9 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   const hold = one ? { ...holding, [one]: Math.max(holding[one] ?? 0, n) } : holding;
   const rows = pickerRowsOf(tree, { q, open, holding: hold, n, exclude: mode.kind === "folder" ? mode.id : null });
   const selRow = rows.find((r) => r.id === sel);
-  const canAct = sel === EACH ? !!each : mode.kind === "folder" ? sel === TOP || (!!selRow && !selRow.disabled) : !!selRow && !selRow.already;
+  // SN1: a folder that already holds it can be picked once there is a note: the note goes to the save that is there
+  const noteOnly = takesNote && !!note.text();
+  const canAct = sel === EACH ? !!each : mode.kind === "folder" ? sel === TOP || (!!selRow && !selRow.disabled) : !!selRow && (!selRow.already || noteOnly);
 
   const toggle = (id: string) =>
     setOpen((o) => {
@@ -225,7 +238,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     try {
       if (mode.kind === "save") {
         // the reels with the For character; the outputs with their own
-        const a = ids.length ? await saveToFolder(to, ids, mode.characterId) : null;
+        const a = ids.length ? await saveToFolder(to, ids, mode.characterId, takesNote ? note.text() : null) : null;
         const b = outs.length ? await saveOutputsToFolder(to, outs) : null;
         const folder = (a ?? b)?.folder ?? { id: to, path: pathOf(to) };
         onDone({ folder, n: (a ? a.saved + a.already : 0) + (b ? b.saved + b.already : 0), saved: (a?.saved ?? 0) + (b?.saved ?? 0) });
@@ -276,7 +289,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   };
 
   const act = async () => {
-    if (!canAct || busy || guard) return;
+    if (!canAct || busy || guard || note.drop.busy) return;
     if (sel === EACH) return writeEach(each!);
     const to = sel!;
     setBusy(true);
@@ -310,7 +323,9 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
       onPick={(k) => setWhole(k === "post")}
     />
   );
-  const body = (
+  const body = takesNote && picking && mode.kind === "save" ? (
+    <OutfitPane d={note} phone={phone} characterId={mode.characterId} />
+  ) : (
     <div className={`svd-picker${phone ? " ph" : ""}`} data-save-picker={mode.kind} data-picture-switch={slide ? (whole ? "post" : "picture") : undefined}>
       {!phone && (
         <div className="hd">
@@ -345,11 +360,11 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
           </div>
         )}
         {rows.map((r) => (
-          <div key={r.id} className={`rw${sel === r.id ? " on" : ""}${r.already || r.disabled ? " off" : ""}`} style={{ paddingLeft: 4 + (r.level - 1) * 16 }} data-folder-row={r.id}>
+          <div key={r.id} className={`rw${sel === r.id ? " on" : ""}${(r.already && !noteOnly) || r.disabled ? " off" : ""}`} style={{ paddingLeft: 4 + (r.level - 1) * 16 }} data-folder-row={r.id}>
             <button type="button" className="cv" aria-label={r.kids ? (r.open ? `Close ${r.name}` : `Open ${r.name}`) : undefined} tabIndex={r.kids ? 0 : -1} onClick={() => r.kids && toggle(r.id)}>
               {r.kids && Glyph.chevron(r.open)}
             </button>
-            <button type="button" role="option" aria-selected={sel === r.id} aria-disabled={r.already || r.disabled || undefined} className="pk" onClick={() => !r.disabled && setSel(r.id)}>
+            <button type="button" role="option" aria-selected={sel === r.id} aria-disabled={(r.already && !noteOnly) || r.disabled || undefined} className="pk" onClick={() => !r.disabled && setSel(r.id)}>
               {r.her ? Glyph.person(phone ? 17 : 15) : Glyph.folder(phone ? 17 : 15)}
               <span className="nm">{r.name}</span>
               {r.already ? (
@@ -365,6 +380,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
         ))}
         {t.folders && rows.length === 0 && q.trim() && <span className="em">{SAVED_COPY.emptyFilter}</span>}
       </div>
+      {takesNote && <NoteField d={note} phone={phone} big={noteFirst} />}
       <div className="ft">
         <span className="er" role={error ? "alert" : undefined}>
           {error}
@@ -374,7 +390,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
             Cancel
           </button>
         )}
-        <button type="button" className="svd-pri" aria-disabled={!canAct || busy} onClick={() => void act()} data-picker-go>
+        <button type="button" className="svd-pri" aria-disabled={!canAct || busy || !!note.drop.busy} onClick={() => void act()} data-picker-go>
           {verb}
         </button>
       </div>
@@ -384,7 +400,7 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
   if (phone)
     return (
       <>
-        <Sheet title={title} onClose={onClose} tall>
+        <Sheet title={note.picking ? NOTE_COPY.pickOutfit : title} {...(note.picking ? { done: NOTE_COPY.back, onClose: () => note.setPicking(false) } : { onClose })} tall>
           {body}
         </Sheet>
         {guard && <SaveGuardDialog guard={guard} onAnswer={onGuard} />}
@@ -392,7 +408,8 @@ export default function SavePicker({ mode, anchor, phone, onClose, onDone }: {
     );
   if (typeof document === "undefined") return null;
   const W = 320;
-  const H = 440;
+  // the note and the outfit take their own room: the folders keep theirs
+  const H = Math.min(takesNote ? 530 : 440, window.innerHeight - 16);
   const left = anchor ? Math.max(8, Math.min(anchor.left, window.innerWidth - W - 8)) : Math.round((window.innerWidth - W) / 2);
   const below = anchor ? anchor.bottom + 6 : 120;
   const top = anchor && below + H > window.innerHeight - 8 ? Math.max(8, anchor.top - 6 - H) : below;

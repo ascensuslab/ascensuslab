@@ -46,7 +46,7 @@ import { useIsPhone } from "@/lib/useIsPhone";
 import { MakingCaption, MakingFor, useMaking } from "@/components/trending/copy/TrendingMaking";
 import { DoManuallyRow, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
-import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
+import { SaveToRow, SavedInRows, SavedNotes, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
 import { SLOT_COPY } from "@/components/characters/slotsModel";
 import { EditDone, EditGlyph, PhoneRetouch, RetouchPanel, RetouchStage, RetouchStrip, editTargetOf, useLightboxRetouch, type EditNote } from "@/components/lightbox/LightboxEditors";
@@ -808,6 +808,9 @@ export default function Lightbox({
               </div>
             )}
           </div>
+          {/* SN1: what is asked for from this content, before anything else (Saved only) */}
+          {trend && saved?.notesOf && <SavedNotes key={`nt:${item.id}`} itemId={item.id} ctx={saved} />}
+          {outRow && outSave?.notesOf && <SavedNotes key={`nt:${outRow}`} itemId={outRow} ctx={outSave} />}
           {trend && <MakingCaption m={making} />}
           {!trend && item.sources.length > 0 && (
             <>

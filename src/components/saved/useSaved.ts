@@ -11,7 +11,7 @@
 // freshSavedTree — reaches readTree, which takes it.
 
 import { useEffect, useState } from "react";
-import { LIST_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
+import { LIST_MAX, NOTE_IDS_MAX, appendSavedPage, type SavedEntry, type SavedFolderNode, type SavedOutput, type SavedPageAnswer, type SavedRank, type SavedRankSort } from "@/lib/saved/model";
 import type { GenRow } from "@/lib/jobs";
 import { COUNT_AS_MAX, type UploadClass, type UploadedFile } from "@/lib/saved/upload";
 import { offerUndo } from "@/lib/trash/undo";
@@ -292,8 +292,21 @@ export const emptySavedFolder = (id: string) =>
     .finally(rereadTree);
 
 export type SaveResult = { folder: { id: string; path: string }; saved: number; already: number; missing: string[] };
-export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null) =>
-  inBatches(ids, [], (part) => call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids: part, character_id: characterId }) }), { reread: rereadTree });
+/** SN1: `note` = lib/saved/note.ts writeNote's (an item already in the folder without a note takes it) */
+export const saveToFolder = (folderId: string, ids: readonly string[], characterId: string | null, note: string | null = null) =>
+  inBatches(ids, [], (part) => call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, ids: part, character_id: characterId, ...(note ? { note } : {}) }) }), { reread: rereadTree });
+/** SN1: one save's note, written over (null = none) */
+export const setSavedNote = (id: string, note: string | null) => call<{ id: string; note: string | null }>("/api/saved/note", { method: "PATCH", body: JSON.stringify({ id, note }) });
+/** SN1: a note added to each of these saves (what they hold stays) */
+export async function addSavedNote(ids: readonly string[], note: string): Promise<{ added: number; full: number }> {
+  const sum = { added: 0, full: 0 };
+  for (let i = 0; i < ids.length; i += NOTE_IDS_MAX) {
+    const a = await call<{ added: number; full: number }>("/api/saved/note", { method: "PATCH", body: JSON.stringify({ ids: ids.slice(i, i + NOTE_IDS_MAX), note }) });
+    sum.added += a.added;
+    sum.full += a.full;
+  }
+  return sum;
+}
 /** the user's own outputs (generation row ids) into a folder — the pointer carries the row's own character */
 export const saveOutputsToFolder = (folderId: string, rowIds: readonly string[]) =>
   inBatches([], rowIds, (_ids, part) => call<SaveResult>("/api/saved/items", { method: "POST", body: JSON.stringify({ folder_id: folderId, generation_ids: part }) }), {

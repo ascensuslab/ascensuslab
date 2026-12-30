@@ -30,6 +30,7 @@
 // whose window the pointers alone decide (`savedOrder` / `savedOutputOrder` — the "saved" order before any item is read),
 // `leanMedia` the media fields a list entry carries, `appendSavedPage` how the page joins the next page to the loaded ones.
 
+import { NOTE_MAX, readNote } from "@/lib/saved/note";
 import type { TrendingItem, TrendingMedia } from "@/lib/trending/types";
 import { orderIds } from "@/lib/trending/order";
 import { inWindow, readDateWindow, type DateWindow } from "@/lib/filters/dateWindow";
@@ -254,6 +255,8 @@ export const SAVED_ERR = {
   noTargets: "Send ids (trending reels), generation_ids (your outputs), or both.",
   badCharacter: "character_id is one of your characters' ids.",
   noteLong: (max: number) => `A note is at most ${max} characters.`,
+  /** SN1: the save a note was for is gone (removed or in Trash) */
+  noSave: "That save is no longer there. Reload and try again.",
   badBody: (shape: string) => `Send ${shape}.`,
   sameFolder: "From and to are the same folder.",
   /** CF1: a character's folder stays at the top level while she is there (its subfolders are free) */
@@ -267,7 +270,7 @@ export const SAVED_ERR = {
 // ── shapes ──
 export const MAX_DEPTH = 4;
 export const NAME_MAX = 80;
-export const NOTE_MAX = 2000;
+export { NOTE_MAX };
 export const MAX_IDS = 200;
 /** a path as the page shows it: "Anna / walking reels"; as the MCP takes it: "Anna/walking reels" */
 export const PATH_SHOWN = " / ";
@@ -844,7 +847,7 @@ export function filterEntries(entries: readonly SavedEntry[], f: Pick<SavedFilte
     if (f.type && e.item.type !== f.type) return false;
     if (f.character && !e.saves.some((s) => s.character_id === f.character)) return false;
     if (q) {
-      const hay = [e.item.author_handle, e.item.caption ?? "", ...e.saves.map((s) => s.note ?? "")].join("\n").toLowerCase();
+      const hay = [e.item.author_handle, e.item.caption ?? "", ...e.saves.map((s) => readNote(s.note).words)].join("\n").toLowerCase();
       if (!hay.includes(q.replace(/^@/, "")) && !hay.includes(q)) return false;
     }
     return true;
@@ -859,7 +862,7 @@ export function filterOutputs(outputs: readonly SavedOutput[], f: Pick<SavedFilt
     const c = rowCharacterOf(o.row);
     if (f.character && c !== f.character) return false;
     if (q) {
-      const hay = [o.row.prompt ?? "", c ? (names.get(c) ?? "") : "", ...o.saves.map((s) => s.note ?? "")].join("\n").toLowerCase();
+      const hay = [o.row.prompt ?? "", c ? (names.get(c) ?? "") : "", ...o.saves.map((s) => readNote(s.note).words)].join("\n").toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -1105,6 +1108,18 @@ export function readGenerationsSaveBody(b: unknown): Read<{ urls: string[] }> {
   if (!urls || !urls.length || urls.length > GENERATIONS_SAVE_MAX || !urls.every((u) => typeof u === "string" && u.length <= 2048 && /^https:\/\/\S+$/.test(u)))
     return { error: SAVED_ERR.badBody(`{ urls: [1–${GENERATIONS_SAVE_MAX} file URLs] }`) };
   return { ok: { urls: [...new Set(urls as string[])] } };
+}
+/** SN1: PATCH /api/saved/note { id, note } — one save's note, written over ("" / null = none); { ids: [1–NOTE_IDS_MAX], note }
+ *  — the note ADDED to each of several (what they hold stays) */
+export const NOTE_IDS_MAX = 200;
+export function readNoteBody(b: unknown): Read<{ id: string; note: string | null } | { ids: string[]; note: string }> {
+  const ids = isObj(b) && Array.isArray(b.ids) ? b.ids : null;
+  if (!isObj(b) || (ids ? !ids.length || ids.length > NOTE_IDS_MAX || !ids.every(isUuid) : !isUuid(b.id)) || (b.note != null && typeof b.note !== "string"))
+    return { error: SAVED_ERR.badBody(`{ id (the save's), note } or { ids: [1–${NOTE_IDS_MAX}], note }`) };
+  const note = typeof b.note === "string" ? b.note.trim() : "";
+  if (note.length > NOTE_MAX) return { error: SAVED_ERR.noteLong(NOTE_MAX) };
+  if (ids) return note ? { ok: { ids: [...new Set((ids as string[]).map((x) => x.toLowerCase()))], note } } : { error: SAVED_ERR.badBody("a note to add") };
+  return { ok: { id: String(b.id).toLowerCase(), note: note || null } };
 }
 /** PATCH /api/saved/items { from, to, ids?, generation_ids? } — a move between folders */
 export function readMoveBody(b: unknown): Read<{ from: string; to: string; ids: string[]; generation_ids: string[] }> {

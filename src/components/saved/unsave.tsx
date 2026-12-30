@@ -21,6 +21,7 @@ import { dropFeedEarly } from "@/lib/early/feedEarly";
 import { dropSavedEarly } from "@/lib/early/savedEarly";
 import { createClient } from "@/lib/supabase/client";
 import type { SavedFolderNode } from "@/lib/saved/model";
+import type { LbNote } from "@/components/saved/SavedNote";
 
 export const UNSAVE_COPY = {
   unsave: "Unsave",
@@ -125,12 +126,16 @@ function ownIdsOf(nodes: readonly SavedFolderNode[], into: Set<string> = new Set
 
 /** how many pointers of the target sit in the account's own folders (the tree — never Saved › Trash); a failed read
  *  throws */
-export async function savedCountOf(t: SavedTarget): Promise<number> {
-  const q = createClient().from("saved_items").select("folder_id");
+export const savedCountOf = async (t: SavedTarget): Promise<number> => (await savesHeldOf(t)).length;
+/** SN1: those pointers, newest first, each with its note (the right-click menu's Note row) */
+export async function savesHeldOf(t: SavedTarget): Promise<LbNote[]> {
+  const q = createClient().from("saved_items").select("id, folder_id, note, character_id").order("created_at", { ascending: false });
   const [{ data, error }, folders] = await Promise.all([t.kind === "output" ? q.eq("generation_id", t.id.toLowerCase()) : q.eq("item_id", t.id), savedFoldersNow()]);
   if (error) throw new Error(error.message);
   const own = folders ? ownIdsOf(folders) : null;
-  return ((data ?? []) as { folder_id: string }[]).filter((r) => !own || own.has(r.folder_id)).length;
+  return ((data ?? []) as { id: string; folder_id: string; note: string | null; character_id: string | null }[])
+    .filter((r) => !own || own.has(r.folder_id))
+    .map((r) => ({ id: r.id, folder: "", note: r.note, characterId: r.character_id }));
 }
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
