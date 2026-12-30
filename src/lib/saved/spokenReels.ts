@@ -15,6 +15,7 @@ import { UPLOAD_MAX_BYTES, bareType, typeOfExt } from "@/lib/mediaTypes";
 import { characterFolder, dbSaved, saveOutputs } from "@/lib/saved/store";
 import { dbTrash, restoreRows, trashRows } from "@/lib/saved/trash";
 import { UPLOAD_AS_KEY, cleanName, uploadRowOf } from "@/lib/saved/upload";
+import { ctNamesOf } from "@/lib/ctExport/photos";
 import { matchCharacter, type CharacterRow } from "@/lib/wardrobeRawIntake";
 import type { R2Head } from "@/lib/r2";
 import type { VideoFacts } from "@/lib/saved/spokenVideo";
@@ -128,11 +129,16 @@ export async function spokenReel(admin: SupabaseClient, who: SpokenCaller, b: Sp
     if (error) throw new Error(`the reel's row read: ${error.message}`);
     return ((data ?? []) as SpokenRow[])[0] ?? null;
   };
+  /** the character the Content Tracker calls `model`: by the name(s) the exports send her under (ctNamesOf — "Anna Lush" is
+   *  its "Anna"), else by her own name */
   const herOf = async (model: string): Promise<{ id: string; name: string }> => {
-    const { data, error } = await admin.from("characters").select("id, name, settings").eq("user_id", account);
+    const { data, error } = await admin.from("characters").select("id, name, settings, agency_names").eq("user_id", account);
     if (error) throw new Error(`characters read: ${error.message}`);
-    const rows: CharacterRow[] = ((data ?? []) as { id: string; name: unknown; settings: { retired?: unknown } | null }[]).map((r) => ({ id: r.id, name: typeof r.name === "string" ? r.name : "", retired: r.settings?.retired === true }));
-    const m = matchCharacter(model, rows);
+    const read = (data ?? []) as { id: string; name: unknown; settings: { retired?: unknown } | null; agency_names?: string[] | null }[];
+    const rows: CharacterRow[] = read.map((r) => ({ id: r.id, name: typeof r.name === "string" ? r.name : "", retired: r.settings?.retired === true }));
+    const known = matchCharacter(model, read.flatMap((r, i) => ctNamesOf(r).map((name) => ({ ...rows[i], name }))));
+    if (known.kind === "one") return { id: known.id, name: rows.find((r) => r.id.toLowerCase() === known.id)!.name };
+    const m = known.kind === "many" ? known : matchCharacter(model, rows);
     if (m.kind === "one") return { id: m.id, name: m.name };
     throw new SpokenRefusal(404, "character_not_found", m.kind === "many" ? `${m.count} characters are named "${model}"` : `no character is named "${model}"`);
   };

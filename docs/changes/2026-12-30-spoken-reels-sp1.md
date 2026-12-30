@@ -19,7 +19,7 @@ Export: both exist, neither is touched.
   storage, its address in `params.upload.sent`. What an MP4 can't hold as it is (ProRes, PCM sound) → `bad_body`.
 - **One row per `source_id`, no migration**: the row's id is made from the account and the `source_id`, so two calls at once meet the primary
   key. A call cut short is finished by the next one. The row is `uploadRowOf`'s (Imported, $0, no character), saved in her top folder.
-- **`model`** = the character's exact name, case aside. Unknown, retired, or two of that name → `character_not_found`.
+- **`model`** = the Content Tracker's name for her (her picked `ct_model`, else her agency names), or her own name, case aside. Unknown, retired, or two of that name → `character_not_found`.
 - **`remove`** = the Lab's Trash (reversible, no file deleted). `used`, nothing changed: counted as Generated / Original, moved or saved in
   another folder, a run or an output that names the file, or the Content Tracker holds it. A read that fails → 500, never "not used".
   Sent again after its own `remove` → back from the Trash; one a person put in the Trash stays there.

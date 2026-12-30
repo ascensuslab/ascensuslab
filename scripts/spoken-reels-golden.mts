@@ -214,6 +214,10 @@ T.characters = [
   { id: ANNA, name: "Anna", user_id: ACC, settings: {} }, { id: ELENA, name: "Elena", user_id: ACC, settings: null },
   { id: uuid(13), name: "Old", user_id: ACC, settings: { retired: true } }, { id: uuid(14), name: "Twin", user_id: ACC, settings: {} }, { id: uuid(15), name: "twin", user_id: ACC, settings: {} },
   { id: uuid(16), name: "Hers", user_id: OTHER, settings: {} },
+  // the Content Tracker's name is not always hers: her agency names, or the one picked for her exports
+  { id: uuid(17), name: "Mia Lush", user_id: ACC, settings: {}, agency_names: ["Mia", "mia "] }, { id: uuid(18), name: "Zoe B", user_id: ACC, settings: { ct_model: "Zoe" }, agency_names: ["Other"] },
+  { id: uuid(19), name: "Old Mia", user_id: ACC, settings: { retired: true }, agency_names: ["Mia"] },
+  { id: uuid(30), name: "Two A", user_id: ACC, settings: {}, agency_names: ["Shared"] }, { id: uuid(31), name: "Two B", user_id: ACC, settings: {}, agency_names: ["shared"] },
 ];
 const [F_ANNA, F_UNI] = [uuid(21), uuid(22)];
 T.saved_folders = [
@@ -304,6 +308,7 @@ const noteOf = (id: string) => (rowOf(id).params as { upload: Row }).upload;
   const mb = 1024 * 1024;
   check("B 3 the sizes: MP4 up to 500 MB, MOV up to 400 (a copy goes through /tmp)", [await said(start("b", { bytes: 500 * mb })), await said(start("b", { bytes: 500 * mb + 1 })), await said(start("b", { type: "video/quicktime", bytes: 400 * mb })), await said(start("b", { type: "video/quicktime", bytes: 400 * mb + 1 }))], [[200, "upload"], [413, "too_big"], [200, "upload"], [413, "too_big"]]);
   check("B 4 her name: case aside; unknown, part of it, retired, another account's, two of them → character_not_found", [await said(start("b", { model: " anna " })), await said(start("b", { model: "Nobody" })), await said(start("b", { model: "Ann" })), await said(start("b", { model: "Old" })), await said(start("b", { model: "Hers" })), await said(start("b", { model: "Twin" }))], [[200, "upload"], ...Array(5).fill([404, "character_not_found"])]);
+  check("B 4b the Content Tracker's name for her (agency names, the picked one), or her own; two carry it → refused", [await said(start("b", { model: "MIA" })), await said(start("b", { model: "Mia Lush" })), await said(start("b", { model: "Zoe" })), await said(start("b", { model: "Shared" }))], [[200, "upload"], [200, "upload"], [200, "upload"], [404, "character_not_found"]]);
   const vague = await post(start("b", { type: "application/octet-stream", name: "IMG_2.MOV" }));
   check("B 5 a type that says nothing → the name's", vague.body.headers, { "Content-Type": "video/quicktime" });
   check("B 6 nothing was written", [writes, S.size], [0, 0]);

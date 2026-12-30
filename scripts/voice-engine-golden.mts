@@ -476,7 +476,7 @@ ok("ELS1 · the pick goes with the run only when it is Eleven Lipsync; the bar r
   assert.deepEqual(voiceRunInputs({ video: VID, characterId: null, s, herVoiceId: null }), { video: VID, target: "es", similarity: 10, lip: "eleven" });
   assert.equal(voiceRunInputs({ video: VID, characterId: HER, s: readVoiceSettings({ text: "hi", lip: "eleven" }), herVoiceId: "v1" }).lip, "eleven", "her line too");
   assert.ok(!("lip" in voiceRunInputs({ video: VID, characterId: null, s: readVoiceSettings({ lip: "latentsync" }), herVoiceId: null })), "LatentSync sends what it always sent");
-  assert.deepEqual(voiceTryRows({ target: "es", similarity: 10, lip: "eleven" }).at(-1), { label: "Lip-sync", value: "Eleven Lipsync" });
+  assert.deepEqual(voiceTryRows({ target: "es", similarity: 10, lip: "eleven" }).at(-1), { label: "Lip-sync", value: "ElevenLabs Lip Sync V1" });
 });
 ok("ELS1 · its outline has its own step alone: a worker that does not know it can only stop, never lip-sync with LatentSync", () => {
   for (const [d, plain] of [[voiceElevenDefinition, voiceDefinition], [voiceElevenResumeDefinition, voiceResumeDefinition]] as const) {
@@ -495,8 +495,8 @@ ok("ELS1 · its price: 302.5 credits a second ($0.055) on the agency's plan, on 
   assert.deepEqual([lipUsdOf("eleven", 10), lipCreditsOf("eleven", 10), lipCreditsOf("latentsync", 10), lipCreditsOf("eleven", null)], [0.55, 3025, null, null]);
   const p = voicePriceOf("dub", "eleven", 17.5, money);
   assert.deepEqual([p.usd, p.credits], [Math.round((dubPriceOf(17.5).usd + 0.9625) * 10000) / 10000, 3938 + 5294]);
-  assert.equal(p.tip, "Dub ≈ 3,938 credits ($0.716) + lip-sync ≈ 5,294 credits ($0.963, Eleven Lipsync) = ≈ $1.68.");
-  assert.match(voicePriceOf("dub", "eleven", null, money).tip, /the lip-sync \(Eleven Lipsync\) 302\.5 ElevenLabs credits \(\$0\.055\) a second of video\.$/);
+  assert.equal(p.tip, "Dub ≈ 3,938 credits ($0.716) + lip-sync ≈ 5,294 credits ($0.963, ElevenLabs Lip Sync V1) = ≈ $1.68.");
+  assert.match(voicePriceOf("dub", "eleven", null, money).tip, /the lip-sync \(ElevenLabs Lip Sync V1\) 302\.5 ElevenLabs credits \(\$0\.055\) a second of video\.$/);
   const line = voicePriceOf("sayOn", "eleven", 15, money, 5);
   assert.deepEqual([line.usd, line.credits], [0.825, 4538], "15 s of reel, not the line's 5 s");
   const ws = voicePriceOf("dub", "eleven", 17, money, null, "wavespeed");
@@ -733,14 +733,14 @@ ok("ELS1 · its request and its answers: done only with a video, a failure in wo
       const JOB: Ans = [202, { lipsync_id: "lipsync_golden1", status: "preparing" }];
       const END: Ans = [200, { lipsync_id: "lipsync_golden1", status: "failed", error: { code: "source_media_unreadable", message: "x", retryable: false } }];
       given({ eleven: [BUSY, JOB], elevenLook: [[200, { status: "queued" }], BUSY, BUSY, [200, { status: "processing" }], END] });
-      assert.equal(errOf(await lipsyncNode.start(ctxOf(), elIn)), "Lip-sync (Eleven Lipsync · ElevenLabs): it couldn't read the reel or the voice.");
+      assert.equal(errOf(await lipsyncNode.start(ctxOf(), elIn)), "Lip-sync (ElevenLabs Lip Sync V1): it couldn't read the reel or the voice.");
       assert.equal(count("eleven"), 2, "a refused start, then one job");
       assert.ok(!calls.some((c) => c.startsWith("lip") || c.startsWith("?")), `WaveSpeed is never asked: ${calls}`);
       assert.deepEqual(saved.at(-1), { job: "lipsync_golden1" });
       assert.deepEqual(sentForm, { video_url: reel, audio_url: reel, model_id: "eleven_lipsync_v1", reference: "Dubbing + Lip-sync · run run-1" });
       // a job kept on the step is looked at again with ElevenLabs, not started again
       given({ elevenLook: [END] });
-      assert.match(errOf(await lipsyncNode.resume!(ctxOf(), elIn, { job: "lipsync_golden1" })), /Eleven Lipsync · ElevenLabs/);
+      assert.match(errOf(await lipsyncNode.resume!(ctxOf(), elIn, { job: "lipsync_golden1" })), /ElevenLabs Lip Sync V1/);
       assert.deepEqual(calls, ["elevenLook"]);
       // no credits, a key without the permission, a 5xx, a cut: asked once, no wait, in words
       for (const [a, re] of [
@@ -753,7 +753,7 @@ ok("ELS1 · its request and its answers: done only with a video, a failure in wo
         assert.match(errOf(await lipsyncNode.start(ctxOf(), elIn)), re);
         assert.deepEqual([calls, waits, saved], [["eleven"], [], []]);
       }
-      assert.ok(isSpent("Lip-sync (Eleven Lipsync · ElevenLabs): there aren't enough ElevenLabs credits left. Top up ElevenLabs."));
+      assert.ok(isSpent("Lip-sync (ElevenLabs Lip Sync V1): there aren't enough ElevenLabs credits left. Top up ElevenLabs."));
       // the finished video's row names the model that made it
       const routed = globalThis.fetch;
       const rows: Record<string, unknown>[] = [];
@@ -765,7 +765,7 @@ ok("ELS1 · its request and its answers: done only with a video, a failure in wo
         globalThis.fetch = routed;
       }
       const r = rows[0] as { model: string; endpoint: string; sampler_backend: string; prompt: string; params: { run: { name: string; estimate: { text: string } } } };
-      assert.deepEqual([r.model, r.endpoint, r.sampler_backend, r.prompt, r.params.run.name, r.params.run.estimate.text], ["elevenlabs/eleven_lipsync_v1", "elevenlabs", "elevenlabs", "Dubbing + Lip-sync · Eleven Lipsync", lipNameOf("eleven"), "≈ $0.055/s of video"]);
+      assert.deepEqual([r.model, r.endpoint, r.sampler_backend, r.prompt, r.params.run.name, r.params.run.estimate.text], ["elevenlabs/eleven_lipsync_v1", "elevenlabs", "elevenlabs", "Dubbing + Lip-sync · ElevenLabs Lip Sync V1", lipNameOf("eleven"), "≈ $0.055/s of video"]);
     });
     await okA("VE7 · her line: ElevenLabs' busy 429 is a wait, its quota and the person's daily cap are not", async () => {
       const { voiceEngineFailure } = await import("@/app/api/webhooks/voice-step/_failure");
@@ -963,7 +963,7 @@ ok("ELS1 · its request and its answers: done only with a video, a failure in wo
     assert.equal(clashOf("failed", "eleven", [{ status: "running", lip: "eleven" }]), RESUME_WORDS.onItsWay("eleven"));
     const el = (lip: Partial<ResumeRow>): ResumeRow[] => [rowsOf()[0], { ...rowsOf()[1], key: VOICE_STEP.eleven, ...lip }];
     assert.equal(relipOf({ ...seen, error: null }, el({ status: "done", error: null }))?.made, "eleven");
-    const failed = resumableOf(seen, el({ error: "Lip-sync (Eleven Lipsync · ElevenLabs): there aren't enough ElevenLabs credits left. Top up ElevenLabs." }));
+    const failed = resumableOf(seen, el({ error: "Lip-sync (ElevenLabs Lip Sync V1): there aren't enough ElevenLabs credits left. Top up ElevenLabs." }));
     assert.deepEqual([failed?.lip, failed?.meant, failed?.why], ["eleven", "eleven", "ElevenLabs has no credits left."]);
     assert.equal(resumeCreditsWords("eleven", 10), "≈ 3,025 ElevenLabs credits.");
     assert.equal(resumeCreditsWords("latentsync", 10), "No ElevenLabs credits.");
