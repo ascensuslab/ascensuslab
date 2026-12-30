@@ -14,7 +14,7 @@ import { tipAttrs } from "@/components/ui/HoverTips";
 import { Icon, Menu } from "@/components/blueprints/bits";
 import { HER_VOICE_HINTS as H } from "@/lib/toolHints";
 import { DUB_TARGET_LANGUAGES } from "@/lib/dubbing/languages";
-import { DUB_MODELS, LIP_MODELS, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, isWsDub, similarityOf, wsTargetOf, type DubModel, type LipModel } from "@/lib/voiceEngine/model";
+import { DUB_MODELS, LIP_MODELS, lipNameOf, MODE_WORDS, SIMILARITY_DEFAULT, SIMILARITY_MAX, SIMILARITY_MIN, VOICE_TEXT_MAX, isWsDub, similarityOf, wsTargetOf, type DubModel, type LipModel } from "@/lib/voiceEngine/model";
 import { Setting } from "@/components/playground/InputsPanel";
 import type { SettingRow } from "@/components/playground/modelPageView";
 import { generateWords } from "@/lib/studio/characterSwap";
@@ -53,7 +53,7 @@ const SIMILARITY_ROW: SettingRow = {
   options: [],
 };
 /** the lip-sync models (VX1 2026-12-17: VEED removed; ELS1 2026-12-22: + Eleven Lipsync, tagged New); the details in the hover tip */
-export const LIP_OPTIONS = LIP_MODELS.map((m) => ({ value: m.id, label: m.name, note: m.temporary ? "Temporary" : m.id === "eleven" ? "New" : undefined, tip: { name: `${m.name} · ${m.via}`, say: `${m.note} ${m.creditsPerSecond !== null ? `${m.creditsPerSecond} credits (≈ $${m.usdPerSecond})` : `$${m.usdPerSecond}`} a second of video.` } }));
+export const LIP_OPTIONS = LIP_MODELS.map((m) => ({ value: m.id, label: m.name, note: m.temporary ? "Temporary" : m.id === "eleven" ? "New" : undefined, tip: { name: lipNameOf(m.id), say: `${m.note} ${m.creditsPerSecond !== null ? `${m.creditsPerSecond} credits (≈ $${m.usdPerSecond})` : `$${m.usdPerSecond}`} a second of video.` } }));
 
 export function VoiceBlock({ v, ready, incoming, onAdd, onOpen }: {
   v: VoiceEngineApi;

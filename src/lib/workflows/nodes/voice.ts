@@ -223,7 +223,7 @@ export const lipsyncNode: NodeDef = {
   kind: "lipsync",
   title: "Lip-sync",
   // the host stays out of the product's words (it is in this file's header): the nodes golden's provider gate
-  description: "The voice onto the reel, the lips moved to it (LatentSync, or Eleven Lipsync when picked).",
+  description: "The voice onto the reel, the lips moved to it (LatentSync, or ElevenLabs Lip Sync V1 when picked).",
   paid: true,
   timeoutS: 5400,
   maxTimeoutS: 5400,
