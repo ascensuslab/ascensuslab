@@ -110,6 +110,7 @@ export async function middleware(request: NextRequest, event?: NextFetchEvent) {
     pathname === "/api/agency/raw-outfits" || // RI1: the agency's raw-outfit intake — an api_tokens bearer, resolved by the route
     pathname === "/api/agency/character-costs" || // CC1: the characters' costs, read by the CRM — its own api_tokens bearer, resolved by the route
     pathname === "/api/agency/saved-reels" || // SR1: the reels to remake in Saved, read by the CRM — its own api_tokens bearer, resolved by the route
+    pathname === "/api/agency/spoken-reels" || // SP1: a model's spoken reel into her Saved folder — its own api_tokens bearer, resolved by the route
     pathname.startsWith("/api/cron") || // Vercel Cron authenticates by CRON_SECRET bearer, not session
     pathname === "/api/workflows/tick" || // pg_cron's minute tick (docs/WORKFLOWS.md): WORKFLOWS_TICK_SECRET bearer
     (process.env.NODE_ENV !== "production" && pathname.startsWith("/dev/")); // MQ1: dev-only previews (app/dev — 404 in production)

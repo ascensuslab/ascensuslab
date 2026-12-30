@@ -11,5 +11,9 @@ export const isCostsTokenName = (name: string | null | undefined): boolean => na
  *  rule, its own exact name — the costs' key never opens it, nor this one the costs. */
 export const SAVED_TOKEN_NAME = `${MACHINE_TOKEN_PREFIX}Saved reels (CRM)`;
 export const isSavedTokenName = (name: string | null | undefined): boolean => name === SAVED_TOKEN_NAME;
+/** The ONE key that brings a model's spoken reel into her Saved folder, and takes it back (POST /api/agency/spoken-reels —
+ *  SP1): the same rule, its own exact name — no other key opens it, and it opens nothing else. */
+export const SPOKEN_TOKEN_NAME = `${MACHINE_TOKEN_PREFIX}Spoken reels (Content Tracker)`;
+export const isSpokenTokenName = (name: string | null | undefined): boolean => name === SPOKEN_TOKEN_NAME;
 export const isMachineTokenName = (name: string | null | undefined): boolean =>
   typeof name === "string" && name.startsWith(MACHINE_TOKEN_PREFIX);
