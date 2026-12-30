@@ -2,7 +2,7 @@ import { NextResponse, after, type NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { errorMessage } from "@/lib/apiRoute";
 import { API_TOKENS_MIGRATION, checkToken, type TokenCheck, type TokenRefusal } from "@/lib/mcp/auth";
-import { isCostsTokenName, isSavedTokenName } from "@/lib/mcp/machineKey";
+import { isCostsTokenName, isSavedTokenName, isSpokenTokenName } from "@/lib/mcp/machineKey";
 import { OWNER_IDS_UNREAD, OwnerIdsUnread } from "@/lib/storageOwners";
 import { R2_PUBLIC, headR2, putBytesToR2 } from "@/lib/r2";
 import { actorOf } from "@/lib/team";
@@ -73,6 +73,8 @@ export async function POST(req: NextRequest) {
   if (isCostsTokenName(t.tokenName)) return no(403, "wrong_key", "this key only reads the characters' costs");
   // SR1: nor does the Saved reels' key write anything
   if (isSavedTokenName(t.tokenName)) return no(403, "wrong_key", "this key only reads the reels in Saved");
+  // SP1: the spoken reels' key files nothing in the Library
+  if (isSpokenTokenName(t.tokenName)) return no(403, "wrong_key", "this key only sends spoken reels to Saved");
   const account = t.userId;
 
   const declared = Number(req.headers.get("content-length") ?? "");
