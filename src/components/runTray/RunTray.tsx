@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useTeam } from "@/lib/useTeam";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { isResizedUrl } from "@/lib/smallPicture";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { posterUrlOf } from "@/lib/poster";
 import { TRAY_COPY, TRAY_ROWS, isMoving, trayLineOf, type TrayRun } from "@/lib/runTray/model";
@@ -72,7 +73,7 @@ function Still({ r }: { r: TrayRun }) {
           loading="lazy"
           decoding="async"
           onError={(e) => {
-            if (/\/cdn-cgi\/image\//.test(e.currentTarget.src)) thumbFallback(e);
+            if (isResizedUrl(e.currentTarget.src)) thumbFallback(e);
             else setBad(src);
           }}
         />

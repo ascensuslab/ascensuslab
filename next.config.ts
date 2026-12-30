@@ -52,6 +52,8 @@ const nextConfig: NextConfig = {
     "/api/models/run": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     // Posters (2026-10-06): the on-demand route, the settle's three callers, the trending copy
     "/api/media/poster": ["./node_modules/ffmpeg-static/ffmpeg"],
+    // CF1 (2026-12-30): a grid's small picture is made with sharp
+    "/api/media/small": [...SHARP_LINUX],
     "/api/webhooks/atlas": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],
     "/api/cron/reconcile": ["./node_modules/ffmpeg-static/ffmpeg", ...SHARP_LINUX],

@@ -5,6 +5,7 @@
 
 import type { SyntheticEvent } from "react";
 import { BRAND } from "@/lib/brand";
+import { SMALL_PICTURES_ON, SMALL_ROOT, isResizedUrl, originalOfResized } from "@/lib/smallPicture";
 
 // mirrors CardMedia's VIDEO_URL_RE (kept local — CardMedia imports us)
 const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;
@@ -12,16 +13,17 @@ const VIDEO_RE = /\.(mp4|webm)(\?|$)/i;
 // the public storage host (BRAND.storageUrl — the same value on the server and in the browser, so a server-rendered
 // thumb and the hydrated one agree; CLOUDFLARE_R2_PUBLIC_URL is deliberately not read)
 const STORAGE = BRAND.storageUrl;
-const PREFIX_RE = /\/cdn-cgi\/image\/[^/]+/;
 
 /** Standard widths only — a small set keeps the edge cache hot and the per-month "unique transformation" count
  *  (billing unit) low. 400 is the grid ceiling; 1200 is the crisp Studio stage preview (~60 KB AVIF vs 4 MB PNG). */
 export type ThumbWidth = 64 | 200 | 400 | 1200;
 
-/** Resized-variant URL. Non-storage URLs, videos and data: URIs pass through. */
+/** Resized-variant URL. Non-storage URLs, videos and data: URIs pass through. CF1: with SMALL_PICTURES_ON the three grid
+ *  widths are our own stored copies (smallPicture.ts); the 1200 px one stays Cloudflare's. */
 export function thumbUrl(url: string, width: ThumbWidth): string {
   if (!url.startsWith(STORAGE + "/")) return url;
   if (VIDEO_RE.test(url)) return url;
+  if (SMALL_PICTURES_ON && width < 1200) return `${STORAGE}/${SMALL_ROOT}/${width}${url.slice(STORAGE.length)}`;
   const q = width >= 1200 ? 85 : 78;
   return `${STORAGE}/cdn-cgi/image/width=${width},quality=${q},format=auto${url.slice(STORAGE.length)}`;
 }
@@ -102,8 +104,8 @@ export function crispSrcSet(url: string, cssWidth: number, fileWidth: number | n
   return ws.map((w) => `${crispUrl(url, w)} ${w}w`).join(", ");
 }
 
-/** onError fallback: a failed transform swaps back to the original, once. */
+/** onError fallback: a failed resize swaps back to the original, once. */
 export function thumbFallback(e: SyntheticEvent<HTMLImageElement>) {
   const img = e.currentTarget;
-  if (PREFIX_RE.test(img.src)) img.src = img.src.replace(PREFIX_RE, "");
+  if (isResizedUrl(img.src)) img.src = originalOfResized(img.src);
 }
