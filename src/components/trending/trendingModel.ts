@@ -17,6 +17,7 @@ import { savedOnDate, TEAM_COPY } from "@/lib/team";
 import { keysOfItem } from "@/lib/trending/marks";
 import type { AccountType, AccountTypeProfile, AccountTypeRef, TrendingCopy, TrendingItem, TrendingProfile, TrendingStats } from "@/lib/trending/types";
 import type { LbItem, LbRow } from "@/components/lightbox/lightboxModel";
+import type { SavedNote } from "@/lib/saved/note";
 import { SAVED_COPY, entryMedia, pictureRef, type SavedEntryFile } from "@/lib/saved/model";
 import { trendingMediaId } from "@/lib/mediaIds";
 import { HUB_NO_CONNECTION, isHubNoConnection } from "@/lib/trending/hubCalls";
@@ -461,11 +462,13 @@ export function perFollowerOf(s: Pick<TrendingStats, "views" | "followers"> | nu
   const r = s.views / s.followers;
   return `${r < 10 ? r.toFixed(1) : Math.round(r).toLocaleString("en-US")}×`;
 }
+// one formatter for the page (RG1): toLocaleDateString builds one per call
+const DAY_UTC = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 /** "3 Dec 2026" (UTC); "" when the date does not parse */
 export function dayOf(iso: string | null | undefined): string {
   const t = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(t)) return "";
-  return new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  return DAY_UTC.format(t);
 }
 /** the lightbox's engagement rows, in order — a number not known is left out */
 export function statRowsOf(s: TrendingStats | null): LbRow[] {
@@ -660,6 +663,8 @@ export type ReelTile = {
   /** Saved only: who saved it into the folder and when (team mode), a bookmark tag bottom-left beside the network glyph —
    *  a different fact from `by` (who brought the trend into the app) */
   savedBy?: { name: string; date: string; tip: string } | null;
+  /** SN1, Saved only: what is asked for from this content (the note on its save) */
+  note?: SavedNote | null;
   mark: TileMark;
   handle: string;
   href: string | null;

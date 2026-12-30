@@ -40,6 +40,7 @@ import { thumbUrl, type ThumbWidth } from "@/lib/thumb";
 // the chain (SP-W5 14): one pure function, shared with the Trending view's answer (lib/tileStill.ts)
 import { stillSteps } from "@/lib/tileStill";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { loadAhead } from "@/lib/ui/loadAhead";
 import { audibleOf, followVolume, useAppVolume } from "@/lib/ui/volume";
 
 /** Probes (step 4) loading at once, app-wide — ~26 metadata loads at once reset the CDN. */
@@ -393,6 +394,7 @@ export default function VideoStill({
           key={imgUrl}
           src={imgUrl}
           alt=""
+          ref={loadAhead}
           loading="lazy"
           decoding="async"
           draggable={false}

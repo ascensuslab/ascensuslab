@@ -129,6 +129,14 @@ export class MemSaved implements SavedDb {
     this.saveRows = this.saveRows.filter((s) => !(s.user_id === userId && ids.includes(s.id)));
     return before - this.saveRows.length;
   }
+  async setNote(userId: string, ids: readonly string[], note: string | null) {
+    const hit = this.saveRows.filter((x) => x.user_id === userId && ids.includes(x.id));
+    for (const s of hit) s.note = note;
+    return hit.length;
+  }
+  async notesOf(userId: string, ids: readonly string[]) {
+    return this.saveRows.filter((x) => x.user_id === userId && ids.includes(x.id)).map((x) => ({ id: x.id, note: x.note }));
+  }
   async moveSaves(userId: string, ids: readonly string[], to: string, from: string) {
     let n = 0;
     for (const s of this.saveRows)

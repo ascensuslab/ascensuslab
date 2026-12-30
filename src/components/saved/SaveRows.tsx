@@ -17,6 +17,7 @@ import { TEAM_COPY } from "@/lib/team";
 import { onOutputsChanged } from "@/components/saved/useSaved";
 import { UNSAVE_COPY, UnsaveGlyph, postTargetsOf, savedCountOf, unsaveNow } from "@/components/saved/unsave";
 import { COUNT_AS_COPY, type UploadClass } from "@/lib/saved/upload";
+import { NoteRows, type LbNote } from "@/components/saved/SavedNote";
 
 /** what a page tells the lightbox about Saved (absent = no Saved rows at all) */
 export type LbSaved = {
@@ -43,6 +44,10 @@ export type LbSaved = {
   removeLabel?: string;
   /** who saved the open reel / output and when — "Daniel · 4 Nov" (team mode only — null / absent = no row) */
   byOf?: (itemId: string) => string | null;
+  /** SN1 the Saved tab: the open reel's saves in this view, each with its note (absent = no note rows) */
+  notesOf?: (itemId: string) => LbNote[];
+  /** SN1: after a note was written (the page re-reads) */
+  onNoted?: () => void;
   /** UA1 the Saved tab: what the open output counts as when it is an uploaded file (null = not an upload — no row) */
   countsAsOf?: (rowId: string) => UploadClass | null;
   /** UA1: count the open upload as Generated / Original / back to Imported (the page re-reads) */
@@ -138,6 +143,11 @@ export function SaveToRow({ itemId, characterId, phone = false, onSaved, onUnsav
       )}
     </>
   );
+}
+
+/** SN1: the note, at the top of the details (Saved only) */
+export function SavedNotes({ itemId, ctx, phone = false }: { itemId: string; ctx: LbSaved; phone?: boolean }) {
+  return ctx.notesOf ? <NoteRows notes={ctx.notesOf(itemId)} phone={phone} onEdited={ctx.onNoted} /> : null;
 }
 
 /** the Saved context: In: · Move to… · Remove from folder */

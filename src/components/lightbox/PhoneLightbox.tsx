@@ -40,7 +40,7 @@ import { MakingCaption, MakingFor, type Making } from "@/components/trending/cop
 import { DoManuallyPhone, SlidersGlyph, manualTargetOf } from "@/components/trending/copy/DoManually";
 import { OPEN_COPY } from "@/components/studio/fromRow";
 import { CS_COPY } from "@/components/trending/copy/copyModel";
-import { SaveToRow, SavedInRows, type LbSaved } from "@/components/saved/SaveRows";
+import { SaveToRow, SavedInRows, SavedNotes, type LbSaved } from "@/components/saved/SaveRows";
 import { isUuid } from "@/lib/saved/model";
 import { EditGlyph } from "@/components/lightbox/LightboxEditors";
 import { EDIT_COPY, type EditKind } from "@/lib/editedMediaModel";
@@ -357,6 +357,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               {CS_COPY.done}
             </button>
           </div>
+          {saved?.notesOf && <SavedNotes key={`nt:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <MakingCaption m={mk} phone />
           <div className="rows">
             {mk.rows.map((r) => (
@@ -393,6 +394,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
             <span className="a">{item.name}</span>
             <span className="b">{item.sub ?? LB_COPY.onTrending}</span>
           </div>
+          {saved?.notesOf && <SavedNotes key={`nt:${item.id}`} phone itemId={item.id} ctx={saved} />}
           <span className="lab">{LB_COPY.reel}</span>
           <div className="rows">
             {item.info.map((r) => (
@@ -443,6 +445,7 @@ export default function PhoneLightbox({ items, index, onOpen, variant = "feed", 
               </span>
             ))}
           </div>
+          {fsave && fsaved?.notesOf && <SavedNotes key={`nt:${fsave}`} phone itemId={fsave} ctx={fsaved} />}
           {/* Open in the Studio — exactly as sent; nothing spent. LD1 (2026-12-17, Adam): the sheet's first action and its
               black one (the desktop panel's order); Download original under it, outlined */}
           {item.studio && (

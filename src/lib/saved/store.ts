@@ -98,6 +98,7 @@ import type { R2Head } from "@/lib/r2";
 import type { TrendingItem } from "@/lib/trending/types";
 import { isMissingColumn } from "@/lib/saved/trashModel";
 import { EDIT_MODE } from "@/lib/editedMediaModel";
+import { addToNote, joinNotes } from "@/lib/saved/note";
 import { UPLOAD_MODEL, uploadClassOfAs, type UploadSets } from "@/lib/saved/upload";
 import { ROW_COLUMNS, type GenRow } from "@/lib/jobs";
 import { trashDelete } from "@/lib/trash/store";
@@ -146,6 +147,10 @@ export interface SavedDb {
   deleteSaves(userId: string, ids: readonly string[], trash?: { label: string }): Promise<number>;
   /** CT-8: only the pointers still in `from` move (a move of the same saves at the same time takes each once) → how many moved */
   moveSaves(userId: string, ids: readonly string[], to: string, from: string): Promise<number>;
+  /** SN1: these saves' note, written over (null = none) → how many rows took it (0 = no such save of theirs) */
+  setNote(userId: string, ids: readonly string[], note: string | null): Promise<number>;
+  /** SN1: these saves' notes (only the ones that are theirs) */
+  notesOf(userId: string, ids: readonly string[]): Promise<{ id: string; note: string | null }[]>;
   /** the ids the trending store holds (a save needs the row — the FK) */
   storedIds(ids: readonly string[]): Promise<Set<string>>;
   /** the items as the store answers them (deleted ones too — a saved reel stays visible), + the user's `copies` */
@@ -781,9 +786,15 @@ export async function saveItems(db: SavedDb, userId: string, folderId: string, i
     return !!it && it.type === "carousel" && t.index < it.media.length;
   };
   const missing = want.filter((t) => !ok(t)).map((t) => t.ref);
-  const there = new Set((posts.length ? await db.saves(userId, { folderIds: [folderId], itemIds: posts }) : []).map(pointerOf));
+  const held = posts.length ? await db.saves(userId, { folderIds: [folderId], itemIds: posts }) : [];
+  const there = new Set(held.map(pointerOf));
   const fresh = want.filter((t) => ok(t) && !there.has(pointerKey(t.id, t.index)));
   const saved = fresh.length ? await db.insertSaves(userId, fresh.map((t) => ({ folder_id: folderId, item_id: t.id, media_index: t.index, character_id: characterId, note }))) : 0;
+  // SN1: a note given to items already here: it is added to theirs (what they hold stays)
+  if (note) {
+    const asked = new Set(want.map((t) => pointerKey(t.id, t.index)));
+    await addNotes(db, userId, held.filter((s) => asked.has(pointerOf(s) ?? "")), note);
+  }
   // SV2a: each new picture pointer keeps its own copy of the picture — after the answer (a failed pin = file null)
   const pins = fresh.filter((t) => t.index >= 0 && media.has(t.id)).map((t) => ({ folder_id: folderId, item: media.get(t.id)!, index: t.index }));
   if (saved && pins.length) db.pin(userId, pins);
@@ -959,6 +970,32 @@ export async function unsave(db: SavedDb, userId: string, folderId: string | nul
   return { removed };
 }
 
+/** SN1: one save's note (the lightbox's Edit); a save that is gone → a 404 in words */
+export async function setSaveNote(db: SavedDb, userId: string, id: string, note: string | null): Promise<{ id: string; note: string | null }> {
+  if (!(await db.setNote(userId, [id], note))) throw new SavedRefusal(SAVED_ERR.noSave, 404);
+  return { id, note };
+}
+/** SN1: a note added to these saves (note.ts addToNote), the ones that end up with the same text in one write → how many
+ *  took it, and how many were already full */
+async function addNotes(db: SavedDb, userId: string, saves: readonly { id: string; note: string | null }[], note: string): Promise<{ added: number; full: number }> {
+  const by = new Map<string, string[]>();
+  let full = 0;
+  for (const s of saves) {
+    const next = addToNote(s.note, note);
+    if (next === null) full++;
+    else by.set(next, [...(by.get(next) ?? []), s.id]);
+  }
+  let added = 0;
+  for (const [text, ids] of by) added += await db.setNote(userId, ids, text);
+  return { added, full };
+}
+/** SN1: Select mode's note, added to each picked save; none of them there any more → a 404 in words */
+export async function addSaveNotes(db: SavedDb, userId: string, ids: readonly string[], note: string): Promise<{ added: number; full: number }> {
+  const held = await db.notesOf(userId, ids);
+  if (!held.length) throw new SavedRefusal(SAVED_ERR.noSave, 404);
+  return addNotes(db, userId, held, note);
+}
+
 /** from one folder to another: a reel / an output already in `to` keeps that pointer and loses the one in `from`.
 *  `<id>#<n>` moves that picture's pointer only (the whole post's stays), a bare id the whole post's. */
 export async function moveItems(db: SavedDb, userId: string, from: string, to: string, ids: readonly string[], generationIds: readonly string[] = []): Promise<{ moved: number; already: number; folder: { id: string; path: string } }> {
@@ -986,6 +1023,13 @@ export async function moveItems(db: SavedDb, userId: string, from: string, to: s
     if (!s.file || !there.has(targetOf(s))) continue;
     const kept = inTo.find((x) => targetOf(x) === targetOf(s));
     if (kept && !kept.file) await db.setFile(userId, { id: kept.id }, s.file);
+  }
+  // SN1: and its note joins the kept one's
+  for (const s of leaving) {
+    if (!s.note || !there.has(targetOf(s))) continue;
+    const kept = inTo.find((x) => targetOf(x) === targetOf(s));
+    const note = kept ? joinNotes(kept.note, s.note) : null;
+    if (kept && note !== kept.note) await db.setNote(userId, [kept.id], note);
   }
   const moved = move.length ? await db.moveSaves(userId, move, to, from) : 0;
   if (drop.length) await db.deleteSaves(userId, drop);
@@ -1426,6 +1470,24 @@ export function dbSaved(admin: SupabaseClient, team: { by?: string | null; colum
         n += (data ?? []).length;
       }
       return n;
+    },
+    async setNote(userId, ids, note) {
+      let n = 0;
+      for (const part of chunks(ids, 100)) {
+        const { data, error } = await admin.from("saved_items").update({ note }).eq("user_id", userId).in("id", part as string[]).select("id");
+        check(error, "note write");
+        n += (data ?? []).length;
+      }
+      return n;
+    },
+    async notesOf(userId, ids) {
+      const out: { id: string; note: string | null }[] = [];
+      for (const part of chunks(ids, 100)) {
+        const { data, error } = await admin.from("saved_items").select("id, note").eq("user_id", userId).in("id", part as string[]);
+        check(error, "note read");
+        out.push(...((data ?? []) as { id: string; note: string | null }[]));
+      }
+      return out;
     },
     async storedIds(ids) {
       const out = new Set<string>();
