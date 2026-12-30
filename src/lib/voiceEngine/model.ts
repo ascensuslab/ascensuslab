@@ -65,7 +65,7 @@ export const LIP_MODELS: readonly LipModelInfo[] = [
   },
   {
     id: "eleven",
-    name: "Eleven Lipsync",
+    name: "ElevenLabs Lip Sync V1",
     via: "ElevenLabs",
     model: "elevenlabs/eleven_lipsync_v1",
     atlas: null,
@@ -78,8 +78,11 @@ export const LIP_MODELS: readonly LipModelInfo[] = [
 ];
 export const DEFAULT_LIP: LipModel = "latentsync";
 export const lipInfo = (id: LipModel): LipModelInfo => LIP_MODELS.find((m) => m.id === id) ?? LIP_MODELS[0];
-/** the model and who runs it, as errors and the row name it: "LatentSync · WaveSpeed" */
-export const lipNameOf = (id: LipModel): string => `${lipInfo(id).name} · ${lipInfo(id).via}`;
+/** the model and who runs it, as errors and the row name it: "LatentSync · WaveSpeed"; once when the name says who (ELS3) */
+export const lipNameOf = (id: LipModel): string => {
+  const { name, via } = lipInfo(id);
+  return name.startsWith(via) ? name : `${name} · ${via}`;
+};
 export const isLipModel = (v: unknown): v is LipModel => LIP_MODELS.some((m) => m.id === v);
 export const LATENTSYNC_MODEL = lipInfo("latentsync").model;
 /** the lip-sync's ElevenLabs credits for a video of `seconds` (null: not one that uses credits, or the length is not known) */
@@ -218,10 +221,10 @@ export const voiceResumeDefinition: WorkflowDefinition = {
  *  is taken up again by the new worker (its voice kept); it never lip-syncs with LatentSync instead. */
 const elevenOutline = (d: WorkflowDefinition): WorkflowDefinition => ({
   ...d,
-  description: d.description?.replace("LatentSync on WaveSpeed", "Eleven Lipsync"),
-  inputs: [...d.inputs, { key: "lip", type: "text", widget: "text", label: "Lip-sync", required: true, maxLength: 12, note: "eleven = Eleven Lipsync" }],
+  description: d.description?.replace("LatentSync on WaveSpeed", lipInfo("eleven").name),
+  inputs: [...d.inputs, { key: "lip", type: "text", widget: "text", label: "Lip-sync", required: true, maxLength: 12, note: `eleven = ${lipInfo("eleven").name}` }],
   steps: d.steps.map((x) =>
-    x.key === VOICE_STEP.latentsync ? { ...x, key: VOICE_STEP.eleven, title: "Lip-sync · Eleven Lipsync", with: { ...x.with, lip: "$inputs.lip" } } : x,
+    x.key === VOICE_STEP.latentsync ? { ...x, key: VOICE_STEP.eleven, title: `Lip-sync · ${lipInfo("eleven").name}`, with: { ...x.with, lip: "$inputs.lip" } } : x,
   ),
   outputs: [{ key: "video", from: `$steps.${VOICE_STEP.eleven}.outputs.video` }],
 });

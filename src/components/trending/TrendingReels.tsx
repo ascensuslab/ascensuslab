@@ -61,9 +61,11 @@ import { thumbFallback, thumbUrl } from "@/lib/thumb";
 // SP-W5 14: the width the Trending view's answer names the first tiles' files at (lib/tileStill.ts tileStillOf)
 import { TILE_THUMB_WIDTH } from "@/lib/tileStill";
 import TileTag from "@/components/ui/TileTag";
+import { NoteTag } from "@/components/saved/SavedNote";
 import { UNSAVE_COPY, UnsaveMark } from "@/components/saved/unsave";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { STRIP_MARKS } from "@/components/shell/dest";
+import { loadAhead } from "@/lib/ui/loadAhead";
 import { dragAction, dragPressOf, holdAction, holdOnDragTile, paintAction, usePaint, useHold, type DragPress, type HoldPointer, type Paint } from "@/lib/ui/useHold";
 import { audibleOf, toggleVolumeMuted, useAppVolume } from "@/lib/ui/volume";
 import { ageShort, agoOf, dayOf, PLATFORM_PATH, regionTag, SPEAKER_PATH, TR_COPY, type Platform, type ReelTile, type TrSort } from "@/components/trending/trendingModel";
@@ -378,7 +380,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
       >
         {media?.url && media.kind === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
-          <img className="tr-media" src={thumbUrl(media.url, TILE_THUMB_WIDTH)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
+          <img ref={loadAhead} className="tr-media" src={thumbUrl(media.url, TILE_THUMB_WIDTH)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : media?.url ? (
           <VideoStill
             key={media.url}
@@ -450,6 +452,7 @@ export const ReelTileView = memo(function ReelTileView({ t, id, media: first, sq
             <PlatformGlyph platform={t.platform} size={15} />
           </span>
         )}
+        {!ofm && !mix && t.note && <NoteTag note={t.note} />}
         {!ofm && t.savedBy && (
           <TileTag
             tag={t.savedBy}
@@ -578,7 +581,7 @@ function MarkTag({ mark }: { mark: NonNullable<ReelTile["mark"]> }) {
 /** the mix preview's top-left stack, under EN1's region / who-added row (`solo` = no such row: it takes the corner):
  *  the ↗ badge, then our character's chip (EN1's, in the stack's flow) */
 function MixTopLeft({ t, solo }: { t: ReelTile; solo: boolean }) {
-  if (!t.ofm.multiplier && !t.chip) return null;
+  if (!t.ofm.multiplier && !t.chip && !t.note) return null;
   return (
     <span className={`tr-x-tl${solo ? " solo" : ""}`}>
       <BigBadge t={t} />
@@ -593,6 +596,7 @@ function MixTopLeft({ t, solo }: { t: ReelTile; solo: boolean }) {
           <span className="nm">{t.chip.name}</span>
         </span>
       )}
+      {t.note && <NoteTag note={t.note} />}
     </span>
   );
 }
@@ -638,6 +642,7 @@ function OfmOverlay({ t, v }: { t: ReelTile; v: OfmView }) {
             {TR_COPY.queued}
           </span>
         )}
+        {t.note && <NoteTag note={t.note} />}
         {t.savedBy && <TileTag tag={t.savedBy} className="tr-sv" icon={<Svg d={BOOKMARK_PATH} size={10} sw={2.6} />} />}
       </span>
       <span className="tr-o-b">
@@ -682,7 +687,7 @@ function SlideTile({ id, n, total, media, open, off, onOpen }: { id: string; n: 
       >
         {media.kind === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element -- own-storage pictures use Cloudflare Image Transformations; external URLs pass through unchanged
-          <img className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
+          <img ref={loadAhead} className="tr-media" src={thumbUrl(media.url, 400)} onError={thumbFallback} alt="" loading="lazy" decoding="async" />
         ) : (
           <VideoStill src={media.url} poster={media.poster_url} thumbWidth={400} className="tr-media" />
         )}

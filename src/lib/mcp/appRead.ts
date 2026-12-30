@@ -415,6 +415,7 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
       if (a.source === "saved") {
         const { dbSaved, listSaved, tree } = await import("@/lib/saved/store");
         const { entryMedia, entryIdOf } = await import("@/lib/saved/model");
+        const { noteOfSaves } = await import("@/lib/saved/note");
         const db = dbSaved(ctx.admin, { columns: !!ctx.actorColumns });
         const offset = a.cursor && /^\d{1,6}$/.test(a.cursor) ? Number(a.cursor) : 0;
         // AO3 (12-18, his blank-chat test: a character's subfolders were not listed — the tree's children were left out):
@@ -452,11 +453,15 @@ export function registerAppRead(server: McpServer, ctx: McpCtx): void {
               // a picture saved with its own copy (our storage: saved_items.file) is used by that URL; the rest by its ref
               posts: list.entries.map((e) => {
                 const shown = e.file ? entryMedia(e) : null;
+                // SN1: what the person who saved it asks for (their words, the outfit to wear)
+                const asked = noteOfSaves(e.saves);
                 return {
                   ...postView(e.item),
                   saved_as: entryIdOf(e),
                   ...(e.slide !== null ? { picture: e.slide + 1 } : {}),
                   ...(shown ? { file: { url: shown.url, kind: shown.kind } } : {}),
+                  ...(asked?.words ? { note: asked.words } : {}),
+                  ...(asked?.outfit ? { outfit: asked.outfit } : {}),
                 };
               }),
               outputs: list.outputs.map((o) => ({ generation_id: o.row.id, model: o.row.model, ...(cut(o.row.prompt, 200) ? { prompt: cut(o.row.prompt, 200) } : {}), files: filesOfRow(o.row.image_urls) })),

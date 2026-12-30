@@ -166,6 +166,76 @@ span.svd-cv{cursor:default}
 .svd-picker .ft{height:48px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;box-shadow:inset 0 1px 0 var(--m-edge)}
 .svd-picker .ft .er{flex:1;min-width:0;font-size:11.5px;line-height:1.35;color:var(--m-red);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 
+/* ── SN1 · the note of a save, and the outfit to wear (SavedNote.tsx) ── */
+/* over the picker's buttons: the words, then the outfit's button (its picture once there is one) */
+.svd-note{flex:none;padding:10px;box-sizing:border-box;box-shadow:inset 0 1px 0 var(--m-edge);display:flex;flex-direction:column;gap:6px}
+.svd-of.over .gr{background:var(--m-sel)}
+.svd-note textarea{appearance:none;box-sizing:border-box;display:block;width:100%;min-height:50px;max-height:101px;margin:0;border:0;border-radius:6px;padding:8px 10px;background:transparent;
+  box-shadow:inset 0 0 0 1px var(--m-edge-2);resize:none;outline:none;font:inherit;font-size:12.5px;line-height:17px;color:var(--m-ink);overflow-y:auto;scrollbar-width:none}
+.svd-note textarea:focus{box-shadow:inset 0 0 0 1.5px var(--m-ink)}
+.svd-note.over textarea{background:var(--m-sel)}
+.svd-note textarea::-webkit-scrollbar{display:none}
+.svd-note textarea::placeholder{color:var(--m-mute)}
+.svd-note .at{appearance:none;flex:none;height:32px;padding:0 10px;border:0;border-radius:6px;background:var(--m-sel);display:flex;align-items:center;justify-content:center;gap:7px;font:inherit;
+  font-size:12.5px;font-weight:500;color:var(--m-ink);cursor:pointer;white-space:nowrap}
+.svd-note .at:hover{background:var(--m-glass-2)}
+.svd-note .at[aria-disabled="true"]{cursor:default;color:var(--m-mute)}
+.svd-note .of{flex:none;display:flex;align-items:center;border-radius:6px;background:var(--m-sel)}
+.svd-note .of .im{appearance:none;flex:1;min-width:0;padding:4px;border:0;background:none;display:flex;align-items:center;gap:10px;font:inherit;font-size:12.5px;font-weight:500;color:var(--m-ink);
+  text-align:left;cursor:pointer}
+.svd-note .of img{flex:none;width:36px;height:48px;border-radius:4px;object-fit:cover;background:var(--m-tile)}
+.svd-note .of .x{appearance:none;flex:none;width:32px;height:32px;margin-right:6px;padding:0;border:0;border-radius:5px;background:none;color:var(--m-mute);display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.svd-note .of .x:hover{background:var(--m-glass-2);color:var(--m-ink)}
+/* the phone's lightbox gives its buttons the text's colour (.plb-root button): white words on the white Save */
+.plb-root .svd-pri{color:var(--m-on-btn)}
+.svd-note.big{box-shadow:none}
+.svd-note.big textarea{max-height:169px}
+.svd-note.big .of img{width:52px;height:69px}
+/* the outfit's choice, in the popover's place */
+.svd-of .bk{appearance:none;height:28px;margin-left:-8px;padding:0 8px 0 4px;border:0;border-radius:5px;background:transparent;display:flex;align-items:center;gap:4px;font:inherit;
+  color:inherit;cursor:pointer}
+.svd-of .bk:hover{background:var(--m-glass-2)}
+.svd-of .who{flex:none;display:flex;gap:4px;padding:4px 10px;overflow-x:auto;scrollbar-width:none}
+.svd-of .who::-webkit-scrollbar,.svd-of .gr::-webkit-scrollbar{display:none}
+.svd-of .who button{appearance:none;flex:none;height:26px;padding:0 9px;border:0;border-radius:5px;background:transparent;display:flex;align-items:center;gap:6px;font:inherit;font-size:12px;
+  color:var(--m-mute);cursor:pointer;white-space:nowrap}
+.svd-of .who button:hover{background:var(--m-glass-2)}
+.svd-of .who button.on{background:var(--m-sel);color:var(--m-ink);font-weight:600}
+.svd-of .who img{width:16px;height:16px;margin-left:-3px;border-radius:3px;object-fit:cover}
+.svd-of .gr{flex:1;min-height:0;overflow:auto;scrollbar-width:none;padding:4px 10px 10px;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;align-content:start;align-items:start;grid-auto-rows:max-content}
+.svd-of .gr button{appearance:none;position:relative;aspect-ratio:3/4;min-width:0;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--m-tile);cursor:pointer;font:inherit;
+  color:var(--m-mute)}
+.svd-of .gr .im img{display:block;width:100%;height:100%;object-fit:cover}
+.svd-of .gr .im:hover img{opacity:.85}
+.svd-of .gr .im.on::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--m-ink)}
+.svd-of .gr .up{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:11.5px;font-weight:500;background:var(--m-sel)}
+.svd-of .gr .up:hover{color:var(--m-ink)}
+.svd-of .gr .em{grid-column:2/-1;align-self:center;padding:0 6px;font-size:12px;line-height:1.4;color:var(--m-mute)}
+/* the details' top: the words, the outfit, Edit */
+.svd-nb{flex:none;margin:8px 0 0;padding:8px;border-radius:5px;background:var(--m-sel);display:flex;flex-direction:column;gap:6px;min-width:0}
+.svd-nb .nh{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;font-weight:600;color:var(--m-mute)}
+.svd-nb .nh svg{flex:none}
+.svd-nb .nh .l{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svd-nb .ed{appearance:none;flex:none;margin:-4px -4px -4px 0;padding:4px;border:0;border-radius:4px;background:none;font:inherit;font-weight:500;color:var(--m-mute);cursor:pointer}
+.svd-nb .ed:hover{color:var(--m-ink)}
+.svd-nb p{margin:0;font-size:13px;line-height:1.45;color:var(--m-ink);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.svd-nb .nf{display:flex;align-items:center;gap:10px;color:var(--m-ink);text-decoration:none;font-size:12.5px;font-weight:500}
+.svd-nb .nf img{width:66px;height:88px;flex:none;border-radius:4px;object-fit:cover;background:var(--m-tile)}
+.svd-nb .nf:hover span{text-decoration:underline;text-underline-offset:2px}
+.svd-na{appearance:none;flex:none;height:34px;margin:8px 0 0;padding:0 10px;border:0;border-radius:5px;background:var(--m-sel);display:flex;align-items:center;gap:8px;font:inherit;font-size:12.5px;
+  font-weight:500;color:var(--m-ink);cursor:pointer;text-align:left}
+.svd-na:hover{background:var(--m-glass-2)}
+.plb-root .svd-nb.ph{margin:0;padding:12px}
+.svd-nb.ph .nh{font-size:13px}
+.svd-nb.ph .ed{margin:-12px -10px -12px 0;padding:12px 10px}
+.svd-nb.ph p{font-size:15px}
+.svd-nb.ph .nf{font-size:14px}
+.plb-root .svd-na.ph{height:44px;margin:0;padding:0 12px;font-size:14px}
+/* the editor opened from the phone's lightbox: over it */
+.svd-nsheet .hl-sheet-scrim{z-index:70}
+.svd-nsheet .hl-sheet{z-index:71}
+
 /* ── the lightbox's rows (Lightbox's .lb-panel .dl.ol look; the phone sheet's .ol.big) ── */
 .lb-panel .dl.svd-save,.lb-panel .dl.svd-move,.lb-panel .dl.svd-rm{font-weight:500}
 .lb-panel .dl.svd-save svg,.lb-panel .dl.svd-move svg{opacity:.8}
@@ -228,6 +298,14 @@ span.svd-cv{cursor:default}
   .svd-picker.ph .rw.each .sp{font-size:12.5px}
   .svd-picker.ph .nf{height:44px;font-size:15px}
   .svd-picker.ph .nf input{font-size:16px}
+  .svd-note.ph{padding:10px 0;gap:8px}
+  .svd-note.ph textarea{padding:10px 12px;font-size:16px;line-height:20px;max-height:120px}
+  .svd-note.ph .at{height:44px;font-size:14px}
+  .svd-note.ph .of .im{font-size:14px}
+  .svd-note.ph .of .x{width:44px;height:44px;margin-right:2px}
+  .svd-of.ph .who{padding:4px 0}
+  .svd-of.ph .who button{height:36px;font-size:14px}
+  .svd-of.ph .gr{padding:4px 0 12px;gap:6px}
   .svd-picker.ph .ft{height:auto;padding:8px 0 0;box-shadow:none}
   .svd-picker.ph .ft .svd-pri{height:48px;flex:1;font-size:15px}
   .svd-empty{padding:28px 16px}

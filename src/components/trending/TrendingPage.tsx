@@ -423,6 +423,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
     [markUnsaved],
   );
   const [setSave, setSetSave] = useState<DOMRect | null | undefined>(undefined);
+  const [saveNote, setSaveNote] = useState(false); // SN1: that picker opened on its note
   // HD1: what was made from each tile (its ✦ badge), as the server read it with the view — Status' Done reads it
   const made = feed.made;
   const rows = useMemo(() => reelRowsOf(items, chars, prof.profiles, marks, made), [items, chars, prof.profiles, marks, made]);
@@ -460,7 +461,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
   const moreAtEnd = read.atEnd && (view === "reels" || view === "library" || isContent);
   const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    if (moreAtEnd && el.scrollTop + el.clientHeight > el.scrollHeight - 800) loadMore();
+    if (moreAtEnd && el.scrollTop + el.clientHeight > el.scrollHeight - MORE_AHEAD) loadMore();
   };
 
   const searchFurther = () => {
@@ -1094,7 +1095,14 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
       phone={ph}
       n={bar.rows.length}
       ids={setIdsText(bar.rows)}
-      onSave={(a) => setSetSave(a)}
+      onSave={(a) => {
+        setSaveNote(false);
+        setSetSave(a);
+      }}
+      onNote={(a) => {
+        setSaveNote(true);
+        setSetSave(a);
+      }}
       onDownload={() => void tdl.download(dlItems)}
       busy={tdl.busy}
       compare={compareTool}
@@ -1547,6 +1555,7 @@ export function TrendingHub({ q, embed }: { q: TrQuery; embed?: HubEmbed }) {
         <SavePicker
           mode={{ kind: "save", ids: bar.rows.map((r) => r.item.id), characterId: saveCharacterOf(bar.rows.map((r) => r.character?.id ?? null), char?.id ?? null) }}
           anchor={setSave}
+          noteFirst={saveNote}
           phone={phone}
           onClose={() => setSetSave(undefined)}
           onDone={(d) => {
@@ -1589,13 +1598,15 @@ function compareItemsOf(picked: readonly ReelRow[], rows: readonly ReelRow[], ta
     .filter((x) => x.url);
 }
 const NO_LB_ITEMS: LbItem[] = [];
+/** how far below the view the next page is asked for (RG1: further than loadAhead asks for pictures) */
+const MORE_AHEAD = 1600;
 
 /** ST1: in the Studio the pane scrolls, not the Hub's own scroller — more is read as the grid's end comes near */
 function MoreWhenSeen({ onMore }: { onMore: () => void }) {
   const end = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!end.current) return;
-    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: "800px" });
+    const io = new IntersectionObserver((e) => e.some((x) => x.isIntersecting) && onMore(), { rootMargin: `${MORE_AHEAD}px` });
     io.observe(end.current);
     return () => io.disconnect();
   }, [onMore]);

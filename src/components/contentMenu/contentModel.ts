@@ -9,6 +9,7 @@
 import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import { isOwnStorageUrl, isTrendingFile } from "@/lib/media";
 import { USER_ROOTS, posterUrlOf, storeStillOf } from "@/lib/poster";
+import type { LbNote } from "@/components/saved/SavedNote";
 import type { BarItem, TrendingDrop } from "@/lib/studio/source";
 import type { UploadClass } from "@/lib/saved/upload";
 
@@ -179,6 +180,8 @@ export type Content = {
   link: { href: string; external: boolean } | null;
   /** Open in the Studio as it was sent (LbItem.studio) */
   studio: { href: string; label: string } | null;
+  /** SN1: its saves in the page's view, each with its note (Saved); absent = read as the menu opens */
+  notes?: readonly LbNote[];
 };
 
 /** the words a bar picture carries for where it was copied: the page's name */
@@ -323,6 +326,8 @@ export type MenuFacts = {
   save: boolean;
   /** UN1: it is saved (read as the menu opens) — Unsave beside Save to… */
   unsave?: boolean;
+  /** SN1: it is saved, or Select mode holds saved items — their note and outfit */
+  note?: boolean;
   candid: boolean;
   link: "post" | "run" | null;
   openInStudio: boolean;
@@ -333,7 +338,7 @@ export type MenuFacts = {
   countAs?: UploadClass | null;
 };
 export type MenuRowKey =
-  | "put-picked" | "copy-picked" | "open" | "edit" | "cut" | "put" | "copy" | "save" | "unsave" | "candid"
+  | "put-picked" | "copy-picked" | "open" | "edit" | "cut" | "put" | "copy" | "save" | "unsave" | "note" | "candid"
   | "count-generated" | "count-original" | "count-imported"
   | "download" | "copy-id" | "copy-link" | "new-tab" | "post" | "run" | "studio";
 /** UA1: the rows that count an upload as each category */
@@ -344,7 +349,7 @@ export function menuPlanOf(f: MenuFacts): MenuPlanRow[] {
   const groups: MenuRowKey[][] = [
     f.picked > 0 ? [...(f.studio ? (["put-picked"] as const) : []), "copy-picked"] : [],
     [...(f.open && !f.shown ? (["open"] as const) : []), ...(f.edit ? (["edit"] as const) : []), ...(f.cut ? (["cut"] as const) : [])],
-    [...(f.bar && f.studio ? (["put"] as const) : []), ...(f.bar ? (["copy"] as const) : []), ...(f.save ? (["save"] as const) : []), ...(f.save && f.unsave ? (["unsave"] as const) : []), ...(f.candid ? (["candid"] as const) : [])],
+    [...(f.bar && f.studio ? (["put"] as const) : []), ...(f.bar ? (["copy"] as const) : []), ...(f.save ? (["save"] as const) : []), ...(f.save && f.unsave ? (["unsave"] as const) : []), ...(f.note ? (["note"] as const) : []), ...(f.candid ? (["candid"] as const) : [])],
     f.countAs ? (["generated", "original", "imported"] as const).filter((c) => c !== f.countAs).map((c) => COUNT_ROW[c]) : [],
     ["download", "copy-id", "copy-link", "new-tab", ...(f.link === "post" ? (["post"] as const) : f.link === "run" ? (["run"] as const) : []), ...(f.openInStudio ? (["studio"] as const) : [])],
   ];

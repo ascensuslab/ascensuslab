@@ -363,10 +363,12 @@ export function saverName(mode: boolean, savedBy: string | null | undefined, peo
   return people[savedBy] ?? null;
 }
 
+// one formatter for the page (SF1): toLocaleDateString builds one per call, and a grid asks for two per tile
+const SAVED_ON = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
 /** "4 Nov" — the day a save was made (the viewer's own calendar); "" when the time is not one */
 export function savedOnDate(iso: string | null | undefined): string {
   const t = iso ? Date.parse(iso) : NaN;
-  return Number.isFinite(t) ? new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
+  return Number.isFinite(t) ? SAVED_ON.format(t) : "";
 }
 
 /** the Saved rows' value: "Daniel · 4 Nov" (the date left out when unknown); null = no row */

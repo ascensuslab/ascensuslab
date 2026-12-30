@@ -95,8 +95,14 @@
    container queries). On the TILE, never the cell: the tile's box comes from its width and aspect-ratio alone (its
    children are all absolute), so nothing moves — the grid's height, the scrollbar and All content's kept scroll stay
    exact. On the cell an unseen row falls back to a guessed height (measured 2026-12-07, 1 000 tiles: the page 24 000 px
-   short and the way back from a library 31 rows off). */
-.tr-cell .tr-tile{content-visibility:auto}
+   short and the way back from a library 31 rows off).
+   RG1 (2026-12-30): in Chrome's engine ONLY, the one it was measured in. Safari leaves such a tile half painted when the
+   pointer or the scroll touches it — the picture, the icons and the numbers missing on a page at rest (Simon's screen;
+   reproduced in its engine, gone without the rule). `-apple-system-body` is what only Safari's engine knows, and
+   `-moz-appearance` what only Firefox's does. Never write content-visibility outside such a guard. */
+@supports (not (font:-apple-system-body)) and (not (-moz-appearance:none)){.tr-cell .tr-tile{content-visibility:auto}}
+/* elsewhere src/lib/ui/loadAhead.ts marks the tiles far from the view, and they draw nothing inside their box */
+.tr-tile[data-far]>*{display:none}
 /* OP11 (2026-12-08): the open mark and the keyboard ring on ::after, z 2: above the picture (an outline with a negative
    offset was painted under it), above the shade, under the tile's controls (z 3) and the Select ring (.tr-ring, z 4). */
 .tr-tile:focus-visible{outline:none}
@@ -165,6 +171,14 @@
 .tr-sv svg{flex:none}
 .tr-sv .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tr-sv .dt{flex:none;font-weight:600;color:#555}
+/* SN1 (2026-12-30), Saved: what is asked for from this content — the note's first words, the saved tag's look, under the
+   region row (the mix and OFM tiles: in their top-left stack) */
+.tr-nt{position:absolute;z-index:3;left:8px;top:30px;max-width:calc(100% - 38px);box-sizing:border-box;height:16px;padding:0 5px 0 4px;border-radius:3px;
+  background:rgba(255,255,255,.94);color:#111;box-shadow:0 1px 3px rgba(0,0,0,.3);font-size:10px;font-weight:700;line-height:16px;white-space:nowrap;
+  display:flex;align-items:center;gap:3px;pointer-events:auto}
+.tr-nt svg{flex:none}
+.tr-nt .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tr-x-tl .tr-nt,.tr-o-tl .tr-nt{position:static;max-width:calc(100% - 24px)}
 /* AO1 (2026-12-17): made through the connector — the word MCP before the name, dark on the white tag */
 .tr-sv .mcp{flex:none;height:11px;padding:0 3px;border-radius:2px;background:#111;color:#fff;font-size:8px;font-weight:800;line-height:11px;letter-spacing:.04em}
 .tr-mark{right:7px;bottom:7px;height:20px;padding:0 6px;box-sizing:border-box;border-radius:3px;font-size:10.5px;font-weight:700;display:flex;align-items:center;gap:4px}
@@ -452,6 +466,7 @@
   .tr-abar:has(.tx) .pri.do{order:3;padding:0 10px;gap:6px;font-size:14px}
   .tr-root[data-select]:has(.tr-abar .tx) .tr-scroll{bottom:calc(136px + env(safe-area-inset-bottom))}
   @media (max-width:374px){.tr-abar .sec.tx>svg,.tr-abar:has(.tx) .pri.do>svg{display:none}} /* the two words whole on a small phone */
+  @media (max-width:429px){.tr-abar:not(:has(.tx)) .pri.do>svg{display:none}} /* SN1: Trending's four icons leave its words just their room */
   .tr-grid.phone .tr-under .hd{font-size:13px}
   .tr-grid.phone .tr-under .og{min-height:24px;font-size:12.5px}
   .tr-grid.phone .tr-under .cap{font-size:13px;line-height:1.35;padding-top:0}
@@ -532,7 +547,8 @@
    views · likes · comments stacked bottom-right, ↗ multiplier + network @handle bottom-left, the sound line under them.
    Sizes follow the tile's width (a container): 14 px from 190 px, 15 from 240, 12.5 under 160. Radius --r-ctl (the kit's,
    not a pill). ── */
-.tr-cell.ofm{position:relative;container-type:inline-size;content-visibility:auto;contain-intrinsic-size:200px 356px}
+.tr-cell.ofm{position:relative;container-type:inline-size}
+@supports (not (font:-apple-system-body)) and (not (-moz-appearance:none)){.tr-cell.ofm{content-visibility:auto;contain-intrinsic-size:200px 356px}}
 .tr-cell.ofm .tr-tile{border-radius:var(--r-thumb)}
 .tr-cell.ofm .tr-shade.t{height:64px;background:linear-gradient(to bottom,rgba(0,0,0,.4),transparent)}
 .tr-cell.ofm .tr-shade.b{height:46%;background:linear-gradient(to top,rgba(0,0,0,.55),transparent)}

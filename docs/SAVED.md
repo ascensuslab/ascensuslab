@@ -41,7 +41,7 @@ is a carousel of 1) has pictures; `<reel>#1` is `missing`.
   `buildTree` draws each loop from its first folder at the top (its node's `parent_id` null), the others under it;
   `levelOf` / `pathOf` / `subtreeIds` / `loopsAbove` stop on a loop; moving any of its folders to the top repairs it.
 - `saved_items` — `id`, `user_id`, `folder_id` (cascade), `item_id` → `trending_items(id)`, `character_id` (the For
-  character at the save; set null when the character goes), `note` (≤ 2000), `sort`, `created_at`; unique
+  character at the save; set null when the character goes), `note` (≤ 2000; SN1: the words, then `Outfit: <url>` — `lib/saved/note.ts`), `sort`, `created_at`; unique
   `(user_id, folder_id, item_id)`. Indexes `(user_id, folder_id, sort)` and `(user_id, item_id)`.
 - RLS: select / insert / update / delete own rows (insert / update also check the folder — or the parent — is the
   user's); the service role everything. The app writes through the service role, scoped to the user in code.

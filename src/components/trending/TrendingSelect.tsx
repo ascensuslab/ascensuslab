@@ -24,6 +24,7 @@ import type { TrendingCopiedItemFile } from "@/lib/trending/types";
 import { CMP_COPY, I_COMPARE } from "@/components/lightbox/compareModel";
 import { tipAttrs } from "@/components/ui/HoverTips";
 import { TOOL_HINTS } from "@/lib/toolHints";
+import { NOTE_COPY } from "@/lib/saved/note";
 
 /** the tools pill's Compare (CP1): the set side by side in the Lightbox (CompareLightbox.tsx); `n` = what it shows, off below 2 */
 export type CompareTool = { n: number; onClick: () => void };
@@ -150,6 +151,8 @@ const RULE_ICONS = {
   move: "M3.5 7.5a2 2 0 0 1 2-2h3.8l2 2h7.2a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z M8.5 13h6.5 M12.5 10.5L15 13l-2.5 2.5",
   download: "M12 4v11 M7 10l5 5 5-5 M5 20h14",
   copy: "M9 9h11v11H9z M5 15H4V4h11v1",
+  /** SN1: a sheet with lines (Saved's note, its outfit) */
+  note: "M5 5h14v10.5L14.5 20H5z M14.5 20v-4.5H19 M8.5 9.5h7 M8.5 13h4",
   /** RS1: the bookmark with a minus (Saved's Remove — only the save goes; never the trash, which deletes) */
   unsave: "M6.5 3.5h11v17l-5.5-4-5.5 4z M9.5 10h5",
   tick: "M5 12.5l4.5 4.5L19 7.5",
@@ -211,11 +214,14 @@ export function CopyIdsTool({ ids, n, phone = false }: { ids: string; n: number;
 
 /** Trending's tools: Save to a collection · Download n originals · Copy n ids (+ a profile's library: Recreate n posts
 *  with Qwen — RecreateSheet; on the phone it takes Copy ids' room) */
-export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, compare, phone = false }: {
+export function ToolsTrending({ n, ids, onSave, onNote, onDownload, busy, recreate, compare, phone = false }: {
   n: number;
   ids: string;
   /** desktop: the picker under the button (its rect); the phone: the picker as a sheet (null) */
   onSave: (anchor: DOMRect | null) => void;
+  /** SN1, desktop: the same picker, opened on its note (its words beside the icon: it must be found). The phone's bar has
+   *  no room left: its Save sheet shows the note */
+  onNote?: (anchor: DOMRect) => void;
   onDownload: () => void;
   busy: boolean;
   /** a library's posts (`posts` = how many the set holds) */
@@ -226,6 +232,7 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
   return (
     <>
       <ToolButton icon="save" label={PANEL_COPY.saveTo} say={TOOL_HINTS.saveTo} disabled={n === 0} phone={phone} onClick={(e) => onSave(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-save" />
+      {onNote && !phone && <ToolButton icon="note" text label={NOTE_COPY.tool} say={NOTE_COPY.toolSaveTip} disabled={n === 0} onClick={(e) => onNote(e.currentTarget.getBoundingClientRect())} data="data-set-note" />}
       <ToolButton icon="download" label={PANEL_COPY.download(n)} say={TOOL_HINTS.download} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
       {compare && <CompareToolButton c={compare} phone={phone} />}
       {!(phone && recreate) && <CopyIdsTool ids={ids} n={n} phone={phone} />}
@@ -238,7 +245,7 @@ export function ToolsTrending({ n, ids, onSave, onDownload, busy, recreate, comp
 *  ids · Remove from folder (All saved: Remove from Saved — the removal, last, in words: RS1). `n` = the whole set (the reels and the
 *  outputs); `idsN` = what Copy ids takes (the entries' ids). The phone leaves Copy ids out (Move and Remove take its room
 *  at 390); its Remove sits beside the black button, under the icons. `ct` = the page's Content Tracker tool (ctExport/CtMark's CtSendButton), placed after Move. */
-export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, ids, idsN, onMove, onDownload, busy, onRemove, removeLabel, removeSay, compare, ct = null, phone = false }: {
+export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, ids, idsN, onMove, onNote, onDownload, busy, onRemove, removeLabel, removeSay, compare, ct = null, phone = false }: {
   n: number;
   /** SV4: what Download takes, in files (an output with several pictures gives each one; default `n`) */
   files?: number;
@@ -247,6 +254,8 @@ export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, id
   ids: string;
   idsN: number;
   onMove: (anchor: DOMRect | null) => void;
+  /** SN1: a note and an outfit for the selected items (its words beside the icon: it must be found) */
+  onNote?: (anchor: DOMRect) => void;
   onDownload: () => void;
   busy: boolean;
   onRemove: () => void;
@@ -261,6 +270,7 @@ export function ToolsSaved({ n, files = n, downloadSay = TOOL_HINTS.download, id
   return (
     <>
       <ToolButton icon="move" label={PANEL_COPY.moveTo} say={TOOL_HINTS.moveTo} disabled={n === 0} phone={phone} onClick={(e) => onMove(phone ? null : e.currentTarget.getBoundingClientRect())} data="data-set-move" />
+      {onNote && <ToolButton icon="note" text={!phone} label={NOTE_COPY.tool} say={NOTE_COPY.toolSay} disabled={n === 0} phone={phone} onClick={(e) => onNote(e.currentTarget.getBoundingClientRect())} data="data-set-note" />}
       {ct}
       {compare && <CompareToolButton c={compare} phone={phone} />}
       <ToolButton icon="download" label={PANEL_COPY.download(files)} say={downloadSay} disabled={n === 0} busy={busy} phone={phone} onClick={onDownload} data="data-set-download" />
