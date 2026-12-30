@@ -37,7 +37,7 @@ const fmtRate = (n: number): string => `$${Number(n.toPrecision(4))}`;
 
 /** the base estimate's quantity words ("10 s", "3 images") — validate.ts writes them between " × " and " ≈ " */
 function qtyOf(base: ModelEstimate): string {
-  const m = / × (.+?) ≈ \$/.exec(base.text ?? "");
+  const m = / × (.+?)(?: \+ \$[\d.]+ fixed)? ≈ \$/.exec(base.text ?? "");
   return m ? m[1] : "";
 }
 

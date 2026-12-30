@@ -388,8 +388,17 @@ refused("an itemObject's url not ours", WAN, { prompt: "x", refers: [{ url: "htt
   check("B nothing partial: one bad file → no body", !none.ok);
 }
 
+const { priceFromRecord } = await import("@/lib/models/pricingList");
 // ── C. estimateUsd ─────────────────────────────────────────────────────────────────────────────────────────────
-const est = (id: string, body: Record<string, unknown>, extra?: { inputSeconds?: number }) => estimateUsd(models[id] ?? modelOf(id), body, extra);
+// VG1 (2026-12-30): the tiers are pinned (fixtures/models/price-shapes.json) in the list's two shapes, for the provider
+// rewords and reprices them: "combinations" = our snapshot's records of 12-22 (a row per combination of options), "star" =
+// the list's raw records of 12-30 (a base row + one row per changed option). The day's own list is checked below, on its
+// own figures.
+const shapes = JSON.parse(readFileSync(`${FIX}price-shapes.json`, "utf8")) as { combinations: Record<string, CatalogModel["price"]>; star: Record<string, Record<string, unknown>> };
+const est = (id: string, body: Record<string, unknown>, extra?: { inputSeconds?: number }) => {
+  const m = models[id] ?? modelOf(id);
+  return estimateUsd(shapes.combinations[id] ? { ...m, price: shapes.combinations[id] } : m, body, extra);
+};
 {
   const k = est(KLING, { model: KLING, image: "x", duration: 5, sound: false });
   check("C output_duration, duration 5: the page's own line", k.text === "1080P · Sound disabled · $0.0952 /s × 5 s ≈ $0.48" && k.usd === 0.476 && k.units === 5 && !k.estimated, show(k));
@@ -438,6 +447,52 @@ const est = (id: string, body: Record<string, unknown>, extra?: { inputSeconds?:
     const e = estimateUsd(empty, {});
     return e.usd === 0 && e.estimated;
   })());
+}
+
+// VG1: the star shape — several options changed at once have no row of their own
+{
+  const star = (id: string, body: Record<string, unknown>) => estimateUsd({ ...(models[id] ?? modelOf(id)), fields: [], price: priceFromRecord(shapes.star[id]) }, body);
+  const near = (a: number, b: number) => Math.abs(a - b) < 2e-6;
+  const n0 = star(NANO, { resolution: "1k", enable_web_search: false });
+  check("C star: the base row, exact", n0.usd === 0.028 && !n0.estimated, show(n0));
+  const n2 = star(NANO, { resolution: "2K", enable_web_search: false });
+  check("C star: one option changed → its own row, exact", n2.usd === 0.042 && !n2.estimated, show(n2));
+  const nw = star(NANO, { resolution: "2k", enable_web_search: true });
+  check("C star: 2K + web search = base + each option's difference ($0.0469, the combination row's own price), estimated", nw.usd === 0.0469 && nw.usd === est(NANO, { resolution: "2k", enable_web_search: true }).usd && nw.estimated && /resolution 2k/.test(nw.row) && /web search on/.test(nw.row), show(nw));
+  const nx = star(NANO, { resolution: "999p", enable_web_search: true });
+  check("C star: a value with no row → that option's cheapest, the other option still counted, estimated", nx.usd === 0.0329 && nx.estimated, show(nx));
+  const SDI = "bytedance/seedance-2.5/image-to-video";
+  const s7 = star(SDI, { resolution: "720p", draft: false, ratio: "adaptive", duration: 7 });
+  check("C star: the fixed fee is added once, discounted ($0.28345 × 7 + $0.015743 × 0.75), never taken for the price", near(s7.usd, 0.28345257 * 7 + 0.015743 * 0.75) && / × 7 s \+ \$0\.012 fixed ≈ \$2\.00$/.test(s7.text), show(s7));
+  const sd = star(SDI, { resolution: "480p", draft: true, ratio: "adaptive", duration: 5 });
+  check("C star: per second, the options scale the rate (two cheaper options never go under $0)", Math.abs(sd.usd - (0.13098003 / 0.28345257) ** 2 * (0.28345257 * 5 + 0.015743 * 0.75)) < 2e-5, show(sd));
+  const h = star("minimax/h3-developer/image-to-video", { resolution: "480P", prompt_expansion: true, ratio: "adaptive", duration: 5 });
+  check("C star: an option that only adds a fixed fee ($0.015 × 5 + $0.117 × 0.3)", near(h.usd, 0.015 * 5 + 0.117 * 0.3), show(h));
+  const GPT = "openai/gpt-image-2.6-flare/text-to-image";
+  const g = star(GPT, { size: "1536x1024", quality: "medium" });
+  check('C star: a "(+1 more)" size named in the explanation reads that row ($0.025324)', g.usd === 0.025324, show(g));
+  const gh = star(GPT, { size: "1536x1024", quality: "high" });
+  check("C star: … and with a quality on top; never a per-token row", near(gh.usd, 0.025324 + 0.037492 - 0.0315055) && gh.unit === "/generation", show(gh));
+  const p3 = priceFromRecord(shapes.star["google/nano-banana-3/reference-to-image"]);
+  check("C star: add-ons (each extra image) are explained, not tiers", p3.rows.every((r) => r.unit !== "/item") && !!p3.explanation?.some((l) => /video clips.*\$0\.15 \/item/i.test(l)), show(p3.explanation));
+  check("C the older shape carries none of the star's fields", Object.values(shapes.combinations).every((p) => p.rows.every((r) => r.base === undefined && r.fixedUsd === undefined && r.also === undefined)));
+}
+// VG1: the day's list, on its own figures — asked for exactly what a tier lists, the estimate is that tier's price
+{
+  const day = (JSON.parse(readFileSync(fileURLToPath(new URL("../src/lib/models/catalog.snapshot.json", import.meta.url)), "utf8")) as { models: CatalogEntry[] }).models;
+  let asked = 0;
+  const wrong: string[] = [];
+  for (const m of day) {
+    for (const r of m.price.rows) {
+      if (!r.quoteDefaults || !Object.keys(r.quoteDefaults).length || !(r.usd > 0)) continue;
+      asked++;
+      const e = estimateUsd({ ...m, endpoint: "generateVideo", resultPath: "prediction", fields: [], exampleInputs: null } as unknown as CatalogModel, r.quoteDefaults);
+      const got = m.price.rows.filter((x) => x.label === e.row);
+      if (!got.some((x) => x.usd === r.usd && x.unit === r.unit) && !e.estimated) wrong.push(`${m.id} · ${r.label} → ${e.row}`);
+      else if (e.row !== r.label && !got.length) wrong.push(`${m.id} · ${r.label} → ${e.row}`);
+    }
+  }
+  check(`C the day's list: each of its ${asked} selectable tiers answers its own settings`, asked > 500 && !wrong.length, `${wrong.length}: ${wrong.slice(0, 8).join(" | ")}`);
 }
 
 check("A–C made no network call", fetchCalls.length === 0, show(fetchCalls));

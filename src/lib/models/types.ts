@@ -51,6 +51,13 @@ export type PriceRow = {
   quoteDefaults: Record<string, unknown> | null;
   /** the list says this tier is priced by a quote at run time (`requires_quote`) — absent in older snapshots */
   requiresQuote?: boolean;
+  // VG1 (2026-12-30): the list's "star" shape — a base row + one row per single changed option; all absent before it
+  /** the default settings' tier: every other tier changes one option of it */
+  base?: boolean;
+  /** a fixed fee a run pays on top of the rate, our discount applied */
+  fixedUsd?: number;
+  /** the changed option's other values at this same price (the list's "(+1 more)", named in its explanation) */
+  also?: string[];
 };
 
 export type ModelPrice = {
