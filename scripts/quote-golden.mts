@@ -91,12 +91,20 @@ check("A every fixture file is pinned here", readdirSync(FIX).filter((f) => f.en
 const wanBase = estimateUsd(pseudo(WAN), { resolution: "720P", duration: 10 });
 const sdBase = estimateUsd(pseudo(SD), { resolution: "720p", duration: 7 });
 const nanoBase = estimateUsd(pseudo(NANO), { resolution: "1k" });
-check("B the list's Wan tier: 720P · $0.126 /s × 10 s ≈ $1.26", wanBase.text === "720P · $0.126 /s × 10 s ≈ $1.26" && wanBase.usd === 1.26, wanBase);
+// VG1 (2026-12-30): the provider rewords its tiers ("720P" → "720p", …) — a tier is found by the settings it lists; the
+// words around its name are what these checks prove
+const tier720 = (id: string) => getCatalogEntry(id)!.price.rows.find((r) => String(r.quoteDefaults?.resolution).toLowerCase() === "720p")!;
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const wanTier = tier720(WAN).label;
+const sdTier = tier720(SD).label;
+const sdUnit = tier720(SD).unit;
+check("B the 720p tiers are the ones the estimate picks", wanBase.row === wanTier && sdBase.row === sdTier && /720p/i.test(wanTier) && /720p/i.test(sdTier), { wanBase, sdBase });
+check("B the list's Wan tier: 720P · $0.126 /s × 10 s ≈ $1.26", wanBase.text === `${wanTier} · $0.126 /s × 10 s ≈ $1.26` && wanBase.usd === 1.26, wanBase);
 const wanQ = Q.quotedEstimate(wanBase, QUOTES["wan-720p-10s"]);
-check("B exact: 720P · $0.126 /s × 10 s · quoted on your key $1.26", wanQ.text === "720P · $0.126 /s × 10 s · quoted on your key $1.26", wanQ.text);
+check("B exact: 720P · $0.126 /s × 10 s · quoted on your key $1.26", wanQ.text === `${wanTier} · $0.126 /s × 10 s · quoted on your key $1.26`, wanQ.text);
 check("B exact: usd 1.26, estimated false, quoted, discount 0.9, list $1.40", wanQ.usd === 1.26 && wanQ.estimated === false && wanQ.quoted === true && wanQ.discount === 0.9 && wanQ.listUsd === 1.4 && wanQ.partial === undefined, wanQ);
 const sdQ = Q.quotedEstimate(sdBase, QUOTES["seedance-720p-7s"]);
-check("B estimated: … · quoted on your key ≈ $2.12 (Seedance 720p 7 s, no reference video)", /^720p · without reference video · \$0\.3022 \/s \(estimated\) × 7 s · quoted on your key ≈ \$2\.12$/.test(sdQ.text) && sdQ.estimated && !sdQ.partial, sdQ.text);
+check("B estimated: … · quoted on your key ≈ $2.12 (Seedance 720p 7 s, no reference video)", sdQ.text === `${sdTier} · $0.3022 ${sdUnit} × 7 s · quoted on your key ≈ $2.12` && sdQ.estimated && !sdQ.partial, sdQ.text);
 const sdV = Q.quotedEstimate(sdBase, QUOTES["seedance-720p-7s-video"]);
 check("B partial: ≈ $1.27, partial: true, estimated", sdV.text.endsWith("quoted on your key ≈ $1.27") && sdV.partial === true && sdV.estimated === true && sdV.usd === 1.265472, sdV);
 check("B partial asked by the caller (the clip not on our storage) marks an exact quote ≈", (() => {
@@ -159,11 +167,12 @@ check("D Seedance: one quote, on { model, duration 30 (the budget's stand-in), r
   asked.length === 1 && asked[0].model === SD && asked[0].duration === 30 && asked[0].resolution === "720p" && !("reference_videos" in asked[0]) && !("prompt" in asked[0]), asked);
 check("D Seedance: the model step's usd = the quote (30 s × $0.302244 = $9.06732), quoted, discount 0.8, not partial",
   sdStep.usd === 9.06732 && sdStep.quoted === true && sdStep.discount === 0.8 && !sdStep.partial, sdStep);
-check("D Seedance: the words keep the rate — … $0.3022 /s … × 30 s · quoted on your key ≈ $9.07", /\$0\.3022 \/s \(estimated\) × 30 s · quoted on your key ≈ \$9\.07$/.test(sdStep.text), sdStep.text);
+check("D Seedance: the words keep the rate — … $0.3022 /s … × 30 s · quoted on your key ≈ $9.07", new RegExp(`\\$0\\.3022 ${esc(sdUnit)} × 30 s · quoted on your key ≈ \\$9\\.07$`).test(sdStep.text), sdStep.text);
 // MU1 (2026-12-11): the list's rate is the snapshot's (the provider moved it — $0.300456 → $0.2516 on 12-11, the sync went red)
-const sdListRate = catalog.getCatalogEntry(SD)!.price.rows.find((r) => r.label === "720p · without reference video")!.usd;
+const sdListRate = tier720(SD).usd;
+const sdListFixed = tier720(SD).fixedUsd ?? 0; // VG1: the list's fixed fee a generation, once
 check(`D Seedance: the list's figure differed (the snapshot's 720p rate $${sdListRate} × 30)`,
-  sdBefore.usd === Math.round(sdListRate * 30 * 1e6) / 1e6 && sdBefore.usd !== sdStep.usd && !sdBefore.quoted, sdBefore);
+  sdBefore.usd === Math.round((sdListRate * 30 + sdListFixed) * 1e6) / 1e6 && sdBefore.usd !== sdStep.usd && !sdBefore.quoted, sdBefore);
 const llmBefore = sdEst.steps.filter((s) => s.kind === "llm");
 const llmAfter = sdQuoted.steps.filter((s) => s.kind === "llm");
 check("D Seedance: every LLM step untouched", llmBefore.length >= 5 && eq(llmBefore, llmAfter), { llmBefore: llmBefore.length });
@@ -231,15 +240,19 @@ check("D Image · Edit (AR2): one quote on { model: the `model` input, its `sett
   asked.length === 1 && asked[0].model === NANO && asked[0].resolution === "1k" && !("images" in asked[0]) && !("prompt" in asked[0]) && eStep.usd === 0.028 && eStep.quoted === true &&
     eq(editQ.steps.find((s) => s.key === "write"), editEst.steps.find((s) => s.key === "write")), { asked, eStep });
 const ejobs = WQ.quoteJobs(estimateRun(editDef, { ...editInputs, model: "openai/gpt-image-2-developer/edit", settings: { size: "1024x1536", quality: "high" } }, [], registry), { def: editDef, inputs: { ...editInputs, model: "openai/gpt-image-2-developer/edit", settings: { size: "1024x1536", quality: "high" } } });
+// VG1 (2026-12-30): the list no longer prices GPT Image 2 by size and quality, only one sample (its base row): that figure,
+// always marked estimated — the exact tier whenever the list has it
+const gptRows = getCatalogEntry("openai/gpt-image-2-developer/edit")!.price.rows;
+const gptTier = gptRows.find((r) => r.quoteDefaults?.quality === "high" && r.quoteDefaults?.size === "1024x1536") ?? gptRows.find((r) => r.base)!;
 check("D Image · Edit: another model → its own body (GPT Image 2: size + quality — the High · 1024×1536 tier), not partial",
-  ejobs.length === 1 && ejobs[0].model.id === "openai/gpt-image-2-developer/edit" && eq(ejobs[0].body, { size: "1024x1536", quality: "high" }) && ejobs[0].base.usd === 0.08482 && !ejobs[0].partial, ejobs.map((j) => [j.model.id, j.body, j.base.usd, j.partial]));
+  ejobs.length === 1 && ejobs[0].model.id === "openai/gpt-image-2-developer/edit" && eq(ejobs[0].body, { size: "1024x1536", quality: "high" }) && ejobs[0].base.usd === gptTier.usd && ejobs[0].base.usd > 0 && ejobs[0].base.estimated && !ejobs[0].partial, ejobs.map((j) => [j.model.id, j.body, j.base.usd, j.partial]));
 
 // ── E. the catalog's overlay ─────────────────────────────────────────────────────────────────────────────────────
 const snapAt = catalog.snapshotSyncedAt();
 const wanEntry = getCatalogEntry(WAN)!;
 const newer = new Date(Date.parse(snapAt) + 86_400_000).toISOString();
 const older = new Date(Date.parse(snapAt) - 86_400_000).toISOString();
-const moved = { ...wanEntry.price, rows: wanEntry.price.rows.map((r) => (r.label === "720P" ? { ...r, usd: 0.111 } : r)), priceVersion: "sha256:new" };
+const moved = { ...wanEntry.price, rows: wanEntry.price.rows.map((r) => (r === tier720(WAN) ? { ...r, usd: 0.111 } : r)), priceVersion: "sha256:new" };
 check("E overlayPrice: a row newer than the snapshot → its price", catalog.overlayPrice(wanEntry, { price: moved, synced_at: newer }, snapAt) === moved);
 check("E overlayPrice: an older row → the snapshot's", catalog.overlayPrice(wanEntry, { price: moved, synced_at: older }, snapAt) === wanEntry.price);
 check("E overlayPrice: no row / a row that is not a price → the snapshot's",

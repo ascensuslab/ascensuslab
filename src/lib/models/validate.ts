@@ -18,7 +18,10 @@
 // the rest are the pricing page's quoting placeholders (duration 5, prompt "", []), not choices. Every selecting key of
 // the row equal (compared as lower-cased text: "1080P" = "1080p"; an array = its emptiness; "images.#" = the images'
 // count; a key with no value is neutral) → a candidate; the most matched keys wins, a tie goes to the page's order (and
-// is marked estimated when the tied rows price differently); no candidate → the cheapest row, estimated. Units by the
+// is marked estimated when the tied rows price differently); no candidate → the cheapest row, estimated.
+// VG1 (2026-12-30): with a base row (one row per single changed option), a body that changes several has no row: the
+// options' rows are put together, estimated — a per-second rate is scaled (× each option's row / the base), any other
+// price is added up (+ each option's row − the base). A tier's fixed fee (fixedUsd) is added once. Units by the
 // row's unit within the billing category:
 //   /s (output_duration · video_token_postpaid · composite) → the duration: the body's, else the field's default (what
 //      the provider will run), else the row's quote, else 1 (estimated); -1 ("smart") → the largest allowed, estimated
@@ -308,8 +311,54 @@ const fmtCount = (n: number): string => (Number.isInteger(n) ? n.toLocaleString(
 
 const same = (a: unknown, b: unknown) => String(a).toLowerCase() === String(b).toLowerCase();
 
+/** does the body's value for `k` select a row that wants `want`? null = the body does not say */
+function selects(k: string, want: unknown, value: (key: string) => unknown): boolean | null {
+  const countKey = k.endsWith(".#") ? k.slice(0, -2) : null;
+  const raw = value(countKey ?? k);
+  const have = countKey ? (Array.isArray(raw) ? raw.length : undefined) : raw;
+  if (have === undefined || have === null) return null;
+  return Array.isArray(want) ? (Array.isArray(have) ? have.length > 0 : !!have) === want.length > 0 : same(want, have);
+}
+
+/** VG1: a body that no row matches, on a base + one row per changed option (see the header): each changed option's own
+ *  row, put together. An option value with no row → that option's cheapest (the floor, as without a base). null = the
+ *  rows are not that shape. */
+function combinedRow(rows: PriceRow[], base: PriceRow, selectors: string[], value: (key: string) => unknown): PriceRow | null {
+  const q = base.quoteDefaults ?? {};
+  const text = (v: unknown) => (Array.isArray(v) ? String(v.length > 0) : String(v).toLowerCase());
+  const legs: PriceRow[] = [];
+  let floor = false;
+  for (const k of selectors) {
+    if (selects(k, q[k], value) !== false) continue;
+    const own = rows.filter((r) => r !== base && r.usd > 0 && r.unit === base.unit && selectors.every((s) => (text(r.quoteDefaults?.[s]) !== text(q[s])) === (s === k)));
+    if (!own.length) return null;
+    const leg = own.find((r) => selects(k, r.quoteDefaults?.[k], value)) ?? own.find((r) => r.also?.some((v) => selects(k, v, value)));
+    if (!leg) floor = true;
+    legs.push(leg ?? [base, ...own].reduce((a, b) => (b.usd < a.usd ? b : a)));
+  }
+  if (!legs.length || !(base.usd > 0)) return null;
+  if (legs.length === 1) return floor ? { ...legs[0], estimated: true } : legs[0];
+  const perSecond = base.unit.toLowerCase().startsWith("/s");
+  const put = (of: (r: PriceRow) => number) => {
+    const b = of(base);
+    const sum = legs.reduce((n, r) => n + of(r) - b, b);
+    return b > 0 && (perSecond || sum <= 0) ? legs.reduce((n, r) => n * (of(r) / b), b) : Math.max(0, sum);
+  };
+  return {
+    ...base,
+    label: legs.filter((r) => r !== base).map((r) => r.label.replace(/ \(\+[^)]*\)/g, "")).join(" + ") || base.label,
+    usd: round6(put((r) => r.usd)),
+    officialUsd: round6(put((r) => r.officialUsd)),
+    estimated: true,
+    fixedUsd: round6(put((r) => r.fixedUsd ?? 0)),
+  };
+}
+
 /** pick the price row (see the header) */
-function matchRow(rows: PriceRow[], value: (key: string) => unknown): { row: PriceRow | null; ambiguous: boolean; matched: boolean } {
+function matchRow(all: PriceRow[], value: (key: string) => unknown): { row: PriceRow | null; ambiguous: boolean; matched: boolean } {
+  // VG1: beside a base row, a row no setting selects ("Image output tokens", /1M tokens) is never a run's price
+  const base = all.filter((r) => r.base).length === 1 ? all.find((r) => r.base) : undefined;
+  const rows = base ? all.filter((r) => r === base || Object.keys(r.quoteDefaults ?? {}).length > 0) : all;
   if (!rows.length) return { row: null, ambiguous: true, matched: false };
   const distinct = new Map<string, Set<string>>();
   for (const r of rows) for (const [k, v] of Object.entries(r.quoteDefaults ?? {})) {
@@ -325,25 +374,23 @@ function matchRow(rows: PriceRow[], value: (key: string) => unknown): { row: Pri
     let fail = false;
     for (const k of selectors) {
       if (!(k in q)) continue;
-      const want = q[k];
-      const countKey = k.endsWith(".#") ? k.slice(0, -2) : null;
-      const raw = value(countKey ?? k);
-      const have = countKey ? (Array.isArray(raw) ? raw.length : undefined) : raw;
-      if (have === undefined || have === null) continue; // neutral
-      const ok = Array.isArray(want) ? (Array.isArray(have) ? have.length > 0 : !!have) === want.length > 0 : same(want, have);
+      const ok = selects(k, q[k], value);
+      if (ok === null) continue; // neutral
       if (ok) score++;
       else fail = true;
     }
     if (!fail) scored.push({ row: r, score });
   }
   if (!scored.length) {
+    const combined = base ? combinedRow(rows, base, selectors, value) : null;
+    if (combined) return { row: combined, ambiguous: false, matched: true };
     const priced = rows.filter((r) => r.usd > 0);
     const cheapest = (priced.length ? priced : rows).reduce((a, b) => (b.usd < a.usd ? b : a));
     return { row: cheapest, ambiguous: true, matched: false };
   }
   const best = Math.max(...scored.map((s) => s.score));
   const top = scored.filter((s) => s.score === best);
-  const row = top[0].row;
+  const row = (top.find((s) => s.row === base) ?? top[0]).row;
   const ambiguous = top.some((s) => s.row.usd !== row.usd || s.row.unit !== row.unit);
   return { row, ambiguous, matched: true };
 }
@@ -429,7 +476,8 @@ export function estimateUsd(model: CatalogModel, body: Record<string, unknown>, 
     units = 1; // /request · /generation · /task · /video · /clip · /song · anything per-item
   }
 
-  const usd = round6(row.usd * units);
-  const text = `${row.label} · ${fmtRate(row.usd)} ${row.unit}${qty ? ` × ${qty}` : ""} ≈ ${fmtUsd(usd)}`;
+  const fixed = row.fixedUsd ?? 0; // VG1: once a run, whatever its length
+  const usd = round6(row.usd * units + fixed);
+  const text = `${row.label} · ${fmtRate(row.usd)} ${row.unit}${qty ? ` × ${qty}` : ""}${fixed > 0 ? ` + ${fmtUsd(fixed)} fixed` : ""} ≈ ${fmtUsd(usd)}`;
   return { usd, row: row.label, unit: row.unit, units: round6(units), estimated, text };
 }

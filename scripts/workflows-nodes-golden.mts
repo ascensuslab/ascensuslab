@@ -536,11 +536,14 @@ const ACCEPTS = new Set(["image", "video", "audio", "any"]);
   const mw = (w: Obj) => node("model").estimate({ model: WAN, ...w });
   check("C estimates: model Wan 3.0 720p × 5 s = estWanUsd (the catalog's tier = the app's); the budget's stand-ins price fields an earlier step will give (RB2)",
     mw({ resolution: "720p", duration: 5 }).usd === 0.63 && mw({ resolution: "$steps.s.outputs.r", duration: "$steps.s.outputs.d", budget: { resolution: "720p", duration: 5 } }).usd === 0.63 &&
-    mw({ resolution: "720p", duration: 5, budget: { duration: 14 } }).usd === 0.63 && mw({ resolution: "$steps.s.outputs.r", duration: "$steps.s.outputs.d" }).usd < 0.63,
+    mw({ resolution: "720p", duration: 5, budget: { duration: 14 } }).usd === 0.63 && mw({ resolution: "$steps.s.outputs.r", duration: "$steps.s.outputs.d" }).usd === mw({}).usd && mw({}).usd !== 0.63,
     [mw({ resolution: "720p", duration: 5 }), mw({ resolution: "$steps.s.outputs.r", duration: "$steps.s.outputs.d", budget: { resolution: "720p", duration: 5 } })]);
   const up = (w: Obj) => node("model").estimate({ model: "byteplus/video/upscaler", video_url: "$inputs.v", resolution: "1080p", ...w });
+  // VG1 (2026-12-30): the list now has a tier per resolution and frame rate — the 1080p one asked for here, by its settings
+  const upRows = (await import("@/lib/models/catalog")).getCatalogEntry("byteplus/video/upscaler")!.price.rows;
+  const upRate = (upRows.find((r) => String(r.quoteDefaults?.resolution).toLowerCase() === "1080p") ?? upRows[0]).usd;
   check("C estimates: a model priced by its input clip's length — budget.inputSeconds (the Upscale's 60 s) × the catalog's per second",
-    up({ budget: { inputSeconds: 60 } }).usd === Math.round(60 * 0.00344333 * 1e6) / 1e6 && up({}).usd < up({ budget: { inputSeconds: 60 } }).usd, [up({ budget: { inputSeconds: 60 } }), up({})]);
+    up({ budget: { inputSeconds: 60 } }).usd === Math.round(60 * upRate * 1e6) / 1e6 && up({}).usd < up({ budget: { inputSeconds: 60 } }).usd, [up({ budget: { inputSeconds: 60 } }), up({})]);
   check("C estimates: llm = estimateLlmUsd's token rule on what the call sends (RAW: no named call's flat figure any more)",
     node("llm").estimate({ user: "x".repeat(400), max_tokens: 100 }).usd === estimateLlmUsd(DEFAULT_LLM, { promptChars: 400, maxTokens: 100 }).usd);
   // EB's validator on this registry: the open fields pass, a closed node's stray key does not, a model's per-kind output reads

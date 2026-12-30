@@ -15,6 +15,10 @@
 //       model page's "Starting from …" — Vega Video, H3 Fast) → one "Starting price" tier "/s". Both `estimated` (the
 //       record is quoted at run). The $0 tier stays first, so an estimate that no setting selects stays "priced when it
 //       runs". Same rows in the snapshot (the sync passes the catalog record) and the daily task (fetchCatalogPrices).
+//   VG1 (2026-12-30): the list's rows became a base (`price_role`) + one row per changed option. Kept on a tier: base,
+//       fixedUsd (`fixed_fee`, discounted), also ("(+1 more)": the values its explanation names). The rows that are not a
+//       run's price ("fee": on the tiers already; "addon": each extra image, …) are no tiers — a "from" price would read
+//       them; the add-ons go to explanation[]. A record with nothing else keeps them.
 //   fetchCatalogPrices({ timeoutMs? }) → { ok, byId } — the public catalog's records by model id (free, keyless; the
 //       same GET /api/v1/models the sync reads). Never throws.
 //   priceDrift(before, after) → the lines the daily task logs: a changed price_version, a tier's price or unit, a tier
@@ -119,19 +123,32 @@ function publishedRows(p: Obj | undefined, cat: Obj | undefined, listRows: Price
 /** One pricing record → our ModelPrice (see the header). `p` absent → the "unknown" price the sync gives a catalog-only
  *  model. `cat` = the public catalog's record of the same model (PR3b: its base price when the tiers give none). Pure. */
 export function priceFromRecord(p: Obj | undefined, cat?: Obj): ModelPrice {
-  const listRows: PriceRow[] = (p && Array.isArray(p.price_rows) ? (p.price_rows as unknown[]) : []).filter(isObj).map((r) => ({
-    label: scrubProvider(str(r.model_label) || str(r.row_id)),
-    unit: str(r.billing_unit),
-    usd: num0(r.our_price),
-    officialUsd: num0(r.official_price),
-    discountText: str(r.discount_text),
-    estimated: r.estimated === true || !hasPrice(r.our_price),
-    quoteDefaults: isObj(r.quote_defaults) ? r.quote_defaults : null,
-    ...(typeof r.requires_quote === "boolean" ? { requiresQuote: r.requires_quote } : {}),
-  }));
+  const lines = explanationOf(p);
+  const raw = (p && Array.isArray(p.price_rows) ? (p.price_rows as unknown[]) : []).filter(isObj);
+  const isExtra = (r: Obj) => r.price_role === "fee" || r.price_role === "addon";
+  const tiers = raw.some((r) => !isExtra(r)) ? raw.filter((r) => !isExtra(r)) : raw;
+  const addons = tiers === raw ? [] : raw.filter((r) => r.price_role === "addon");
+  const listRows: PriceRow[] = tiers.map((r) => {
+    const fixed = num0(r.fixed_fee) * (num0(r.official_price) > 0 ? num0(r.our_price) / num0(r.official_price) : 1);
+    const more = /^(.*) \(\+\d+ more\)/.exec(str(r.model_label))?.[1];
+    const named = more ? lines.find((l) => l.startsWith(`${more}: `)) : undefined;
+    return {
+      label: scrubProvider(str(r.model_label) || str(r.row_id)),
+      unit: str(r.billing_unit),
+      usd: num0(r.our_price),
+      officialUsd: num0(r.official_price),
+      discountText: str(r.discount_text),
+      estimated: r.estimated === true || !hasPrice(r.our_price),
+      quoteDefaults: isObj(r.quote_defaults) ? r.quote_defaults : null,
+      ...(typeof r.requires_quote === "boolean" ? { requiresQuote: r.requires_quote } : {}),
+      ...(r.price_role === "base" ? { base: true } : {}),
+      ...(fixed > 0 ? { fixedUsd: round6(fixed) } : {}),
+      ...(more && named ? { also: named.slice(more.length + 2).replace(/\.$/, "").split(", ") } : {}),
+    };
+  });
   const rows = p ? [...listRows, ...publishedRows(p, cat, listRows)] : listRows;
   const discount = Number(p?.discount);
-  const explanation = explanationOf(p);
+  const explanation = [...lines, ...addons.map((r) => scrubProvider(`${str(r.model_label)}: $${num0(r.our_price)} ${str(r.billing_unit)}`))];
   const params = strs(p?.pricing_params);
   return {
     category: str(p?.billing_category) || "unknown",
