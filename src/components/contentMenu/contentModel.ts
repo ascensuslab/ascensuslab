@@ -9,18 +9,19 @@
 import type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
 import { isOwnStorageUrl, isTrendingFile } from "@/lib/media";
 import { USER_ROOTS, posterUrlOf, storeStillOf } from "@/lib/poster";
+import { originalOfResized } from "@/lib/smallPicture";
 import type { LbNote } from "@/components/saved/SavedNote";
 import type { BarItem, TrendingDrop } from "@/lib/studio/source";
 import type { UploadClass } from "@/lib/saved/upload";
 
 // ── which file ──
-/** a file's key: its path on its host, no query, no fragment, no image-resize prefix (thumb.ts's `/cdn-cgi/image/<opts>/`
- *  — every grid's preview, the Lightbox's display variant, a crisp tile) — so a tile's preview and its Lightbox item's
+/** a file's key: its path on its host, no query, no fragment, no image-resize prefix (thumb.ts's `/small/<width>/` and
+ *  `/cdn-cgi/image/<opts>/` — every grid's preview, the Lightbox's display variant, a crisp tile) — so a tile's preview and its Lightbox item's
  *  original are the same key. null = no file to name (a blob: or data: picture made in the browser, an empty src). */
 export function fileKeyOf(url: string | null | undefined): string | null {
   if (!url || !/^https?:\/\//i.test(url)) return null;
   const clean = url.split("#")[0].split("?")[0];
-  const path = clean.replace(/^https?:\/\/[^/]+\/?/i, "").replace(/^cdn-cgi\/image\/[^/]+\//, "");
+  const path = originalOfResized(clean).replace(/^https?:\/\/[^/]+/i, "").replace(/^\//, "");
   return path || null;
 }
 

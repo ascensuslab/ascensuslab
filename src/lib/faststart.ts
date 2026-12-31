@@ -291,7 +291,7 @@ function errorWords(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-/** Fire-and-forget pre-warm of Cloudflare `/cdn-cgi/image/width=400` edge/tiered cache for newly settled outputs.
+/** Fire-and-forget pre-warm of the grids' 400 px picture (thumb.ts: our stored copy, else Cloudflare's) for newly settled outputs.
  *  Runs only on Vercel production so offline unit/golden tests never observe unexpected fetches. */
 export function warmSettledThumbs(urls: readonly string[]): void {
   if (process.env.VERCEL !== "1" || !urls.length) return;

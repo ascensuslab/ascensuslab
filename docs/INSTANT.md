@@ -15,7 +15,7 @@ today. These are the rules; the mechanisms below make them cheap to keep. Contra
    unique (ids, timestamps) and never rewritten. The R2 helper and every server-side put set it; presigned PUTs
    (the browser's uploads, the MCP agent's) carry none — a signed header would have to be sent by the client —
    the Cloudflare Cache Rule on the storage host covers those (and every object from before today).
-4. **Pictures go through `thumbUrl`** (64 / 200 / 400) everywhere a picture is small. Originals only for drag
+4. **Pictures go through `thumbUrl`** (64 / 200 / 400) everywhere a picture is small (CF1: each is made once and kept, `small/…`). Originals only for drag
    payloads, downloads, lightbox stages and generation inputs (originals are sacred, never re-encoded).
 5. **Lists are fetched once.** `fetchCharacters()` / `fetchWardrobe()` dedupe in flight, answer from the last
    value at once and revalidate (`src/lib/clientCache.ts`); writers invalidate. A new hook calls the same
