@@ -316,7 +316,8 @@ const render = (c: CharacterWithAssets, phone: boolean) => renderToStaticMarkup(
   const src = readFileSync("src/components/characters/TemplatesView.tsx", "utf8");
   const code = src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, "");
   check("D1 a card's picture → the lightbox's open key = that template; the Lightbox on document.body (Portal) with the view's items; a template that stops showing a picture closes it", [
-    /onClick=\{\(\) => setOpen\(t\.key\)\}/.test(code), /<Portal>\s*<Lightbox items=\{items\} openKey=\{openKey\} onOpen=\{setOpen\} \/>\s*<\/Portal>/.test(code),
+    /onClick=\{\(\) => setOpen\(t\.key\)\}/.test(code), /<Portal>\s*<Lightbox items=\{items\} openKey=\{openKey\} onOpen=\{setOpen\} back="templates" \/>\s*<\/Portal>/.test(code), // BK1 REPIN: Back reopens the picture
+   
     /templateLightboxItems\(c\.name, views\)/.test(code), /items\.some\(\(x\) => x\.key === open\) \? open : null/.test(code),
   ], [true, true, true, true]);
   check("D2 Download: our storage's file is saved through downloadUrl (CORS — a browser ignores `download` across origins); anything else follows the link; the 1440 only", [

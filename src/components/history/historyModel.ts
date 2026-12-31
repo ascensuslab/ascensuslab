@@ -319,6 +319,13 @@ export const FILTER_COPY = { workflow: "Any workflow", character: "Any character
 export const statusFromQuery = (v: string | null | undefined): StatusFilter | null =>
   v === "running" || v === "finished" || v === "failed" ? v : null;
 
+/** BK1: the filters live in the address (?workflow=&character=&status=), so Back finds them */
+export const filtersFromQuery = (p: URLSearchParams): HistFilters => ({
+  workflow: (p.get("workflow") ?? "").trim().slice(0, 200) || null,
+  character: (p.get("character") ?? "").trim().slice(0, 200) || null,
+  status: statusFromQuery(p.get("status")),
+});
+
 /** the character key a run files under: its id, else its name */
 export const characterKey = (r: Pick<HistRun, "characterId" | "character">): string | null => r.characterId ?? (r.character ? `name:${r.character.toLowerCase()}` : null);
 

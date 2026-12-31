@@ -77,6 +77,7 @@ import {
 import { useLightboxId } from "@/components/lightbox/mediaIdStore";
 import { useContentSource, type LbContent } from "@/components/contentMenu/registry";
 import EditAskTaker from "@/components/contentMenu/EditAskTaker";
+import { useViewerBack } from "@/lib/ui/useViewerBack";
 import { itemKeysOf } from "@/components/contentMenu/contentModel";
 
 export type { LbItem, LbVariant } from "@/components/lightbox/lightboxModel";
@@ -265,6 +266,7 @@ export default function Lightbox({
   compare,
   onCarousel,
   content,
+  back = null,
 }: {
   /** the page's outputs in its own order and filters (finished ones) */
   items: readonly LbItem[];
@@ -290,8 +292,13 @@ export default function Lightbox({
   onCarousel?: (url: string) => void;
   /** CX1: what the page adds to the right-click menu on its items (Trending's bar items, Select mode's picks) */
   content?: LbContent;
+  /** BK1: this viewer's name on its page — come back to the page (Open in Studio, then Back) and it opens again on the
+   *  item it was left on; absent = it stays closed */
+  back?: string | null;
 }) {
   const phone = useIsPhone();
+  const hasItem = useCallback((key: string) => items.some((x) => x.key === key), [items]);
+  useViewerBack(back, openKey, hasItem, onOpen);
   // CX1: every Lightbox, open or not, tells the right-click menu what its tiles are (contentMenu/registry.ts)
   useContentSource({ items, openKey, onOpen, variant, characterHint, ...content });
   const index = openKey ? items.findIndex((x) => x.key === openKey) : -1;

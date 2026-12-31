@@ -24,6 +24,7 @@
 import Link from "next/link";
 import { Suspense, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useBackState } from "@/lib/ui/useBackState";
 import {
   ARROW_PATH,
   CAT_COPY,
@@ -334,7 +335,7 @@ export function CatalogView(p: CatalogViewProps) {
   }, [favIds, p.rows, p.filters, q]);
 
   // A: the families opened by a click; those a search opened and a click closed (for this search only); "Show all"
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(p.initialOpen ?? []));
+  const [opened, setOpened] = useBackState<ReadonlySet<string>>("catalog-open", () => new Set(p.initialOpen ?? []));
   const [closed, setClosed] = useState<{ q: string; keys: ReadonlySet<string> }>({ q: "", keys: new Set() });
   const [allA, setAllA] = useState<ReadonlySet<string>>(() => new Set());
   // B: the families whose cards all show
@@ -716,7 +717,8 @@ export default function Catalog({ canSync }: { canSync: Promise<boolean> }) {
   const fav = useModelFavourites();
   const counts = useMemo(() => filterCounts(rows), [rows]);
 
-  const [filters, setFilters] = useState<CatFilters>(NO_FILTERS);
+  // BK1: Back from a model finds the filters, the search and the opened families
+  const [filters, setFilters] = useBackState<CatFilters>("catalog", NO_FILTERS);
   // the view persists on this device; read after mount (the server renders the default, A)
   const [view, setView] = useState<CatView>("families");
   useEffect(() => {

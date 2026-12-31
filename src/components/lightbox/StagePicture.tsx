@@ -53,10 +53,12 @@ export default function StagePicture({ url, light, tile = null, className, alt =
   // leaving (a step, the close) while the original still loads: drop its download
   useEffect(() => {
     const im = orig.current;
+    // BK1: the dev double effect took the src of an original drawn at once (`seen`) that was still loading: put it back
+    if (im && !im.hasAttribute("src")) im.src = url;
     return () => {
       if (im && !im.complete) im.removeAttribute("src");
     };
-  }, [ask]);
+  }, [ask, url]);
 
   if (seen) {
     // the original at once, over the light picture until its load event (a browser may have freed it since: a far jump, a

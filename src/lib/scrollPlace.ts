@@ -86,6 +86,16 @@ export function markReturn(href: string, now = Date.now()) {
   returned = { href, at: now };
 }
 
+// BK1: the address a list was last on (its filters are in it) — an in-app Back to it ("← History" on a run's page) goes
+// there, not to the bare list
+const lists = new Map<string, string>();
+/** the list shown now is on this address */
+export function noteListLeft(loc: Pick<Location, "pathname" | "search"> | null = typeof window === "undefined" ? null : window.location) {
+  if (loc) lists.set(loc.pathname, hrefOf(loc));
+}
+/** the address `path` was last on in this tab, else `path` itself */
+export const listLeftAt = (path: string): string => lists.get(path) ?? path;
+
 /** whether the page now shown (`loc`, the address bar) was come back to in the last RETURN_MS */
 export function cameBack(loc: Pick<Location, "pathname" | "search"> | null = typeof window === "undefined" ? null : window.location, now = Date.now()): boolean {
   return !!returned && !!loc && returned.href === hrefOf(loc) && now - returned.at >= 0 && now - returned.at <= RETURN_MS;
@@ -124,6 +134,7 @@ export function noteReturns(): () => void {
 export function resetScrollPlaces() {
   mem = null;
   returned = null;
+  lists.clear();
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
 }
