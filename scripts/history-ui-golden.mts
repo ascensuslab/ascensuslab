@@ -686,7 +686,7 @@ const merged = mergeRuns([{ runs: [fde5, c1e4, de89, q41], more: false }, { runs
     /const foot = !allDrawn \? \(\s*<HistDrawMore n=\{drawn\} onMore=\{drawMore\} \/>\s*\) : data\.more \? \(/.test(pg),
     /const must = \[lb \? order\.findIndex\(\(r\) => r\.id === lb\.run\) : -1, qRun \? order\.findIndex\(\(r\) => r\.id === qRun\) : -1\];/.test(pg),
     /const a: ViewActions = useMemo\(\(\) => \(\{ expanded, copied, onToggle, onCopy, onDownload: onDownloadRun, onOpenTile \}\)/.test(pg),
-    /\[loadBatches\],\s*\);/.test(pg), /const lbRun = lb \? all\.find\(/.test(pg),
+    /\[loadBatches, setExpanded\],\s*\);/.test(pg) /* BK1 REPIN: the opened rows come back on Back (useBackState) */, /const lbRun = lb \? all\.find\(/.test(pg),
   ], [6, 6, 4, 2, false, true, true, true, true, true]);
   // the Board's days stand side by side: never cut by run order (a prefix would draw one long day, the others empty)
   check("DR7 the Board is not cut: windowed only for List / Strips, the order from the sections, every day drawn", [

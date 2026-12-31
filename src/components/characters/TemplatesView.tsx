@@ -150,7 +150,7 @@ export default function TemplatesView({ c, phone = false }: TemplatesViewProps) 
         ))}
       </div>
       <Portal>
-        <Lightbox items={items} openKey={openKey} onOpen={setOpen} />
+        <Lightbox items={items} openKey={openKey} onOpen={setOpen} back="templates" />
       </Portal>
     </div>
   );

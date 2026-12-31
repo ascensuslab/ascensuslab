@@ -235,7 +235,7 @@ function box(max = 10_000, clientHeight = 600) {
   check("(d) Studio: the session in full keeps its place per session, always (desktop only)", /useScrollPlace\(sessFull && !phone && sessOpenId \? `studio-sess:\$\{engineKind\}:\$\{sessOpenId\}:\$\{tplOn \?\? ""\}` : null, "always"\)/.test(play), true);
   check("(d) Studio: on the strip's box", /ref=\{sessPlace\}\s+className=\{`bp-strip/.test(play), true);
   const pages: [string, RegExp][] = [
-    ["src/components/feed/FeedNext.tsx", /useScrollPlace\(`feed:\$\{order\}`\)[\s\S]*className="fd-scroll" data-flush="1" ref=\{placeRef\}/],
+    ["src/components/feed/FeedNext.tsx", /useScrollPlace\(`feed:\$\{order\}\$\{url\.original \? `:\$\{url\.original\}` : ""\}`\)[\s\S]*className="fd-scroll" data-flush="1" ref=\{placeRef\}/],
     ["src/components/saved/SavedPage.tsx", /useScrollPlace\(embedded \? null : `saved:/],
     ["src/components/trending/TrendingPage.tsx", /useScrollPlace\(embed \? null : `trending:\$\{qs\}`\)/],
     ["src/components/history/HistoryPage.tsx", /useScrollPlace\(`history:/],
@@ -245,7 +245,8 @@ function box(max = 10_000, clientHeight = 600) {
   ];
   for (const [f, re] of pages) check(`(d) ${f.split("/").pop()} keeps its place`, re.test(src(f)), true);
   check("(d) Trending's own All content scroll is gone (one way)", /contentScroll/.test(src("src/components/trending/TrendingPage.tsx")), false);
-  check("(d) History's run page Back marks the return", (src("src/components/history/run/RunView.tsx").match(/markReturn\("\/history"\)/g) ?? []).length, 2);
+  // BK1 REPIN (2026-12-31): the list as it was left (its filters: listLeftAt), one handler for the arrow and the crumb
+  check("(d) History's run page Back marks the return", [/listLeftAt\("\/history"\)[\s\S]{0,120}markReturn\(to\);/.test(src("src/components/history/run/RunView.tsx")), (src("src/components/history/run/RunView.tsx").match(/onClick=\{backToList\}/g) ?? []).length], [true, 2]);
 }
 
 console.log(`scroll-place golden: ${pass}/${pass + fail}${fail ? " — FAILED" : " passed"}`);

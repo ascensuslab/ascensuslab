@@ -13,6 +13,7 @@ import { useMemo, useState } from "react";
 import VideoStill from "@/components/ui/VideoStill";
 import { usePushedStrip } from "@/components/shell/phoneSlots";
 import { useIsPhone } from "@/lib/useIsPhone";
+import { useBackState } from "@/lib/ui/useBackState";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { PG_COPY } from "@/components/playground/modelPageView";
 import { usePlaygroundHistory, type PlaygroundRun } from "@/components/playground/usePlaygroundHistory";
@@ -68,7 +69,8 @@ function RunTile({ r, now }: { r: PlaygroundRun; now: number }) {
 export default function RunsPage() {
   const phone = useIsPhone();
   const { runs, error, older, more } = usePlaygroundHistory();
-  const [kind, setKind] = useState<KindFilter>("all");
+  // BK1: Back from a run finds the same kind
+  const [kind, setKind] = useBackState<KindFilter>("playground-runs", "all");
   const [now] = useState(() => Date.now());
   const shown = useMemo(() => (runs ?? []).filter((r) => kind === "all" || r.t.kind === kind), [runs, kind]);
   const meta = runs === null ? "" : COPY.count(shown.length) + (older === "more" ? "+" : "");

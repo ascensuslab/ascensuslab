@@ -35,7 +35,7 @@ import { OPEN_COPY, madeInTargetOf, studioTargetOfRun } from "@/components/studi
 /** the sliders glyph (Do manually's) */
 const STUDIO_ICON = "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5";
 import { arCss, ratioWord, shortDate, stillOf, tileFlex } from "@/components/history/historyModel";
-import { markReturn } from "@/lib/scrollPlace";
+import { listLeftAt, markReturn } from "@/lib/scrollPlace";
 import {
   RV_COPY,
   RV_PHONE_COPY,
@@ -244,7 +244,16 @@ export default function RunView({ runId, item }: { runId: string; item: string |
     : null;
   const studio = bpOpen ?? (it && it.status === "done" ? studioTargetOfRun({ id: it.runId, slug: m.ref, batch: false }) : null);
   const go = (seg: string | null) => seg && router.push(`/history/${m.id}/${seg}`);
-  const lightbox = <Lightbox items={media} openKey={lb} onOpen={setLb} />;
+  const lightbox = <Lightbox items={media} openKey={lb} onOpen={setLb} back="run" />;
+  // KS1: Back and the crumb return to History where it was left — BK1: with the filters it had
+  const backToList = (e: React.MouseEvent) => {
+    const to = listLeftAt("/history");
+    markReturn(to);
+    // a click for a new tab or window, or the bare list: the link's own
+    if (to === "/history" || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    router.push(to);
+  };
 
   if (phone) {
     return (
@@ -358,11 +367,11 @@ export default function RunView({ runId, item }: { runId: string; item: string |
     <div className="rv-page" data-run-view={idText}>
       <div className="rv-bar">
         {/* KS1: Back and the crumb return to History where it was left */}
-        <Link href="/history" className="rv-ib b30" title={RV_COPY.back} aria-label={RV_COPY.backLabel} data-rv="back" onClick={() => markReturn("/history")}>
+        <Link href="/history" className="rv-ib b30" title={RV_COPY.back} aria-label={RV_COPY.backLabel} data-rv="back" onClick={backToList}>
           <Svg d="M15 6l-6 6 6 6" size={14} />
         </Link>
         <span className="dv" aria-hidden />
-        <Link href="/history" className="rv-crumb" onClick={() => markReturn("/history")}>
+        <Link href="/history" className="rv-crumb" onClick={backToList}>
           {RV_COPY.crumb}
         </Link>
         <span className="chev" aria-hidden>
