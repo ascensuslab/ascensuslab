@@ -16,6 +16,7 @@ import { lightboxItemsOf, sectionsOf, type FeedItem, type FeedShape } from "@/co
 import { useByOf } from "@/components/feed/rowMakers";
 import { toast } from "@/components/ui/feedback";
 import VideoStill from "@/components/ui/VideoStill";
+import Portal from "@/components/characters/Portal";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { stillOf } from "@/components/studio/play/source/trending/model";
 import { NO_USES, usedOriginals, type Origin } from "@/lib/originals";
@@ -62,7 +63,8 @@ function OriginalTile({ shown, origin, runs, ring = false, onOpen }: { shown: Tr
   );
 }
 
-export default function OriginalsView({ shape, size, phone }: { shape: FeedShape; size: number; phone: boolean }) {
+/** `picked`: the original opened (its key; null = all of them) — the page keeps it in its address (BK1) */
+export default function OriginalsView({ shape, size, phone, picked, onPick }: { shape: FeedShape; size: number; phone: boolean; picked: string | null; onPick: (key: string | null) => void }) {
   const uses = useOriginalUses();
   const list = useMemo(() => usedOriginals(uses), [uses]);
   const ids = useMemo(() => [...new Set(list.map((x) => x.origin.id))], [list]);
@@ -83,7 +85,6 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
   }, [idsKey]);
 
   // one original picked: its outputs
-  const [picked, setPicked] = useState<string | null>(null);
   const one = picked ? list.find((x) => x.key === picked) ?? null : null;
   const runs = one ? uses.byKey.get(one.key) ?? [] : null;
   const runsKey = runs?.join(",") ?? "";
@@ -132,7 +133,7 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
     return (
       <div className="og-view" data-og-view="one">
         <div className="og-head">
-          <button type="button" className="og-back" onClick={() => (setPicked(null), setOpenKey(null))}>
+          <button type="button" className="og-back" onClick={() => (onPick(null), setOpenKey(null))}>
             ← {COPY.back}
           </button>
           <span>
@@ -144,7 +145,10 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
           <OriginalTile shown={oneShown} origin={one.origin} runs={runs ?? NONE} ring onOpen={() => head[0] && setOpenKey(head[0].key)} />
         </div>
         {sections.length > 0 && <FeedGrid sections={sections} shape={shape} size={size} phone={phone} openKey={openKey} onOpen={setOpenKey} />}
-        <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} />
+        {/* BK1: over the page (the Feed's scroller is under the top bar: the viewer's own bar, with its close, was hidden) */}
+        <Portal>
+          <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} back="original" />
+        </Portal>
       </div>
     );
   }
@@ -153,7 +157,7 @@ export default function OriginalsView({ shape, size, phone }: { shape: FeedShape
       <div className="og-head">{COPY.count(list.length)}</div>
       <div className="og-grid">
         {list.map((x) => (
-          <OriginalTile key={x.key} shown={originalShownOf(items, x.origin.id)} origin={x.origin} runs={uses.byKey.get(x.key) ?? NONE} onOpen={() => setPicked(x.key)} />
+          <OriginalTile key={x.key} shown={originalShownOf(items, x.origin.id)} origin={x.origin} runs={uses.byKey.get(x.key) ?? NONE} onOpen={() => onPick(x.key)} />
         ))}
       </div>
     </div>

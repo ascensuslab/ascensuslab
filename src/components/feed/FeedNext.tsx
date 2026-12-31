@@ -60,6 +60,8 @@ import { useFeedJobs } from "@/components/feed/useFeedJobs";
 import { feedRunOf } from "@/components/feed/jobsView";
 import FeedGrid from "@/components/feed/FeedGrid";
 import OriginalsView from "@/components/originals/OriginalsView";
+import { readFeedUrl, writeFeedUrl, type FeedUrl } from "@/components/feed/feedUrl";
+import { useUrlQuery } from "@/lib/ui/useUrlQuery";
 import FeedFilter, { FILTER_COPY, FeedFilterSheet, feedFilterCount, phoneToggle } from "@/components/feed/FeedFilter";
 import Lightbox from "@/components/lightbox/Lightbox";
 import CompareLightbox from "@/components/lightbox/CompareLightbox";
@@ -82,7 +84,6 @@ import {
   byTagOf,
   withByTags,
   type FeedItem,
-  type FeedOrder,
   type FeedShape,
   type FeedKind,
   type FeedStatus,
@@ -242,7 +243,7 @@ export const EMPTY_COPY = { none: "Nothing yet — runs from the agent and yours
 /** CX1: where a bar picture copied from here says it came from */
 const FEED_FROM = "All generations";
 
-export default function FeedNext({ initialCharacter = null, trashReady = false }: { initialCharacter?: string | null; trashReady?: boolean } = {}) {
+export default function FeedNext({ trashReady = false }: { trashReady?: boolean } = {}) {
   const router = useRouter();
   // a run whose queued card showed (no row of it here) failed → ONE toast (a batch: one per batch); cancelled: none
   const toasted = useRef<Set<string>>(new Set());
@@ -258,11 +259,18 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const store = useFeedJobs(trashReady, onRunEnded);
   // the rows this page moved to Trash (out at once; the route answers, Realtime follows)
   const [gone, setGone] = useState<ReadonlySet<string>>(NO_ROWS);
-  // "Open in the Feed" from a character page lands on /feed?character=<id>: that character is the picked filter (the page
-  // reads the search param on the server and passes it in)
-  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set(initialCharacter ? [initialCharacter] : []));
+  // BK1: the filters live in the address (feedUrl.ts), so Back finds them. "Open in the Feed" from a character page lands
+  // on /feed?character=<id>: that character is the picked filter
+  const [query, editQuery] = useUrlQuery();
+  const url = useMemo(() => readFeedUrl(query), [query]);
+  const { order, kinds, statuses, picked } = url;
+  /** change the filters: from what the address says at the click */
+  const setUrl = (change: (now: FeedUrl) => Partial<FeedUrl>) => editQuery((p) => writeFeedUrl(p, change(readFeedUrl(p))));
+  const team = useTeam();
+  // UF1: Made by's rows — Saved's and the Library's list (none outside team mode: no group)
+  const filterPeople = useMemo(() => peopleRowsOf(team), [team]);
   // UF1: the person picked under Made by (their id; null = everyone)
-  const [maker, setMaker] = useState<string | null>(null);
+  const maker = filterPeople.length ? url.maker : null;
   // what the older pages read under the filter (see the header) — and, FG1, the floor: nothing older than what those
   // reads reached without a gap is shown, so a row read out of order never lands in the middle
   const target = useMemo(() => olderTargetOf(picked, store.characters, [], maker), [picked, store.characters, maker]);
@@ -276,7 +284,6 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // OC3: a Clean outfit's tries — the one the system kept, and the other (row id → tag)
   const keptTags = useCleanKept(jobs, runs);
   // who started each output — team mode only (the people the seed names; the rows no run stands for read once)
-  const team = useTeam();
   const people = useMemo(() => peopleNames(team.people), [team.people]);
   const rowsBy = useFeedRowStarters(jobs, team.mode);
   // UF1: who made an output (its By tag's person) — Made by's match
@@ -292,10 +299,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   const phone = useIsPhone();
   const [now] = useState(() => Date.now());
   const [shape, size, setShape, setSize] = useFeedView();
-  const [order, setOrder] = useState<FeedOrder>("all");
   const [filterOpen, setFilterOpen] = useState(false);
-  const [statuses, setStatuses] = useState<ReadonlySet<FeedStatus>>(() => new Set());
-  const [kinds, setKinds] = useState<ReadonlySet<FeedKind>>(() => new Set());
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   // FT1: in team mode a finished tile wears who made it and when (the By row's name and day — Saved's tag)
@@ -313,7 +317,8 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
   // OG1: By original draws its own view (the originals, then one's outputs); the grid's sections stay as Everything
   const byOriginal = order === "original";
   // KS1: Back to All generations lands where it was left (its order is the page's own: each keeps its place)
-  const placeRef = useScrollPlace(`feed:${order}`);
+  // BK1: one original opened keeps its own (Back to all the originals lands where they were left)
+  const placeRef = useScrollPlace(`feed:${order}${url.original ? `:${url.original}` : ""}`);
   const sections = useMemo(() => sectionsOf(shown, byOriginal ? "all" : order, now), [shown, order, byOriginal, now]);
   // the lightbox walks the page: its order and filters, the finished outputs only
   // OC3: a Clean outfit's try carries its Kept / Not kept as an Info row after Run (the tile's words, its hover text)
@@ -331,8 +336,6 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
     });
   }, [sections, all, team.mode, byOf, keptTags]);
   const filterChars = useMemo(() => filterCharactersOf(all, characters), [all, characters]);
-  // UF1: Made by's rows — Saved's and the Library's list (none outside team mode: no group)
-  const filterPeople = useMemo(() => peopleRowsOf(team), [team]);
   // the latest items for the tiles' stable handlers (see the header) — set before the browser paints
   const allRef = useRef(all);
   useLayoutEffect(() => {
@@ -697,7 +700,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       )}
       <div className="fd-scroll" data-flush="1" ref={placeRef} {...pinchHandlers}>
         {byOriginal ? (
-          <OriginalsView shape={shape} size={size} phone={phone} />
+          <OriginalsView shape={shape} size={size} phone={phone} picked={url.original} onPick={(original) => editQuery((p) => writeFeedUrl(p, { original }), "push")} />
         ) : shown.length === 0 ? (
           <div className="fd-empty">{all.length === 0 ? EMPTY_COPY.none : EMPTY_COPY.filtered}</div>
         ) : (
@@ -731,13 +734,13 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             picked={pickedNames}
             statuses={statuses}
             kinds={kinds}
-            onOrder={setOrder}
-            onKind={(k) => setKinds((p) => phoneToggle(p, k, ALL_KINDS))}
-            onCharacter={(name) => setPicked((p) => phoneToggle(pickedNamesOf(p, characters), name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())))}
+            onOrder={(o) => setUrl(() => ({ order: o }))}
+            onKind={(k) => setUrl((now) => ({ kinds: phoneToggle(now.kinds, k, ALL_KINDS) }))}
+            onCharacter={(name) => setUrl((now) => ({ picked: phoneToggle(pickedNamesOf(now.picked, characters), name.toLowerCase(), filterChars.map((c) => c.name.toLowerCase())) }))}
             people={filterPeople}
             maker={maker}
-            onMaker={setMaker}
-            onStatus={(s) => setStatuses((p) => phoneToggle(p, s, ALL_STATUSES))}
+            onMaker={(by) => setUrl(() => ({ maker: by }))}
+            onStatus={(s) => setUrl((now) => ({ statuses: phoneToggle(now.statuses, s, ALL_STATUSES) }))}
             onClose={() => setFilterOpen(false)}
           />
         ) : (
@@ -747,13 +750,13 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
             picked={pickedNames}
             statuses={statuses}
             kinds={kinds}
-            onOrder={setOrder}
-            onKind={(k) => setKinds((p) => toggled(p, k))}
-            onCharacter={(name) => setPicked((p) => toggled(pickedNamesOf(p, characters), name.toLowerCase()))}
+            onOrder={(o) => setUrl(() => ({ order: o }))}
+            onKind={(k) => setUrl((now) => ({ kinds: toggled(now.kinds, k) }))}
+            onCharacter={(name) => setUrl((now) => ({ picked: toggled(pickedNamesOf(now.picked, characters), name.toLowerCase()) }))}
             people={filterPeople}
             maker={maker}
-            onMaker={setMaker}
-            onStatus={(s) => setStatuses((p) => toggled(p, s))}
+            onMaker={(by) => setUrl(() => ({ maker: by }))}
+            onStatus={(s) => setUrl((now) => ({ statuses: toggled(now.statuses, s) }))}
             onClose={() => setFilterOpen(false)}
             anchor={filterAt}
           />
@@ -764,7 +767,7 @@ export default function FeedNext({ initialCharacter = null, trashReady = false }
       {quick && !selOn && (
         <SavePicker mode={{ kind: "save", ids: [], characterId: null, outputs: [quick.row], home: quick.home }} anchor={quick.at} phone={phone} onClose={() => setQuick(null)} onDone={onQuickSaved} />
       )}
-      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} content={lbContent} />
+      <Lightbox items={walk} openKey={selOn ? null : openKey} onOpen={setOpenKey} saved={lbSaved} actions={ct.connected ? ctLbAction : undefined} content={lbContent} back="feed" />
       {ct.ui}
       {!phone && <HoverTips />}
       {comparing && selOn && compareItems.length > 0 && <CompareLightbox items={compareItems} onClose={() => setComparing(false)} saved={lbSaved} />}

@@ -567,7 +567,7 @@ export default function References({
         </div>
       )}
       <Portal>
-        <Lightbox items={lbItems} openKey={lbOpen} onOpen={setLb} />
+        <Lightbox items={lbItems} openKey={lbOpen} onOpen={setLb} back="references" />
       </Portal>
     </section>
   );

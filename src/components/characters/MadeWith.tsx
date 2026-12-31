@@ -143,7 +143,7 @@ export default function MadeWith({ c, characters, jobs, shape, size, phone = fal
         {more?.loadingMore ? CH_COPY.reading : null}
       </div>
       <Portal>
-        <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} saved={SAVED} actions={sheetAction} />
+        <Lightbox items={walk} openKey={openKey} onOpen={setOpenKey} saved={SAVED} actions={sheetAction} back="made-with" />
       </Portal>
     </section>
   );

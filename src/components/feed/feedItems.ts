@@ -38,12 +38,13 @@ import { fmtUsdFlat, fmtUsdTiny } from "@/lib/pricing";
 import { outputDisplayId, runShortId, type DisplayRun } from "@/lib/displayIds";
 import { characterAvatar, type CharacterWithAssets } from "@/lib/characters";
 import { posterUrlOf } from "@/lib/poster";
-import { isTrendingFile } from "@/lib/media";
+import { isOwnStorageUrl, isTrendingFile } from "@/lib/media";
 import { thumbUrl } from "@/lib/thumb";
 import { withWhoRow, type LbItem, type LbRow, type LbSource } from "@/components/lightbox/lightboxModel";
 import { TEAM_COPY, savedOnDate } from "@/lib/team";
 import type { TileTagValue } from "@/components/ui/TileTag";
 import { studioTargetOf } from "@/components/studio/fromRow";
+import { libraryStudioHref } from "@/lib/studio/libraryHandoff";
 import { runHref } from "@/components/models/modelsView";
 import { imageEditNameOf, isImageEditRef } from "@/lib/imageEdit/models";
 import { queuedKeyOf, queuedViewOf, rowRunKeyOf, type QueuedCard, type QueuedView } from "@/components/feed/queuedRuns";
@@ -895,13 +896,27 @@ export const PLAYGROUND_OPEN = {
   label: "Open in Playground",
   hint: "Opens this model in the Playground with the pictures, prompt and settings this run was made with. Nothing is spent until you press Run.",
 } as const;
+/** BK1: Open in Studio on a picture whose model the app does not hold */
+export const PICTURE_OPEN = {
+  label: "Open in Studio",
+  hint: "Opens the Image Studio with this picture in its bar. It was made outside the app, so its own settings cannot be opened again. Nothing is spent until you press Generate.",
+} as const;
 /** the output's row → Open in the Studio (a Qwen swap, a one-person Wan video, a carousel slide), else, for a model
- *  run, Open in Playground (modelsView.runHref), else null */
+ *  run, Open in Playground (modelsView.runHref), else null. BK1 (2026-12-31): a run made outside the app under a name of its
+ *  own ("Anna Lush carousel · Krea 2 + …", no "/": no catalog model) has no page in the Playground — the button opened the
+ *  bare list of models — so its picture opens in the Image Studio's bar instead (a video: no button). */
 export function studioOf(it: FeedItem): { href: string; hint: string; label?: string } | null {
   const j = it.job;
   const t = studioTargetOf({ id: j.dbId ?? j.id, status: j.status, mode: j.mode ?? null, model: j.model ?? null, prompt: j.prompt, params: j.params ?? null, character_id: j.characterId ?? null }, { workflowRef: it.workflowRef });
   if (t) return { href: t.href, hint: t.hint, ...(t.label ? { label: t.label } : {}) };
-  return j.dbId && isModelRunRow(j) ? { href: runHref(j.dbId), hint: PLAYGROUND_OPEN.hint, label: PLAYGROUND_OPEN.label } : null;
+  if (!j.dbId || !isModelRunRow(j)) return null;
+  const model = readRunParams(j.params)?.model ?? j.model ?? "";
+  if (model && !model.includes("/")) {
+    if (it.video || !it.url || !isOwnStorageUrl(it.url)) return null;
+    const her = j.characterId && /^[0-9a-f-]{36}$/i.test(j.characterId) ? j.characterId : null;
+    return { href: libraryStudioHref({ url: it.url, label: it.name || "Picture", characterId: her }), hint: PICTURE_OPEN.hint, label: PICTURE_OPEN.label };
+  }
+  return { href: runHref(j.dbId), hint: PLAYGROUND_OPEN.hint, label: PLAYGROUND_OPEN.label };
 }
 
 // ── Select mode and the Trash ────────────────────────────────────────────────────────────────────────────────────────

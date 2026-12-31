@@ -16,7 +16,6 @@
 // started_by, an old bar row's own; whoRowOf).
 
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import Lightbox from "@/components/lightbox/Lightbox";
 import Sheet from "@/components/shell/Sheet";
 import { CycleTool, SoundTool, ViewToolsView, VtDivider, useViewTools } from "@/components/shell/ViewTools";
@@ -30,6 +29,10 @@ import { zipFiles } from "@/lib/zip";
 import { thumbFallback, thumbUrl } from "@/lib/thumb";
 import { useHistoryRuns } from "@/components/history/useHistoryRuns";
 import { useScrollPlace } from "@/lib/ui/useScrollPlace";
+import { useBackState } from "@/lib/ui/useBackState";
+import { useUrlQuery } from "@/lib/ui/useUrlQuery";
+import { useViewerBack } from "@/lib/ui/useViewerBack";
+import { noteListLeft } from "@/lib/scrollPlace";
 import {
   ACT_COPY,
   HistDrawMore,
@@ -67,7 +70,7 @@ import {
   nextLayout,
   readLayout,
   sectionsOf,
-  statusFromQuery,
+  filtersFromQuery,
   weekMeta,
   zipCapToast,
   zipEntriesOf,
@@ -148,7 +151,7 @@ function readStoredLayout(): Layout {
 }
 
 export default function HistoryPage() {
-  const params = useSearchParams();
+  const [query, editQuery] = useUrlQuery();
   const data = useHistoryRuns();
   const [layout, setLayout] = useState<Layout>("list");
   // the stored layout, once mounted (the server render has no storage)
@@ -166,14 +169,10 @@ export default function HistoryPage() {
     }
   };
 
-  const [filters, setFilters] = useState<HistFilters>(() => ({ ...NO_FILTERS, status: statusFromQuery(params.get("status")) }));
-  // the strip's "N running" link while History is open: follow the query
-  const qStatus = statusFromQuery(params.get("status"));
-  const [lastQ, setLastQ] = useState(qStatus);
-  if (qStatus !== lastQ) {
-    setLastQ(qStatus);
-    setFilters((f) => ({ ...f, status: qStatus }));
-  }
+  // BK1: the filters live in the address, so Back finds them (and the strip's "N running" link, ?status=running, is one)
+  const filters = useMemo(() => filtersFromQuery(query), [query]);
+  // a run's own page goes back to the list as it was left
+  useEffect(() => noteListLeft(), [query]);
   const [pop, setPop] = useState<keyof HistFilters | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -211,9 +210,9 @@ export default function HistoryPage() {
   // ── expand (List rows, Board cards); an old batch's outputs are read when it opens ──
   // ?run=<id>[&item=c-005] (the ⌘K palette's rows for old bar rows and batches, which have no run view): that row opens
   // expanded, its batch outputs are read, and the item (when named) opens the lightbox
-  const qRun = (params.get("run") ?? "").trim().slice(0, 64) || null;
-  const qItem = (params.get("item") ?? "").trim().slice(0, 16) || null;
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(qRun ? [qRun] : []));
+  const qRun = (query.get("run") ?? "").trim().slice(0, 64) || null;
+  const qItem = (query.get("item") ?? "").trim().slice(0, 16) || null;
+  const [expanded, setExpanded] = useBackState<Set<string>>("history-open", () => new Set(qRun ? [qRun] : []));
   const { loadBatches } = data;
   const onToggle = useCallback(
     (r: HistRun) => {
@@ -225,17 +224,18 @@ export default function HistoryPage() {
       });
       if (r.source === "batch" && !r.tilesComplete) loadBatches([r.id]);
     },
-    [loadBatches],
+    [loadBatches, setExpanded],
   );
   // Strips shows every output: read the shown batches' own
   const stripBatches = layout === "strips" ? shown.filter((r) => r.source === "batch" && !r.tilesComplete).map((r) => r.id).join(",") : "";
   useEffect(() => {
     if (stripBatches) loadBatches(stripBatches.split(","));
   }, [stripBatches, loadBatches]);
-  const urlBatch = qRun && all.some((r) => r.id === qRun && r.source === "batch" && !r.tilesComplete) ? qRun : "";
+  // the rows open from the start (?run=, or Back to the list): their batches' own too
+  const openBatches = all.filter((r) => r.source === "batch" && !r.tilesComplete && (r.id === qRun || expanded.has(r.id))).map((r) => r.id).join(",");
   useEffect(() => {
-    if (urlBatch) loadBatches([urlBatch]);
-  }, [urlBatch, loadBatches]);
+    if (openBatches) loadBatches(openBatches.split(","));
+  }, [openBatches, loadBatches]);
 
   // ── Copy id ──
   const [copied, setCopied] = useState<string | null>(null);
@@ -288,6 +288,15 @@ export default function HistoryPage() {
   const lbBy = lbRun ? whoRowOf(team.mode, lbRun.startedBy, people, lbRun.at) : null;
   const lbItems = useMemo(() => (lbRun ? lbItemsOf(lbRun, lbBy) : []), [lbRun, lbBy]);
   const onOpenTile = useCallback((r: HistRun, t: HistTile) => setLb({ run: r.id, id: t.key }), []);
+  // BK1: Back opens it again on the output it was left on (its items are the opened run's, so the page asks, not the
+  // Lightbox): "<run>|<output>"
+  const lbAt = (k: string) => ({ run: k.slice(0, k.indexOf("|")), id: k.slice(k.indexOf("|") + 1) });
+  useViewerBack(
+    "history",
+    lb ? `${lb.run}|${lb.id}` : null,
+    (k) => !!all.find((r) => r.id === lbAt(k).run)?.tiles.some((t) => t.key === lbAt(k).id && t.state === "done"),
+    (k) => setLb(lbAt(k)),
+  );
 
   // one object while nothing in it changes: the memoised rows (HistoryViews sameRow) compare its callbacks
   const onDownloadRun = useCallback((r: HistRun) => void onDownload(r), [onDownload]);
@@ -328,7 +337,7 @@ export default function HistoryPage() {
 
   // the three filters, one definition for both frames
   const pick = (kind: keyof HistFilters, v: string | null) => {
-    setFilters((f) => ({ ...f, [kind]: kind === "status" ? statusFromQuery(v) : v }));
+    editQuery((p) => (v ? p.set(kind, v) : p.delete(kind)));
     setPop(null);
   };
   const FILTERS: { kind: keyof HistFilters; any: string; opts: Opt[] }[] = [
@@ -374,7 +383,7 @@ export default function HistoryPage() {
         <div className="hh-empty">
           <b>{PAGE_COPY.none}</b>
           {filtered && (
-            <button type="button" className="hh-fbtn" onClick={() => setFilters(NO_FILTERS)}>
+            <button type="button" className="hh-fbtn" onClick={() => editQuery((p) => (["workflow", "character", "status"] as const).forEach((k) => p.delete(k)))}>
               {PAGE_COPY.clear}
             </button>
           )}

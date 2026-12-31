@@ -53,6 +53,7 @@ import { VIDEO_URL_RE, isOwnStorageUrl } from "@/lib/media";
 // CB2: the Carousel engine (the Nano Banana carousel)
 import { carouselDraftOf, useCarousel } from "./carousel/useCarousel";
 import { carouselCallOpen } from "@/lib/studio/carouselSteps";
+import { draftOnEngine } from "@/lib/studio/switchEngine";
 import { CarouselBlock, CarouselFoot } from "./carousel/CarouselBar";
 import CarouselTry, { carouselSlidesOf, carouselTileOf } from "./carousel/CarouselTry";
 import type { RunView } from "@/lib/workflows/types";
@@ -1266,13 +1267,8 @@ function StudioPage({ studio, videoModels }: StudioProps) {
     return () => bar.pickFrame(known.reel, known.at, (f) => setDraft((d) => ({ ...d, pictures: d.pictures.map((p) => (p.url === pic.url ? (p.off ? { ...f, off: true } : f) : p)) })));
   };
 
-  const pickModel = (id: string) =>
-    setDraft((d) => {
-      const nextKind = studioKindOf(id, vids);
-      const prevKind = studioKindOf(d.model, vids);
-      const pictures = nextKind === "image" && prevKind === "video" ? d.pictures.filter((p) => p.kind === "image") : d.pictures;
-      return { ...d, model: id, pictures };
-    });
+  // BK1: the pictures on show go with the switch, the Carousel's own too (lib/studio/switchEngine.ts)
+  const pickModel = (id: string) => setDraft((d) => draftOnEngine(d, id, vids));
   const setSetting = (name: string, v: FieldValue) =>
     setDraft((d) => {
       const cur = { ...(d.settings[d.model] ?? {}) };

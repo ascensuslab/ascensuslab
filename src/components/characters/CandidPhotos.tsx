@@ -208,7 +208,7 @@ export default function CandidPhotos({ c, photos, pending, working, phone = fals
         </Portal>
       )}
       <Portal>
-        <Lightbox items={lbItems} openKey={lbOpen} onOpen={setLb} />
+        <Lightbox items={lbItems} openKey={lbOpen} onOpen={setLb} back="candid" />
       </Portal>
     </div>
   );
