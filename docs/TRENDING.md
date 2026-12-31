@@ -491,6 +491,11 @@ amended); brief + notes + patch `opus5-changes/2026-11-01-one-storage-os1/`; log
 - **No migration.** Golden: `npm run trending:store-golden` (k) — the poster rule, the real copier's pass-through, the display
   hosts, the URL choice, an old `trending/…` copy re-pointed.
 
+**The storage class (CL2, 2026-12-31):** everything under `trends/` moves to R2's Infrequent Access class 30 days after its
+upload: the bucket's lifecycle rule `trends-cheaper-after-30d`, set in Cloudflare, no code. The file, its address and its
+speed stay the same; reading it costs $0.01 per GB and a deleted or replaced file is billed for at least 30 days.
+`docs/changes/2026-12-31-cheaper-class-cl2.md`.
+
 ## The hub (H2, 2026-10-14) — Copy this reel, Queue (the outfit pick retired 2026-10-29, AN1) — the Copy sheet: one reel, from the lightbox
 **RETIRED 2026-12-12/13 (CR1 + CR2; Bartolic's card pick "Remove it from the Lightbox": "you don't really have any
 control if you just click Copy this Reel"):** the Lightbox has no `Copy this reel…`, no `c` key and no Copy sheet
