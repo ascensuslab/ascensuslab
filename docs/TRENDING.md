@@ -488,24 +488,13 @@ amended); brief + notes + patch `opus5-changes/2026-11-01-one-storage-os1/`; log
   click). It **never deletes in `ascensuslab`**: a trend deleted or a profile removed in Trend Hub stays a soft removal (the
   API / webhook: `deleted_at` / `removed_at`); the files stay. Originals as downloaded — never re-encoded, never downscaled.
   During the transition it writes both buckets (its own + ours, the same keys), on before the flip.
-- **One exception to "originals stay": CL1, below.**
 - **No migration.** Golden: `npm run trending:store-golden` (k) — the poster rule, the real copier's pass-through, the display
   hosts, the URL choice, an old `trending/…` copy re-pointed.
 
-## Old files get small (CL1, 2026-12-31)
-The owner, on the storage bill: "let's just go with 30 days", by itself every day. `trending-shrink-daily` (`src/lib/trending/shrink.ts`
-the rule, `shrinkRun.ts` the work) makes a followed profile's files lighter **at the same address** once the post is over 30
-days old (the date is read from the post's id):
-- a reel `<post>.mp4` becomes its full-length 360p version, the `<post>_p.mp4` the agency's importer writes beside it; the
-  `_p` file then goes (its absence = done);
-- a carousel picture over 100 KB becomes a JPEG 640 px wide, always under 100 KB (its size = done).
-
-**Kept in full quality:** a post saved by anyone, used in a run (`params.originals`), picked by the team (the Trending tab), or
-shown in a tutorial. **Never touched:** covers, stills, a carousel's videos, highlights, `trends/media`, a reel with no `_p`.
-If the keep list can't be read, or nothing is saved or picked, the run stops before touching a file. This is the only code
-that writes under `trends/` or deletes from the public bucket. A post saved AFTER it got small stays small: its full quality
-is on Instagram / TikTok only. Nothing in the database changes (an item's `bytes` keep the old number).
-`npm run trending:shrink -- --list keys.csv` = the key list without changing anything; `npm run trending:shrink-golden`.
+**The storage class (CL2, 2026-12-31):** everything under `trends/` moves to R2's Infrequent Access class 30 days after its
+upload: the bucket's lifecycle rule `trends-cheaper-after-30d`, set in Cloudflare, no code. The file, its address and its
+speed stay the same; reading it costs $0.01 per GB and a deleted or replaced file is billed for at least 30 days.
+`docs/changes/2026-12-31-cheaper-class-cl2.md`.
 
 ## The hub (H2, 2026-10-14) — Copy this reel, Queue (the outfit pick retired 2026-10-29, AN1) — the Copy sheet: one reel, from the lightbox
 **RETIRED 2026-12-12/13 (CR1 + CR2; Bartolic's card pick "Remove it from the Lightbox": "you don't really have any

@@ -133,7 +133,7 @@ Tables are Supabase (`public.*`). "Docs" = the contract to read before a real ch
    the run. Missed webhooks: `/api/reconcile` and the daily `/api/cron/reconcile` (`vercel.json`).
 5. Feed / History read `generations` + `workflow_runs` directly (Realtime: `lib/useUserRowsChannel.ts`).
 
-Other Trigger tasks (`src/trigger/`): `trending-mirror-hourly`, `trending-reconcile-daily`, `trending-copy`, `trending-shrink-daily` (CL1: old trend files become their small version),
+Other Trigger tasks (`src/trigger/`): `trending-mirror-hourly`, `trending-reconcile-daily`, `trending-copy`,
 `model-prices-daily`, `hello` (smoke). Vercel crons: `/api/cron/reconcile` 04:00Z, `/api/cron/backup` 03:30Z.
 
 ## Run, check, ship

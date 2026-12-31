@@ -108,10 +108,6 @@ and a task already sleeping in a wait stays on its old version until a fresh wak
   run read-only on the shell.
 - **`trending-mirror-hourly`**: `schedules.task` with `cron: "17 * * * *"`. It triggers `trending-mirror {}` (idempotencyKey
   per hour), as the daily one does.
-- **`trending-shrink`** / **`trending-shrink-daily`** (`src/trigger/trendingShrink.ts`, CL1 2026-12-31 — docs/TRENDING.md "Old
-  files get small (CL1)"): `cron: "30 6 * * *"` → `trending-shrink { dryRun?, maxFiles?, profiles?, keep? }`, one at a time,
-  `small-2x`, `maxDuration: 3600` (it starts no file past 45 minutes; the rest waits for the next day). **It changes nothing
-  until `TREND_SHRINK=on`** in the worker's environment: it counts and logs.
 - **`trending-account-types`** (the 10-minute schedule of AT1): **retired by SY1** — the file is gone, so the next deploy
   drops the schedule; the agency pushes `account_type.*` and the hourly mirror reconciles them.
 - Env on Trigger.dev, on top of the list above (names only — Fable sets them): `TRENDING_API_URL`, `TRENDING_API_KEY`;
