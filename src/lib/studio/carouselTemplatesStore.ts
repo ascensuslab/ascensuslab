@@ -1,23 +1,25 @@
 // The Carousel templates' store (CB5b, 2026-12-02; the rules in src/lib/studio/carouselTemplates.ts). Kept as the
 // helper's are (src/lib/studio/helperTemplates.ts — no migration): workflow_presets rows with workflow_slug
-// "studio:carousel" and values { key, line, ask, prompt, promptNoFace, builtin?, hidden? } — `builtin` = the built-in
+// "studio:carousel" and values { key, line, ask, prompt, promptNoFace, model?, builtin?, hidden? } — `builtin` = the built-in
 // this row replaces. The account (team mode: the data owner) owns them. SERVER ONLY (the route hands in the admin
 // client).
 //   listCarouselTemplates(admin, account)  → the account's rows, last edited first
-//   saveCarouselTemplate(admin, account, { id?, builtin?, name, line?, ask, prompt, promptNoFace? })
+//   saveCarouselTemplate(admin, account, { id?, builtin?, name, line?, ask, prompt, promptNoFace?, model? })
 //       → the template (id = that one updated; builtin with no id = the account's copy of that built-in, made or
 //         updated; neither = a new position of its own, its key from its name — ownKeyFor)
 //   deleteCarouselTemplate(admin, account, id) → whether one went (into the Trash, restorable; a built-in's copy going
 //       brings the built-in back = "Back to the original")
 //   hideCarouselBuiltin / restoreCarouselBuiltin(admin, account, key) → a built-in deleted for the account / back
 //   setOwnCarouselHidden(admin, account, id, hidden) → CM1: one of its own kept out of the bar (values.hidden) / back
+// CT1 (2026-12-18): `model` = the template's model { id, name, quality } (templateModelOf); absent on an update = the one
+// it had; null = none (the built-ins' Nano Banana 2).
 
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { trashDelete } from "@/lib/trash/store";
 import { TEMPLATE_LIMITS } from "@/lib/carousel/templates";
 import {
-  CAROUSEL_BUILTINS, CAROUSEL_TEMPLATE_SLUG, carouselTemplateRefusal, isCarouselBuiltin, ownKeyFor, readCarouselTemplate, type CarouselTemplate,
+  CAROUSEL_BUILTINS, CAROUSEL_TEMPLATE_SLUG, carouselTemplateRefusal, isCarouselBuiltin, ownKeyFor, readCarouselTemplate, templateModelOf, type CarouselTemplate,
 } from "@/lib/studio/carouselTemplates";
 
 const COLUMNS = "id, name, values, created_at, updated_at";
@@ -42,7 +44,7 @@ export async function listCarouselTemplates(admin: SupabaseClient, account: stri
   return ((data ?? []) as Row[]).map(view);
 }
 
-export type CarouselTemplateInput = { id?: unknown; builtin?: unknown; name: unknown; line?: unknown; ask: unknown; prompt: unknown; promptNoFace?: unknown };
+export type CarouselTemplateInput = { id?: unknown; builtin?: unknown; name: unknown; line?: unknown; ask: unknown; prompt: unknown; promptNoFace?: unknown; model?: unknown };
 
 export async function saveCarouselTemplate(admin: SupabaseClient, account: string, input: CarouselTemplateInput): Promise<CarouselTemplate> {
   if (input.builtin !== undefined && input.builtin !== null && !isCarouselBuiltin(input.builtin)) throw new CarouselTemplateRefusal("No such built-in template.");
@@ -58,6 +60,8 @@ export async function saveCarouselTemplate(admin: SupabaseClient, account: strin
     prompt: input.prompt as string,
     ...(kind === "pose" ? { promptNoFace: input.promptNoFace as string } : {}),
   };
+  // CT1: its model (undefined = keep the one it had; null = none)
+  const model = input.model === undefined ? undefined : templateModelOf(input.model);
 
   // the row to update: the one named, else the account's copy of the built-in
   let row: Row | null = null;
@@ -75,7 +79,11 @@ export async function saveCarouselTemplate(admin: SupabaseClient, account: strin
   if (row) {
     const old = row.values ?? {};
     // the key and the built-in stay what they were (a renamed own position keeps its key: the plan's)
-    const values = { ...texts, ...(typeof old.builtin === "string" ? { builtin: old.builtin } : { key: old.key }), ...(old.hidden === true ? { hidden: true } : {}) };
+    const kept = model === undefined ? templateModelOf(old.model) : model;
+    const values = {
+      ...texts, ...(kept ? { model: kept } : {}),
+      ...(typeof old.builtin === "string" ? { builtin: old.builtin } : { key: old.key }), ...(old.hidden === true ? { hidden: true } : {}),
+    };
     const { data, error } = await admin.from("workflow_presets").update({ name, values, updated_at }).eq("id", row.id).eq("user_id", account).eq("workflow_slug", CAROUSEL_TEMPLATE_SLUG).select(COLUMNS);
     if (error) throw dbError("carousel template update", error);
     const rows = (data ?? []) as Row[];
@@ -85,7 +93,7 @@ export async function saveCarouselTemplate(admin: SupabaseClient, account: strin
   const all = await listCarouselTemplates(admin, account);
   if (!builtin && all.filter((t) => !t.builtin).length >= TEMPLATE_LIMITS.own) throw new CarouselTemplateRefusal(`Up to ${TEMPLATE_LIMITS.own} positions of your own — delete one first.`);
   const key = builtin ? null : ownKeyFor(name, all.map((t) => t.key));
-  const values = { ...texts, ...(builtin ? { builtin } : { key }) };
+  const values = { ...texts, ...(model ? { model } : {}), ...(builtin ? { builtin } : { key }) };
   const { data, error } = await admin
     .from("workflow_presets")
     .insert({ id: randomUUID(), user_id: account, workflow_id: null, workflow_slug: CAROUSEL_TEMPLATE_SLUG, character_id: null, created_at: updated_at, name, values, updated_at })

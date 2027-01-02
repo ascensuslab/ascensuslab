@@ -26,25 +26,32 @@
 // the place takes up to 20 of her pictures (Pose control's BK1 drop contract: a drop ADDS, one already there stays, a full
 // place says so); Generate = one run per picture, each its own try, sent one after the other as Pose control's (a refused
 // one stops the rest); the price and the count are the whole press's. "Use in Carousel" still puts that one picture alone.
+// CT1 (2026-12-18, each position its own model): every row's model = its template's, or the one picked on the row for
+// this bar (state.picks.pos); one read per model (useMakerPicks); the press sends the positions not on Nano Banana 2 at
+// 1K as the run's `slideModels` and the Grid's as before; the dry run prices each such position on its own (its rate on
+// its row's price line); a row's model that cannot go stops Generate with its words.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, CAROUSEL_GRID_SIZE, GRID_PICTURES, SLIDE_PICTURES, makerRefusedFor } from "@/lib/carousel/makers";
+import { CAROUSEL_USD_PER_SLIDE } from "@/lib/carousel/types";
 import { makerSpecOf, makerUsd } from "@/lib/describeGenerate/generators";
 import { readerUsdOf } from "@/lib/studio/describeEngine";
 import type { SwapQuality } from "@/lib/studio/characterSwap";
-import { useLlms, useMakerPick, type MakerPick } from "../useMakerPick";
+import { useLlms, useMakerPicks, type MakerPick } from "../useMakerPick";
 import type { CharacterWithAssets } from "@/lib/characters";
-import { planSlides } from "@/lib/carousel/types";
+import { countFor, planSlides } from "@/lib/carousel/types";
 import { GRID_SLIDES } from "@/lib/carousel/grid";
 import { checkTemplatesInput } from "@/lib/carousel/templates";
 import { templatesInputOf } from "@/lib/studio/carouselTemplates";
 import { useCarouselTemplates } from "./useCarouselTemplates";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME } from "@/lib/studio/characterSwap";
 import {
-  CAROUSEL_MAX, CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, GRID_QUALITY, NO_STYLES, SLIDE_QUALITY, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
-  callRateOf, carouselPressBodies, carouselPriceLines, carouselPriceOf, carouselRateKey, carouselSentView, withPicture, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, ownStylesOf, planOf,
-  qualityIn, slideRateFromEstimate, stepPlan, togglePlan, withPicks, type CarouselCallPick, type CarouselModelNames, type CarouselPicks, type CarouselPosition, type CarouselState, type FaceAsset,
+  CAROUSEL_MAX, CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, CAROUSEL_WORDS, DEFAULT_PLAN_STATE, NO_STYLES, bustOf, carouselBlocked, carouselModelInputs, carouselOfRun,
+  callRateOf, carouselPressBodies, carouselPriceLines, carouselPriceOf, carouselRateKey, carouselSentView, withPicture, carouselSettingsOf, carouselSizeOf, carouselStateOf, copyPlanState, faceIdOf, gridRateFromEstimate, gridsOf, modelAt, modelOfRow, ownStylesOf, planOf,
+  positionRatesFromEstimate, positionsOf, qualityIn, slideRateFromEstimate, stepPlan, togglePlan, withPicks, withPositionModel, withTemplateModels,
+  type CarouselCallPick, type CarouselModelNames, type CarouselPicks, type CarouselPosition, type CarouselState, type FaceAsset, type PositionModel, type PositionView,
 } from "@/lib/studio/carouselEngine";
+import { makerNameOf } from "@/lib/describeGenerate/generators";
 import type { StudioDraft, StudioPic } from "@/lib/studio/play";
 import { linesTotal } from "@/lib/studio/priceLines";
 import { WorkflowsApiError, runWorkflow } from "@/lib/workflows/client";
@@ -53,8 +60,8 @@ import { toast } from "@/components/ui/feedback";
 import type { StudioTry } from "../useStudioRuns";
 import type { ProviderId } from "@/lib/providers";
 
-/** the dry run's per-slide and per-grid rates, per plan + grids + her (this visit) */
-const rates = new Map<string, { slide: number | null; grid: number | null } | null>();
+/** the dry run's per-slide and per-grid rates, per plan + grids + her (this visit); CT1: each own-model position's */
+const rates = new Map<string, { slide: number | null; grid: number | null; pos: Record<string, number> } | null>();
 
 /** the Carousel's state in a page, and the page with it changed. Pure. */
 export const carouselIn = (d: StudioDraft | null): CarouselState => carouselStateOf(d?.settings[CAROUSEL_ENGINE]);
@@ -89,9 +96,10 @@ export type CarouselCallView = {
   /** as the run takes it (null = it cannot go) */
   call: CarouselCallPick | null;
 };
-export function callView(pick: MakerPick, asked: SwapQuality, grid: boolean, dfltSize: string): CarouselCallView {
+export function callView(pick: MakerPick, asked: SwapQuality, grid: boolean, dfltSize: string, nameHint?: string): CarouselCallView {
   const isNano = pick.maker.id === CAROUSEL_MAKER;
-  const name = isNano ? CAROUSEL_SLIDE_MODEL : pick.maker.name;
+  // CT1: the template's / the row's own name for the model while its schema is still being read
+  const name = isNano ? CAROUSEL_SLIDE_MODEL : pick.state === "reading" && nameHint ? nameHint : pick.maker.name;
   const row = grid ? CAROUSEL_WORDS.gridRow : CAROUSEL_WORDS.slidesRow;
   const quality = qualityIn(asked, pick.qualities);
   const size = carouselSizeOf(pick.maker, quality, pick.options);
@@ -136,7 +144,7 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   const n = styleSlides + grids * GRID_SLIDES;
   const bust = useMemo(() => bustOf(character), [character]);
 
-  // CM1: the models — the reader (both readings), the slides', the grid's
+  // CM1: the models — the reader (both readings); CT1: each position's (its template's, or the one picked on its row)
   const picks: CarouselPicks = state.picks ?? {};
   const allLlms = useLlms(on);
   /** the readers it may list: they see pictures and answer a JSON schema (both readings are strict json_schema) */
@@ -148,13 +156,41 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   /** ≈ one reading (null = the default's, as before) */
   const readUsd = readerDefault ? null : readerUsdOf(readerId, readerRow?.pricing ?? null);
   const readerWhy = readerDefault || !llms || readerRow ? null : `${readerName} cannot answer a JSON schema with her picture: pick another in ${CAROUSEL_WORDS.readerRow}`;
-  const slidePick = useMakerPick(on, picks.maker ?? CAROUSEL_MAKER);
-  const gridPick = useMakerPick(on, picks.gridMaker ?? CAROUSEL_MAKER);
-  const slide = callView(slidePick, picks.quality ?? SLIDE_QUALITY, false, CAROUSEL_SLIDE_SIZE);
-  const grid = callView(gridPick, picks.gridQuality ?? GRID_QUALITY, true, CAROUSEL_GRID_SIZE);
+
+  // CT1: the rows with their model, one read per model, each row's call
+  const rows = useMemo(() => positionsOf(state.plan, true, tpl.defs), [state.plan, tpl.defs]);
+  const rowModels = rows.map((r) => ({ row: r, model: modelOfRow(r, picks) }));
+  const makerPicks = useMakerPicks(on, [CAROUSEL_MAKER, ...rowModels.map((x) => x.model.id)]);
+  const views: Record<string, CarouselCallView> = {};
+  for (const { row, model } of rowModels) {
+    views[row.style] = callView(makerPicks[model.id], model.quality, row.grid, row.grid ? CAROUSEL_GRID_SIZE : CAROUSEL_SLIDE_SIZE, model.name);
+  }
+  const gridRow = rows.find((r) => r.grid) ?? null;
+  const grid = gridRow ? views[gridRow.style] : callView(makerPicks[CAROUSEL_MAKER], "4K", true, CAROUSEL_GRID_SIZE);
+  /** the positions this press makes, each with its count and its call */
+  const made = (plan?.styles ?? []).map((k) => ({ key: k, n: countFor(plan!, k), view: views[k] ?? null, row: rows.find((r) => r.style === k) ?? null }));
+  const positions: Record<string, CarouselCallPick> = {};
+  for (const m of made) if (m.view?.call) positions[m.key] = m.view.call;
+  /** the slides by model, in the bar's order ("6 × Nano Banana 2 · 1K") */
+  const label = (v: CarouselCallView) => modelAt(v.name, v.quality);
+  const byModel = new Map<string, { n: number; view: CarouselCallView; keys: string[] }>();
+  for (const m of made) {
+    if (!m.view) continue;
+    const g = byModel.get(label(m.view)) ?? { n: 0, view: m.view, keys: [] };
+    g.n += m.n;
+    g.keys.push(m.key);
+    byModel.set(label(m.view), g);
+  }
+  const groups = [...byModel.entries()].map(([model, g]) => ({ model, ...g }));
   /** the models in words (the templates' parts, the foot) */
-  const names: CarouselModelNames = { reader: readerName, slides: slide.name, grid: grid.name, slideQuality: slide.quality, gridQuality: grid.quality };
-  const models = carouselModelInputs({ reader: { id: readerId, name: readerName }, slide: styleSlides > 0 ? slide.call : null, grid: grids > 0 ? grid.call : null });
+  const names: CarouselModelNames = {
+    reader: readerName,
+    slides: groups.length ? groups.map((g) => g.model).join(", ") : modelAt(CAROUSEL_SLIDE_MODEL, "1K"),
+    grid: grid.name,
+    slideQuality: null,
+    gridQuality: grid.quality,
+  };
+  const models = carouselModelInputs({ reader: { id: readerId, name: readerName }, grid: grids > 0 ? grid.call : null, positions });
   const cid = draft?.characterId ?? null;
 
   // CM1b: the dry run's rates (free: nothing is run), per her + the models as sent + which calls; the press's inputs as
@@ -162,7 +198,8 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   // CB7: every picture's run asks the same models at the same rates: the first one's dry run prices them all
   const photo = state.pictures[0]?.url ?? null;
   const count = state.pictures.length;
-  const rateKey = on && photo && (plan || grids) ? carouselRateKey({ characterId: cid, models, slides: styleSlides, grids }) : "";
+  const rateKey = on && photo && (plan || grids) ? `${carouselRateKey({ characterId: cid, models, slides: styleSlides, grids })}|${(plan?.styles ?? []).join(",")}` : "";
+  const ownCounts = Object.fromEntries(made.filter((m) => isObjLike(models.slideModels) && m.key in (models.slideModels as object)).map((m) => [m.key, m.n]));
   const [, bump] = useState(0);
   useEffect(() => {
     if (!rateKey || rates.has(rateKey) || !photo || !cid) return;
@@ -172,7 +209,8 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
       runWorkflow("builtin:carousel", { inputs, characterId: cid, dryRun: true })
         .then((a) => {
           const est = "estimate" in a ? (a.estimate as never) : null;
-          rates.set(rateKey, est ? { slide: slideRateFromEstimate(est, styleSlides), grid: gridRateFromEstimate(est, grids) } : null);
+          const ownN = Object.values(ownCounts).reduce((x, y) => x + y, 0);
+          rates.set(rateKey, est ? { slide: slideRateFromEstimate(est, styleSlides - ownN), grid: gridRateFromEstimate(est, grids), pos: positionRatesFromEstimate(est, ownCounts) } : null);
           bump((x) => x + 1);
         })
         .catch(() => {
@@ -185,23 +223,28 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   }, [rateKey, photo]);
   const known = rateKey ? rates.get(rateKey) : null;
   // CM1b: each call's rate (the dry run's when it priced that call, else the picked model's ≈, else the list's) × its count
-  const slideRate = callRateOf(slide, known?.slide);
+  // CT1: a position on its own model has its own step's rate; the rest the `edit` step's
+  const rateOfKey = (k: string, v: CarouselCallView) => callRateOf(v, k in ownCounts ? known?.pos[k] : known?.slide);
+  const groupLines = groups.map((g) => ({ n: g.n, model: g.model, rate: rateOfKey(g.keys[0], g.view) }));
+  const slidesUsd = groupLines.reduce((x, g) => x + g.n * (g.rate && g.rate > 0 ? g.rate : CAROUSEL_USD_PER_SLIDE), 0);
+  const slideRate = styleSlides > 0 ? slidesUsd / styleSlides : null;
   const gridRate = callRateOf(grid, known?.grid);
-  const one = carouselPriceOf({
+  const allDefault = groups.every((g) => g.view.isDefault) && grid.isDefault && readerDefault;
+  const onePrice = carouselPriceOf({
     n: styleSlides, rate: slideRate, grids, gridRate, readUsd,
-    ...(slide.isDefault && grid.isDefault && readerDefault ? {} : {
-      names: { reader: readerName, slides: slide.isDefault ? null : modelAt(slide.name, slide.quality), grid: grid.isDefault ? null : grid.name, gridQuality: grid.quality ?? "its own size" },
-    }),
+    ...(allDefault ? {} : { names: { reader: readerName, slides: names.slides, grid: grid.isDefault ? null : grid.name, gridQuality: grid.quality ?? "its own size" } }),
   });
   /** CB7: the whole press — one carousel per picture. PB1: step by step (Generate's hover), the price their total */
   const lines = carouselPriceLines({
-    n: styleSlides, rate: slideRate, grids, gridRate, readUsd, pictures: Math.max(1, count),
-    names: { reader: readerName, slides: slide.name, slideQuality: slide.quality ?? undefined, grid: grid.name, gridQuality: grid.quality ?? undefined },
+    n: styleSlides, rate: slideRate, grids, gridRate, readUsd, pictures: Math.max(1, count), groups: groupLines,
+    names: { reader: readerName, slides: names.slides, grid: grid.name, gridQuality: grid.quality ?? undefined },
   });
-  const price = { ...one, usd: linesTotal(lines) ?? one.usd * Math.max(1, count), tip: CAROUSEL_WORDS.bulkTip(count, one.tip), lines };
+  const price = { ...onePrice, usd: linesTotal(lines) ?? onePrice.usd * Math.max(1, count), tip: CAROUSEL_WORDS.bulkTip(count, onePrice.tip), lines };
+  /** CT1: a position's model that cannot go, with its name */
+  const rowWhy = made.map((m) => (m.view?.why ? `${m.row?.name ?? m.key}: ${m.view.why}` : null)).find(Boolean) ?? null;
   const blocked = carouselBlocked({ characterId: cid, picture: state.pictures[0] ?? null, face, slides: n, grids, bust: bust?.id ?? null })
     ?? (!tpl.loaded ? "Reading your positions' templates" : templatesWhy)
-    ?? (styleSlides > 0 ? slide.why : null) ?? (grids > 0 ? grid.why : null) ?? readerWhy;
+    ?? (styleSlides > 0 ? rowWhy : null) ?? (grids > 0 && grid.why ? `${gridRow?.name ?? CAROUSEL_WORDS.gridRow}: ${grid.why}` : null) ?? readerWhy;
 
   // CB7: the place's count, read by a drop before the page draws again (several land one after the other)
   const inPlace = useRef<Set<string>>(new Set());
@@ -230,8 +273,18 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
   const toggle = (s: CarouselPosition) => set((x) => ({ ...x, plan: togglePlan(x.plan, s) }));
   const step = (s: CarouselPosition, by: 1 | -1) => set((x) => ({ ...x, plan: stepPlan(x.plan, s, by) }));
   const reset = () => set((x) => ({ ...x, plan: copyPlanState(DEFAULT_PLAN_STATE) }));
-  /** CM1: a model or quality picked ("" or the default = back to it) */
-  const setPick = (k: keyof CarouselPicks, v: string) => set((x) => withPicks(x, { [k]: v }));
+  /** CM1: the reader picked ("" or the default = back to it) */
+  const setPick = (k: "reader", v: string) => set((x) => withPicks(x, { [k]: v }));
+  /** CT1: a row's model or quality picked for this bar (its template's = back to it) */
+  const setRowModel = (r: PositionView, change: { id?: string; quality?: SwapQuality }) =>
+    set((x) => {
+      const cur = modelOfRow(r, x.picks);
+      const id = change.id ?? cur.id;
+      const next: PositionModel = { id, name: change.id ? (id === CAROUSEL_MAKER ? CAROUSEL_SLIDE_MODEL : makerNameOf(id)) : cur.name, quality: change.quality ?? cur.quality };
+      return withPositionModel(x, r.style, next, r.model);
+    });
+  /** CT1: every row back to its template's model */
+  const resetModels = () => set((x) => withTemplateModels(x));
   /** CM1: a position (or the Grid) on from the template manager's "Use this one" */
   const turnOn = (s: CarouselPosition) => set((x) => (positionOn(x, s) ? x : { ...x, plan: togglePlan(x.plan, s) }));
 
@@ -268,19 +321,21 @@ export function useCarousel({ on, draft, setDraft, character, add, drop, select 
 
   /** CB6: what Generate sends, for the foot's Inputs popup */
   const faceUrl = faces.find((f) => f.id === face)?.url ?? null;
+  const groupWords = groups.map((g) => `${g.n}:${g.model}`).join("|");
   const sent = useMemo(
-    () => carouselSentView({ photo, face: faceUrl, bust: bust?.url ?? null, slides: styleSlides, grids, names, pictures: count }),
-    // names is rebuilt each render: its words are what it holds
+    () => carouselSentView({ photo, face: faceUrl, bust: bust?.url ?? null, slides: styleSlides, grids, names, pictures: count, groups: groups.map((g) => ({ n: g.n, model: g.model })) }),
+    // names and groups are rebuilt each render: their words are what they hold
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [photo, count, faceUrl, bust?.url, styleSlides, grids, names.reader, names.slides, names.grid, names.slideQuality, names.gridQuality],
+    [photo, count, faceUrl, bust?.url, styleSlides, grids, names.reader, names.slides, names.grid, names.slideQuality, names.gridQuality, groupWords],
   );
 
   return {
     state, faces, face, plan, n, count, slides: styleSlides, grids, bust, price, blocked, receive, room, removePicture, chooseFace, toggle, step, reset, turnOn, generate, take, tpl,
-    llms, readerId, readerName, readUsd, slide, grid, names, setPick, sent,
+    llms, readerId, readerName, readUsd, grid, names, setPick, sent, views, setRowModel, resetModels,
   };
 }
 export type CarouselApi = ReturnType<typeof useCarousel>;
 /** a position on in the bar's state */
+const isObjLike = (v: unknown): v is object => !!v && typeof v === "object" && !Array.isArray(v);
 export const positionOn = (x: CarouselState, s: CarouselPosition): boolean =>
   s === "grid" ? x.plan.grid : s in x.plan.on ? x.plan.on[s as keyof typeof x.plan.on] : !!x.plan.own[s]?.on;

@@ -77,3 +77,51 @@ export function useMakerPick(on: boolean, id: string): MakerPick {
   const qualities: SwapQuality[] = maker.size === "none" ? [] : !wh ? ratioQualities(maker) : whOptions?.length ? swapQualitiesOf(whOptions) : ["1K", "2K", "4K"];
   return { maker, tabled, state, options, qualities };
 }
+
+// ── CT1 (2026-12-18): several picks at once — the Carousel's positions, each on its own model ──────────────────────────
+type Read = { maker: Maker | null; sizes: Opt[] };
+/** a model's maker and sizes as read from its schema, once a visit (a failed read = it takes no pictures, as above) */
+const reads = new Map<string, Read>();
+const pending = new Map<string, Promise<void>>();
+function readOnce(id: string): Promise<void> {
+  let p = pending.get(id);
+  if (!p) {
+    p = readModelInfo(id)
+      .then((a) => {
+        const fields = a?.model ? studioFieldsOf(id, a.model.fields, "image") : [];
+        reads.set(id, { maker: a?.model ? makerFromModel({ ...a.model, fields }) : null, sizes: (fields.find((f) => f.name === "size")?.options ?? []) as Opt[] });
+      })
+      .catch(() => void reads.set(id, { maker: null, sizes: [] }));
+    pending.set(id, p);
+  }
+  return p;
+}
+/** a pick from what is read so far (useMakerPick's rules) */
+function pickOf(id: string, r: Read | undefined): MakerPick {
+  const tabled = MAKERS.some((m) => m.id === id);
+  const readMaker = tabled ? undefined : r ? r.maker : undefined;
+  const maker: Maker = tabled ? makerOf(id) : (readMaker ?? { ...makerOf(""), id, name: id.split("/").slice(1).join(" ") });
+  const state: MakerPick["state"] = tabled ? "ok" : readMaker === undefined ? "reading" : readMaker === null ? "none" : "ok";
+  const wh = maker.size === "wh";
+  const options = wh ? (r ? r.sizes : null) : null;
+  const qualities: SwapQuality[] = maker.size === "none" ? [] : !wh ? ratioQualities(maker) : options?.length ? swapQualitiesOf(options) : ["1K", "2K", "4K"];
+  return { maker, tabled, state, options, qualities };
+}
+/** CT1: the maker of each picked id (useMakerPick for a list: one read per model, shared by every row on it) */
+export function useMakerPicks(on: boolean, ids: readonly string[]): Record<string, MakerPick> {
+  const [, bump] = useState(0);
+  const key = [...new Set(ids)].sort().join("|");
+  useEffect(() => {
+    if (!on || !key) return;
+    let live = true;
+    for (const id of key.split("|")) {
+      const tabled = MAKERS.some((m) => m.id === id);
+      if (reads.has(id) || (tabled && makerOf(id).size !== "wh")) continue;
+      void readOnce(id).then(() => live && bump((x) => x + 1));
+    }
+    return () => {
+      live = false;
+    };
+  }, [on, key]);
+  return Object.fromEntries(ids.map((id) => [id, pickOf(id, reads.get(id))]));
+}

@@ -14,12 +14,22 @@
 // (src/lib/recipes/carousel.ts) and the Studio's bar read it. The reader check takes the catalog's lookup as an argument
 // (getLlmModel, lib/workflows/llmCatalog) so this file carries no catalog JSON.
 //
+// CT1 (2026-12-18, the owner: "we have the prompt, the method, right? And we assign that prompt a model … with carousels,
+// I feel like this is even more important"; 05:32Z: "change the … carousel engine"): each position (its template) has
+// its own model. The run's optional `slideModels` input = { <position key>: { maker, makerSpec?, makerName?, size? } } for
+// the positions whose slides go on another model than the run's `maker` (absent / {} = every slide on `maker`, as
+// before); the recipe's `edit` map picks each slide's by its style (slideCallOf). The estimate prices each such
+// position as its own map (edit_<key>, its slide count) beside `edit` (the rest).
+//
 // Exports (stable — the UI imports them): CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, CAROUSEL_GRID_SIZE,
 // SLIDE_PICTURES, GRID_PICTURES, CarouselCall, carouselMakerOf, carouselCallFields, makerRefusedFor, carouselReaderFits,
-// carouselReaderOf, carouselPricedDefinition (CM1b: the estimate prices the picked models at their sizes).
+// carouselReaderOf, carouselPricedDefinition (CM1b: the estimate prices the picked models at their sizes), SlideModel,
+// slideModelsOf, slideCallOf, POSITION_STEP (CT1).
 
 import { MAKER_DEFAULT, MAKERS, makerFields, makerForRun, makerNameOf, type Maker } from "@/lib/describeGenerate/generators";
 import { MODELS } from "@/lib/llm-models";
+import { countFor, readPlan } from "./types";
+import { ownKeysOf } from "./templates";
 
 /** the default maker of both calls (= lib/carousel/types NANO_EDIT_MODEL = grid.ts GRID_MODEL; the golden holds them equal) */
 export const CAROUSEL_MAKER = "google/nano-banana-2/edit-developer";
@@ -99,9 +109,47 @@ export function carouselReaderOf(id: unknown, lookup: (id: string) => ReaderFact
   return typeof id === "string" && id.trim() && carouselReaderFits(lookup(id.trim())) ? id.trim() : CAROUSEL_READER;
 }
 
+// ── CT1: each position's own model ───────────────────────────────────────────────────────────────────────────────────
+/** one position's model as the run takes it (carouselCallFields' maker fields) */
+export type SlideModel = { maker: string; makerSpec?: string; makerName?: string; size?: string };
+const MODEL_ID = /^[\w.-]+\/[\w.:/-]+$/;
+const POSITION_KEY = /^[a-z][a-z0-9]{0,23}$/;
+/** the most positions a run's `slideModels` names (the pose built-ins and an account's own) */
+export const SLIDE_MODELS_MAX = 24;
+const bounded = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() && v.trim().length <= max ? v.trim() : undefined);
+/** the run's `slideModels` read leniently: each entry a position key with a model id (its spec, name and size when they
+ *  are strings of a sane length); anything else left out. {} = none (every slide on the run's `maker`). Pure. */
+export function slideModelsOf(v: unknown): Record<string, SlideModel> {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+  const out: Record<string, SlideModel> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (Object.keys(out).length >= SLIDE_MODELS_MAX) break;
+    if (!POSITION_KEY.test(k) || k === "grid" || !x || typeof x !== "object" || Array.isArray(x)) continue;
+    const o = x as Record<string, unknown>;
+    const maker = bounded(o.maker, 160);
+    if (!maker || !MODEL_ID.test(maker)) continue;
+    const m: SlideModel = { maker };
+    const spec = bounded(o.makerSpec, 80);
+    const name = bounded(o.makerName, 120);
+    const size = bounded(o.size, 40);
+    if (spec) m.makerSpec = spec;
+    if (name) m.makerName = name;
+    if (size) m.size = size;
+    out[k] = m;
+  }
+  return out;
+}
+/** a slide's maker fields: its position's own model when `slideModels` names it, else the run's (`base`). Pure. */
+export function slideCallOf<B extends { maker?: unknown; makerSpec?: unknown; size?: unknown }>(style: unknown, models: Record<string, SlideModel>, base: B): B {
+  const m = typeof style === "string" ? models[style] : undefined;
+  return m ? { ...base, maker: m.maker, makerSpec: m.makerSpec, size: m.size } : base;
+}
+/** the estimate's step for one position on its own model (CT1) */
+export const POSITION_STEP = (key: string): string => `edit_${key}`;
+
 /** the run inputs that pick a model or a size (any one set = the press is priced as the recipe calls them) */
 const PICK_KEYS = ["reader", "maker", "makerSpec", "size", "gridMaker", "gridMakerSpec", "gridSize"] as const;
-type PricedStep = { key: string; with?: Record<string, unknown> };
+type PricedStep = { key: string; with?: Record<string, unknown>; expect?: unknown };
 /** CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters in carousels mode"):
  *  the definition the estimate and its quote price — the dry run the bar asks and the run's stamped estimate (History's
  *  ≈, a member's daily cap). The built-in's steps name Nano Banana 2 at 1k / 4k and Gemini; a press with picks is
@@ -110,23 +158,36 @@ type PricedStep = { key: string; with?: Record<string, unknown> };
  *  the price list and the quote read the body a call sends), the readings (`read`, `gridRead`) the reader the run
  *  calls (carouselReaderOf). No pick = the definition itself, the same object (a default press priced as before). Pure. */
 export function carouselPricedDefinition<D extends { steps: readonly PricedStep[] }>(def: D, values: Record<string, unknown>, lookup: (id: string) => ReaderFacts): D {
-  if (!PICK_KEYS.some((k) => typeof values[k] === "string" && (values[k] as string).trim())) return def;
+  const own = slideModelsOf(values.slideModels);
+  if (!PICK_KEYS.some((k) => typeof values[k] === "string" && (values[k] as string).trim()) && !Object.keys(own).length) return def;
   const reader = carouselReaderOf(values.reader, lookup);
-  const call = (c: CarouselCall, w: Record<string, unknown>, k: { maker: string; spec: string; size: string }): Record<string, unknown> => {
-    const m = carouselMakerOf(values[k.maker], values[k.spec]);
+  const call = (c: CarouselCall, w: Record<string, unknown>, pick: { maker?: unknown; makerSpec?: unknown; size?: unknown }): Record<string, unknown> => {
+    const m = carouselMakerOf(pick.maker, pick.makerSpec);
     const fields = carouselCallFields(c, {
-      maker: values[k.maker], makerSpec: values[k.spec], size: values[k.size],
+      maker: pick.maker, makerSpec: pick.makerSpec, size: pick.size,
       prompt: w.prompt, images: w.images, characterId: w.characterId, analysisUsd: w.analysisUsd,
     });
     if (m.id !== NANO.id) for (const f of [m.images, m.lead]) if (f) fields[f] = w.images;
     return fields;
   };
-  const steps = def.steps.map((s) => {
-    if (!s.with) return s;
-    if (s.key === "edit") return { ...s, with: call("slide", s.with, { maker: "maker", spec: "makerSpec", size: "size" }) };
-    if (s.key === "grid") return { ...s, with: call("grid", s.with, { maker: "gridMaker", spec: "gridMakerSpec", size: "gridSize" }) };
-    if ((s.key === "read" || s.key === "gridRead") && reader !== CAROUSEL_READER) return { ...s, with: { ...s.with, model: reader } };
-    return s;
+  const slidePick = { maker: values.maker, makerSpec: values.makerSpec, size: values.size };
+  const gridPick = { maker: values.gridMaker, makerSpec: values.gridMakerSpec, size: values.gridSize };
+  // CT1: a position on its own model = its own map, counted by its slides; `edit` keeps the rest
+  const plan = Object.keys(own).length ? readPlan(values.plan, ownKeysOf(values.templates)) : null;
+  const mine = plan ? plan.styles.filter((k) => !!own[k]) : [];
+  const steps = def.steps.flatMap((s): PricedStep[] => {
+    if (!s.with) return [s];
+    if (s.key === "edit" && plan && mine.length) {
+      const rest = plan.styles.filter((k) => !own[k]).reduce((n, k) => n + countFor(plan, k), 0);
+      return [
+        { ...s, expect: rest, with: call("slide", s.with, slidePick) },
+        ...mine.map((k) => ({ ...s, key: POSITION_STEP(k), expect: countFor(plan, k), with: call("slide", s.with!, slideCallOf(k, own, slidePick)) })),
+      ];
+    }
+    if (s.key === "edit") return [{ ...s, with: call("slide", s.with, slidePick) }];
+    if (s.key === "grid") return [{ ...s, with: call("grid", s.with, gridPick) }];
+    if ((s.key === "read" || s.key === "gridRead") && reader !== CAROUSEL_READER) return [{ ...s, with: { ...s.with, model: reader } }];
+    return [s];
   });
   return { ...def, steps };
 }

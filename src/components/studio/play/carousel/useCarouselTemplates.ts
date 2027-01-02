@@ -36,7 +36,8 @@ const said = async (r: Response, title: string): Promise<boolean> => {
   return false;
 };
 
-export type CarouselTemplateSave = Pick<CarouselTemplate, "name" | "line" | "ask" | "prompt" | "promptNoFace"> & { id?: string | null; builtin?: string | null };
+/** CT1: `model` = the template's model (absent = the one it had) */
+export type CarouselTemplateSave = Pick<CarouselTemplate, "name" | "line" | "ask" | "prompt" | "promptNoFace"> & { id?: string | null; builtin?: string | null; model?: CarouselTemplate["model"] };
 
 export function useCarouselTemplates() {
   const rows = useSyncExternalStore(subscribe, () => saved, () => null);

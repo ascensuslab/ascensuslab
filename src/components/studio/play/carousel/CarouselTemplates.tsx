@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Icon } from "@/components/blueprints/bits";
 import { GRID_SLOTS, POSE_SLOTS, SLOT_RE, SLOT_WORDS, TEMPLATE_LIMITS } from "@/lib/carousel/templates";
-import { CAROUSEL_BUILTINS, isEditedCopy, partsOf, type CarouselTemplate, type PartKey } from "@/lib/studio/carouselTemplates";
+import { CAROUSEL_BUILTINS, defaultTemplateModel, isEditedCopy, partsOf, type CarouselTemplate, type PartKey } from "@/lib/studio/carouselTemplates";
 import { useCarouselTemplates } from "./useCarouselTemplates";
 import "./templates.css";
 
@@ -61,13 +61,23 @@ export function CarouselSlotText({ text, kind }: { text: string; kind: CarouselT
   return <div className="hb-slots ct-text">{out}</div>;
 }
 
-export type Form = { id: string | null; builtin: string | null; kind: CarouselTemplate["kind"]; key: string | null; from: string | null; name: string; line: string; ask: string; prompt: string; promptNoFace: string };
-export const formOf = (t: CarouselTemplate): Form => ({ id: t.id, builtin: t.builtin, kind: t.kind, key: t.key, from: null, name: t.name, line: t.line, ask: t.ask, prompt: t.prompt, promptNoFace: t.promptNoFace });
+/** CT1: `model` = the template's model (kept with it) */
+export type Form = {
+  id: string | null; builtin: string | null; kind: CarouselTemplate["kind"]; key: string | null; from: string | null; name: string; line: string; ask: string; prompt: string; promptNoFace: string;
+  model: CarouselTemplate["model"];
+};
+export const formOf = (t: CarouselTemplate): Form => ({
+  id: t.id, builtin: t.builtin, kind: t.kind, key: t.key, from: null, name: t.name, line: t.line, ask: t.ask, prompt: t.prompt, promptNoFace: t.promptNoFace, model: t.model ?? defaultTemplateModel(t.kind),
+});
 /** New: a copy of `t` under a new name — a pose position (Now's ask is the reading's start, the Grid is no pose: Big's) */
 export function newFrom(t: CarouselTemplate, list: readonly CarouselTemplate[]): Form {
   const big = list.find((x) => x.key === "big") ?? CAROUSEL_BUILTINS.find((x) => x.key === "big")!;
   const src = t.kind === "pose" ? t : big;
-  return { id: null, builtin: null, kind: "pose", key: null, from: src.name, name: "", line: t.kind === "pose" && t.key !== "now" ? t.line : "", ask: t.kind === "pose" && t.key !== "now" ? t.ask : big.ask, prompt: src.prompt, promptNoFace: src.promptNoFace };
+  return {
+    id: null, builtin: null, kind: "pose", key: null, from: src.name, name: "", line: t.kind === "pose" && t.key !== "now" ? t.line : "", ask: t.kind === "pose" && t.key !== "now" ? t.ask : big.ask, prompt: src.prompt, promptNoFace: src.promptNoFace,
+    // CT1: a new position starts on the model of the one it is copied from (a pose's; the Grid's → Nano Banana 2 at 1K)
+    model: t.kind === "pose" ? (t.model ?? defaultTemplateModel("pose")) : defaultTemplateModel("pose"),
+  };
 }
 
 export default function CarouselTemplates({ q, first, onForm }: { q: string; first?: string | null; onForm?: (open: boolean) => void }) {
@@ -101,7 +111,7 @@ export default function CarouselTemplates({ q, first, onForm }: { q: string; fir
   const save = async () => {
     if (!form) return;
     setBusy(true);
-    const got = await ct.save({ id: form.id, builtin: form.builtin, name: form.name, line: form.line, ask: form.ask, prompt: form.prompt, promptNoFace: form.kind === "grid" ? "" : form.promptNoFace });
+    const got = await ct.save({ id: form.id, builtin: form.builtin, name: form.name, line: form.line, ask: form.ask, prompt: form.prompt, promptNoFace: form.kind === "grid" ? "" : form.promptNoFace, model: form.model });
     setBusy(false);
     if (!got) return;
     setSel(got.key);

@@ -22,8 +22,8 @@
 import { CAROUSEL_READ_USD, CAROUSEL_USD_PER_SLIDE, readPlan } from "@/lib/carousel/types";
 import { ownKeysOf, ownNameOf } from "@/lib/carousel/templates";
 import { CAROUSEL_GRID_USD, GRID_READ_USD, GRID_SLIDES } from "@/lib/carousel/grid";
-import { ENGINE_STYLES, STYLE_COPY, carouselRunOf, modelAt, slideTag, type CarouselModelNames } from "@/lib/studio/carouselEngine";
-import { CAROUSEL_MAKER, carouselMakerOf } from "@/lib/carousel/makers";
+import { ENGINE_STYLES, STYLE_COPY, carouselRunOf, modelAt, qualityOfSize, slideTag, type CarouselModelNames } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_MAKER, carouselMakerOf, slideModelsOf } from "@/lib/carousel/makers";
 import { makerUsd } from "@/lib/describeGenerate/generators";
 import type { SwapQuality } from "@/lib/studio/characterSwap";
 import type { LiveMedia, LiveStep, LiveStepState } from "@/lib/studio/liveSteps";
@@ -88,6 +88,8 @@ export type CbCall = CbTimes & {
   error: string | null;
   /** CB6: the call's own inputs as its step row claimed them (null before the claim) — Open in <model> */
   sent: Obj | null;
+  /** CT1: a slide's position (its style key; "" for a grid) */
+  style?: string;
 };
 export type CarouselSteps = {
   steps: CbStep[];
@@ -193,6 +195,12 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
   const rateOf = (k: "maker" | "gridMaker", spec: "makerSpec" | "gridMakerSpec", q: SwapQuality | null, dflt: number) =>
     picked(k) || (q && q !== (k === "maker" ? "1K" : "4K")) ? makerUsd(carouselMakerOf(inputs[k], inputs[spec]), q ?? "2K") : dflt;
   const slideRate = rateOf("maker", "makerSpec", m.slideQuality, CAROUSEL_USD_PER_SLIDE);
+  // CT1: a position on its own model has its model's rate
+  const ownModels = slideModelsOf(inputs.slideModels);
+  const rateFor = (style: string): number => {
+    const o = ownModels[style];
+    return o ? makerUsd(carouselMakerOf(o.maker, o.makerSpec), qualityOfSize(o.size) ?? "2K") : slideRate;
+  };
   const gridRate = rateOf("gridMaker", "gridMakerSpec", m.gridQuality, CAROUSEL_GRID_USD);
   const out: CbStep[] = [];
   const styled = r.plan !== null && r.plan.styles.length > 0;
@@ -239,7 +247,7 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
       slides.push({
         i: s.i, tag: s.tag, state: s.state === "made" ? "done" : s.state === "making" ? "running" : s.state === "waiting" ? "waiting" : "failed",
         prompt, pics: labelPics(images, known, [PIC_LABELS.photo, PIC_LABELS.face]), url: s.url, usd: paidOf(it), error: s.error ?? (typeof p.error === "string" ? p.error : null),
-        sent: it && isObj(it.inputs) ? it.inputs : null, ...timesOf(it),
+        sent: it && isObj(it.inputs) ? it.inputs : null, style: s.style, ...timesOf(it),
       });
     }
     const pst = stateOf(plan?.status, ended);
@@ -252,7 +260,7 @@ export function carouselStepsOf(view: Obj | null | undefined): CarouselSteps {
     const madeN = slides.filter((x) => x.state === "done").length;
     const slideUsd = slides.reduce((a, x) => a + x.usd, 0);
     const edit = top("edit");
-    const est = slideUsd > 0 ? 0 : slides.length * slideRate;
+    const est = slideUsd > 0 ? 0 : slides.reduce((a, x) => a + rateFor(x.style ?? ""), 0);
     const anyRun = slides.some((x) => x.state === "running");
     let sst: CbState = anyRun ? "running" : stateOf(edit?.status, ended);
     if (sst === "done" && !madeN && slides.length) sst = "failed";
@@ -458,7 +466,10 @@ export function carouselLiveSteps(view: Obj | null | undefined): CarouselLive {
   });
   const inputs = view && isObj(view.inputs) ? view.inputs : {};
   if (st.read) reading("read", st.read, slidesReadingWords(st.read.answer, planStylesOf(view), inputs.templates));
-  for (const c of st.slides) steps.push(call(`s${c.i}`, c, m.slides, modelAt(m.slides, m.slideQuality), c.url ? [{ url: c.url, kind: "image", label: `Made · ${c.tag}` }] : []));
+  // CT1: each slide named by its position's model (a run of several)
+  const slideAt = (c: CbCall) => m.positions?.[c.style ?? ""] ?? modelAt(m.slides, m.slideQuality);
+  const slideName = (c: CbCall) => (m.positions?.[c.style ?? ""] ?? m.slides).replace(/ · [124]K$/, "");
+  for (const c of st.slides) steps.push(call(`s${c.i}`, c, slideName(c), slideAt(c), c.url ? [{ url: c.url, kind: "image", label: `Made · ${c.tag}` }] : []));
   if (st.gridRead) reading("gridRead", st.gridRead, gridReadingWords(st.gridRead.answer));
   for (const c of st.grids) steps.push(call(`g${c.i}`, c, m.grid, modelAt(m.grid, m.gridQuality), c.url ? [{ url: c.url, kind: "image", label: `Made · ${c.tag}` }] : []));
   const split = st.steps.find((x) => x.key === "split");

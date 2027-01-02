@@ -24,6 +24,8 @@
 // `gridMakerSpec` / `gridMakerName` / `gridSize` for the grid — Describe & generate's scheme (lib/carousel/makers.ts).
 // The steps below keep today's models in their `with` (the outline History shows for a run of none of them); the recipe
 // sends the picked ones. The cut slides are outputs now: the split writes one $0 row per panel (nodes/media.ts).
+// CT1 (2026-12-18, each position its own model; still version 4): `slideModels` (json, optional) — the positions whose
+// slides go on another model than `maker`, each { maker, makerSpec?, makerName?, size? } (lib/carousel/makers.ts).
 import { MODELS } from "@/lib/llm-models";
 import { GRID_ASPECT, GRID_MAX, GRID_MODEL, GRID_RESOLUTION } from "@/lib/carousel/grid";
 import { READ_TEMPERATURE } from "@/lib/carousel/read";
@@ -62,6 +64,7 @@ export const definition: WorkflowDefinition = {
     { key: "makerSpec", type: "text", widget: "text", label: "Its fields", required: false, maxLength: 80, note: "CM1: images field|max|wh or ratio, read from its schema" },
     { key: "makerName", type: "text", widget: "text", label: "Its name", required: false, maxLength: 120, note: "CM1: the model's own name, for the try's lines" },
     { key: "size", type: "text", widget: "text", label: "Slides size", required: false, note: "CM1: W*H of its sizes, or ratio@resolution; empty = 3:4@1k" },
+    { key: "slideModels", type: "json", label: "Each position's model", required: false, maxLength: 12000, note: "CT1: { <position>: { maker, makerSpec?, makerName?, size? } } — that position's slides on its own model" },
     { key: "gridMaker", type: "text", widget: "text", label: "Grid model", required: false, maxLength: 160, note: "CM1: a picture model that takes her pictures; empty = Nano Banana 2" },
     { key: "gridMakerSpec", type: "text", widget: "text", label: "Its fields", required: false, maxLength: 80, note: "CM1: images field|max|wh or ratio, read from its schema" },
     { key: "gridMakerName", type: "text", widget: "text", label: "Its name", required: false, maxLength: 120, note: "CM1: the model's own name, for the try's lines" },

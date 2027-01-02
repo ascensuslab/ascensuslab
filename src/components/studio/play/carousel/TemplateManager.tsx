@@ -12,9 +12,19 @@
 //           prompt and its grid prompt. Save changes (one of its own in place; a built-in → the account's edited copy) ·
 //           Save as new template (a new position of her pose) · Back to the original (an edited built-in) · Close · Use
 //           this one (on in the bar). The prompt texts themselves are the templates' — nothing here rewrites them.
+// CT1 (2026-12-18, the owner: "when someone makes a template, it should also attach a model to it"): under the name,
+// the template's Model — the Engine picker (the model's mark and name) and its Quality — saved with it (a new one starts
+// on the model of the one it is copied from); each part's title names it.
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { Menu } from "@/components/blueprints/bits";
+import EnginePicker from "../EnginePicker";
+import { useMakerPicks } from "../useMakerPick";
+import { CAROUSEL_MAKER } from "@/lib/carousel/makers";
+import { makerNameOf } from "@/lib/describeGenerate/generators";
+import { CAROUSEL_SLIDE_MODEL, modelAt, qualityIn } from "@/lib/studio/carouselEngine";
+import type { SwapQuality } from "@/lib/studio/characterSwap";
 import { TEMPLATE_LIMITS } from "@/lib/carousel/templates";
 import { isEditedCopy, partsOf, type ManagedTemplate, type PartKey } from "@/lib/studio/carouselTemplates";
 import { TickBox } from "../swapVideo/SwapVideoBar";
@@ -48,7 +58,21 @@ export default function TemplateManager({ c, start, onClose }: { c: CarouselApi;
 
   const changed = !!form && (cur
     ? form.name.trim() !== cur.name || form.ask !== cur.ask || form.prompt !== cur.prompt || (cur.kind === "pose" && form.promptNoFace !== cur.promptNoFace)
+      || form.model.id !== cur.model.id || form.model.quality !== cur.model.quality
     : !!form.name.trim());
+  // CT1: the template's model — its picker and the qualities it offers
+  const model = (form ?? shape)?.model ?? null;
+  const picks = useMakerPicks(true, model ? [model.id] : []);
+  const modelPick = model ? picks[model.id] : null;
+  const setModel = (change: { id?: string; quality?: SwapQuality }) => {
+    const f = form ?? (cur ? formOf(cur) : null);
+    if (!f) return;
+    const id = change.id ?? f.model.id;
+    const name = change.id ? (id === CAROUSEL_MAKER ? CAROUSEL_SLIDE_MODEL : makerNameOf(id)) : f.model.name;
+    setForm({ ...f, model: { id, name, quality: change.quality ?? f.model.quality } });
+  };
+  const qualities = modelPick?.qualities.length ? modelPick.qualities : model ? [model.quality] : [];
+  const quality = model ? (qualityIn(model.quality, qualities) ?? model.quality) : null;
   const save = async (asNew: boolean) => {
     if (!form) return;
     setBusy(true);
@@ -56,6 +80,8 @@ export default function TemplateManager({ c, start, onClose }: { c: CarouselApi;
       id: asNew ? null : cur?.builtin ? (cur && isEditedCopy(cur) ? cur.id : null) : (cur?.id ?? null),
       builtin: asNew ? null : (cur?.builtin ?? null),
       name: form.name.trim(), line: asNew ? "" : (cur?.line ?? ""), ask: form.ask, prompt: form.prompt, promptNoFace: form.kind === "grid" && !asNew ? "" : form.promptNoFace,
+      // CT1: the model it goes on (as picked; a quality the model lacks → the nearest it has)
+      model: { ...form.model, quality: quality ?? form.model.quality },
     });
     setBusy(false);
     if (!got) return setWhy("Not saved: try again");
@@ -96,7 +122,10 @@ export default function TemplateManager({ c, start, onClose }: { c: CarouselApi;
               <div key={t.key} className={`dg-edrow${t.key === sel ? " on" : ""}`} data-template={t.key}>
                 <button type="button" className="dg-ednm" role="option" aria-selected={t.key === sel} onClick={() => pick(t.key)}>
                   {t.name}
-                  {positionOn(c.state, t.key) && t.shown ? <span className="dg-edin">in use</span> : isEditedCopy(t) ? <span className="dg-edin">edited</span> : null}
+                  {/* CT1: its model under its name */}
+                  <span className="dg-edin" data-template-row-model={t.model.id}>
+                    {[modelAt(t.model.name, t.model.quality), positionOn(c.state, t.key) && t.shown ? "in use" : isEditedCopy(t) ? "edited" : null].filter(Boolean).join(" · ")}
+                  </span>
                 </button>
                 <TickBox on={t.shown} onChange={(v) => void ct.setShown(t, v)} label="Shown" />
               </div>
@@ -110,8 +139,21 @@ export default function TemplateManager({ c, start, onClose }: { c: CarouselApi;
               <div className="dg-edsub">A new position of her pose{form?.from ? `, from ${form.from}'s texts` : ""}: name it, change its words, save it.</div>
             ) : null}
             <input className="dg-savename" aria-label="The template's name" placeholder="Name" value={form?.name ?? cur?.name ?? ""} maxLength={TEMPLATE_LIMITS.name} onChange={(e) => set("name")(e.target.value)} />
+            {model ? (
+              <div className="cb-edmodel" data-template-model={model.id}>
+                <span className="dg-edsub">Model · its {shape?.kind === "grid" ? "grid goes" : "slides go"} on it (the bar can change it for one carousel)</span>
+                <div className="cb-pm">
+                  <span className="cb-eng">
+                    <EnginePicker compact kind="image" modelsOnly task="image-to-image" label="The template's model" value={model.id} onPick={(id) => setModel({ id })} />
+                  </span>
+                  <span className="cb-q" data-quality="template">
+                    <Menu label="The template's quality" value={quality ?? "auto"} options={(qualities.length ? qualities : ["auto"]).map((x) => ({ value: x, label: x }))} onPick={(x: string) => void (x !== "auto" && setModel({ quality: x as SwapQuality }))} />
+                  </span>
+                </div>
+              </div>
+            ) : null}
             {shape
-              ? partsOf({ kind: shape.kind, key: shape.key ?? "" }, c.names).map((p) => (
+              ? partsOf({ kind: shape.kind, key: shape.key ?? "", model: model ? { ...model, quality: quality ?? model.quality } : undefined }, c.names).map((p) => (
                   <label key={p.key} className="cb-edpart" data-part={p.key}>
                     <span className="dg-edsub">
                       {p.title} · {p.model}

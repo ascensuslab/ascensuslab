@@ -15,6 +15,12 @@
 // CM1 (2026-12-12): the bar's template manager lists every template with its Shown tick (managedCarouselTemplates — a
 // built-in deleted for the account and one of its own kept out of the bar are "not shown", never gone); its parts name
 // the models picked in the bar (partsOf's `names`).
+// CT1 (2026-12-18, the owner: "we have the prompt, the method, right? And we assign that prompt a model … So whenever we
+// have a prompt template … we have a default model assigned to it. And obviously we should be able to change it. So when
+// someone makes a template, it should also attach a model to it"; "change the … carousel engine"): every template has
+// its model (`model`: the picture model and its quality) — the built-ins' Nano Banana 2 at 1K (the Grid's at 4K), an
+// account's own the one it was saved with (values.model). The bar's row shows it and may change it for that bar
+// (lib/studio/carouselEngine.ts CarouselPicks.pos); the template keeps its own.
 
 import {
   TEMPLATE_LIMITS, OWN_KEY_RE, RESERVED_KEYS, builtinGridTexts, builtinPoseTexts, isOwnKey,
@@ -22,11 +28,30 @@ import {
 } from "@/lib/carousel/templates";
 import type { CarouselPlan } from "@/lib/carousel/types";
 import {
-  CAROUSEL_READ_MODEL, DEFAULT_MODEL_NAMES, ENGINE_STYLES, GRID_COPY, STYLE_COPY, modelAt, type CarouselModelNames, type EngineStyle, type PositionDef,
+  CAROUSEL_READ_MODEL, CAROUSEL_SLIDE_MODEL, DEFAULT_MODEL_NAMES, ENGINE_STYLES, GRID_COPY, GRID_QUALITY, SLIDE_QUALITY, STYLE_COPY, modelAt,
+  type CarouselModelNames, type EngineStyle, type PositionDef, type PositionModel,
 } from "@/lib/studio/carouselEngine";
+import { CAROUSEL_MAKER } from "@/lib/carousel/makers";
+import { SWAP_QUALITIES, type SwapQuality } from "@/lib/studio/characterSwap";
 
 export const CAROUSEL_TEMPLATE_SLUG = "studio:carousel";
 export type CarouselTemplateKind = "pose" | "grid";
+/** CT1: a template's model — the picture model its slides go on (its id, its own name) and the quality asked */
+export type TemplateModel = PositionModel;
+/** CT1: the built-ins' model — Nano Banana 2, the slides at 1K, the Grid at 4K (today's) */
+export const defaultTemplateModel = (kind: CarouselTemplateKind): TemplateModel => ({ id: CAROUSEL_MAKER, name: CAROUSEL_SLIDE_MODEL, quality: kind === "grid" ? GRID_QUALITY : SLIDE_QUALITY });
+const TEMPLATE_MODEL_ID = /^[\w.-]+\/[\w.:/-]+$/;
+/** CT1: a stored model read (an id of a model, its name ≤ 120, a quality the bar offers); null = none / not one. Pure. */
+export function templateModelOf(v: unknown): TemplateModel | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const id = typeof o.id === "string" ? o.id.trim() : "";
+  if (!id || id.length > 160 || !TEMPLATE_MODEL_ID.test(id)) return null;
+  const name = typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 120) : (id.split("/").slice(1).join(" ") || id);
+  const quality = (SWAP_QUALITIES as readonly unknown[]).includes(o.quality) ? (o.quality as SwapQuality) : SLIDE_QUALITY;
+  return { id, name, quality };
+}
+export const sameModel = (a: TemplateModel, b: TemplateModel): boolean => a.id === b.id && a.quality === b.quality;
 export type CarouselTemplate = {
   /** a saved one's uuid, or "builtin:<key>" */
   id: string;
@@ -43,6 +68,8 @@ export type CarouselTemplate = {
   prompt: string;
   /** a pose position's picture prompt when her face is hidden ("" for the Grid) */
   promptNoFace: string;
+  /** CT1: its model (a built-in's: Nano Banana 2) */
+  model: TemplateModel;
   updatedAt: string | null;
   /** when the account made it (its own positions keep that order in the list and the bar) */
   createdAt?: string | null;
@@ -53,7 +80,7 @@ export type CarouselTemplate = {
 /** the built-ins' keys, in the bar's order */
 export const CAROUSEL_BUILTIN_KEYS: readonly string[] = [...ENGINE_STYLES, "grid"];
 const builtin = (key: string, kind: CarouselTemplateKind, name: string, line: string, t: { ask: string; prompt: string; promptNoFace: string }): CarouselTemplate => ({
-  id: `builtin:${key}`, builtin: key, key, kind, name, line, ...t, updatedAt: null,
+  id: `builtin:${key}`, builtin: key, key, kind, name, line, ...t, model: defaultTemplateModel(kind), updatedAt: null,
 });
 export const CAROUSEL_BUILTINS: readonly CarouselTemplate[] = [
   ...ENGINE_STYLES.map((s) => builtin(s, "pose", STYLE_COPY[s].name, STYLE_COPY[s].meaning, builtinPoseTexts(s))),
@@ -69,7 +96,7 @@ export type PartKey = "ask" | "prompt" | "promptNoFace";
 export type TemplatePart = { key: PartKey; title: string; model: string; note: string; slots: boolean };
 /** the template's parts in order, each with the model it goes to and what goes with it. CM1: `names` = the models picked
  *  in the bar (absent or the defaults = the words as before). */
-export function partsOf(t: Pick<CarouselTemplate, "kind" | "key">, names: CarouselModelNames = DEFAULT_MODEL_NAMES): TemplatePart[] {
+export function partsOf(t: Pick<CarouselTemplate, "kind" | "key"> & { model?: TemplateModel }, names: CarouselModelNames = DEFAULT_MODEL_NAMES): TemplatePart[] {
   const own = names.reader !== CAROUSEL_READ_MODEL;
   const reader = own ? names.reader : "Gemini";
   const asked = `What ${reader} is asked`;
@@ -77,10 +104,11 @@ export function partsOf(t: Pick<CarouselTemplate, "kind" | "key">, names: Carous
   if (t.kind === "grid") {
     return [
       { key: "ask", title: asked, model: readerAt, note: "It reads her picture once more for the grid and writes the four shots (its answer fills the grid prompt's slots).", slots: false },
-      { key: "prompt", title: "The grid prompt", model: `${modelAt(names.grid, names.gridQuality)} · her picture, her face, her bust`, note: "One 2×2 picture of four new views, cut into four slides.", slots: true },
+      { key: "prompt", title: "The grid prompt", model: `${t.model ? modelAt(t.model.name, t.model.quality) : modelAt(names.grid, names.gridQuality)} · her picture, her face, her bust`, note: "One 2×2 picture of four new views, cut into four slides.", slots: true },
     ];
   }
-  const slides = modelAt(names.slides, names.slideQuality);
+  // CT1: the template's own model
+  const slides = t.model ? modelAt(t.model.name, t.model.quality) : modelAt(names.slides, names.slideQuality);
   return [
     {
       key: "ask", title: asked, model: readerAt,
@@ -149,7 +177,7 @@ export function positionDefsOf(list: readonly CarouselTemplate[]): PositionDef[]
     const copy = b && isEngineKey(b.key) ? STYLE_COPY[b.key] : b?.kind === "grid" ? GRID_COPY : null;
     // a built-in keeps its short line in the bar unless its copy wrote a new one
     const line = t.line.trim() && (!b || t.line.trim() !== b.line) ? t.line.trim() : (copy?.phone ?? t.line.trim());
-    return { key: t.key, name: t.name, meaning: t.line.trim() || copy?.meaning || "", phone: line, grid: t.kind === "grid", own: !t.builtin, edited: isEditedCopy(t) };
+    return { key: t.key, name: t.name, meaning: t.line.trim() || copy?.meaning || "", phone: line, grid: t.kind === "grid", own: !t.builtin, edited: isEditedCopy(t), model: t.model ?? defaultTemplateModel(t.kind) };
   });
 }
 const isEngineKey = (k: string): k is EngineStyle => (ENGINE_STYLES as readonly string[]).includes(k);
@@ -204,8 +232,9 @@ export function ownKeyFor(name: string, taken: readonly string[]): string {
   return `${base}${Date.now() % 1000}`;
 }
 /** why a template cannot be saved (null = it can) */
-export function carouselTemplateRefusal(t: { name: unknown; kind?: unknown; ask: unknown; prompt: unknown; promptNoFace?: unknown; line?: unknown }): string | null {
+export function carouselTemplateRefusal(t: { name: unknown; kind?: unknown; ask: unknown; prompt: unknown; promptNoFace?: unknown; line?: unknown; model?: unknown }): string | null {
   if (typeof t.name !== "string" || !t.name.trim()) return "Give it a name.";
+  if (t.model !== undefined && t.model !== null && !templateModelOf(t.model)) return "Pick its model again: that one is not a model.";
   if (t.name.trim().length > TEMPLATE_LIMITS.name) return `A name is at most ${TEMPLATE_LIMITS.name} characters.`;
   if (t.line !== undefined && t.line !== null && (typeof t.line !== "string" || t.line.length > TEMPLATE_LIMITS.line)) return `One line is at most ${TEMPLATE_LIMITS.line} characters.`;
   const parts: [unknown, string][] = [[t.ask, "What Gemini is asked"], [t.prompt, "The picture prompt"]];
@@ -234,6 +263,8 @@ export function readCarouselTemplate(id: string, name: string, values: unknown, 
     ask: str(o.ask, TEMPLATE_LIMITS.text),
     prompt: str(o.prompt, TEMPLATE_LIMITS.text),
     promptNoFace: kind === "grid" ? "" : str(o.promptNoFace, TEMPLATE_LIMITS.text),
+    // CT1: its model (none stored = the built-ins' Nano Banana 2)
+    model: templateModelOf(o.model) ?? defaultTemplateModel(kind),
     updatedAt,
     createdAt,
     // CM1: a hidden flag on a built-in's row (deleted for the account) or on one of its own (kept out of the bar)

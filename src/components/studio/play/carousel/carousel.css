@@ -76,3 +76,31 @@
 .cb-edscroll{display:flex;flex-direction:column;gap:10px;overflow-y:auto;min-height:0;max-height:calc(100vh - 260px);padding-right:4px}
 .cb-edpart{display:flex;flex-direction:column;gap:4px}
 .dg-edmain.cb-edmain .dg-edtext{flex:none;min-height:160px;resize:vertical}
+
+/* ── CT1 (2026-12-18): each position row carries its model — the name and line on top with the count, the model's
+   picker and its Quality under the name (28 high), "Reset" back to its template's; a phone keeps one row per position ── */
+.sc-styles.cb-rows{gap:6px}
+.sc-style.cb-prow{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;row-gap:2px;align-items:center}
+.cb-prow>.sc-check{grid-column:1;grid-row:1}
+.cb-prow>.sc-step{grid-column:2;grid-row:1}
+.cb-pm{grid-column:1/-1;display:flex;align-items:center;gap:6px;min-width:0;padding-left:24px}
+.cb-pm .cb-eng{flex:1 1 auto;max-width:300px}
+.cb-pm .cb-eng .bp-model.vp-compact{height:28px}
+.cb-pm .cb-q .bp-mbtn{height:28px;min-width:54px}
+.cb-pm .lnk{appearance:none;border:0;padding:0 2px;background:none;font:inherit;font-size:11.5px;color:var(--m-mute);cursor:pointer;flex:none}
+.cb-pm .lnk:hover{color:var(--m-ink)}
+.cb-pmnote{grid-column:1/-1;padding-left:25px;margin:0}
+.cb-pmnote.why{color:var(--m-red)}
+.sc-style.cb-prow.off .cb-pm{opacity:.45}
+@media (max-width:700px){
+  .sc-styles.cb-rows{display:flex;flex-direction:column;gap:6px}
+  .cb-pm{padding-left:28px}
+  .cb-pm .cb-eng{max-width:none}
+  .cb-pm .cb-eng .bp-model.vp-compact,.cb-pm .cb-q .bp-mbtn{height:32px}
+}
+/* CT1: the template manager's Model row (the bar row's picker and Quality, no indent) */
+.cb-edmodel{display:flex;flex-direction:column;gap:4px}
+.cb-edmodel .cb-pm{padding-left:0}
+.cb-edmodel .cb-pm .cb-eng .bp-model.vp-compact,.cb-edmodel .cb-pm .cb-q .bp-mbtn{height:32px}
+/* CT1: an own position's longer name keeps more of itself (the built-ins' 58 as before) */
+.cb-prow .sc-check .n{width:auto;min-width:58px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

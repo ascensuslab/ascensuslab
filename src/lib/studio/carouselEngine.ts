@@ -35,6 +35,14 @@
 // run one picture makes (carouselPressBodies). Her face, bust, the positions and the models go with every one. The page
 // keeps the first picture in today's keys and the rest in `morePictures` (one picture = today's keys only). The bar: her
 // pictures on top, her face and bust-up below as before (the owner 10:03Z: "references below, just like before").
+// CT1 (2026-12-18 — the owner: "we have the prompt, the method, right? And we assign that prompt a model … with carousels,
+// I feel like this is even more important … we have a default model assigned to it. And obviously we should be able to
+// change it"; 05:32Z: "change the … carousel engine"): each position has its model — its template's (PositionDef.model,
+// lib/studio/carouselTemplates.ts), shown on its row and changeable there for this bar (CarouselPicks.pos, the page's
+// `posModels`). The slides' and the grid's pickers left the foot (Prompts stays). The press sends a position whose model
+// is not Nano Banana 2 at 1K in the run's `slideModels` (lib/carousel/makers.ts), the Grid's as gridMaker / gridSize as
+// before; a default press is today's body. The old page keys maker / quality / gridMaker / gridQuality are read once into
+// `pos` (every pose position / the Grid).
 
 import { timesLine, type PriceLine } from "@/lib/studio/priceLines";
 import {
@@ -46,7 +54,7 @@ import { ownKeysOf, ownNameOf, type CarouselTemplatesInput } from "@/lib/carouse
 import { herBustUp } from "@/lib/characterSwap/herBody";
 import { CAROUSEL_ENGINE, CAROUSEL_NAME, SWAP_BULK_MAX, SWAP_QUALITIES, swapSize, type SwapQuality } from "@/lib/studio/characterSwap";
 import type { StudioPic, StudioValue } from "@/lib/studio/play";
-import { CAROUSEL_GRID_SIZE, CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE } from "@/lib/carousel/makers";
+import { CAROUSEL_GRID_SIZE, CAROUSEL_MAKER, CAROUSEL_READER, CAROUSEL_SLIDE_SIZE, POSITION_STEP, slideModelsOf } from "@/lib/carousel/makers";
 import { makerNameOf, ratioSize, type Maker } from "@/lib/describeGenerate/generators";
 import { imageClassOf } from "@/lib/models/sizeClass";
 import { studioHref } from "@/lib/studio/studioHref";
@@ -81,13 +89,18 @@ export type CarouselPosition = EngineStyle | "grid" | (string & {});
 export const isEngineStyle = (s: unknown): s is EngineStyle => (ENGINE_STYLES as readonly unknown[]).includes(s);
 /** the Grid's words (the owner's 2×2 template) */
 export const GRID_COPY = { name: "Grid", meaning: "Four new views of the same place, from one 4K picture.", phone: "Four new views, from one 4K picture." } as const;
+/** CT1: a position's model — the picture model its slides go on (its id and own name) and the quality asked */
+export type PositionModel = { id: string; name: string; quality: SwapQuality };
+/** CT1: the built-ins' model: Nano Banana 2, the slides at 1K, the Grid at 4K (today's) */
+const nanoAt = (quality: SwapQuality): PositionModel => ({ id: CAROUSEL_MAKER, name: CAROUSEL_SLIDE_MODEL, quality });
 /** CB5b: a row of the bar as the templates give it — a built-in (its key the style, or "grid") or the account's own
- *  (lib/studio/carouselTemplates.ts positionDefsOf); `edited` = the account's copy replaces the built-in */
-export type PositionDef = { key: string; name: string; meaning: string; phone: string; grid: boolean; own: boolean; edited: boolean };
+ *  (lib/studio/carouselTemplates.ts positionDefsOf); `edited` = the account's copy replaces the built-in; CT1: `model` =
+ *  its template's model */
+export type PositionDef = { key: string; name: string; meaning: string; phone: string; grid: boolean; own: boolean; edited: boolean; model: PositionModel };
 /** the rows before the templates load (and with none of the account's): the four, then the Grid (CB4) */
 export const BUILTIN_POSITIONS: readonly PositionDef[] = [
-  ...ENGINE_STYLES.map((s) => ({ key: s, ...STYLE_COPY[s], grid: false, own: false, edited: false })),
-  { key: "grid", ...GRID_COPY, grid: true, own: false, edited: false },
+  ...ENGINE_STYLES.map((s) => ({ key: s, ...STYLE_COPY[s], grid: false, own: false, edited: false, model: nanoAt("1K") })),
+  { key: "grid", ...GRID_COPY, grid: true, own: false, edited: false, model: nanoAt("4K") },
 ];
 /** CB7: the most pictures one press takes (Pose control's BK1 cap) — one carousel each */
 export const CAROUSEL_MAX = SWAP_BULK_MAX;
@@ -165,6 +178,9 @@ export const CAROUSEL_WORDS = {
   noSize: (name: string, q: string) => `${name} has no ${q} size in 3:4: pick another quality or model`,
   /** a quality the model does not have: the nearest it has, said in plain view (never a silent block) */
   otherQuality: (name: string, asked: string, got: string, grid: boolean) => `${name} has no ${asked}: the ${grid ? "grid goes" : "slides go"} at ${got}`,
+  /** CT1: a row's model changed in this bar (its template keeps its own) */
+  changedModel: (name: string, template: string) => `${name} for this carousel · its template's model is ${template}`,
+  positionModel: (position: string) => `${position}'s model`,
   /** the empty Output */
   emptyOut: "Pick her, put her picture in the bar, choose the positions, then Generate.",
 } as const;
@@ -252,13 +268,15 @@ export type PositionView = {
   count: string;
   /** the Grid without her bust picture: the row's words in place of its line */
   need: string | null;
+  /** CT1: its template's model */
+  model: PositionModel;
 };
 /** the rows: her pose's four in CR1's order, then the Grid. `bust` = she has her bust picture (the Grid's third;
  *  the Grid on without it → its `need`). CB5b: the rows are the templates' (`defs`: the built-ins the account keeps, by
  *  their names — an edited one marked —, its own positions after them), the Grid's last. */
 export function positionsOf(p: PlanState, bust = true, defs: readonly PositionDef[] = BUILTIN_POSITIONS): PositionView[] {
   const row = (d: PositionDef): PositionView => {
-    const base = { style: d.key, name: d.name, meaning: d.meaning, phone: d.phone, own: d.own, edited: d.edited };
+    const base = { style: d.key, name: d.name, meaning: d.meaning, phone: d.phone, own: d.own, edited: d.edited, model: d.model ?? nanoAt(d.grid ? "4K" : "1K") };
     if (d.grid) {
       return { ...base, on: p.grid, n: p.grids, canDec: p.grids > 1, canInc: p.grids < GRID_MAX, grid: true, count: CAROUSEL_WORDS.gridCount(p.grids), need: bust || !p.grid ? null : CAROUSEL_WORDS.noBust };
     }
@@ -327,7 +345,16 @@ export function carouselStateOf(v: Record<string, StudioValue> | undefined | nul
       if (k && /^[a-z][a-z0-9]{0,23}$/.test(k) && !isCarouselStyle(k) && k !== "grid") plan.own[k] = { on: on === "1", n: clamp(k, Number(n)) };
     }
   }
-  const picks = picksOf({ reader: o.reader, maker: o.maker, quality: o.quality, gridMaker: o.gridMaker, gridQuality: o.gridQuality });
+  // CT1: each position's model (`posModels`, JSON); a page of the old bar: its one slides model for every pose position
+  let pos: unknown = null;
+  if (typeof o.posModels === "string" && o.posModels) {
+    try {
+      pos = JSON.parse(o.posModels);
+    } catch {
+      pos = null;
+    }
+  } else pos = legacyPositionPicks(o, [...ENGINE_STYLES, ...Object.keys(plan.own)]);
+  const picks = picksOf({ reader: o.reader, pos });
   return {
     pictures,
     plan,
@@ -348,42 +375,89 @@ export function carouselSettingsOf(s: CarouselState): Record<string, StudioValue
   // CB7: the rest (one picture = today's keys only)
   if (first && more.length) out.morePictures = JSON.stringify(more.slice(0, CAROUSEL_MAX - 1).map((p) => ({ url: p.url, label: p.label, from: p.from })));
   if (s.face) out.face = s.face;
-  // CM1: only the picks that differ from the defaults (a default page keeps today's keys)
-  for (const [k, v] of Object.entries(picksOf(s.picks) ?? {})) out[k] = v;
+  // CM1: only the picks that differ from the defaults (a default page keeps today's keys); CT1: each position's model
+  const picks = picksOf(s.picks);
+  if (picks?.reader) out.reader = picks.reader;
+  if (picks?.pos) out.posModels = JSON.stringify(picks.pos);
   return out;
 }
 
 // ── CM1: the models (the reader, the slides', the grid's) ────────────────────────────────────────────────────────────
-/** the models picked in the bar, each only where it differs from the default (reader Gemini 3.8 Flash, the slides Nano
- *  Banana 2 at 1K, the grid Nano Banana 2 at 4K) */
-export type CarouselPicks = { reader?: string; maker?: string; quality?: SwapQuality; gridMaker?: string; gridQuality?: SwapQuality };
+/** the models picked in the bar, each only where it differs from the default: the reader (Gemini 3.8 Flash); CT1: a
+ *  position's model for this bar (`pos`, by its key — "grid" the Grid's), over its template's */
+export type CarouselPicks = { reader?: string; pos?: Record<string, PositionModel> };
 export const SLIDE_QUALITY: SwapQuality = "1K";
 export const GRID_QUALITY: SwapQuality = "4K";
 const MODEL_ID_RE = /^[\w.-]+\/[\w.:/-]+$/;
 const modelId = (v: unknown, dflt: string): string | undefined => (typeof v === "string" && v.trim() !== dflt && MODEL_ID_RE.test(v.trim()) ? v.trim() : undefined);
 const qualityOf = (v: unknown, dflt: SwapQuality): SwapQuality | undefined => ((SWAP_QUALITIES as readonly unknown[]).includes(v) && v !== dflt ? (v as SwapQuality) : undefined);
-/** the picks kept: valid ids that are not the default, qualities that are not the default; null = every default. Pure. */
-export function picksOf(v: { reader?: unknown; maker?: unknown; quality?: unknown; gridMaker?: unknown; gridQuality?: unknown } | null | undefined): CarouselPicks | null {
+const POS_KEY_RE = /^[a-z][a-z0-9]{0,23}$/;
+/** CT1: the most positions a bar keeps a model for (the four, an account's twelve, the Grid, room) */
+const POS_MAX = 24;
+/** CT1: one position's model as kept (an id of a model, its name, a quality); null = not one. Pure. */
+export function positionModelOf(v: unknown): PositionModel | null {
+  if (!isObj(v)) return null;
+  const id = str(v.id).trim();
+  if (!id || id.length > 160 || !MODEL_ID_RE.test(id)) return null;
+  const quality = (SWAP_QUALITIES as readonly unknown[]).includes(v.quality) ? (v.quality as SwapQuality) : SLIDE_QUALITY;
+  return { id, name: str(v.name).trim().slice(0, 120) || (id === CAROUSEL_MAKER ? CAROUSEL_SLIDE_MODEL : makerNameOf(id)), quality };
+}
+/** the picks kept: a reader that is not the default; CT1: each position's model (a key, a model); null = none. Pure. */
+export function picksOf(v: { reader?: unknown; pos?: unknown } | null | undefined): CarouselPicks | null {
   const out: CarouselPicks = {};
   const reader = modelId(v?.reader, CAROUSEL_READER);
-  const maker = modelId(v?.maker, CAROUSEL_MAKER);
-  const quality = qualityOf(v?.quality, SLIDE_QUALITY);
-  const gridMaker = modelId(v?.gridMaker, CAROUSEL_MAKER);
-  const gridQuality = qualityOf(v?.gridQuality, GRID_QUALITY);
   if (reader) out.reader = reader;
-  if (maker) out.maker = maker;
-  if (quality) out.quality = quality;
-  if (gridMaker) out.gridMaker = gridMaker;
-  if (gridQuality) out.gridQuality = gridQuality;
+  if (isObj(v?.pos)) {
+    const pos: Record<string, PositionModel> = {};
+    for (const [k, x] of Object.entries(v.pos)) {
+      if (Object.keys(pos).length >= POS_MAX) break;
+      const m = POS_KEY_RE.test(k) ? positionModelOf(x) : null;
+      if (m) pos[k] = m;
+    }
+    if (Object.keys(pos).length) out.pos = pos;
+  }
   return Object.keys(out).length ? out : null;
 }
-/** the picks changed (one key set; "" or the default = back to the default), as the state keeps them. Pure. */
-export function withPicks(s: CarouselState, change: Partial<Record<keyof CarouselPicks, string>>): CarouselState {
+/** CT1: the old bar's picks (CM1's page keys / a run's inputs: one model for every slide, one for the grid) as each
+ *  position's — `keys` = the pose positions they cover; none set = {}. Pure. */
+export function legacyPositionPicks(v: { maker?: unknown; makerName?: unknown; quality?: unknown; gridMaker?: unknown; gridMakerName?: unknown; gridQuality?: unknown }, keys: readonly string[]): Record<string, PositionModel> {
+  const out: Record<string, PositionModel> = {};
+  const one = (id: unknown, name: unknown, q: unknown, dflt: SwapQuality): PositionModel | null => {
+    const maker = modelId(id, CAROUSEL_MAKER);
+    const quality = qualityOf(q, dflt);
+    if (!maker && !quality) return null;
+    return positionModelOf({ id: maker ?? CAROUSEL_MAKER, name: maker ? str(name) : CAROUSEL_SLIDE_MODEL, quality: quality ?? dflt });
+  };
+  const slide = one(v.maker, v.makerName, v.quality, SLIDE_QUALITY);
+  if (slide) for (const k of keys) if (POS_KEY_RE.test(k) && k !== "grid") out[k] = { ...slide };
+  const grid = one(v.gridMaker, v.gridMakerName, v.gridQuality, GRID_QUALITY);
+  if (grid) out.grid = grid;
+  return out;
+}
+/** the reader picked ("" or the default = back to it), as the state keeps it. Pure. */
+export function withPicks(s: CarouselState, change: { reader?: string }): CarouselState {
   const picks = picksOf({ ...s.picks, ...change });
   const { picks: _old, ...rest } = s;
   void _old;
   return picks ? { ...rest, picks } : rest;
 }
+/** CT1: a position's model for this bar (null, or its template's own = back to its template's). Pure. */
+export function withPositionModel(s: CarouselState, key: string, m: PositionModel | null, template: PositionModel): CarouselState {
+  const pos = { ...(s.picks?.pos ?? {}) };
+  if (!m || (m.id === template.id && m.quality === template.quality)) delete pos[key];
+  else pos[key] = m;
+  return withPicksPos(s, pos);
+}
+/** CT1: every position back to its template's model */
+export const withTemplateModels = (s: CarouselState): CarouselState => withPicksPos(s, {});
+function withPicksPos(s: CarouselState, pos: Record<string, PositionModel>): CarouselState {
+  const picks = picksOf({ reader: s.picks?.reader, pos });
+  const { picks: _old, ...rest } = s;
+  void _old;
+  return picks ? { ...rest, picks } : rest;
+}
+/** CT1: the model a row goes on — picked in this bar, else its template's. Pure. */
+export const modelOfRow = (row: { style: string; model: PositionModel }, picks: CarouselPicks | undefined): PositionModel => picks?.pos?.[row.style] ?? row.model;
 /** the quality a call goes at: the one asked when the model has it, else the nearest it has (below, else above); null =
  *  it picks its own size (no qualities). Pure. */
 export function qualityIn(asked: SwapQuality, offered: readonly SwapQuality[]): SwapQuality | null {
@@ -418,9 +492,13 @@ export function qualityOfSize(size: unknown): SwapQuality | null {
 export type CarouselCallPick = { maker: string; spec?: string | null; name: string; size: string };
 /** the run's model inputs (lib/workflows/builtins/carousel.ts CM1), each ONLY where it differs from the default: the
  *  reader (+ its name); the slides' maker (+ spec when it is not one of MAKERS, + name, + size), or the size alone when
- *  Nano Banana 2 goes at another quality; the grid's the same. {} = a default press (today's body). Pure. */
-export function carouselModelInputs(m: { reader?: { id: string; name: string } | null; slide?: CarouselCallPick | null; grid?: CarouselCallPick | null }): Record<string, string> {
-  const out: Record<string, string> = {};
+ *  Nano Banana 2 goes at another quality; the grid's the same. CT1: `positions` = each pose position's model, by key —
+ *  one that is not Nano Banana 2 at 1K goes in `slideModels` ({ maker, makerSpec?, makerName, size }). {} = a default
+ *  press (today's body). Pure. */
+export function carouselModelInputs(m: {
+  reader?: { id: string; name: string } | null; slide?: CarouselCallPick | null; grid?: CarouselCallPick | null; positions?: Record<string, CarouselCallPick> | null;
+}): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
   if (m.reader && m.reader.id && m.reader.id !== CAROUSEL_READER) Object.assign(out, { reader: m.reader.id, readerName: m.reader.name });
   const call = (c: CarouselCallPick | null | undefined, dflt: string, k: { maker: string; spec: string; name: string; size: string }) => {
     if (!c) return;
@@ -433,13 +511,21 @@ export function carouselModelInputs(m: { reader?: { id: string; name: string } |
   };
   call(m.slide, CAROUSEL_SLIDE_SIZE, { maker: "maker", spec: "makerSpec", name: "makerName", size: "size" });
   call(m.grid, CAROUSEL_GRID_SIZE, { maker: "gridMaker", spec: "gridMakerSpec", name: "gridMakerName", size: "gridSize" });
+  const own: Record<string, { maker: string; makerSpec?: string; makerName: string; size: string }> = {};
+  for (const [k, c] of Object.entries(m.positions ?? {})) {
+    if (!c || (c.maker === CAROUSEL_MAKER && c.size === CAROUSEL_SLIDE_SIZE)) continue;
+    own[k] = { maker: c.maker, ...(c.spec ? { makerSpec: c.spec } : {}), makerName: c.name, size: c.size };
+  }
+  if (Object.keys(own).length) out.slideModels = own;
   return out;
 }
 /** the models a run used, in words (its inputs; absent = the defaults): the try's lines, the steps, the lightbox */
 export type CarouselModelNames = {
   reader: string; slides: string; grid: string;
-  /** "1K" … ; null = the model picked its own size */
+  /** "1K" … ; null = the model picked its own size (CT1: or the positions went at several) */
   slideQuality: SwapQuality | null; gridQuality: SwapQuality | null;
+  /** CT1: a position on its own model, by key: "Nano Banana 3 · 2K" (the run's `slideModels`); absent = none */
+  positions?: Record<string, string>;
 };
 export const DEFAULT_MODEL_NAMES: CarouselModelNames = { reader: CAROUSEL_READ_MODEL, slides: CAROUSEL_SLIDE_MODEL, grid: CAROUSEL_SLIDE_MODEL, slideQuality: SLIDE_QUALITY, gridQuality: GRID_QUALITY };
 /** a run's inputs → its models' names (readerName / makerName / gridMakerName as the Studio sent them, else from the
@@ -450,13 +536,26 @@ export function carouselModelsOf(inputs: unknown): CarouselModelNames {
   const maker = str(i.maker).trim();
   const gridMaker = str(i.gridMaker).trim();
   const named = (id: string, name: unknown, dflt: string, isDefault: boolean) => (isDefault ? dflt : str(name).trim().slice(0, 120) || makerNameOf(id));
-  return {
+  const base = {
     reader: !reader || reader === CAROUSEL_READER ? CAROUSEL_READ_MODEL : str(i.readerName).trim().slice(0, 120) || (reader.split("/").pop() ?? reader),
     slides: named(maker, i.makerName, CAROUSEL_SLIDE_MODEL, !maker || maker === CAROUSEL_MAKER),
     grid: named(gridMaker, i.gridMakerName, CAROUSEL_SLIDE_MODEL, !gridMaker || gridMaker === CAROUSEL_MAKER),
     slideQuality: i.size === undefined || i.size === "" ? SLIDE_QUALITY : qualityOfSize(i.size),
     gridQuality: i.gridSize === undefined || i.gridSize === "" ? GRID_QUALITY : qualityOfSize(i.gridSize),
   };
+  // CT1: the positions on their own model — the slides' words name every model the run's positions went on
+  const own = slideModelsOf(i.slideModels);
+  const keys = Object.keys(own);
+  if (!keys.length) return base;
+  const positions = Object.fromEntries(keys.map((k) => {
+    const m = own[k];
+    return [k, modelAt(named(m.maker, m.makerName, CAROUSEL_SLIDE_MODEL, m.maker === CAROUSEL_MAKER), m.size ? qualityOfSize(m.size) : SLIDE_QUALITY)];
+  }));
+  const styles = isObj(i.plan) && Array.isArray(i.plan.styles) ? i.plan.styles.filter((x): x is string => typeof x === "string") : keys;
+  // every position the run made, by key (the rest on the run's slides model)
+  const every = Object.fromEntries([...styles, ...keys].map((k) => [k, positions[k] ?? modelAt(base.slides, base.slideQuality)]));
+  const all = [...new Set(styles.map((k) => every[k]))];
+  return { ...base, slides: all.length ? all.join(", ") : base.slides, slideQuality: all.length ? null : base.slideQuality, positions: every };
 }
 /** "Nano Banana 2 · 1K" (a model with its own size: the name alone) */
 export const modelAt = (name: string, q: SwapQuality | null): string => (q ? `${name} · ${q}` : name);
@@ -464,7 +563,11 @@ export const modelAt = (name: string, q: SwapQuality | null): string => (q ? `${
 /** CB6: what one Generate sends, for the foot's Inputs popup (lib/studio/sentView's shape): her picture (img1) and her
  *  face (img2) with every slide, her grey bust (img3) with every grid; no prompt of the bar's — the reader writes each
  *  slide's prompt from its position's template during the run; the models and qualities as the settings. Pure. */
-export function carouselSentView(o: { photo: string | null; face: string | null; bust: string | null; slides: number; grids: number; names: CarouselModelNames; pictures?: number }): SentView {
+export function carouselSentView(o: {
+  photo: string | null; face: string | null; bust: string | null; slides: number; grids: number; names: CarouselModelNames; pictures?: number;
+  /** CT1: the slides by model ("6 × Nano Banana 2 · 1K"); absent = all on names.slides */
+  groups?: readonly { n: number; model: string }[];
+}): SentView {
   const m = o.names;
   // CB7: several pictures = a run each; the popup shows the first one's (the others' differ only in her picture)
   const many = (o.pictures ?? 1) > 1;
@@ -475,7 +578,7 @@ export function carouselSentView(o: { photo: string | null; face: string | null;
   ];
   const settings: SentView["settings"] = [
     { label: CAROUSEL_WORDS.readerRow, value: m.reader },
-    ...(o.slides > 0 ? [{ label: "Slides", value: `${o.slides} × ${modelAt(m.slides, m.slideQuality)} · 3:4` }] : []),
+    ...(o.slides > 0 ? [{ label: "Slides", value: `${o.groups?.length ? o.groups.map((g) => `${g.n} × ${g.model}`).join(", ") : `${o.slides} × ${modelAt(m.slides, m.slideQuality)}`} · 3:4` }] : []),
     ...(o.grids > 0 ? [{ label: "Grid", value: `${o.grids} × ${modelAt(m.grid, m.gridQuality)} · 3:4, cut into 4` }] : []),
   ];
   return {
@@ -546,6 +649,8 @@ export function carouselPriceOf(o: {
 export function carouselPriceLines(o: {
   n: number; rate?: number | null; grids?: number; gridRate?: number | null; readUsd?: number | null; pictures?: number;
   names: { reader: string; slides: string; slideQuality?: string; grid: string; gridQuality?: string };
+  /** CT1: the slides by model, each its count and rate ("Slides × 6 · Nano Banana 2 · 1K"); absent = one line */
+  groups?: readonly { n: number; rate: number | null; model: string }[];
 }): PriceLine[] {
   const p = carouselPriceOf(o);
   const n = Math.max(0, o.n);
@@ -557,7 +662,9 @@ export function carouselPriceLines(o: {
     ...(n > 0 || g === 0
       ? [
         { name: "Slide prompts", model: o.names.reader, usd: picked ? o.readUsd! : CAROUSEL_READ_USD, approx: true, payer: "openrouter" as const },
-        ...(n > 0 ? [{ name: n === 1 ? "Slide" : "Slides", times: n, model: at(o.names.slides, o.names.slideQuality), usd: r4(n * p.rate), payer: "atlas" as const }] : []),
+        ...(n > 0 && o.groups?.length
+          ? o.groups.filter((x) => x.n > 0).map((x) => ({ name: x.n === 1 ? "Slide" : "Slides", times: x.n, model: x.model, usd: r4(x.n * (x.rate && x.rate > 0 ? x.rate : CAROUSEL_USD_PER_SLIDE)), payer: "atlas" as const }))
+          : n > 0 ? [{ name: n === 1 ? "Slide" : "Slides", times: n, model: at(o.names.slides, o.names.slideQuality), usd: r4(n * p.rate), payer: "atlas" as const }] : []),
       ]
       : []),
     ...(g > 0
@@ -572,7 +679,7 @@ export function carouselPriceLines(o: {
 /** CM1b (2026-12-12, the owner: "the price doesn't automatically update once we change parameters"): the dry run's cache
  *  key — her, the models as the press sends them (carouselModelInputs: a model, a quality, the reader), which calls the
  *  press makes. A count is not in it: a rate is per call, the counts multiply on the page at once. "" = nothing to ask. Pure. */
-export function carouselRateKey(o: { characterId: string | null; models: Record<string, string>; slides: number; grids: number }): string {
+export function carouselRateKey(o: { characterId: string | null; models: Record<string, unknown>; slides: number; grids: number }): string {
   if (!o.characterId || (o.slides <= 0 && o.grids <= 0)) return "";
   return `${o.characterId}|${o.slides > 0 ? "s" : ""}${o.grids > 0 ? "g" : ""}|${JSON.stringify(o.models)}`;
 }
@@ -586,9 +693,20 @@ export function callRateOf(v: { isDefault: boolean; usd: number; call: unknown }
 type Estimate = { steps?: readonly { key?: unknown; kind?: unknown; usd?: unknown }[] } | null | undefined;
 /** the dry run's estimate → the per-slide rate (the edit step's usd over the slides it counted); null = not known */
 export function slideRateFromEstimate(est: Estimate, n: number): number | null {
-  const s = (est?.steps ?? []).find((x) => x.key === "edit" || x.kind === "model");
+  const s = (est?.steps ?? []).find((x) => x.key === "edit") ?? (est?.steps ?? []).find((x) => x.kind === "model");
   const usd = typeof s?.usd === "number" ? s.usd : 0;
   return n > 0 && usd > 0 ? Math.round((usd / n) * 1e6) / 1e6 : null;
+}
+/** CT1: the dry run's estimate → each position-on-its-own-model's per-slide rate (its edit_<key> step's usd over its
+ *  slides), by key; a key the estimate has no step for is left out. Pure. */
+export function positionRatesFromEstimate(est: Estimate, counts: Readonly<Record<string, number>>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(counts)) {
+    const s = (est?.steps ?? []).find((x) => x.key === POSITION_STEP(k));
+    const usd = typeof s?.usd === "number" ? s.usd : 0;
+    if (n > 0 && usd > 0) out[k] = Math.round((usd / n) * 1e6) / 1e6;
+  }
+  return out;
 }
 /** CB4: the dry run's estimate → a grid's rate (the grid step's usd over the grids it counted); null = not known */
 export function gridRateFromEstimate(est: Estimate, grids: number): number | null {
@@ -603,7 +721,7 @@ export type CarouselPress = {
   /** CB5b: the chosen templates' texts that differ from the code's (lib/studio/carouselTemplates.ts templatesInputOf); null = none */
   templates?: CarouselTemplatesInput | null;
   /** CM1: the model inputs that differ from the defaults (carouselModelInputs); absent / {} = none (today's body) */
-  models?: Record<string, string> | null;
+  models?: Record<string, unknown> | null;
 };
 /** ONE run of builtin:carousel (POST /api/workflows/builtin:carousel/run): the four inputs CR1 sent, byte for byte (the
  *  picture on our storage, her, her face's ASSET id, the plan), and the Studio's stamp so it is a try of the Image Studio
@@ -660,11 +778,17 @@ export function carouselOfRun(view: { inputs?: unknown; studio?: unknown }): { s
   const plan = readPlan(inputs.plan, own) ?? (isObj(st.settings) ? readPlan(st.settings.plan, own) : null);
   // CB4: its grids (none in a run before the Grid); a run of the Grid alone sent a plan with no style
   const none = isObj(inputs.plan) && Array.isArray(inputs.plan.styles) && inputs.plan.styles.length === 0;
-  // CM1: the models it ran with (its model inputs; none = the defaults)
-  const picks = picksOf({
-    reader: inputs.reader, maker: inputs.maker, gridMaker: inputs.gridMaker,
+  // CM1: the models it ran with (its model inputs; none = the defaults); CT1: each position's (its slideModels, else the
+  // run's one slides model for every position it made)
+  const pos = legacyPositionPicks({
+    maker: inputs.maker, makerName: inputs.makerName, gridMaker: inputs.gridMaker, gridMakerName: inputs.gridMakerName,
     quality: inputs.size ? qualityOfSize(inputs.size) : undefined, gridQuality: inputs.gridSize ? qualityOfSize(inputs.gridSize) : undefined,
-  });
+  }, plan?.styles ?? []);
+  for (const [k, m] of Object.entries(slideModelsOf(inputs.slideModels))) {
+    const got = positionModelOf({ id: m.maker, name: m.makerName, quality: (m.size ? qualityOfSize(m.size) : null) ?? SLIDE_QUALITY });
+    if (got) pos[k] = got;
+  }
+  const picks = picksOf({ reader: inputs.reader, pos });
   return {
     state: {
       pictures: [{ url, kind: "image", label: str(pic0?.label) || "From the run", from: str(pic0?.from) || CAROUSEL_NAME }],
