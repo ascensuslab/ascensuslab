@@ -241,7 +241,7 @@ this page itself.**
   the page already reads; only Remade adds a request (POST `/api/originals`, the list's runs at once, while it is on).
   Parts: `components/ui/filters/`, `lib/filters/` (`people.ts` is the Library's too). Golden: `saved:golden` (fl1); in a browser on
   fake data: `scripts/saved-filters-walk.mts`.
-- **Sort (SV1, 2026-12-14; `docs/changes/2026-12-14-sv1-saved-sort.md`):** Saved newest (default, never in the URL) · Trending now
+- **Sort (SV1, 2026-12-14; `docs/changes/2026-12-14-sv1-saved-sort.md`):** Saved newest (default, never in the URL; RV1: the button then reads « Sort ») · Trending now
   (`sort=trending_now`) · Trending (all time) (`trending`) · Most viewed (`views`) · Most liked (`likes`) · Posted newest (`posted`) ·
   Length (`length`); each row has its line on hover (`components/saved/savedSort.ts`), the phone's sheet one chip each. The four middle
   ones are the Trending Hub's: `model.sortEntries` calls `lib/trending/order.ts` `orderIds` (multiplier × engagement nudge, worn by age
@@ -338,6 +338,12 @@ outputs … the filtering doesnt really work well"; his word on the proposal: "o
   Old `type=` links read as Kind + From (`pageUrlOf`). `character=` is ignored: the girl is the folder (`herOfFolder`).
 - **Narrowing** (a search, or any filter, inside a folder) = everything inside it, one flat grid, the line "Everything
   inside {name}" + Clear; no cards while narrowing.
+- **Recently saved** (RV1, 2027-01-02, the owner: "filter by recent action or like recently saved in saved"): row 2's own button
+  beside Sort (the phone: a chip under Sort), URL `sort=recent`. Everything saved here in ONE list, newest first, day by day, in a
+  folder with everything inside it: no cards, no shelves. A day = one block per kind, the kind saved last first
+  (`savedView.recentDaysOf`); while pages are missing nothing older than where both lists are complete is drawn
+  (`recentFloorOf`). Goes with Kind, From, search and every filter. Only `saved_items.created_at` counts: a move or a note
+  leaves no date. `docs/changes/2027-01-02-saved-recent-rv1.md`.
 - **The saved tag = who saved it** (SL5, the owner 12-16: "instead of where it's saved, show who saved it … if you click
   on that button, it will show where it's saved"): every tile, top right on an output, bottom left on a reel — the saver
   and the day ("Saved · day" when no one is known); outputs also carry who made them (FT1's tag, team mode). A press →

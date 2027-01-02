@@ -2,7 +2,9 @@
 
 import { runsOf, type OriginalUses } from "@/lib/originals";
 import { postKeyOfItem } from "@/lib/trending/postKey";
-import { MAX_DEPTH, MORE_NONE, SAVED_COPY, findByPath, flatTree, moreCount, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow, type SavedFrom, type SavedMore, type SavedOutput, type SavedUrl } from "@/lib/saved/model";
+import { dayStartOf } from "@/lib/filters/dateWindow";
+import type { UploadClass } from "@/lib/saved/upload";
+import { MAX_DEPTH, MORE_NONE, SAVED_COPY, findByPath, flatTree, moreCount, searchTree, splitPath, subtreeIds, type SavedEntry, type SavedFolderNode, type SavedFolderRow, type SavedFrom, type SavedMore, type SavedOutput, type SavedPageAnswer, type SavedUrl } from "@/lib/saved/model";
 
 /** `her` (CF1) = a character's folder (drawn with the person glyph, as the Library's) */
 export type PickerRow = { id: string; name: string; path: string; level: number; count: number; kids: boolean; open: boolean; already: boolean; disabled: boolean; her?: boolean };
@@ -323,3 +325,35 @@ export function previewStillsOf(a: { entries: readonly SavedEntry[]; outputs: re
   }
   return out;
 }
+
+// ── RV1 (2027-01-02): Recently saved — everything in one list, newest first, day by day ──
+/** what the view sorts: when it was saved (the save the tile signs) and its shelf's kind */
+export type RecentItem = { at: string | null | undefined; shelf: UploadClass };
+/** a day's items of one kind, newest first */
+export type RecentBlock<T> = { shelf: UploadClass; items: T[] };
+/** one local day (`day` = its midnight, ms) */
+export type RecentDay<T> = { day: number; blocks: RecentBlock<T>[] };
+const savedMs = (x: { at: string | null | undefined }): number => (x.at && Date.parse(x.at)) || 0;
+/** the days, the newest first; in a day one block per kind (each kind has its own tiles), the kind of the day's newest
+ *  save first, so what was just saved is always on top. Saved at the same moment: as given */
+export function recentDaysOf<T extends RecentItem>(items: readonly T[]): RecentDay<T>[] {
+  const days: RecentDay<T>[] = [];
+  for (const x of [...items].sort((a, b) => savedMs(b) - savedMs(a))) {
+    const day = dayStartOf(savedMs(x));
+    let d = days.at(-1);
+    if (d?.day !== day) days.push((d = { day, blocks: [] }));
+    const b = d.blocks.find((y) => y.shelf === x.shelf);
+    if (b) b.items.push(x);
+    else d.blocks.push({ shelf: x.shelf, items: [x] });
+  }
+  return days;
+}
+/** while pages are missing: the time the list is complete down to — the reels and the outputs are paged side by side, and
+ *  one may reach further back than the other; what is older waits for the next page (-Infinity = everything is in) */
+export function recentFloorOf(a: Pick<SavedPageAnswer, "entries" | "outputs" | "offset" | "limit" | "entry_total" | "output_total"> | null): number {
+  if (!a) return -Infinity;
+  const floor = (xs: readonly { saved_at: string }[], total: number) => (total > a.offset + a.limit && xs.length ? Math.min(...xs.map((x) => Date.parse(x.saved_at) || 0)) : -Infinity);
+  return Math.max(floor(a.entries, a.entry_total), floor(a.outputs ?? [], a.output_total));
+}
+/** the items at or after that time */
+export const sinceFloor = <T extends RecentItem>(items: readonly T[], floor: number): T[] => (floor === -Infinity ? [...items] : items.filter((x) => savedMs(x) >= floor));
