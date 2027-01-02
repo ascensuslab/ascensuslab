@@ -44,14 +44,14 @@ const MUTATING = new Set(["POST", "PATCH", "PUT", "DELETE"]);
 export const isMutating = (method: string): boolean => MUTATING.has(method.trim().toUpperCase());
 
 /** POST routes that change nothing a person did (a poll, a nudge, a preview, a check, a presign before the real write) */
-export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign", "/api/studio/live", "/api/ct-export/status", "/api/ct-export/check", "/api/studio/already-made", "/api/originals", "/api/media/ids", "/api/saved/page", "/api/saved/viral"];
+export const NOT_LOGGED: readonly string[] = ["/api/reconcile", "/api/workflows/advance", "/api/models/estimate", "/api/upload/presign", "/api/studio/live", "/api/ct-export/status", "/api/ct-export/check", "/api/studio/already-made", "/api/originals", "/api/media/ids", "/api/media/play", "/api/saved/page", "/api/saved/viral"];
 // (SP-W5 2's /api/trending/copy-run/price — the Lightbox's price of a copy — went with the Copy sheet: CR2, 2026-12-13)
 // CT7: /api/ct-export/status = the marks' poll (dozens per send) and /api/ct-export/check = the dry check before a send's
 // question (a cancelled send sent nothing) — neither is a person's act; POST /api/ct-export (the send) stays logged
 // MC1: /api/studio/live = the Studio telling the connector what it has open (every change) and taking Claude's prompt — not a person's act
 // AM1 / AM2: /api/studio/already-made and POST /api/originals only READ (POST because the ids are too long for a query): the
 // bar's « Already made » and the ✦ badges' numbers, asked by the page itself — neither is a person's act; MI1: POST
-// /api/media/ids only reads the Lightbox's ids; SV3: POST /api/saved/page and /api/saved/viral only read Saved's ranked view
+// /api/media/ids only reads the Lightbox's ids; VL1: POST /api/media/play only asks which videos have a playback copy; SV3: POST /api/saved/page and /api/saved/viral only read Saved's ranked view
 /** the MCP's tools that are not read-only by annotation yet change nothing (the sync, the presign before the real write) */
 export const MCP_NOT_LOGGED: readonly string[] = ["reconcile", "presign_upload"];
 

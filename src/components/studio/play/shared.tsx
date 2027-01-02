@@ -9,6 +9,7 @@ import type { StudioPic } from "@/lib/studio/play";
 import { useMediaDrag } from "./source/dragMedia";
 import { displayUrl, thumbFallback, thumbUrl, type ThumbWidth } from "@/lib/thumb";
 import VideoStill from "@/components/ui/VideoStill";
+import { usePlaySrc } from "@/components/lightbox/playCopyStore";
 import { ago, clock } from "@/components/blueprints/bits";
 
 // RD2a: moved to a pure module (the server builds the same inputs) — re-exported for the page and the goldens
@@ -75,6 +76,13 @@ export function useSentZoom() {
  *  hit the exact same Cloudflare edge cache entry (one transform per image instead of two). Previews only: original untouched. */
 export const ThumbWidthContext = createContext<ThumbWidth>(400);
 
+/** the Output's big video: VL1 — a heavy original's light playback copy when there is one (playCopyStore); keyed by
+ *  the file at the call site, so a new try starts afresh */
+function BigVideo({ url, poster, controls, drag }: { url: string; poster?: string; controls: boolean; drag: ReturnType<typeof useMediaDrag>["props"] }) {
+  const play = usePlaySrc(url);
+  return <video key={url} src={play.src} poster={poster} loop playsInline autoPlay muted controls={controls} preload="auto" onLoadedData={play.drawn} onError={play.onError} {...drag} />;
+}
+
 /** `controls` false: a big video plays as a preview (muted, looped) — its click opens the lightbox (LB1). DM1: on the
  *  Output's side (source/dragMedia.tsx <MediaDrags>) it drags into the bar like a Trending tile; `pic` = the picture it
  *  is, when the caller knows it (its identity: the Trending original) */
@@ -86,7 +94,7 @@ export function Media({ url, kind, big, controls = true, pic }: { url: string; k
     const rawPoster = displayStillOf(url);
     const poster = rawPoster ? thumbUrl(rawPoster, 400) : undefined;
     return big ? (
-      <video key={url} src={url} poster={poster} loop playsInline autoPlay muted controls={controls} preload="auto" {...drag} />
+      <BigVideo url={url} poster={poster} controls={controls} drag={drag} />
     ) : (
       <span style={{ position: "relative", display: "block", width: "100%", height: "100%" }} {...drag}>
         <VideoStill src={url} thumbWidth={w} hoverPlay={false} />
