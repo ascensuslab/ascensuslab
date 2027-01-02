@@ -98,7 +98,7 @@ const realDeps: DuplicatesDeps = {
   listAll,
   md5: md5OfObject,
   save: (name, text) => putBytesToBucket(R2_BACKUP_BUCKET(), name, Buffer.from(text), "text/csv"),
-  log: console.info,
+  log: (line) => console.info(line), // read at the call: the worker puts its own console in later
 };
 
 /** every table that can hold a file's address, by its id (trending_items is read on its own) */
@@ -107,6 +107,9 @@ export const TABLES_WITH_FILES = [
   "wardrobe_items", "saved_folders", "saved_items", "trash_items", "copy_jobs", "bulk_batches", "bulk_items", "carousels",
   "carousel_slides", "profiles", "trending_highlights", "trending_copies",
 ] as const;
+/** tables no code reads any more, but still there (the schema's fingerprint): read too, skipped when dropped since */
+export const OLD_TABLES_WITH_FILES = ["reviews", "outfit_picks", "agent_threads", "agent_messages"] as const;
+const GONE = new Set(["42P01", "PGRST205"]);
 /** rows in these prove the right database was read: none at all stops the run */
 const NEVER_EMPTY = ["generations", "workflow_runs", "saved_items"];
 
@@ -118,6 +121,7 @@ async function eachPage<T extends { id: string }>(admin: SupabaseClient, table: 
     let q = admin.from(table).select(cols).order("id").limit(PAGE);
     if (last !== null) q = q.gt("id", last);
     const { data, error } = await q;
+    if (error && GONE.has(error.code) && (OLD_TABLES_WITH_FILES as readonly string[]).includes(table)) return 0;
     if (error) throw new Error(`${table} could not be read: ${error.message}`);
     const rows = (data ?? []) as unknown as T[];
     n += rows.length;
@@ -221,7 +225,7 @@ export async function findDuplicates(admin: SupabaseClient, opts: { apply?: bool
   d.log(`${rowsRead} items read, ${res.items.withCopies} with copies, ${res.items.repointed} ${apply ? "re-pointed" : "to re-point"}`);
 
   // 3. the other tables
-  for (const table of TABLES_WITH_FILES) {
+  for (const table of [...TABLES_WITH_FILES, ...OLD_TABLES_WITH_FILES]) {
     const here = new Set<string>();
     const n = await eachPage<{ id: string }>(admin, table, "*", (rows) => {
       for (const k of copiesNamedIn(JSON.stringify(rows))) here.add(k);
