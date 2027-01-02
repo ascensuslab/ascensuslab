@@ -129,6 +129,7 @@
     "trending:profiles-golden": "tsx scripts/trending-profiles-golden.mts",
     "trending:view-golden": "tsx scripts/trending-view-golden.mts",
     "trending:copy-golden": "tsx scripts/trending-copy-golden.mts",
+    "trending:duplicates-golden": "tsx scripts/trending-duplicates-golden.mts",
     "trending:backfill": "tsx scripts/trending-backfill.mts",
     "trending:mirror": "tsx scripts/trending-mirror.mts",
     "trending:mirror-golden": "tsx scripts/trending-mirror-golden.mts",

@@ -93,6 +93,8 @@ and a task already sleeping in a wait stays on its old version until a fresh wak
   It is triggered by `src/lib/trending/store.ts enqueueCopies` (the webhook, the walk, a highlights read) through
   `worker.ts triggerTask`, with idempotencyKey `trending-copy:<kind>:<hash of the ids>:<hour>` and a TTL of 1 h. It
   copies agency files to R2 through `copy.ts` and makes posters (ffmpeg — the image's extension already serves it).
+- **`trending-duplicates`** (TD1, `src/trigger/trendingDuplicates.ts`): started by hand, one at a time, `medium-1x`. `{}` reads and
+  lists only; `{ apply: true }` re-points the stored items first. The list goes to the private bucket under `cleanup/`. It deletes nothing.
 - **`trending-reconcile`** (`src/trigger/trendingReconcile.ts`): payload `{ full?, maxItems? }`, one at a time,
   `maxDuration: 3600`. It is the walk, `src/lib/trending/reconcile.ts`. `{ full: true }` is the backfill
   (`npm run trending:backfill`).
