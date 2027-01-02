@@ -491,6 +491,13 @@ amended); brief + notes + patch `opus5-changes/2026-11-01-one-storage-os1/`; log
 - **No migration.** Golden: `npm run trending:store-golden` (k) — the poster rule, the real copier's pass-through, the display
   hosts, the URL choice, an old `trending/…` copy re-pointed.
 
+**The agency's Worker address of a file we have (TD1, 2027-01-02):** the feed still gives some files at the Worker's
+`…workers.dev/o/trends/…`. The same key is in our bucket, so the copier (`agencyFile.ts ownFileOf`: a HEAD, and the feed's size
+when it gives one) records that file, and its poster the same way, instead of copying it to `trending/…`. Not there, or
+another size: copied as before. The old second copies: the task `trending-duplicates` (`duplicates.ts`, by hand) re-points
+`files` to the `trends/` key when both files have the same size and MD5, then lists the copies no table names any more. It
+deletes nothing. `npm run trending:duplicates-golden`; `docs/changes/2027-01-02-trending-duplicates-td1.md`.
+
 **The storage class (CL2, 2026-12-31):** everything under `trends/` moves to R2's Infrequent Access class 30 days after its
 upload: the bucket's lifecycle rule `trends-cheaper-after-30d`, set in Cloudflare, no code. The file, its address and its
 speed stay the same; reading it costs $0.01 per GB and a deleted or replaced file is billed for at least 30 days.
