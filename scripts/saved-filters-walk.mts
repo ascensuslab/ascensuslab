@@ -453,7 +453,8 @@ const pickSort = async (k: string) => {
   await page.locator(`.tr-menu [data-row="${k}"]`).click();
 };
 await open();
-check("14 Sort: Saved newest by default", [(await sortBtn.innerText()).trim(), search(), await order()], ["Saved newest", "", [1, 6, 2, 3, 4, 5]]);
+// REPIN (RV1): nothing picked reads "Sort" (as the other dropdowns), not "Saved newest" — "Recently saved" stands beside it
+check("14 Sort: Saved newest by default", [(await sortBtn.innerText()).trim(), search(), await order()], ["Sort", "", [1, 6, 2, 3, 4, 5]]);
 const outsBefore = (await page.locator(".fd-tile").evaluateAll((ts: Element[]) => ts.map((t) => (t as HTMLElement).dataset.key))) as string[];
 await sortBtn.click();
 await wait(200);
@@ -475,7 +476,7 @@ check("14 SV2 Posted newest: the day each went up (6, unknown: the day it was ad
 await open(`folder=${VAL}&sort=views&who=${JOR}`);
 check("14 from the address, with a person: both hold", [await order(), (await shown())[1]], [[3, 6], "5 6"]);
 await open(`folder=${VAL}&sort=best`);
-check("14 an unknown sort: Saved newest", [(await sortBtn.innerText()).trim(), await order()], ["Saved newest", [1, 6, 2, 3, 4, 5]]);
+check("14 an unknown sort: Saved newest", [(await sortBtn.innerText()).trim(), await order()], ["Sort", [1, 6, 2, 3, 4, 5]]);
 
 // SV3: 2,600 reels, every read 250 ms late (the multipliers a second): the server's order, the grid's skeleton until it is in
 big = 2600;
@@ -593,12 +594,13 @@ await ph.waitForTimeout(700);
 await ph.locator('[data-tool="filter"]').click();
 await ph.waitForTimeout(500);
 const chips = ph.locator('[data-chips="sort"] button');
-check("16 the phone's sheet: seven chips, the chosen one lit", await chips.evaluateAll((e: Element[]) => e.map((x) => `${(x as HTMLElement).innerText.trim()}${x.classList.contains("on") ? "*" : ""}`)), ["Saved newest", "Trending now", "Trending (all time)*", "Most viewed", "Most liked", "Posted newest", "Length"]);
+// REPIN (RV1): eight — "Recently saved" stands with them on the phone
+check("16 the phone's sheet: eight chips, the chosen one lit", await chips.evaluateAll((e: Element[]) => e.map((x) => `${(x as HTMLElement).innerText.trim()}${x.classList.contains("on") ? "*" : ""}`)), ["Saved newest", "Recently saved", "Trending now", "Trending (all time)*", "Most viewed", "Most liked", "Posted newest", "Length"]);
 await ph.locator('[data-chips="sort"]').scrollIntoViewIfNeeded();
 await ph.waitForTimeout(300);
 check("16 … none cut", await ph.evaluate(() => [...document.querySelectorAll('[data-chips="sort"] button')].every((b) => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && b.scrollWidth <= b.clientWidth + 1; })), true);
 await shot("phone-sort-dark", ph);
-await chips.nth(3).click();
+await chips.nth(4).click();
 await ph.waitForTimeout(300);
 check("16 … and it sorts", new URL(ph.url()).searchParams.get("sort"), "views");
 check("no error in the page", errors, []);

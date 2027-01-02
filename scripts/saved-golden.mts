@@ -799,7 +799,8 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     /if \(bar\.rows\.length\) await dl\.download\(bar\.rows\.map\(\(r\) => r\.item\.id\)\);\s*if \(outSet\.rows\.length\) await dlOut\.download\(outSet\.rows\);/.test(page), /useDownloadSet\("rows", "Saved"\)/.test(page),
     // REPIN (SL1 2026-12-16): the retired Type's Outputs choice = From's "Our generations" (SAVED_COPY.fromOpts);
     // SL6 REPIN: the Generated shelf is drawn ABOVE the reels (the owner 12-17: generated content on top, To copy under)
-    page.indexOf("<TrendingReels") > page.indexOf('<div className="svd-outs"'), /const FROM_OPTS = SAVED_COPY\.fromOpts\.map/.test(page) && M.SAVED_COPY.fromOpts.some(([k]) => k === "ours"),
+    // RV1 REPIN: the reels' grid is one function (reelGrid — Recently saved draws one a day)
+    page.indexOf("&& reelGrid(tiles)}") > page.indexOf('<div className="svd-outs" data-saved-outputs'), /const FROM_OPTS = SAVED_COPY\.fromOpts\.map/.test(page) && M.SAVED_COPY.fromOpts.some(([k]) => k === "ours"),
   ], [true, true, true, true, true, true, true, true]);
 }
 
@@ -2955,7 +2956,7 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   // UA1 REPIN: Generated, then the uploads still Imported (their own heading), then the Originals heading over the uploads
   // counted as Originals and the reels
   check("(sl6) the shelves: Generated, Imported, then the Originals heading, the uploads counted so, the reels — one sentinel under all", [
-    page.indexOf('data-shelf="generated"') < page.indexOf('data-shelf="imported"') && page.indexOf("data-saved-uploads") < page.indexOf('data-shelf="copy"') && page.indexOf('data-shelf="copy"') < page.indexOf("data-saved-up-originals") && page.indexOf("data-saved-up-originals") < page.indexOf("<TrendingReels"),
+    page.indexOf('data-shelf="generated"') < page.indexOf('data-shelf="imported"') && page.indexOf("data-saved-uploads") < page.indexOf('data-shelf="copy"') && page.indexOf('data-shelf="copy"') < page.indexOf("data-saved-up-originals") && page.indexOf("data-saved-up-originals") < page.indexOf("&& reelGrid(tiles)}") /* RV1 REPIN */,
     (page.match(/\{hasMore && sentinelEl\}/g) ?? []).length,
   ], [true, 1]);
   check("(sl6) every output's foot tag carries its mark (made / upload), named or not", /return \{ name, date, tip, mark: up \? "upload" : "made" \};/.test(page), true);
@@ -3032,6 +3033,23 @@ const ISA = "33333333-3333-4333-8333-333333333333";
     tree.indexOf('data-row="empty"') > 0 && tree.indexOf('data-row="empty"') < tree.indexOf('data-row="delete"'), /aria-disabled=\{r\.count === 0 \|\| undefined\}/.test(tree), /onClick=\{\(\) => r\.count > 0 && setConfirm\("empty"\)\}/.test(tree), /SAVED_COPY\.emptyConfirm\(r\.name, r\.count, r\.outputs\)/.test(tree), /"data-empty-go": true/.test(tree),
   ], [true, true, true, true, true]);
   check("(ef1) the page passes onEmpty; the client offers Undo and tells the saved marks", [/onDelete, onEmpty \}\}/.test(page), /&empty=1`, \{ method: "DELETE" \}\)\s*\.then\(undoable\)\s*\.then\(\(a\) => \(tell\(a\.outputs \?\? \[\]\), a\)\)\s*\.finally\(rereadTree\)/.test(use)], [true, true]);
+}
+
+// ── (rv1) RV1 (2027-01-02 — docs/changes/2027-01-02-saved-recent-rv1.md): Recently saved — everything in one list, newest
+//    first, day by day: the address, the order and the pages (the saved order's own), the days, what waits for a page ──
+{
+  const u = M.readSavedUrl(new URLSearchParams("sort=recent"));
+  check("(rv1) the address keeps it; it is its own button, not a row of the Sort menu; the route's read = the saved order", [u.sort, M.savedSearch(u), M.SORTS.includes("recent"), M.windowedList(u, "recent"), M.windowedList({ ...u, q: "x" }, "recent")], ["recent", "sort=recent", false, true, false]);
+  const at = (d: number, h: number) => new Date(2027, 0, d, h).toISOString();
+  type X = { id: string; at: string | null; shelf: "generated" | "imported" | "original" };
+  const x = (id: string, when: string | null, shelf: X["shelf"]): X => ({ id, at: when, shelf });
+  const items = [x("g1", at(2, 9), "generated"), x("g2", at(1, 20), "generated"), x("u1", at(2, 8), "imported"), x("r1", at(2, 10), "original"), x("r2", at(2, 10), "original"), x("r3", at(1, 21), "original"), x("?", null, "original")];
+  const say = (ds: ReturnType<typeof V.recentDaysOf<X>>) => ds.map((d) => [new Date(d.day).getDate(), d.blocks.map((b) => `${b.shelf}: ${b.items.map((i) => i.id).join(" ")}`)]);
+  check("(rv1) the local days, newest first; in a day one block per kind, the kind saved last first; the same moment: as given; no date: last", say(V.recentDaysOf(items)).slice(0, 2), [[2, ["original: r1 r2", "generated: g1", "imported: u1"]], [1, ["original: r3", "generated: g2"]]]);
+  check("(rv1) … the one without a date is the last", V.recentDaysOf(items).at(-1)!.blocks.map((b) => b.items.map((i) => i.id)), [["?"]]);
+  const pageOf = (es: string[], os: string[], et: number, ot: number) => V.recentFloorOf({ entries: es.map((saved_at) => ({ saved_at })), outputs: os.map((saved_at) => ({ saved_at })), offset: 0, limit: 2, entry_total: et, output_total: ot } as never);
+  check("(rv1) the floor: where the list that reaches back the least ends; a list all in sets none; nothing missing = no floor", [pageOf([at(2, 9), at(2, 8)], [at(2, 7), at(1, 1)], 9, 9), pageOf([at(2, 9), at(2, 8)], [at(1, 1)], 2, 1), pageOf([at(2, 9), at(2, 8)], [at(1, 1)], 3, 1), V.recentFloorOf(null)], [Date.parse(at(2, 8)), -Infinity, Date.parse(at(2, 8)), -Infinity]);
+  check("(rv1) what is drawn: at or after it", [V.sinceFloor(items, Date.parse(at(2, 9))).map((i) => i.id), V.sinceFloor(items, -Infinity).length], [["g1", "r1", "r2"], items.length]);
 }
 
 console.log(`${pass}/${pass + fail} OK`);
