@@ -1,0 +1,13 @@
+{
+  "_comment": "A mesh over the lower face: box = [x0, y0, x1, y1] as fractions of the picture; col/row count the box's inner nodes (1..3 of a 4 × 4 grid); dx/dy = how far a node moves (fraction of the picture's width/height, +x right, +y down). The box's edge stays still, so the change blends in.",
+  "mesh": [
+    {
+      "label": "jaw",
+      "box": [0.34, 0.06, 0.66, 0.26],
+      "moves": [
+        { "col": 1, "row": 3, "dx": 0.014, "dy": -0.004 },
+        { "col": 3, "row": 3, "dx": -0.014, "dy": -0.004 }
+      ]
+    }
+  ]
+}

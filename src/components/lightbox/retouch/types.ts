@@ -38,6 +38,9 @@ export type RetouchSession = {
   save: () => Promise<SavedEdit>;
   /** renders the retouched file and downloads it */
   download: () => Promise<void>;
+  /** the settings as plain JSON (sliders, mesh, pins, strokes, heals, zones): what the local editor's command line takes
+   *  (`--settings`) to do the same on another picture. Absent where a kind has none. */
+  settings?: () => unknown;
 };
 
 /** each kind exports a hook of this shape; `null` = not editing (the hook must stay cheap then) */
