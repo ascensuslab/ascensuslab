@@ -3035,6 +3035,45 @@ const ISA = "33333333-3333-4333-8333-333333333333";
   check("(ef1) the page passes onEmpty; the client offers Undo and tells the saved marks", [/onDelete, onEmpty \}\}/.test(page), /&empty=1`, \{ method: "DELETE" \}\)\s*\.then\(undoable\)\s*\.then\(\(a\) => \(tell\(a\.outputs \?\? \[\]\), a\)\)\s*\.finally\(rereadTree\)/.test(use)], [true, true]);
 }
 
+// ── (ao6) the connector's save_to_folder: the app's Save, from Claude (lib/mcp/appSave.ts) ──
+{
+  const A = await import("@/lib/mcp/appSave");
+  const { MemTrash } = await import("./saved-memdb");
+  const mem = new MemSaved();
+  const tr = new MemTrash(mem);
+  for (const [id, name] of [[ELENA, "Elena"], [ISA, "Isa"]]) {
+    mem.characters.set(id, U);
+    mem.charNames.set(id, name);
+  }
+  const O = (n: number) => `0f000000-0000-4000-8000-00000000000${n}`;
+  for (const n of [1, 2]) tr.add(U, O(n), { character_id: ISA });
+  tr.add(U, O(3), { character_id: ELENA });
+  tr.add(U, O(4), { character_id: ISA, status: "processing" });
+  tr.add(U, O(5), { character_id: ISA, trashed_at: "2026-12-20T00:00:00.000Z" });
+  tr.add(OTHER, O(6), { character_id: ISA });
+  const isa = await S.createFolder(mem, U, "Isa", null);
+  await mem.updateFolder(U, isa.id, { character_id: ISA });
+  const uni = await S.createFolder(mem, U, "real uni girl", isa.id);
+  const elena = await S.createFolder(mem, U, "Elena", null);
+  await mem.updateFolder(U, elena.id, { character_id: ELENA });
+  const free = await S.createFolder(mem, U, "Free", null);
+  const save = (ids: string[], a: { folder?: string; folder_name?: string; anyway?: boolean }) => A.saveFound(mem, U, { ids, missing: [] }, a);
+  const words = (p: Promise<unknown>) => p.then(() => "saved", (e: Error) => `${e.name}: ${e.message}`);
+  const inFolder = (id: string) => mem.saveRows.filter((x) => x.folder_id === id).map((x) => x.generation_id).sort();
+
+  const a = await save([O(1), O(2), O(1), O(4), O(5), O(6)], { folder_name: "isa/real uni girl" });
+  check("(ao6) saved by the folder's path; running, in the Trash, another account's → not_saved in words", [a.folder.path, a.saved, a.already_there, a.generations, a.not_saved, inFolder(uni.id), "note" in a],
+    ["Isa / real uni girl", 2, 0, [O(1), O(2)], [{ file: O(4), why: A.SAVE_TOOL_WORDS.notDone }, { file: O(5), why: A.SAVE_TOOL_WORDS.trashed }, { file: O(6), why: A.SAVE_TOOL_WORDS.notDone }], [O(1), O(2)], false]);
+  const b = await save([O(1), O(2)], { folder: uni.id });
+  check("(ao6) again, by id: already there, no second pointer", [b.saved, b.already_there, inFolder(uni.id).length], [0, 2, 2]);
+  const g = await words(save([O(3)], { folder: uni.id }));
+  check("(ao6) made for another character: refused with the question and her own folder, nothing written", [/^McpRefusal: This was made for Elena\. .*anyway: true/.test(g), g.includes(elena.id), g.endsWith("Nothing was saved."), inFolder(uni.id).length], [true, true, true, 2]);
+  check("(ao6) anyway: true (the person's yes) → saved", [(await save([O(3)], { folder: uni.id, anyway: true })).saved, inFolder(uni.id).length], [1, 3]);
+  check("(ao6) a folder in no character's folder: saved, with the Content Tracker's note", ((x) => [x.saved, /Content Tracker/.test(x.note ?? "")])(await save([O(1)], { folder: free.id })), [1, true]);
+  const none = await Promise.all([words(save([O(1)], {})), words(save([O(1)], { folder: uni.id, folder_name: "Isa" })), words(save([O(1)], { folder_name: "Katzu" })), words(save([O(1)], { folder: O(9) })), words(save([O(4)], { folder: uni.id }))]);
+  check("(ao6) no folder, two ways, an unknown name or id, nothing that can be saved → refused in words", none.map((w) => w.startsWith("McpRefusal: ") && w.endsWith("Nothing was saved.")), [true, true, true, true, true]);
+}
+
 // ── (rv1) RV1 (2027-01-02 — docs/changes/2027-01-02-saved-recent-rv1.md): Recently saved — everything in one list, newest
 //    first, day by day: the address, the order and the pages (the saved order's own), the days, what waits for a page ──
 {

@@ -1,4 +1,4 @@
-# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17, AO3 2026-12-18, AO5 2026-12-19)
+# The MCP connector — Claude works in the whole app (MC1 2026-12-02, AG1 2026-12-16, AO1 2026-12-17, AO3 2026-12-18, AO5 2026-12-19, AO6 2026-12-27)
 
 **What it is.** `POST https://www.ascensuslab.com/api/mcp/<token>` is a remote MCP server (Streamable HTTP, stateless,
 JSON answers). The owner adds it to the Claude they already use — claude.ai (Settings › Connectors › Add custom
@@ -190,6 +190,16 @@ as the dialog does. **Her model unknown** (her names match no CT model, or sever
 run lists the CRM's models under `missing_model` and gives no code; `ct_model` answers it and the send saves it on her
 (`setCtModel`). **The gate** is the app's (`ctPersonGate`): the token's PERSON connected to the CRM in Settings › Trend
 Hub. Nothing is generated and no provider is called; Native Export runs on the worker on a copy, the originals untouched.
+
+## AO6 · saving into a Saved folder (`src/lib/mcp/appSave.ts`, 2026-12-27)
+| tool | what it does |
+|---|---|
+| `save_to_folder { folder? \| folder_name?, files, note?, anyway? }` | The app's Save: up to 200 of the account's own generations (our storage URLs, generation ids, `<id>#<n>`) into a Saved folder that is there already (its id, or its name / path as `find_media` takes it), through `lib/saved/store.ts saveOutputs`, stamped `saved_by` = the token's person. Answers the folder, `saved`, `already_there` and `not_saved` with why (not the account's, not finished, in the Trash). |
+
+A save holds the whole generation, as in the app: `<id>#2` saves the generation that file belongs to. Free, copies nothing, so
+no confirm code; undone with the app's Unsave. The app's save guard (SG1) holds here too: one character's work into another's
+folder is refused with the question to ask the person, and `anyway: true` is their yes. A folder that sits in no character's
+folder is saved into, with a note that the Content Tracker does not take files from it.
 
 ## Kept from before
 The route (`app/api/mcp/[token]/route.ts`), the token check (`auth.ts`), the stateless transport (`http.ts`), the guard
