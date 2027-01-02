@@ -43,6 +43,10 @@ span.svd-cv{cursor:default}
 /* SD1: an output that drags onto a folder — a press on it never selects text */
 .svd-outs .fd-tile[draggable="true"]{-webkit-user-select:none;user-select:none}
 .fd-head.svd-outh{height:28px;box-sizing:border-box;flex-direction:row;align-items:center;gap:5px;padding:0 14px}
+/* RV1: Recently saved — its button (the row's dropdown look), and a day: the Feed's heading, then a block per kind */
+.svd-recent svg{flex:none;color:var(--m-mute)}
+.svd-recent.on svg{color:inherit}
+.svd-day .svd-outs+.svd-outs{margin-top:10px}
 /* LT1: the next page's sentinel (1 px, under the reels or the outputs — SavedPage's IntersectionObserver watches it) */
 .svd-more{height:1px;flex:none}
 /* SV3: a sort's order on its way: the site's sheen in the reels' boxes */

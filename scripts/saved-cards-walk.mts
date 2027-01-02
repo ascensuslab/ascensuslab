@@ -81,7 +81,7 @@ const FOLDERS = [
   { id: GYM, name: "Gym", parent: ELENA as string | null, character_id: null },
   { id: VAL, name: "Valentine", parent: null as string | null, character_id: V as string | null },
 ];
-type Save = { folder: string; kind: "item" | "gen"; n: number; video?: boolean; upload?: boolean; as?: "generated" | "original" };
+type Save = { folder: string; kind: "item" | "gen"; n: number; video?: boolean; upload?: boolean; as?: "generated" | "original"; /** RV1: when it was saved (absent = at0) */ at?: string };
 const START: Save[] = [
   ...[1, 2, 3, 4, 5].map((n): Save => ({ folder: BIKER, kind: "item", n })),
   // generations: 1–2 filed in Biker girl (made from its reels), 3–6 loose in Elena's own folder (SL7)
@@ -114,23 +114,24 @@ const at0 = (n: number) => new Date(Date.UTC(2026, 11, 15, 12, 0) - n * 60_000).
 const fileOf = (s: Save) => (s.upload ? `https://storage.ascensuslab.com/uploads/u/o/${s.n}.png` : `https://lab.test/o/${s.n}.${s.video ? "mp4" : "png"}`);
 // SL5: Adam saved Gym's reels, Daniel the rest; Adam made outputs 1–4, Daniel 5–6; output 1 is in Valentine's folder too
 const saverOf = (s: Save) => (s.folder === GYM ? ADAM : DAN);
-const refs = (s: Save) => [{ folder_id: s.folder, folder: pathOf(s.folder), saved_at: at0(s.n), character_id: null, note: null, saved_by: saverOf(s) }];
+const savedAt = (s: Save) => s.at ?? at0(s.n);
+const refs = (s: Save) => [{ folder_id: s.folder, folder: pathOf(s.folder), saved_at: savedAt(s), character_id: null, note: null, saved_by: saverOf(s) }];
 const asked: string[] = [];
 const listOf = (folder: string | null, recursive: boolean, offset: number, limit: number) => {
   const inside = folder ? (recursive ? under(folder) : [folder]) : null;
-  const mine = saves.filter((s) => !inside || inside.includes(s.folder)).sort((a, b) => a.n - b.n);
+  const mine = saves.filter((s) => !inside || inside.includes(s.folder)).sort((a, b) => Date.parse(savedAt(b)) - Date.parse(savedAt(a)) || a.n - b.n);
   const es = mine.filter((s) => s.kind === "item"), os = mine.filter((s) => s.kind === "gen");
   return {
     folder: folder ? { id: folder, path: pathOf(folder) } : null, recursive, entry_total: es.length, output_total: os.length, offset, limit, has_more: Math.max(es.length, os.length) > offset + limit, people: { [DAN]: "Daniel", [ADAM]: "Adam" },
     entries: es.slice(offset, offset + limit).map((s) => ({
       item: { id: `-100:${s.n}`, type: "reel", network: "instagram", country: "US", status: "todo", author_handle: "@a", original_url: "https://lab.test/x", caption: null, tags: [], model: null, models: [], models_done: [], added_by: { id: "x", name: "x" }, created_at: at0(s.n), updated_at: at0(s.n), media: [{ kind: "video", url: `https://lab.test/m/${s.n}.mp4`, poster_url: `https://lab.test/m/${s.n}.png`, width: 720, height: 1280, duration_seconds: 5 }], source: "telegram" },
-      slide: null, saves: refs(s), saved_at: at0(s.n),
+      slide: null, saves: refs(s), saved_at: savedAt(s),
     })),
     outputs: os.slice(offset, offset + limit).map((s) => ({
       row: s.upload
         ? { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "", mode: "edit", model: "upload", params: { upload: { name: "mine.png", bytes: 1000 }, ...(s.as ? { saved_as: s.as } : {}) }, image_urls: [fileOf(s)], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: null, started_by: DAN }
         : { id: uid(s.n), provider_job_id: null, status: "completed", prompt: "p", mode: null, model: s.video ? "seedance-2" : "seedream", params: s.video ? { kind: "video" } : {}, image_urls: [`https://lab.test/o/${s.n}.${s.video ? "mp4" : "png"}`], error: null, created_at: at0(s.n), completed_at: at0(s.n), character_id: E, started_by: s.n <= 4 ? ADAM : DAN },
-      saves: refs(s), saved_at: at0(s.n),
+      saves: refs(s), saved_at: savedAt(s),
     })),
   };
 };
@@ -236,8 +237,8 @@ const pageAt = async (width: number, height: number, phone = false) => {
 };
 const page = await pageAt(1440, 1000);
 const wait = (ms: number, p = page) => p.waitForTimeout(ms);
-const open = async (q: string, theme = "dark", p = page, team = p === page) => {
-  saves = START.map((s) => ({ ...s }));
+const open = async (q: string, theme = "dark", p = page, team = p === page, from = START) => {
+  saves = from.map((s) => ({ ...s }));
   calls = [];
   asked.length = 0;
   await p.goto(`https://lab.test/saved?${q}${q ? "&" : ""}theme=${theme}${team ? "&team=1" : ""}`);
@@ -475,6 +476,85 @@ await shot("10-selection-right-click-dark-1440");
 await page.locator('.ctx-menu [data-cm="count-generated"]').click();
 await wait(1500);
 check("10 …one PATCH with the three rows (the route changes the upload alone); the toast says one", [calls.filter((c) => c.method === "PATCH uploads").map((c) => [(c.body.ids as string[]).length, c.body.as]), (await page.locator(".rs-toast").allTextContents()).join(" ").includes("1 file counts as Generated now"), saves.filter((x) => x.upload).map((x) => x.as)], [[[3, "generated"]], true, ["generated"]]);
+
+// 11 · RV1 (2027-01-02 — the owner: "filter by recent action or like recently saved in saved"): Recently saved = one list,
+// newest first, day by day, in a folder with everything inside it; no cards, no shelves
+/** `m` minutes before noon, `d` days ago (the browser's calendar = this process's) */
+const noon = (d: number, m: number) => { const t = new Date(); return new Date(t.getFullYear(), t.getMonth(), t.getDate() - d, 12, -m).toISOString(); };
+const DAYS: Save[] = [
+  { folder: GYM, kind: "item", n: 1, at: noon(0, 0) },
+  { folder: ELENA, kind: "gen", n: 3, at: noon(0, 5) },
+  { folder: BIKER, kind: "item", n: 2, at: noon(0, 10) },
+  { folder: BIKER, kind: "gen", n: 4, at: noon(0, 15) },
+  { folder: BIKER, kind: "gen", n: 11, upload: true, at: noon(0, 20) },
+  { folder: VAL, kind: "gen", n: 7, at: noon(0, 25) },
+  { folder: BIKER, kind: "gen", n: 5, video: true, at: noon(1, 0) },
+  { folder: BIKER, kind: "item", n: 6, at: noon(1, 5) },
+  { folder: GYM, kind: "item", n: 8, at: noon(20, 0) },
+];
+/** each day on screen: its name, then its blocks as "kind: the numbers in order" */
+const days = (p = page): Promise<[string, string[]][]> =>
+  p.locator("[data-saved-day]").evaluateAll((ds: Element[]) =>
+    ds.map((d) => [
+      d.querySelector(".fd-head .t")!.textContent!,
+      [...d.querySelectorAll("[data-day-shelf]")].map((b) => `${b.getAttribute("data-day-shelf")}: ${[...b.querySelectorAll(".fd-tile, .tr-tile")].map((t) => Number(/(\d+)$/.exec((t.getAttribute("data-key") ?? t.getAttribute("data-id")!).split("#")[0])![1])).join(" ")}`),
+    ]),
+  );
+const facts = (p = page): Promise<string[]> => p.locator("[data-saved-day] .fd-head").evaluateAll((hs: Element[]) => hs.map((h) => (h.querySelector(".f")?.textContent ?? "").split(" · ").slice(/\d/.test(h.querySelector(".t")!.textContent!) ? 0 : 1).join(" · ")));
+const long = (d: number) => { const t = new Date(noon(d, 0)); return `${t.toLocaleDateString("en-US", { weekday: "long" })} ${t.getDate()} ${t.toLocaleDateString("en-US", { month: "long" })}${t.getFullYear() === new Date().getFullYear() ? "" : ` ${t.getFullYear()}`}`; };
+await open(`folder=${ELENA}`, "dark", page, true, DAYS);
+check("11 Elena opens on her folders as before; Recently saved is off", [await cards(), await page.locator('[data-control="recent"]').getAttribute("aria-pressed")], [["Biker girl", "Gym"], "false"]);
+asked.length = 0;
+await page.locator('[data-control="recent"]').click();
+await wait(1200);
+check("11 one click: everything inside her, day by day, newest first; the kind saved last leads each day", await days(), [["Today", ["original: 1 2", "generated: 3 4", "imported: 11"]], ["Yesterday", ["generated: 5", "original: 6"]], [long(20), ["original: 8"]]]);
+check("11 each day says what it holds (From's words)", await facts(), ["2 generated · 1 imported · 2 originals", "1 generated · 1 original", "1 original"]);
+check("11 no cards, no shelves; the address keeps it; the list was read with the subfolders", [await page.locator("[data-saved-folders]").count(), await page.locator("[data-shelf]").count(), new URL(page.url()).searchParams.get("sort"), asked.filter((a) => a.startsWith("GET /api/saved/items")).every((a) => /recursive=1/.test(a))], [0, 0, "recent", true]);
+await shot("11-elena-recent-dark-1440");
+await page.locator('.tr-h2 [data-seg="From"] [data-key="ours"]').click();
+await wait(700);
+check("11 From works on top of it: Generated only, still by day", await days(), [["Today", ["generated: 3 4"]], ["Yesterday", ["generated: 5"]]]);
+await page.locator('.tr-h2 [data-seg="From"] [data-key="all"]').click();
+await wait(700);
+// the lightbox walks the grid's order
+await page.locator("[data-saved-day] .tr-tile").first().click();
+await wait(700);
+const lbIds: (string | undefined)[] = [];
+for (let i = 0; i < 4; i++) {
+  lbIds.push(/m(?:%2F|\/)(\d+)\./i.exec(await page.locator(".lb-root, [data-lightbox]").first().evaluate((e: Element) => e.querySelector("video, .lb-stage img, img")?.outerHTML ?? ""))?.[1]);
+  await page.keyboard.press("ArrowRight");
+  await wait(250);
+}
+check("11 the lightbox walks the reels newest first", lbIds, ["1", "2", "6", "8"]);
+await page.keyboard.press("Escape");
+await wait(300);
+await page.locator('[data-control="sort"]').click();
+await wait(200);
+await page.locator('[role="menuitemcheckbox"][data-row="saved"]').click();
+await wait(900);
+check("11 a sort picked in the menu leaves it: her folders are back", [await cards(), new URL(page.url()).searchParams.get("sort")], [["Biker girl", "Gym"], null]);
+await open("sort=recent", "light", page, true, DAYS);
+check("11 All saved by its address: every folder's, Valentine's too", await days(), [["Today", ["original: 1 2", "generated: 3 4 7", "imported: 11"]], ["Yesterday", ["generated: 5", "original: 6"]], [long(20), ["original: 8"]]]);
+await shot("11-all-recent-light-1440");
+// pages: 130 reels saved today, a generation today and one 20 days ago — the old one waits until every newer reel is in
+await open("sort=recent", "dark", page, true, [{ folder: ELENA, kind: "gen", n: 3, at: noon(0, 0) }, ...Array.from({ length: 130 }, (_, i): Save => ({ folder: GYM, kind: "item", n: 100 + i, at: noon(0, 5 + i) })), { folder: ELENA, kind: "gen", n: 4, at: noon(20, 0) }]);
+check("11 pages: the first 60 reels; the day still coming has no count; the older day waits", [(await days()).map(([t]) => t), await page.locator(".tr-tile").count() < 130, (await facts())[0]], [["Today"], true, ""]);
+for (let i = 0; i < 8; i++) {
+  await page.locator(".svd-scroll").evaluate((e: Element) => e.scrollTo(0, e.scrollHeight));
+  await wait(350);
+}
+check("11 …scrolled to the end: all 130 in order, then the older day, every count said", [(await days()).map(([t, b]) => [t, b.map((x) => x.split(" ").length - 1)]), await facts(), await page.locator(".tr-tile").evaluateAll((ts: Element[]) => ts.map((t) => Number(/m(?:%2F|\/)(\d+)\./i.exec(t.outerHTML)?.[1])).every((n, i, a) => !i || n > a[i - 1]))], [[["Today", [1, 130]], [long(20), [1]]], ["1 generated · 130 originals", "1 generated"], true]);
+// the phone: a chip in the filter sheet
+const ph11 = await pageAt(390, 844, true);
+await open(`folder=${ELENA}`, "dark", ph11, false, DAYS);
+await ph11.locator('[data-tool="filter"]').first().click();
+await wait(500, ph11);
+await ph11.locator('[data-chips="sort"] button', { hasText: "Recently saved" }).click();
+await wait(700, ph11);
+await shot("11-phone-sheet-dark-390", ph11);
+check("11 the phone: its chip in the filter sheet does the same", (await days(ph11)).map(([t]) => t), ["Today", "Yesterday", long(20)]);
+await open(`folder=${ELENA}&sort=recent`, "dark", ph11, false, DAYS);
+await shot("11-phone-recent-dark-390", ph11);
 
 check("no error in the page", errors, []);
 await browser.close();

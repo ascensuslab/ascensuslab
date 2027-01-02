@@ -34,6 +34,10 @@
 // SV1 (2026-12-14): Sort also ranks as the Trending Hub does (model isRankSort). SV3: the server makes that order
 // (useSavedRank) and the next pages are read by its ids; the grid shows its skeleton until the order is in, and a write's
 // re-read brings the whole loaded window back before it shows.
+// RV1 (2027-01-02 — the owner: "filter by recent action or like recently saved in saved"): Recently saved (the row's own
+// button, `sort=recent`) = everything saved here in one list, newest first, day by day, in a folder with everything inside
+// it: no folder cards, no shelves. A day's reels and outputs keep their own tiles, the kind saved last first (savedView
+// recentDaysOf); while pages are missing nothing older than what is complete shows (recentFloorOf).
 // SU1 (2026-12-17 — the owner: "upload content directly to saved locally … as easy as drag and drop", "also multiple
 // content", "it should look nice and be fast"): files from the computer dropped anywhere on the page go into the open
 // folder — or onto a folder card / a pane folder, into that one; where no folder is open the picker asks where. The
@@ -74,7 +78,7 @@ import { type SaveRef, LIST_MAX, LIST_PAGE, MORE_NONE, SAVED_COPY, SORTS, append
 import { pinnedOf } from "@/lib/saved/pinned";
 import { noteOfSaves, noteSaveOf } from "@/lib/saved/note";
 import { NoteEditor, toastNoted, type LbNote } from "@/components/saved/SavedNote";
-import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, withFromOf, type DragItems, type OutTile } from "@/components/saved/savedView";
+import { SAVED_DROP_COPY, SAVED_OPEN_KEY, SV_AUDIT_COPY, ancestorsOf, countTextOf, dragDataOf, dragItemsOf, dropPlanOf, herOfFolder, moveDetailOf, moveGroupsOf, outSavesOf, pageUrlOf, readDragData, recentDaysOf, recentFloorOf, remadeOf, runsOfEntry, saveCharacterOf, selectAllMissingOf, sinceFloor, withFromOf, type DragItems, type OutTile, type RecentItem } from "@/components/saved/savedView";
 import FolderCards from "@/components/saved/FolderCards";
 import { unionOf } from "@/components/saved/savedRank";
 import { useSavedRank } from "@/components/saved/useSavedRank";
@@ -98,7 +102,7 @@ import { runsFor } from "@/lib/originals";
 import { ChipFilter, DateFilter, FiltersButton, InlinePick, NothingMatches, PersonFilter, FILTERS_COPY } from "@/components/ui/filters/Filters";
 import { useDayStart } from "@/components/ui/filters/useDayStart";
 import { peopleRowsOf } from "@/lib/filters/people";
-import { lightboxItemsOf, makerOf, rowIdOf, withByTags, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
+import { dayLabel, isOlderDay, longDay, lightboxItemsOf, makerOf, rowIdOf, withByTags, selectAllRows, selectableItem, setRow, toggleRow, withRunFrom, type FeedItem } from "@/components/feed/feedItems";
 import { runUnread, useFeedRuns } from "@/components/feed/useFeedRuns";
 import { saverName, saverRowOf, savedMetaOf, savedOnDate, whoRowOf } from "@/lib/team";
 import SavedWhere, { type WhereRow } from "@/components/saved/SavedWhere";
@@ -174,6 +178,8 @@ const outputIdOf = (o: SavedOutput) => o.row.id;
  *  `post` = the post's / reel's own id, `slide` = the picture (0-based; null = the whole post / a reel), `file` = a
  *  picture's own stored file (SV2b — entryMedia shows it first; null = read by position, as before) */
 type EntryRow = ReelRow & { post: string; slide: number | null; file: SavedEntryFile | null };
+/** RV1: an item of Recently saved — an output's tile, or a reel / post / picture (its entry's id) */
+type RecentTile = RecentItem & ({ out: FeedItem; reel?: undefined } | { reel: string; out?: undefined });
 /** what Saved's Select takes — a reel with its video (Trending's rule), a whole post, a picture saved by itself (each
  *  with its file); the Studio panel sends the reels to Wan 3.0, a picture to Image, a post to Carousel */
 const savedPick = (r: ReelRow): boolean => {
@@ -282,7 +288,10 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   // SL1: a folder shows its folders and what sits in it; a filter or a search looks through everything inside it
   const um = url.more;
   const narrowing = !!q.trim() || (!!um && !!(um.kind || um.from || um.ct || um.remade || um.when || um.who.length));
-  const sub = !!url.folder && narrowing;
+  // RV1: Recently saved does too
+  const recent = url.sort === "recent";
+  const flat = narrowing || recent;
+  const sub = !!url.folder && flat;
   const listKey = `${url.folder ?? ""}|${sub ? 1 : 0}`;
   const [list, setList] = useState<ListState>(NO_LIST);
   const [tick, setTick] = useState(0);
@@ -510,7 +519,6 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     const list = !entries ? [] : fromList ? sortEntries(filterEntries(entries, url), url.sort, now) : entries;
     return moreOn ? keepPassing(list, (e) => entryPasses(e, moreCtx)) : { kept: list, unread: 0 };
   }, [entries, url, fromList, now, moreOn, moreCtx]);
-  const shown: EntryRow[] = keptEntries.kept.map((e) => rowById.get(entryIdOf(e))).filter((r): r is EntryRow => !!r);
   const keptOutputs = useMemo(() => {
     const list = !outputs ? [] : fromList ? sortOutputs(filterOutputs(outputs, url, charNames), url.sort) : outputs;
     const k = moreOn ? keepPassing(list, (o) => outputPasses(o, moreCtx)) : { kept: list, unread: 0 };
@@ -525,17 +533,33 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   const upRows = useMemo(() => new Set(known.outputs.filter((o) => isUploadRow(o.row)).map((o) => o.row.id)), [known]);
   const classOfRow = useMemo(() => new Map<string, UploadClass>(known.outputs.map((o) => [o.row.id, outputClassOf(o.row)])), [known]);
   const classOf = useCallback((it: FeedItem): UploadClass => classOfRow.get(rowIdOf(it)) ?? "generated", [classOfRow]);
+  /** the save an item signs ("Saved by X · 4 Nov"): the one the filters found it by */
+  const signedOf = useCallback((saves: SavedEntry["saves"] | undefined) => (saves ? signedSaveOf(saves, moreOn ? moreCtx : null) : undefined), [moreOn, moreCtx]);
+  // RV1: Recently saved — every item with the day its tile signs, then the days (all that is loaded; what is drawn: recentDays)
+  const recentItems = useMemo(
+    (): RecentTile[] =>
+      !recent
+        ? []
+        : [
+            ...keptTiles.kept.map((it) => ({ at: signedOf(outByRow.get(rowIdOf(it))?.saves)?.saved_at, shelf: classOf(it), out: it })),
+            ...keptEntries.kept.map((e) => ({ at: signedOf(e.saves)?.saved_at, shelf: "original" as const, reel: entryIdOf(e) })),
+          ],
+    [recent, keptTiles.kept, keptEntries.kept, signedOf, outByRow, classOf],
+  );
+  const recentAll = useMemo(() => recentDaysOf(recentItems).flatMap((d) => d.blocks.flatMap((b) => b.items)), [recentItems]);
+  // the reels, posts and pictures in the grid's order (the lightbox walks them so)
+  const shownIds = recent ? recentAll.flatMap((x) => x.reel ?? []) : keptEntries.kept.map(entryIdOf);
+  const shown: EntryRow[] = shownIds.map((id) => rowById.get(id)).filter((r): r is EntryRow => !!r);
   const outItems = useMemo(() => {
+    if (recent) return recentAll.flatMap((x) => x.out ?? []);
     const by: Record<UploadClass, FeedItem[]> = { generated: [], imported: [], original: [] };
     for (const it of keptTiles.kept) by[classOf(it)].push(it);
     return by.imported.length || by.original.length ? [...by.generated, ...by.imported, ...by.original] : keptTiles.kept;
-  }, [keptTiles.kept, classOf]);
+  }, [recent, recentAll, keptTiles.kept, classOf]);
   /** the items a filter could not answer yet: left out, and said beside the count */
   const unread = keptEntries.unread + keptOutputs.unread + keptTiles.unread;
   /** SV4: the output rows (saves) the grid shows — the Outputs heading's and the count line's number */
   const outRowsShown = useMemo(() => new Set(outItems.map(rowIdOf)).size, [outItems]);
-  /** the save an item signs ("Saved by X · 4 Nov"): the one the filters found it by */
-  const signedOf = (saves: SavedEntry["saves"] | undefined) => (saves ? signedSaveOf(saves, moreOn ? moreCtx : null) : undefined);
 
   // ── Select mode (Trending's) ──
   const [picks, setPicks] = useState<ReadonlyMap<string, ReelRow> | null>(null);
@@ -1364,8 +1388,17 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     : countTextOf({ paged: hasMore && !filtering && !!data, entriesShown: shown.length, rowsShown: outRowsShown, tilesShown: outItems.length, entryTotal: data?.entry_total ?? 0, outputTotal: data?.output_total ?? 0, outputsLoaded: (outputs ?? []).length });
   const countText = waiting ? SAVED_COPY.loading : unread > 0 ? `${countShown} · ${SAVED_COPY.notChecked(unread)}` : countShown;
   const meta = tree.folders ? SAVED_COPY.meta(tree.reels, tree.folderCount, tree.outputs) : "";
+  // RV1: Recently saved is its own button, beside the menu; the menu reads "Sort" until a sort is picked (not "Saved
+  // newest" beside "Recently saved"), and a sort picked there leaves it
+  const recentBtn = (
+    <button type="button" className={`tr-drop svd-recent${recent ? " on" : ""}`} aria-pressed={recent} title={SAVED_COPY.recentTip} data-control="recent" onClick={() => setUrl({ sort: recent ? "saved" : "recent" })}>
+      {Glyph.clock(13)}
+      <span className="l">{SAVED_COPY.recent}</span>
+    </button>
+  );
+  const menuSort: SavedSort = recent ? "saved" : url.sort;
   const sortDrop = (
-    <Drop label={SAVED_SORT_WORD[url.sort]} chosen={url.sort !== "saved"} title={SAVED_SORT_TIP[url.sort]} control="sort">
+    <Drop label={menuSort === "saved" ? SAVED_COPY.sort : SAVED_SORT_WORD[menuSort]} chosen={menuSort !== "saved"} title={SAVED_SORT_TIP[menuSort]} control="sort">
       {(close) => (
         <>
           {SORTS.map((k) => (
@@ -1518,6 +1551,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     <>
       {kindSeg(false)}
       {fromSeg(false)}
+      {recentBtn}
       {sortDrop}
       {search(false)}
       <FiltersButton count={popoverCount(flt)} onClear={clearPopover}>
@@ -1533,7 +1567,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
   const noFolders = !!tree.folders && tree.folders.length === 0;
   // SL1: the open folder's folders as cards (not while a filter or a search looks through everything inside), then what
   // sits in it itself; a card takes a drag as the pane's row does
-  const kids = !trashView && node && !narrowing ? node.children : [];
+  const kids = !trashView && node && !flat ? node.children : [];
   const cards = kids.length > 0 ? <FolderCards nodes={kids} tick={tick} onOpen={goFolder} onDrop={phone ? undefined : onDrop} files={!embed} /> : null;
   const inside =
     narrowing && node ? (
@@ -1542,6 +1576,10 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
         <button type="button" onClick={clearFilters}>
           {FILTERS_COPY.clear}
         </button>
+      </div>
+    ) : recent && node && node.children.length > 0 ? (
+      <div className="svd-inside" data-saved-inside>
+        <span>{SAVED_COPY.recentInside(node.name)}</span>
       </div>
     ) : null;
   // a ranked view answered what its Type / Character / search leave: nothing left is not an empty folder
@@ -1570,6 +1608,110 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
       unsaveWords={unsaveWords}
       wrapMedia={embed?.wrapOutput}
     />
+  );
+  /** the reels, posts and pictures saved from Trending (Recently saved: one grid a day) */
+  const reelGrid = (rows: GridRow[]) => (
+    <TrendingReels
+      rows={rows}
+      cols={cols}
+      shape={gridShape}
+      phone={phone}
+      openKey={openKey ? entryOfLbKey(openKey) : null}
+      select={selOn}
+      selected={selected}
+      onOpen={(id) => setOpenKey(lbKeyOfEntry(id))}
+      onToggle={onToggle}
+      onHold={holdSelect}
+      // SL4 (the owner 12-16: "when we drag and drop it automatically turn on the selection mode"): in the Studio a
+      // drag means "into the bar" — it paints only once Select mode is on (the Studio's Trending, ST1)
+      onPaint={embed && !selOn ? undefined : paintPick}
+      onDownload={(id) => {
+        const r = rowById.get(id);
+        void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
+      }}
+      onDragStart={phone || embed ? undefined : onReelDrag}
+      // OP3: tiles skip a redraw when only wrapMedia changes (sameTile) — the badges stay right only because `tiles`
+      // is rebuilt each render (a new row object); memoize `tiles` here and the og badges freeze
+      wrapMedia={ogWrap}
+      onSavedTag={trashView ? undefined : onReelSavedTag}
+      onUnsave={trashView ? undefined : onReelUnsave}
+      unsaveWords={unsaveWords}
+      ofm={tileFlag === "ofm" ? { now } : null}
+      mix={tileFlag === "ofm" ? null : { now }}
+    />
+  );
+  // RV1: Recently saved's days as drawn — down to where both lists are complete; a day still coming says no count
+  const recentFloor = recent && hasMore ? recentFloorOf(data) : -Infinity;
+  const recentDays = recent ? recentDaysOf(sinceFloor(recentItems, recentFloor)) : [];
+  const gridOut = new Map(recent ? outGrid.map((it) => [it.key, it]) : []);
+  const gridReel = new Map(recent ? tiles.map((t) => [t.id, t]) : []);
+  const recentBody = recentDays.map((d) => {
+    const older = isOlderDay(d.day, today);
+    const rowsOf = (shelf: UploadClass) => new Set(d.blocks.flatMap((b) => (b.shelf === shelf ? b.items.flatMap((x) => (x.out ? rowIdOf(x.out) : [])) : []))).size;
+    const [gen, imported, ups] = [rowsOf("generated"), rowsOf("imported"), rowsOf("original")];
+    const reels = d.blocks.reduce((n, b) => n + b.items.filter((x) => x.reel).length, 0);
+    const facts = [older ? "" : longDay(d.day, today), d.day <= recentFloor ? "" : SAVED_COPY.cardWords(gen + imported + ups + reels, gen + imported + ups, imported, ups)].filter(Boolean).join(" · ");
+    return (
+      <section key={d.day} className="svd-day" data-saved-day>
+        <div className="fd-head">
+          <span className="t">{older ? longDay(d.day, today) : dayLabel(d.day, today)}</span>
+          {facts && <span className="f">{facts}</span>}
+        </div>
+        {d.blocks.map((b) => {
+          const outs = b.items.flatMap((x) => (x.out ? (gridOut.get(x.out.key) ?? []) : []));
+          const rows = b.items.flatMap((x) => (x.reel ? (gridReel.get(x.reel) ?? []) : []));
+          return (
+            <div key={b.shelf} className="svd-outs" data-day-shelf={b.shelf}>
+              {outs.length > 0 && outShelf(`${d.day}:${b.shelf}`, outs)}
+              {rows.length > 0 && reelGrid(rows)}
+            </div>
+          );
+        })}
+      </section>
+    );
+  });
+  const shelves = (
+    <>
+      {/* SL1: under the cards, what sits in the folder itself */}
+      {cards && node && (shown.length > 0 || outItems.length > 0) && (
+        <div className="svd-hereh" data-saved-here>
+          <span className="t">{SAVED_COPY.hereHead(node.name)}</span>
+        </div>
+      )}
+      {/* SL6 (the owner 12-17) + UA1 (12-21): the shelves — what we made on top (Generated, with the uploads counted so),
+          then the files uploaded still Imported, then what is there to copy (Originals: the uploads counted so, then the
+          reels, posts and pictures saved from Trending); each says how many */}
+      {genGrid.length > 0 && (
+        <div className="svd-outs" data-saved-outputs data-shelf="generated">
+          <div className="fd-head svd-outh">
+            <span className="t" title={SAVED_COPY.genTip}>{SAVED_COPY.genHead}</span>{" "}
+            <span className="f" title={genRows !== genGrid.length ? SAVED_COPY.filesTip : undefined}>{`· ${SAVED_COPY.outputsHeadN(genRows, genGrid.length)}`}</span>
+          </div>
+          {outShelf("generated", genGrid)}
+        </div>
+      )}
+      {upGrid.length > 0 && (
+        <div className="svd-outs" data-saved-uploads data-shelf="imported">
+          <div className="fd-head svd-outh svd-imph">
+            <span className="t" title={SAVED_COPY.importTip}>{SAVED_COPY.importHead}</span>{" "}
+            <span className="f">{`· ${upRowsShown.toLocaleString("en-US")}`}</span>
+          </div>
+          {outShelf("imported", upGrid)}
+        </div>
+      )}
+      {(origUpGrid.length > 0 || shown.length > 0) && (
+        <div className="fd-head svd-outh svd-copyh" data-shelf="copy">
+          <span className="t" title={SAVED_COPY.copyTip}>{SAVED_COPY.copyHead}</span>{" "}
+          <span className="f">{`· ${(shown.length + origUpRows).toLocaleString("en-US")}`}</span>
+        </div>
+      )}
+      {origUpGrid.length > 0 && (
+        <div className="svd-outs" data-saved-up-originals>
+          {outShelf("up-originals", origUpGrid)}
+        </div>
+      )}
+      {shown.length > 0 && reelGrid(tiles)}
+    </>
   );
   const body = trashView ? (
     trash.body
@@ -1622,76 +1764,9 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
     <>
       {cards}
       {inside}
-      {/* SL1: under the cards, what sits in the folder itself */}
-      {cards && node && (shown.length > 0 || outItems.length > 0) && (
-        <div className="svd-hereh" data-saved-here>
-          <span className="t">{SAVED_COPY.hereHead(node.name)}</span>
-        </div>
-      )}
-      {/* SL6 (the owner 12-17) + UA1 (12-21): the shelves — what we made on top (Generated, with the uploads counted so),
-          then the files uploaded still Imported, then what is there to copy (Originals: the uploads counted so, then the
-          reels, posts and pictures saved from Trending); each says how many */}
-      {genGrid.length > 0 && (
-        <div className="svd-outs" data-saved-outputs data-shelf="generated">
-          <div className="fd-head svd-outh">
-            <span className="t" title={SAVED_COPY.genTip}>{SAVED_COPY.genHead}</span>{" "}
-            <span className="f" title={genRows !== genGrid.length ? SAVED_COPY.filesTip : undefined}>{`· ${SAVED_COPY.outputsHeadN(genRows, genGrid.length)}`}</span>
-          </div>
-          {outShelf("generated", genGrid)}
-        </div>
-      )}
-      {upGrid.length > 0 && (
-        <div className="svd-outs" data-saved-uploads data-shelf="imported">
-          <div className="fd-head svd-outh svd-imph">
-            <span className="t" title={SAVED_COPY.importTip}>{SAVED_COPY.importHead}</span>{" "}
-            <span className="f">{`· ${upRowsShown.toLocaleString("en-US")}`}</span>
-          </div>
-          {outShelf("imported", upGrid)}
-        </div>
-      )}
-      {(origUpGrid.length > 0 || shown.length > 0) && (
-        <div className="fd-head svd-outh svd-copyh" data-shelf="copy">
-          <span className="t" title={SAVED_COPY.copyTip}>{SAVED_COPY.copyHead}</span>{" "}
-          <span className="f">{`· ${(shown.length + origUpRows).toLocaleString("en-US")}`}</span>
-        </div>
-      )}
-      {origUpGrid.length > 0 && (
-        <div className="svd-outs" data-saved-up-originals>
-          {outShelf("up-originals", origUpGrid)}
-        </div>
-      )}
-      {shown.length > 0 && (
-        <TrendingReels
-          rows={tiles}
-          cols={cols}
-          shape={gridShape}
-          phone={phone}
-          openKey={openKey ? entryOfLbKey(openKey) : null}
-          select={selOn}
-          selected={selected}
-          onOpen={(id) => setOpenKey(lbKeyOfEntry(id))}
-          onToggle={onToggle}
-          onHold={holdSelect}
-          // SL4 (the owner 12-16: "when we drag and drop it automatically turn on the selection mode"): in the Studio a
-          // drag means "into the bar" — it paints only once Select mode is on (the Studio's Trending, ST1)
-          onPaint={embed && !selOn ? undefined : paintPick}
-          onDownload={(id) => {
-            const r = rowById.get(id);
-            void download(r?.post ?? id, r?.slide ?? 0, r ? (pinnedOf(r)?.url ?? null) : null);
-          }}
-          onDragStart={phone || embed ? undefined : onReelDrag}
-          // OP3: tiles skip a redraw when only wrapMedia changes (sameTile) — the badges stay right only because `tiles`
-          // is rebuilt each render (a new row object); memoize `tiles` here and the og badges freeze
-          wrapMedia={ogWrap}
-          onSavedTag={trashView ? undefined : onReelSavedTag}
-          onUnsave={trashView ? undefined : onReelUnsave}
-          unsaveWords={unsaveWords}
-          ofm={tileFlag === "ofm" ? { now } : null}
-          mix={tileFlag === "ofm" ? null : { now }}
-        />
-      )}
+      {recent ? recentBody : shelves}
       {ogBox.node}
-      {/* the next page's sentinel: under everything (the shelves fill from the top as the pages come) */}
+      {/* the next page's sentinel: under everything (the shelves, and Recently saved's days, fill from the top as the pages come) */}
       {hasMore && sentinelEl}
     </>
   ) : null;
@@ -1757,7 +1832,7 @@ export function SavedView({ nav, embed }: { nav: SavedNav; embed?: SavedEmbed })
           <SheetGroup label={SAVED_COPY.from}>{fromSeg(true)}</SheetGroup>
           <div className="flt ph">{moreSections}</div>
           <SheetGroup label={SAVED_COPY.sort}>
-            <Chips filled data="sort" opts={SORTS.map((k) => ({ key: k, label: SAVED_SORT_WORD[k] }))} on={(k) => k === url.sort} onPick={(k) => setUrl({ sort: k as SavedSort })} />
+            <Chips filled data="sort" opts={[SORTS[0], "recent" as const, ...SORTS.slice(1)].map((k) => ({ key: k, label: SAVED_SORT_WORD[k] }))} on={(k) => k === url.sort} onPick={(k) => setUrl({ sort: k as SavedSort })} />
           </SheetGroup>
           <SheetGroup label={SAVED_COPY.search}>{search(true)}</SheetGroup>
           {(!!q.trim() || moreOn > 0) && (

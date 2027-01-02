@@ -101,6 +101,11 @@ export const SAVED_COPY = {
   sortPosted: "Posted newest",
   sortLength: "Length",
   sortSavedTip: "Last saved first",
+  // RV1 (2027-01-02, the owner: "filter by recent action or like recently saved"): one list of everything saved, newest
+  // first, day by day — in a folder with everything inside it
+  recent: "Recently saved",
+  recentTip: "Everything saved here, newest first, day by day. In a folder: with everything inside it",
+  recentInside: (name: string) => `Everything saved in ${name} and its folders, newest first. A tile's Saved tag shows where it is.`,
   sortPostedTip: "Newest posted on the network first",
   sortLengthTip: "Longest videos first",
   searchPlaceholder: "Handle, caption or note",
@@ -304,7 +309,11 @@ export type SavedFolderNode = {
 export type SaveRow = { id: string; folder_id: string; item_id: string | null; generation_id: string | null; media_index: number; character_id: string | null; note: string | null; sort: number; created_at: string; saved_by?: string | null; file?: SavedFile | null };
 /** SV1 (2026-12-14): the Trending Hub's sorts among the saves — by the numbers the tile shows (sortEntries) */
 export type SavedRankSort = "trending_now" | "trending" | "views" | "likes";
-export type SavedSort = "saved" | SavedRankSort | "posted" | "length";
+/** RV1: "recent" = the "saved" order drawn as one list, day by day (Recently saved, its own button beside the menu); a
+ *  folder is read with everything inside it */
+export type SavedSort = "saved" | "recent" | SavedRankSort | "posted" | "length";
+/** the sorts in the saves' own order, the newest first */
+const bySaved = (s: SavedSort): boolean => s === "saved" || s === "recent";
 /** the menu's order; the first is the default (never in the URL) */
 export const SORTS: readonly SavedSort[] = ["saved", "trending_now", "trending", "views", "likes", "posted", "length"];
 /** SV3: the whole order of a ranked view: the entries' ids (entryIdOf) and the outputs' row ids. `viral` = each entry's
@@ -871,7 +880,7 @@ export function filterOutputs(outputs: readonly SavedOutput[], f: Pick<SavedFilt
 /** saved newest (default) · posted newest (the day it was made: the row's created_at) · length (a video's
  *  seconds, a picture 0); ties by the row's id. An output has no views nor likes: under the Trending Hub's sorts (isRankSort) it stays saved newest */
 export function sortOutputs(outputs: readonly SavedOutput[], sort: SavedSort): SavedOutput[] {
-  if (sort === "saved" || isRankSort(sort)) return [...outputs].sort((a, b) => savedCmp(a.saved_at, a.row.id, b.saved_at, b.row.id));
+  if (bySaved(sort) || isRankSort(sort)) return [...outputs].sort((a, b) => savedCmp(a.saved_at, a.row.id, b.saved_at, b.row.id));
   const key = (o: SavedOutput): number => (sort === "posted" ? -Date.parse(o.row.created_at) || 0 : -outputSecondsOf(o.row));
   return [...outputs].sort((a, b) => key(a) - key(b) || a.row.id.localeCompare(b.row.id));
 }
@@ -882,7 +891,7 @@ export function sortOutputs(outputs: readonly SavedOutput[], sort: SavedSort): S
 *  (lib/trending/order.ts orderIds, its median and its views-per-hour fallback read over `entries`) on the stats the tile
 *  shows (`item.stats`; a picture = its post's); without the number → last; ties: saved newest. `now` = Trending now's clock */
 export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort, now?: number): SavedEntry[] {
-  if (sort === "saved") return [...entries].sort((a, b) => savedCmp(a.saved_at, entryIdOf(a), b.saved_at, entryIdOf(b)));
+  if (bySaved(sort)) return [...entries].sort((a, b) => savedCmp(a.saved_at, entryIdOf(a), b.saved_at, entryIdOf(b)));
   if (isRankSort(sort) || sort === "posted") {
     const newest = sortEntries(entries, "saved");
     const by = new Map(newest.map((e) => [entryIdOf(e), e]));
@@ -892,12 +901,12 @@ export function sortEntries(entries: readonly SavedEntry[], sort: SavedSort, now
 }
 
 // ── the pages ──
-/** a list read whose window the POINTERS alone decide — sort "saved", no Type / Character / search, none of the Filters
+/** a list read whose window the POINTERS alone decide — sort "saved" (or RV1's "recent"), no Type / Character / search, none of the Filters
  *  popover's (FL1: Saved's own) (the Saved tab's every read; the MCP's list_saved without a filter): its order is the
  *  saves' own, so store.listSaved takes the page from them and reads only that page's items / rows. Any other sort or
  *  filter needs the items' fields (posted, length, the type, the handle / caption) or the rows' (the outputs' character,
  *  prompt) — that read loads them all, then cuts. */
-export const windowedList = (f: Pick<SavedFilters, "type" | "character" | "q"> & { more?: SavedMore }, sort: SavedSort): boolean => sort === "saved" && !f.type && !f.character && !lower(f.q ?? "") && !moreCount(f.more);
+export const windowedList = (f: Pick<SavedFilters, "type" | "character" | "q"> & { more?: SavedMore }, sort: SavedSort): boolean => bySaved(sort) && !f.type && !f.character && !lower(f.q ?? "") && !moreCount(f.more);
 
 /** the reels' targets of these pointers in the "saved" order (sortEntries' — the newest save first, then the entry's
  *  id), BEFORE any item is read: `key` = targetOf, `id` the post / reel, `slide` 0-based (null = the whole post). The
@@ -989,7 +998,7 @@ export function readSavedUrl(sp: URLSearchParams): SavedUrl {
     folder: isUuid(folder) ? folder.toLowerCase() : null,
     type: type === "reel" || type === "carousel" || type === "output" ? type : null,
     character: isUuid(character) ? character.toLowerCase() : null,
-    sort: sort && SORTS.includes(sort) ? sort : "saved",
+    sort: sort && (SORTS.includes(sort) || sort === "recent") ? sort : "saved",
     q: (sp.get("q") ?? "").slice(0, 120),
     ...(more ? { more } : {}),
   };

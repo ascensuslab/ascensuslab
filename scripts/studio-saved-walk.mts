@@ -311,6 +311,17 @@ await wait(1500);
 check("5 scrolled to the end: the next page (60 → 120), the folder pane where it was", [offsets(), await page.locator(".sts .tr-tile").count(), Math.round((await page.locator(".sts .svd-tree").boundingBox()).y - tTop)], [[0, 60], 120, 0]);
 check("5 the title rows stay at the pane's top", Math.round((await page.locator(".sts .tr-heads").boundingBox()).y - (await page.locator(".src-pane").boundingBox()).y), 0);
 
+// 5b · RV1: Recently saved, in the Studio too — one list with what is in her subfolders, kept as the Studio's query; the
+// button fits the pane
+await open({ svq: "", folder: ELENA });
+await page.locator('.sts [data-control="recent"]').click();
+await wait(900);
+check("5b Recently saved: the days, no cards, every subfolder's in it; kept as the Studio's Saved query, never its URL", [
+  (await page.locator(".sts [data-saved-day]").count()) > 0, await page.locator(".sts [data-saved-folders]").count(), (await lastKept()).get("sort"), new URL(page.url()).searchParams.get("sort"),
+], [true, 0, "recent", null]);
+check("5b the button is inside the pane", await page.evaluate(() => { const b = document.querySelector('.sts [data-control="recent"]')!.getBoundingClientRect(); const p = document.querySelector(".src-pane")!.getBoundingClientRect(); return b.left >= p.left && b.right <= p.right; }), true);
+await shot("7-studio-saved-recent-dark-1440");
+
 // 6 · Select mode: Put N in the bar (in the grid's order); the lightbox's Put in the bar
 await open({ svq: `folder=${BIKER}`, folder: "" });
 for (const i of [0, 2]) {
