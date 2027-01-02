@@ -28,3 +28,21 @@ memory for 790,000 files, 181 GB removable, and up to about 40 GB more that only
 the run on the real database, which only the worker can reach.
 
 **Undo.** The re-pointed items keep where the file came from (`src`); until the copies are deleted, nothing is lost.
+
+## TD1b · The follow-up (the same day)
+
+**The first run, reading only** (24 minutes, 12 cents): 101,365 copies, 224.6 GB. Every one the items name came from the Worker's
+address, and none differs from its file under `trends/`. 99,792 (220.4 GB) can go; about 380 stay because runs, pictures or copy
+jobs name them, and the rest have no identical file.
+
+**What was missing.** A run stores which Trending item its file came from ("made from this", the use badge, Done by itself). For a
+file under `trends/` that is looked up in the item's `media`, by the file's path (`originalsServer.ts hitsOn`). These items' feed
+names the Worker's address (`/o/trends/…`), so the look-up found nothing. Pictures and Reels opened from Trending carry their
+item with them and were not affected; a file given by its address alone was. Now `/o/trends/<key>` counts as `trends/<key>`, as
+`mediaIds.ts mediaIndexOf` already did. This is why the items are re-pointed only after this is live.
+
+**Also:** the cleanup reads four old tables no code uses any more (`reviews`, `outfit_picks`, `agent_threads`, `agent_messages`), and
+its progress lines show in the worker's log.
+
+**Checked.** `originals-lookup:golden` 79 (one line repinned: the Worker's address was "none"), `originals:golden`,
+`trending:duplicates-golden` 26, types, lint, the production build.

@@ -68,7 +68,7 @@ const fakeAdmin = (tables: Record<string, Row[]>, stale = new Set<string>()) => 
       eq: (c: string, v: unknown) => (eqs.push([c, v]), b),
       then: (ok: (r: unknown) => unknown) => {
         const all = tables[t];
-        if (!all) return Promise.resolve(ok({ data: null, error: { message: "no such table" } }));
+        if (!all) return Promise.resolve(ok({ data: null, error: { code: "PGRST205", message: "no such table" } }));
         let rows = all.filter((r) => String(r.id) > after && eqs.every(([c, v]) => (Array.isArray(v) ? v.includes(r[c]) : r[c] === v)));
         if (patch) {
           rows = rows.filter((r) => !stale.has(String(r.id)));
@@ -102,8 +102,9 @@ const world = () => {
   for (let i = 0; i < 1200; i++) items.push({ id: `z${String(i).padStart(4, "0")}`, agency_updated_at: "1", files: null });
   const tables: Record<string, Row[]> = { trending_items: items };
   for (const t of TABLES_WITH_FILES) tables[t] = [{ id: "1" }];
+  tables.reviews = [{ id: "1", items: [{ url: `${S}/trending/instagram/old/4.mp4` }] }]; // the other old tables are gone: skipped
   tables.workflow_runs = [{ id: "1", params: { video: `${S}/trending/instagram/e/0.mp4` } }];
-  const copies: Objects = new Map([["a/0.mp4", st(5, "A")], ["b/0.jpg", st(5, "B1")], ["b/1.jpg", st(5, "B2")], ["c/0.mp4", st(5, "q-2")], ["d/0.mp4", st(5, "D")], ["e/0.mp4", st(5, "E")], ["f/0.mp4", st(5, "F")], ["old/3.mp4", st(5, "A")]].map(([k, o]) => [`trending/instagram/${k as string}`, o as { size: number; etag: string }]));
+  const copies: Objects = new Map([["a/0.mp4", st(5, "A")], ["b/0.jpg", st(5, "B1")], ["b/1.jpg", st(5, "B2")], ["c/0.mp4", st(5, "q-2")], ["d/0.mp4", st(5, "D")], ["e/0.mp4", st(5, "E")], ["f/0.mp4", st(5, "F")], ["old/3.mp4", st(5, "A")], ["old/4.mp4", st(5, "A")]].map(([k, o]) => [`trending/instagram/${k as string}`, o as { size: number; etag: string }]));
   const ours: Objects = new Map([["a.mp4", st(5, "A")], ["posts/b_1.jpg", st(5, "B1")], ["posts/b_2.jpg", st(5, "XX")], ["c.mp4", st(5, "C")], ["e.mp4", st(5, "E")], ["f.mp4", st(5, "F")], ["g.mp4", st(5, "G")]].map(([k, o]) => [`${P}/${k as string}`, o as { size: number; etag: string }]));
   const saved: [string, string][] = [];
   return { tables, saved, deps: { listAll: async () => ({ copies, ours }), md5: md5({ "trending/instagram/c/0.mp4": "C" }), save: async (k: string, t: string) => void saved.push([k, t]), log: () => {} } };
@@ -115,7 +116,7 @@ const names = (csv: string) => csv.trim().split("\n").slice(1).map((l) => l.spli
   const f = fakeAdmin(w.tables);
   const r = await findDuplicates(f.admin, { stamp: "t" }, w.deps);
   check("dry: nothing written", [f.wrote, JSON.stringify(w.tables) === before, r.applied], [[], true, false]);
-  check("dry: the counts", [r.items, r.files, r.named, r.sources], [{ withCopies: 6, repointed: 5, changed: 0 }, { repointed: 5, noTwin: 1, differ: 1 }, { workflow_runs: 1 }, { "ascensus-storage.adam-mgmt-pro.workers.dev": 6, "cdn.example": 1 }]);
+  check("dry: the counts", [r.items, r.files, r.named, r.sources], [{ withCopies: 6, repointed: 5, changed: 0 }, { repointed: 5, noTwin: 1, differ: 1 }, { workflow_runs: 1, reviews: 1 }, { "ascensus-storage.adam-mgmt-pro.workers.dev": 6, "cdn.example": 1 }]);
   check("dry: the list — not the one that differs, came from elsewhere or is used in a run; an old one nobody names is there", names(w.saved[0][1]), ["a/0.mp4", "b/0.jpg", "c/0.mp4", "f/0.mp4", "old/3.mp4"]);
   check("the list's name and a line", [w.saved[0][0], w.saved[0][1].split("\n")[1]], ["cleanup/trending-duplicates-t.csv", `trending/instagram/a/0.mp4,5,${P}/a.mp4`]);
 }

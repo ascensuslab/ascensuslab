@@ -30,11 +30,12 @@ export const ID_LANES = 4;
 
 type MediaRow = { id: string; media: { url?: string }[] | null };
 
-/** the item's media on `path` → "<id>#<n>" (OG1c's check, unchanged) */
+/** the item's media on `path` → "<id>#<n>" (OG1c's check). TD1b: the agency's Worker address of the same key
+ *  (`/o/trends/…`) is that file too — an item can be stored on our file while its feed still names the Worker's */
 const hitsOn = (row: MediaRow, path: string): string[] => {
   const out: string[] = [];
   (row.media ?? []).forEach((m, n) => {
-    if (typeof m?.url === "string" && storagePathOf(m.url) === path) out.push(originKey({ id: row.id, n }));
+    if (typeof m?.url === "string" && storagePathOf(m.url).replace(/^o\//, "") === path) out.push(originKey({ id: row.id, n }));
   });
   return out;
 };
