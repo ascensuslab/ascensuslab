@@ -38,6 +38,7 @@ import { posterUrlOf } from "@/lib/poster";
 import { ensurePoster } from "@/lib/posterServer";
 import { parallel } from "@/lib/parallel";
 import { TrendingSourceError } from "@/lib/trending/errors";
+import { ownFileOf } from "@/lib/trending/agencyFile";
 import { fmtBytes } from "@/lib/trending/format";
 import { MAX_COPY_TOTAL, type TrendingCopiedItemFile, type TrendingItem, type TrendingMedia } from "@/lib/trending/types";
 
@@ -230,6 +231,9 @@ async function copyOne(keyFor: KeyFor, item: TrendingItem, n: number): Promise<T
   const base = fileBase(item, n);
   if (!m.url) throw new TrendingSourceError(`File ${n + 1} of this item has no link.`, 422);
   if (isOwnStorageUrl(m.url)) return { ...base, url: m.url, bytes: m.bytes };
+  // TD1: the agency's Worker address of a file it also wrote into our bucket → that file, no second copy
+  const own = await ownFileOf(m.url, m.bytes);
+  if (own) return { ...base, ...own };
   if (!fetchable(m.url)) throw new TrendingSourceError(`The feed's link to file ${n + 1} isn't a public http(s) address — not fetched.`, 422);
 
   const key = keyFor(item, n, extOf(m));

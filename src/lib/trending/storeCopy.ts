@@ -10,6 +10,7 @@
 // is the in-process path for an item USED (copyRun.ts): lazy rows too, and copyMany then answers from the shared copy.
 // Files already on our bucket (the agency's trends/… keys) pass through: nothing fetched or put, `files` records the
 // agency's key, and a poster on our host is recorded as is — nothing is ever written into the agency's trends/ namespace.
+// TD1: so do the files the agency gives at its Worker's address when the same key is in our bucket (agencyFile.ts).
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { R2_PUBLIC } from "@/lib/r2";
@@ -17,6 +18,7 @@ import { isOwnStorageUrl } from "@/lib/media";
 import { ensurePoster } from "@/lib/posterServer";
 import { parallel } from "@/lib/parallel";
 import { MAX_COPY_FILES, copyMany, extOf, sharedAvatarKey, sharedCoverKey, sharedHighlightKey, sharedItemKey, type KeyFor } from "@/lib/trending/copy";
+import { ownAddressOf, ownFileOf } from "@/lib/trending/agencyFile";
 import { highlightAsItem, readItem } from "@/lib/trending/shape";
 import { MAX_COPY_ATTEMPTS, dbError, type CopyPayload, type CopyStatus, type StoredFile } from "@/lib/trending/store";
 import type { TrendingCopiedItemFile, TrendingHighlight, TrendingHighlightMedia, TrendingItem, TrendingMedia } from "@/lib/trending/types";
@@ -28,8 +30,8 @@ export type CopyOutcome = { id: string; result: "done" | "failed" | "skipped" | 
 export type CopySummary = { done: number; failed: number; skipped: number; changed: number; outcomes: CopyOutcome[] };
 
 /** the copier's tools (the golden passes fakes) */
-export type CopyDeps = { copy: typeof copyMany; poster: (url: string) => Promise<string | null> };
-const realDeps: CopyDeps = { copy: copyMany, poster: async (url) => (await ensurePoster(url))?.url ?? null };
+export type CopyDeps = { copy: typeof copyMany; poster: (url: string) => Promise<string | null>; own?: typeof ownFileOf };
+const realDeps: CopyDeps = { copy: copyMany, poster: async (url) => (await ensurePoster(url))?.url ?? null, own: ownFileOf };
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 500);
 const keyOf = (url: string, fallback: string): string => (url.startsWith(`${R2_PUBLIC()}/`) ? url.slice(R2_PUBLIC().length + 1) : fallback);
@@ -58,7 +60,9 @@ async function copyAll(d: CopyDeps, item: TrendingItem, keyFor: KeyFor, n0: numb
     for (let k = 0; k < which.length; k++) {
       const m = item.media[which[k]];
       const f = got[k];
-      const poster = posterForStored(m, f.url);
+      // used where it is, from the agency's Worker address (TD1): its poster is looked for in our bucket the same way
+      const seen = ownAddressOf(m.url) === f.url ? { ...m, url: f.url, poster_url: (await d.own?.(m.poster_url, null))?.url ?? m.poster_url } : m;
+      const poster = posterForStored(seen, f.url);
       out.push({
         n: n0 + which[k],
         key: keyOf(f.url, keyFor(item, which[k], extOf(m))),
