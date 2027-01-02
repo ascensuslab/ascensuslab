@@ -4,7 +4,7 @@
 //       pathShapeOf / chunksOf
 //   (b) lib/originalsServer.ts originalsOfFiles BY BEHAVIOUR on a fake service client that records every read: a run with
 //       no agency file reads nothing; the files' candidates in ONE in("id") read (no media scan, no LIKE), each id once;
-//       OG1c's check kept (the item's media on the file's path, any host; another path, Adam's workers.dev copy → none);
+//       OG1c's check kept (the item's media on the file's path, any host; another path → none; TD1b: the same key at Adam's Worker → found);
 //       the hits in the files' order; a layout the rule does not know → OG1c's media look-up for that path alone + one
 //       warning naming the layout (no account, no id); a failed read never throws
 //   (c) realIdsOfStored (GET /api/originals) BY BEHAVIOUR: the candidates in in("id") reads of ID_CHUNK, no LIKE, the
@@ -119,7 +119,7 @@ const ITEMS: Item[] = [
   { id: "profile:instagram:DUvhfwADFtu", media: [{ url: `${H}trends/profiles/instagram_iam_fanny__/posts/DUvhfwADFtu_1.jpg` }, { url: `${H}trends/profiles/instagram_iam_fanny__/posts/DUvhfwADFtu_2.jpg` }] },
   { id: "profile:instagram:Dd4MpbYgM9I", media: [{ url: `${OLD}trends/profiles/instagram_lourivefr/Dd4MpbYgM9I.mp4` }] }, // stored on the old host: the path decides
   { id: "profile:instagram:Moved", media: [{ url: `${H}trends/profiles/instagram_x/posts/Moved_9.jpg` }] }, // found by id, its media on another path
-  { id: "profile:instagram:OnWorker", media: [{ url: `${W}trends/profiles/instagram_x/OnWorker.mp4` }] }, // Adam's workers.dev copy (o/…): not this path
+  { id: "profile:instagram:OnWorker", media: [{ url: `${W}trends/profiles/instagram_x/OnWorker.mp4` }] }, // the feed names the Worker's address (o/…) of the same key
   { id: "profile:tiktok:7702473825102974240", media: [{ url: `${H}trends/profiles/tiktok_x/7702473825102974240.mp4` }] },
   { id: "x:new", media: [{ url: `${H}trends/newlayout/acct_123/abc.jpg` }] }, // a layout the rule does not know
 ];
@@ -153,9 +153,9 @@ const reads = (calls: Call[]) => ({ byId: calls.filter((c) => c.in).length, medi
   check("(b) two pictures of one post (and one file on both hosts): the post read once, each picture once", [both, dup.calls.length, dup.calls[0]?.in?.[1]], [["profile:instagram:DUvhfwADFtu#0", "profile:instagram:DUvhfwADFtu#1"], 1, ["profile:instagram:DUvhfwADFtu_1", "profile:instagram:DUvhfwADFtu", "profile:instagram:DUvhfwADFtu_2"]]);
 
   const chk = fakeAdmin(ITEMS);
-  check("(b) OG1c's check kept: an item found by id whose media is on another path → none; Adam's workers.dev copy (o/…) → none", [
+  check("(b) OG1c's check kept: an item found by id whose media is on another path → none; TD1b: the same key at Adam's Worker (o/…) → found", [
     await S.originalsOfFiles(chk.admin, [`${H}trends/profiles/instagram_x/Moved.mp4`, `${H}trends/profiles/instagram_x/OnWorker.mp4`]), chk.calls.length,
-  ], [[], 1]);
+  ], [["profile:instagram:OnWorker#0"], 1]);
 
   const many = fakeAdmin(ITEMS);
   const forty = Array.from({ length: 45 }, (_, i) => `${H}trends/profiles/instagram_x/posts/P${i}_1.jpg`);
